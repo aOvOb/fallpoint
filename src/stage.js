@@ -25,6 +25,8 @@ const BOSS_ANGLE_JITTER = 1.0;     // 보스 위치: 비컨에서 지도 중심 
 const SEAL_RING = 6;               // 봉인함 정예가 서는 반경
 const SEAL_RING_SPREAD = 3;
 const SEAL_BODY = 0.8;
+const SEAL_FALLBACK_TRIES = 12;    // 정예를 못 세웠을 때 더 먼 반경에서 시도하는 횟수
+const SEAL_FALLBACK_EXTRA = 4;     // 시도 묶음마다 늘리는 반경(m)
 const BOSS_BODY = 1;
 const CATEGORIES = ['weapon', 'armor', 'trinket'];
 
@@ -428,6 +430,23 @@ function openSealed(run, it) {
     if (e === null) continue;
     e.sealRef = it;
     alive++;
+  }
+  // 한 마리도 못 세웠으면 더 먼 반경에서 높이 제한 없이 세워 sealAlive가 바로 0이 되지 않게 한다
+  for (let k = 0; alive === 0 && k < SEAL_FALLBACK_TRIES; k++) {
+    const a = first + (TWO_PI * k) / SEAL_FALLBACK_TRIES;
+    const r = SEAL_RING + SEAL_FALLBACK_EXTRA * (1 + (k % 3));
+    resolveCollision(run.layout, it.x + Math.cos(a) * r, it.z + Math.sin(a) * r, SEAL_BODY, OUT);
+    if (!nearestWalkable(run.layout, OUT.x, OUT.z, WALK)) continue;
+    const type = rng.weightedKeys(SEAL_WEIGHTS, ENEMY_TYPES) || 'crack';
+    const variant = ELITE_TYPES[rng.int(0, ELITE_TYPES.length - 1)];
+    const e = forceSpawn(run, type, WALK.x, WALK.z, variant);
+    if (e === null) continue;
+    e.sealRef = it;
+    alive++;
+  }
+  if (alive === 0) {
+    const e = forceSpawn(run, 'crack', it.x, it.z, ELITE_TYPES[rng.int(0, ELITE_TYPES.length - 1)]);
+    if (e !== null) { e.sealRef = it; alive++; }
   }
   it.sealAlive = alive;
 }

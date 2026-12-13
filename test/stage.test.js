@@ -659,3 +659,16 @@ test('상자 자리 배분: 지정 보급함은 선반, 수리 기둥은 평지,
     assert.ok(count('debris', 'low') >= Math.min(2, have('low')), `깊이 ${d} 잔해 저지`);
   }
 });
+
+test('봉인함: 높이 제한에 모두 걸려도 정예를 최소 1마리 세워 sealAlive가 0이 아니다', () => {
+  const run = newRun('normal');
+  startStage(run, 2);
+  const sealed = chestsOf(run, 'sealed')[0];
+  run.flux = 0;
+  sealed.y += 1000; // 주변 칸이 모두 높이 제한(SEAL_HEIGHT_TOL)에 걸리게 한다
+  press(run, sealed);
+  assert.ok(sealed.sealAlive >= 1, `sealAlive=${sealed.sealAlive}`);
+  let linked = 0;
+  for (let i = 0; i < ENEMY_CAP; i++) if (run.enemies[i].alive && run.enemies[i].sealRef === sealed) linked++;
+  assert.equal(linked, sealed.sealAlive);
+});
