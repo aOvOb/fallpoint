@@ -164,6 +164,17 @@ test('rollHit: 종류 배수, 대상 배수, 조건 배수, 치명', () => {
   assert.equal(out.damage, 100 * 2 * 1.25);
 });
 
+test('rollHit: L8 조건 피해(stats.condDmgPct)는 안에서 더해지고 condPct와 합산된다', () => {
+  const s = createEmptyStats();
+  s.atk = 100; s.critChance = 0; s.critDamage = 2; s.condDmgPct = 30;
+  const rng = createRng(1);
+  const out = { damage: 0, crit: false };
+  rollHit(s, rng, 1, KIND.BASIC, false, 0, 0, out);
+  assert.ok(Math.abs(out.damage - 130) < 1e-9);
+  rollHit(s, rng, 1, KIND.BASIC, false, 25, 0, out);
+  assert.ok(Math.abs(out.damage - 155) < 1e-9);
+});
+
 test('rollHit: 치명 확률은 시드 수열과 확률에 맞고 레일건은 기본 공격에 +10%', () => {
   const s = createEmptyStats();
   s.atk = 1; s.critChance = 0.3;

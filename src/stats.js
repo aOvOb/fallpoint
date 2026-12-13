@@ -1,10 +1,11 @@
 // 능력치 합산, 레벨 배수, 경험치 식, 피해 굴림, 능력치 비교. 순수 모듈. 설계 3.3, 4.6, 기획 3.1, 4.4, 4.5, 4.8.
 import {
   BASE_HP, BASE_ATK, BASE_ARMOR, BASE_CRIT_CHANCE, BASE_CRIT_DAMAGE, BASE_REGEN_PCT,
-  ARMOR_K, DR_CAP, LEVEL_STAT_STEP, XP_BASE, XP_STEP, CAPS, ENHANCE_STEP, KIND,
+  ARMOR_K, DR_CAP, LEVEL_STAT_STEP, XP_BASE, XP_STEP, CAPS, KIND,
 } from './constants.js';
-import { SLOTS, SLOT_INFO, RARITIES, AFFIX_IDS, WEAPONS, SKILLS, SETS } from './data.js';
+import { SLOTS, AFFIX_IDS, WEAPONS, SKILLS, SETS } from './data.js';
 import { createEmptyStats } from './state.js';
+import { baseStatValue } from './items.js';
 
 const UNIQUE_IDS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10'];
 const SET_IDS = ['storm', 'ash'];
@@ -32,12 +33,6 @@ export function xpToNext(L) {
   return XP_BASE + XP_STEP * (L - 1);
 }
 
-// 장비의 기본 능력치 최종값(희귀도 배수와 강화 포함). items.js를 import할 수 없어 여기서 같은 식으로 계산한다.
-function baseValue(item) {
-  const info = SLOT_INFO[item.slot];
-  return (info.a + info.b * item.ilvl) * RARITIES[item.rarity].baseMult * (1 + ENHANCE_STEP * item.enh);
-}
-
 export function setCounts(equipped, out) {
   const o = out || { storm: 0, ash: 0 };
   o.storm = 0;
@@ -62,7 +57,7 @@ export function computeStats(equipped, level, out) {
     const slot = SLOTS[i];
     const it = equipped[slot];
     if (!it) continue;
-    const base = baseValue(it);
+    const base = baseStatValue(it);
     if (slot === 'weapon') { weaponBase = base; weaponType = it.weaponType || 'rifle'; }
     else if (slot === 'head') headBase = base;
     else if (slot === 'body') bodyBase = base;
@@ -124,7 +119,7 @@ export function skillCooldown(stats, key) {
   return SKILLS[key].cd * (1 - stats.cdrPct / 100);
 }
 
-// 한 번의 피해(기획 4.5). condPct는 "피해 +x%" 조건 합(백분율 수)이며 호출자가 stats.condDmgPct를 포함해 넘긴다.
+// 한 번의 피해(기획 4.5). stats.condDmgPct는 여기서 더한다. condPct는 상황에 따라 붙는 값만(예: 잿더미 세트 4부위 버프 +25, 백분율 수) 받는다.
 // 레일건 치명 확률 보너스는 기본 공격에만 더한다. extraCrit는 L3 쌓임 같은 추가 확률(0.25는 25%).
 export function rollHit(stats, rng, coef, kind, isEliteOrBoss, condPct, extraCrit, out) {
   let kindMult = 1;
@@ -135,7 +130,7 @@ export function rollHit(stats, rng, coef, kind, isEliteOrBoss, condPct, extraCri
   if (chance > CAPS.critChance) chance = CAPS.critChance;
   const crit = rng.next() < chance;
   const targetMult = isEliteOrBoss ? 1 + stats.eliteDmgPct / 100 : 1;
-  out.damage = stats.atk * coef * kindMult * (crit ? stats.critDamage : 1) * targetMult * (1 + condPct / 100);
+  out.damage = stats.atk * coef * kindMult * (crit ? stats.critDamage : 1) * targetMult * (1 + (stats.condDmgPct + condPct) / 100);
   out.crit = crit;
   return out;
 }
