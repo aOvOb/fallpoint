@@ -124,6 +124,19 @@ export const NAV_RES = 64;          // 길찾기 격자 한 변 칸 수(칸 2.5 
 export const NAV_REFRESH = 0.25;    // 흐름장 갱신 최소 간격
 export const NAV_SPAWN_MAX = 70;    // 생성 지점에서 플레이어까지 걷는 길이 상한
 export const NAV_LEASH = 90;        // 이보다 길게 돌아와야 하는 적은 다시 옮긴다
+// 부양구(수직 설계 2장). 연결 간선 비용은 비행 시간 x PAD_COST_PER_S(7 m / 0.5 m 단위)
+export const PAD_RADIUS = 2.0;       // 플레이어가 점프로 솟는 발동 반경
+export const PAD_ENEMY_RADIUS = 1.0; // 적과 봇이 솟는 반경(부양구 중심에서)
+export const PAD_TIME_BASE = 0.9;    // 비행 시간 = BASE + PER_M x 높이
+export const PAD_TIME_PER_M = 0.04;
+export const PAD_APEX = 2.5;         // 정점은 도착 높이 + 이만큼
+export const PAD_ENEMY_GAP = 0.5;    // 부양구 하나에 적이 솟는 최소 간격
+export const PAD_SHELL_STUN = 1.0;   // 돌등이 착지한 뒤 경직
+export const PAD_COST_PER_S = 14;
+export const PAD_MAX = 12;           // 스테이지당 연결 간선 상한
+export const PAD_CAMERA_DIST = 12;   // 비행 중 카메라 거리
+export const LAND_DIP_FALL = 14;     // 이 높이 이상 떨어져 착지하면 먼지와 카메라 눌림
+export const LAND_DIP_TIME = 0.15;
 export const BEAM_HEIGHT_TOL = 1.75; // 회전 광선 판정에서 플레이어와 보스 발밑 지면 높이 차 허용
 export const ENEMY_SHOT_CAP = 60;
 export const PLAYER_SHOT_CAP = 8;
@@ -149,7 +162,7 @@ export const FX = Object.freeze({
   BEAM: 1, HIT: 2, CRIT: 3, EXPLODE: 4, DMG_NUM: 5, ENEMY_DIE: 6, PLAYER_HURT: 7,
   ITEM_DROP: 8, ITEM_PICKUP: 9, FLUX: 10, LEVEL_UP: 11, CHEST_OPEN: 12,
   BEACON_ON: 13, BEACON_DONE: 14, BOSS_SPAWN: 15, DASH: 16, SHATTER: 17,
-  ORBITAL: 18, FIRE: 19, LIGHTNING: 20, ENEMY_SHOT: 21, SPAWN: 22, HEAL: 23, TOAST: 24
+  ORBITAL: 18, FIRE: 19, LIGHTNING: 20, ENEMY_SHOT: 21, SPAWN: 22, HEAL: 23, TOAST: 24, LAND: 25, PAD_LAUNCH: 26
 });
 export const DMG_STYLE = Object.freeze({ NORMAL: 0, CRIT: 1, PROC: 2, PLAYER: 3 });
 export const MODE_IDS = Object.freeze(['normal', 'infinite']);

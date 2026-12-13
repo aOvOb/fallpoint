@@ -10,7 +10,7 @@ import { STAGES, ENEMIES } from '../src/data.js';
 import { SIM_DT, ENEMY_CAP } from '../src/constants.js';
 import { buildStageLayout, validateLayout } from '../src/terrain.js';
 import {
-  createFlow, updateFlow, resetFlow, flowDist, navCellCenter, NAV_CELL_COUNT,
+  createFlow, updateFlow, resetFlow, flowDist, flowDir, navCellCenter, NAV_CELL_COUNT,
 } from '../src/nav.js';
 import { spawnEnemy, stepEnemies } from '../src/enemies.js';
 import { startStage } from '../src/stage.js';
@@ -179,4 +179,93 @@ test('할당: 흐름장 갱신이 반복되어도 힙이 늘지 않는다', () =
   }
   const grown = process.memoryUsage().heapUsed - before;
   assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
+});
+
+// ---------- 연결 간선(부양구, 수직 설계 3장) ----------
+
+test('연결 간선: 스테이지당 12개 이하, 부양구와 짝, 출발과 도착이 걷는 칸, 비용은 비행 시간 x 14', () => {
+  for (let s = 0; s < 2; s++) {
+    for (const v of [0, 2, 5]) {
+      const L = buildStageLayout(STAGES[s], v);
+      assert.ok(L.pads.length >= 5 && L.pads.length <= 12, `${STAGES[s].id} 변주 ${v} 부양구 ${L.pads.length}개`);
+      assert.equal(L.navLinks.length, L.pads.length * 3);
+      for (let i = 0; i < L.pads.length; i++) {
+        const pd = L.pads[i];
+        const from = L.navLinks[i * 3];
+        const to = L.navLinks[i * 3 + 1];
+        assert.equal(L.navWalk[from], 1, `부양구 ${i} 출발 칸`);
+        assert.equal(L.navWalk[to], 1, `부양구 ${i} 도착 칸`);
+        assert.equal(L.navLinks[i * 3 + 2], Math.round(pd.time * 14));
+        assert.ok(pd.h > 5 && pd.h < 15, `높이 차 ${pd.h}`);
+      }
+    }
+  }
+});
+
+test('연결 간선: 정상까지 거리가 유한하고 연결을 빼면 걸어 오르는 길이 더 길다', () => {
+  const L = buildStageLayout(STAGES[1], 0);
+  const tower = L.towers[0];
+  const idx = L.pads.findIndex((pd) => (pd.lx - tower.x) ** 2 + (pd.lz - tower.z) ** 2 <= tower.r * tower.r);
+  assert.ok(idx >= 0, '탑에 닿는 부양구');
+  const pd = L.pads[idx];
+  const bare = { ...L, navLinks: new Uint16Array(0) };
+  const withLink = createFlow();
+  const without = createFlow();
+  updateFlow(L, withLink, tower.x, tower.z, 1);
+  updateFlow(bare, without, tower.x, tower.z, 1);
+  const a = flowDist(L, withLink, pd.x, pd.z);
+  const b = flowDist(bare, without, pd.x, pd.z);
+  assert.ok(Number.isFinite(a), `연결 포함 ${a}`);
+  assert.ok(Number.isFinite(b) && b > a + 5, `연결 ${a} m, 연결 없이 ${b} m`);
+  // 부양구 하나의 비용(비행 시간 x 7 m / 0.5)만큼이 아래에서 위까지 거리에 들어간다
+  assert.ok(a <= pd.time * 7 / 0.5 * 0.5 + 6 + Math.hypot(pd.lx - tower.x, pd.lz - tower.z) * 1.5, `연결 거리 ${a}`);
+});
+
+test('flowDir: 부양구 칸에서 목표가 위면 link와 부양구 중심 방향을, 목표가 아래면 -1을 돌려준다', () => {
+  const L = buildStageLayout(STAGES[1], 0);
+  const pd = L.pads[0];
+  const out = { x: 0, z: 0, link: 9 };
+  const up = createFlow();
+  updateFlow(L, up, pd.lx, pd.lz, 1);
+  // 부양구 중심에서 조금 떨어진 같은 칸 안 점
+  assert.ok(flowDir(L, up, pd.x + 0.1, pd.z + 0.1, out));
+  assert.equal(out.link, 0);
+  assert.ok(Math.abs(out.x + Math.SQRT1_2) < 1e-6 && Math.abs(out.z + Math.SQRT1_2) < 1e-6, `방향 ${out.x}, ${out.z}`);
+  const down = createFlow();
+  updateFlow(L, down, pd.x, pd.z, 1);
+  flowDir(L, down, pd.lx, pd.lz, out);
+  assert.equal(out.link, -1);
+});
+
+test('할당: 연결 간선이 있는 흐름장 갱신과 flowDir가 힙을 늘리지 않는다', () => {
+  const L = buildStageLayout(STAGES[1], 0);
+  const flow = createFlow();
+  const rng = createRng(4);
+  const out = { x: 0, z: 0, link: -1 };
+  const pts = [];
+  for (let i = 0; i < 64; i++) pts.push([rng.range(-60, 60), rng.range(-60, 60)]);
+  const work = (n) => {
+    for (let i = 0; i < n; i++) {
+      resetFlow(flow);
+      updateFlow(L, flow, pts[i % 64][0], pts[i % 64][1], 1);
+      for (let k = 0; k < 20; k++) flowDir(L, flow, pts[(i + k) % 64][0], pts[(i + k) % 64][1], out);
+    }
+  };
+  work(200);
+  const before = process.memoryUsage().heapUsed;
+  work(2000);
+  const grown = process.memoryUsage().heapUsed - before;
+  assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
+});
+
+test('검증기 규칙 9, 10: 탑마다 부양구가 있고 부양구 모양이 깨지면 걸린다', () => {
+  const L = buildStageLayout(STAGES[1], 0);
+  assert.deepEqual(validateLayout(L), []);
+  // 부양구를 모두 빼면 탑에 부양구가 없다
+  const none = { ...L, pads: [], navLinks: new Uint16Array(0), stats: {} };
+  assert.ok(validateLayout(none).some((m) => m.includes('부양구가 없음')));
+  // 착지점을 가파른 칸 위로 옮기면 모양 규칙에 걸린다
+  const t = L.towers[0];
+  const bad = { ...L, pads: L.pads.map((pd, i) => (i === L.pads.length - 1 ? { ...pd, lx: t.x + t.r + 3, lz: t.z } : pd)), stats: {} };
+  assert.ok(validateLayout(bad).some((m) => m.startsWith('부양구 ')), '모양 위반');
 });

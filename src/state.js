@@ -1,7 +1,7 @@
 // 공유 상태 생성 함수와 fx 기록. 순수 모듈.
 import {
   ENEMY_CAP, ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DROP_CAP, FX_CAP,
-  PHASE, XP_BASE, BEACON_RADIUS,
+  PHASE, XP_BASE, BEACON_RADIUS, CAMERA_DIST, PAD_MAX,
 } from './constants.js';
 import { createRng } from './rng.js';
 import { createPool, releaseAll } from './pool.js';
@@ -50,6 +50,8 @@ export function createPlayer() {
     railStacks: 0, railShotCrit: false, hungerStacks: 0, hungerT: 0, stormHits: 0, ashBuffT: 0, thornsT: 0,
     fireShotCount: 0, hurtFlashT: 0,
     coyoteT: 0, sliding: false,
+    // 부양구 비행(수직 설계 2장). flightDur가 0보다 크면 비행 중이다. padIdx는 지금 서 있는 부양구(없으면 -1).
+    flightT: 0, flightDur: 0, flightPad: -1, flightX0: 0, flightY0: 0, flightZ0: 0, padIdx: -1, fallTop: 0,
   };
 }
 
@@ -75,6 +77,7 @@ export function createEnemy(index) {
     beams: [createBeam(), createBeam()],
     orbAngle: 0,
     stuckT: 0, stuckX: 0, stuckZ: 0, stuckN: 0, fallV: 0, losT: 0,
+    flightT: 0, flightPad: -1, flightX0: 0, flightY0: 0, flightZ0: 0,
   };
 }
 
@@ -154,9 +157,11 @@ export function createRunState({ tier, seed, input, mode }) {
     stageKills: 0, totalKills: 0,
     player: createPlayer(),
     nav: createFlowState(),
+    padCd: new Float32Array(PAD_MAX),   // 부양구마다 적이 다시 솟을 수 있게 되기까지 남은 시간(배치는 공유되므로 run에 둔다)
     camera: {
       yaw: 0, pitch: 0.14, halfFovH: 0.8, halfFovV: 0.52, reach: 1,
       autoLook: true, autoTilt: 0, manualT: 0,
+      dist: CAMERA_DIST, wantDist: CAMERA_DIST, dipT: 0,
       pose: { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 },
     },
     enemies, aliveCount: 0,

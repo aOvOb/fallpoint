@@ -3,7 +3,10 @@
 // 높이와 가파른 칸 조회는 Layout 자료(heights, steep)를 직접 읽는다.
 // 길찾기 격자는 64 x 64칸(칸 2.5 m)이고, 높이 격자 2 x 2칸이 한 칸이다.
 // 배치에 navEdges가 없으면(손으로 만든 평면 시험용 배치) 모든 함수가 평지처럼 동작한다.
+// 연결 간선(부양구, 수직 설계 3장): layout.navLinks는 Uint16Array이고 항목 셋이 한 연결이다(출발 칸, 도착 칸, 비용).
+// 연결 i는 layout.pads[i]와 짝이다. 위로만 가는 한 방향 연결이라 출발 칸의 거리만 줄인다.
 import { PLAY_HALF, NAV_RES, NAV_REFRESH } from './constants.js';
+import { segPointDist2 } from './mathx.js';
 
 const N = NAV_RES;
 const COUNT = N * N;
@@ -18,6 +21,8 @@ const DROP_OK = 0.5;              // 이만큼 낮아지는 길은 가파른 면
 const UPHILL_EPS = 0.02;
 const STRAIGHT_STEP = 1.25;
 const STRAIGHT_MAX = 12;
+const STRAIGHT_BODY = 0.8;        // 직진 선이 소품 원기둥에서 이만큼(몸 반지름 + 여유) 더 떨어져야 한다
+const NO_LINKS = new Uint16Array(0);
 const BLOCK_PAD = 0.9;            // 소품 둘레 이만큼은 길찾기가 피한다
 // 8방향: 동, 남동, 남, 남서, 서, 북서, 북, 북동 (+x, +z 기준)
 const DX = [1, 1, 0, -1, -1, -1, 0, 1];
@@ -218,6 +223,8 @@ function solve(layout, flow, seed) {
   const q = flow.queue;
   const inq = flow.inq;
   const edges = layout.navEdges;
+  const links = layout.navLinks === undefined ? NO_LINKS : layout.navLinks;
+  const linkLen = links.length;
   dist.fill(INF);
   inq.fill(0);
   let head = 0;
@@ -236,6 +243,21 @@ function solve(layout, flow, seed) {
     const du = dist[u];
     const ux = u % N;
     const uz = Math.floor(u / N);
+    // 도착 칸이 u인 연결의 출발 칸 거리를 줄인다
+    for (let li = 0; li < linkLen; li += 3) {
+      if (links[li + 1] !== u) continue;
+      const from = links[li];
+      const lnd = du + links[li + 2];
+      if (lnd < dist[from]) {
+        dist[from] = lnd;
+        if (inq[from] === 0) {
+          inq[from] = 1;
+          q[tail] = from;
+          tail = tail + 1 === COUNT ? 0 : tail + 1;
+          size++;
+        }
+      }
+    }
     for (let k = 0; k < 8; k++) {
       // u의 k방향 이웃 p가 u로 오는 간선(반대 방향 비트)을 가지고 있으면 p의 거리를 줄인다
       const px = ux + DX[k];
@@ -283,8 +305,10 @@ export function flowDist(layout, flow, x, z) {
 }
 
 // 다음 칸 중심으로 가는 방향(단위 벡터)을 out에 쓴다. 이미 목표 칸이거나 길이 없으면 false.
+// out.link는 연결 간선(부양구)을 타라는 뜻이면 연결 번호, 아니면 -1이다. 연결이 이웃 칸보다 가까우면 부양구 중심 쪽 방향을 준다.
 export function flowDir(layout, flow, x, z, out) {
   // @hot
+  out.link = -1;
   if (!hasNav(layout) || flow.cell < 0 || flow.edges !== layout.navEdges) return false;
   const c = cellOf(x, z);
   const dist = flow.dist;
@@ -301,6 +325,27 @@ export function flowDir(layout, flow, x, z, out) {
     const b = (cz + DZ[k]) * N + cx + DX[k];
     const v = dist[b] + COST[k];
     if (v < bestV) { bestV = v; best = b; bestK = k; }
+  }
+  // 이 칸에서 출발하는 연결이 걷는 길보다 가까우면 부양구 중심으로 간다
+  const links = layout.navLinks;
+  if (links !== undefined) {
+    let li = -1;
+    let lv = INF * 2;
+    for (let i = 0; i < links.length; i += 3) {
+      if (links[i] !== c) continue;
+      const v = dist[links[i + 1]] + links[i + 2];
+      if (v < lv) { lv = v; li = i / 3; }
+    }
+    if (li >= 0 && lv <= here && (best < 0 || lv < bestV)) {
+      const pad = layout.pads[li];
+      const px = pad.x - x;
+      const pz = pad.z - z;
+      const pl = Math.sqrt(px * px + pz * pz);
+      out.x = pl > 1e-4 ? px / pl : 0;
+      out.z = pl > 1e-4 ? pz / pl : 0;
+      out.link = li;
+      return true;
+    }
   }
   if (best < 0 || dist[best] >= here) return false;
   // 대각선 이동이 걷지 못하는 칸의 모서리를 스치면, 걷는 쪽 직각 이웃 칸을 먼저 거친다
@@ -357,6 +402,14 @@ export function straightWalkable(layout, ax, az, bx, bz) {
     const h = groundAt(layout, x, z);
     if (layout.steep[steepIdx(layout, x, z)] !== 0 && h > prev + UPHILL_EPS) return false;
     prev = h;
+  }
+  // 소품 원기둥이 직진 선을 막으면 직진이 아니다. 막은 채 직진을 허용하면 소품에 밀려나며 흐름장 길과 번갈아 왕복한다.
+  const cols = layout.colliders;
+  const ex = ax + (dx / len) * reach;
+  const ez = az + (dz / len) * reach;
+  for (let i = 0; i < layout.colliderCount; i++) {
+    const r = cols[i * 3 + 2] + STRAIGHT_BODY;
+    if (segPointDist2(ax, az, ex, ez, cols[i * 3], cols[i * 3 + 1]) < r * r) return false;
   }
   return true;
   // @endhot
