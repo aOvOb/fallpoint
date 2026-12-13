@@ -23,8 +23,9 @@ const TAG_MS_TOP = 3000;        // 전설과 세트
 const TOAST_MS = 1600;
 const LEVELUP_MS = 1800;
 const HINT_MS = 6000;
+const HINT_MS_LONG = 9000;      // 줄이 여럿인 조작 안내
 const HINTS = Object.freeze({
-  controls: '왼쪽을 끌어 이동하고, 오른쪽을 끌어 시점을 돌린다. 가까운 적은 자동으로 조준한다.',
+  controls: '왼쪽을 끌어 이동하고, 오른쪽을 끌어 시점을 돌린다. 가까운 적은 자동으로 조준한다.\n파쇄탄: 조준한 적에게 폭발탄을 쏜다.\n궤도 낙하: 조준한 곳에 빛기둥을 내려꽂고 적을 기절시킨다.',
   chest: '상자 앞에서 상호작용을 누르면 섬광을 써서 연다.',
   beacon: '비컨 둘레 안에서 충전한다. 충전과 보스 처치를 끝내면 스테이지가 끝난다.',
 });
@@ -69,8 +70,8 @@ const CSS = `
 .fp-hud-dn.fp-s3{color:#ff7070}
 .fp-hud-tags{position:absolute;left:calc(8px + env(safe-area-inset-left));top:44%;display:flex;flex-direction:column;gap:4px;align-items:flex-start;max-width:56vw}
 .fp-hud-tag{padding:3px 10px;border-radius:8px;background:rgba(10,14,24,.7);border-left:4px solid #fff;font-size:13px}
-.fp-hud-banner{position:absolute;left:50%;transform:translateX(-50%);width:min(86vw,420px);text-align:center}
-.fp-hud-hint{top:24%;padding:8px 12px;border-radius:10px;background:rgba(10,14,24,.7);font-size:13px;font-weight:500}
+.fp-hud-banner{position:absolute;z-index:4;left:50%;transform:translateX(-50%);width:min(86vw,420px);text-align:center}
+.fp-hud-hint{top:24%;padding:8px 12px;border-radius:10px;background:rgba(10,14,24,.7);font-size:13px;font-weight:500;white-space:pre-line}
 .fp-hud-toast{top:34%;font-size:15px}
 .fp-hud-lvup{top:30%;font-size:22px;font-weight:800;color:#ffe14d}
 .fp-hud.fp-land .fp-hud-hint{top:20%}
@@ -844,7 +845,7 @@ export function createHud(root, inputCtl, engine) {
     showHint(key) {
       const text = HINTS[key];
       if (!text) return;
-      hintEnd = performance.now() + HINT_MS;
+      hintEnd = performance.now() + (key === 'controls' ? HINT_MS_LONG : HINT_MS);
       writeBanner(hintBox, text);
     },
   };
