@@ -27,7 +27,7 @@ test('배치 규격과 높이 범위', () => {
     for (let iz = 0; iz <= 128; iz++) {
       for (let ix = 0; ix <= 128; ix++) {
         const h = L.heights[iz * 129 + ix];
-        assert.ok(h >= 0 && h <= Math.max(STAGES[i].maxHeight + 6, 12), `h=${h}`);
+        assert.ok(h >= 0 && h <= Math.max(STAGES[i].maxHeight + 6, 12, L.wallHeight), `h=${h}`);
         if (Math.abs(-80 + ix * 1.25) <= PLAY_HALF && Math.abs(-80 + iz * 1.25) <= PLAY_HALF) {
           assert.ok(h <= STAGES[i].maxHeight + 1e-6);
           if (h > max) max = h;
@@ -38,14 +38,15 @@ test('배치 규격과 높이 범위', () => {
   }
 });
 
-test('가장자리 벽은 max(12, maxHeight + 6)', () => {
+test('가장자리 벽은 max(12, 경계 10 m 안 지면 최고점 + 6)', () => {
   for (let i = 0; i < STAGES.length; i++) {
     const L = layouts[i];
-    const wall = Math.max(12, STAGES[i].maxHeight + 6);
+    const wall = L.wallHeight;
+    assert.ok(wall >= 12);
+    assert.ok(wall <= STAGES[i].maxHeight + 6);
     assert.equal(heightAt(L, 78, 0), wall);
     assert.equal(heightAt(L, 0, -80), wall);
     assert.equal(heightAt(L, -200, 200), wall);
-    assert.ok(wall > STAGES[i].maxHeight);
   }
 });
 

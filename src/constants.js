@@ -115,6 +115,7 @@ export const GRID_RES = 128;
 // 지형(지형 설계서 7.1)
 export const TIER_H = 3.5;          // 한 단 높이
 export const STEP_H = 1.75;         // 징검 단
+export const FLOOR_H = 7;           // 한 층 높이(수직 설계 1장). 모든 높이는 TIER_H의 배수다
 export const SLOPE_WALK_MAX = 1.0;  // 이보다 가파른 칸은 오르막으로 못 들어간다
 export const AIR_LEDGE = 0.3;       // 공중에서 넘을 수 있는 턱
 export const SLIDE_SPEED = 9;       // 가파른 면 위 미끄러짐 속도
