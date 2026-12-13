@@ -116,7 +116,8 @@ sim, autopilot
 stage
 bosses
 spawner
-player, enemies, effects
+effects
+player, enemies
 combat
 runlogic, inventory
 modes, camera
