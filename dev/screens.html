@@ -168,7 +168,7 @@ const STEPS = [
     let ret = 0;
     screens.showStageResult(run, { onEquip: noop, onContinue: noop, onReturn() { ret++; } });
     check('완주 제목', has('원정 완주'));
-    check('완주 정산 예고', has('거점으로 돌아가면 정산합니다') && has('완주 골드') && has('+500'));
+    check('완주 정산 예고', has('완주 정산') && !has('돌아가면 정산') && has('완주 골드') && has('+500'));
     check('완주는 장착 진입점 없음', document.querySelectorAll('.fps-mainc [role=button]').length === 0);
     check('완주는 단추 하나', document.querySelectorAll('.fps-foot button').length === 1 && has('거점으로'));
     clickText('거점으로');

@@ -296,10 +296,10 @@ export function createScreens(root, app) {
       for (let i = 0; i < report.rewards.length; i++) side.appendChild(rewardBanner(report.rewards[i]));
     }
 
-    // 완주: 정산 예고. 아니면 다음 깊이 정보
+    // 완주: 정산 내역(완주는 결과 진입 전에 정산을 끝냈다). 아니면 다음 깊이 정보
     if (isFinal) {
       const c = el('div', 'fps-card');
-      c.appendChild(el('div', 'fps-h2', '거점으로 돌아가면 정산합니다'));
+      c.appendChild(el('div', 'fps-h2', '완주 정산'));
       c.appendChild(kv('남은 섬광 환전', fmt(run.flux), 'fps-gold'));
       if (mode.hasClearReward) {
         c.appendChild(kv('완주 골드', '+' + fmt(RUN_CLEAR_GOLD * run.tier), 'fps-gold'));
