@@ -21,6 +21,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script type="module">
 // 쓰는 법: /dev/hud.html?mode=normal 또는 ?mode=infinite(깊이 7). 가짜 run으로 HUD를 그린다.
+// ?crowd=1 이면 비컨과 상자 여러 개가 뒤쪽에 몰린 장면을 계속 두고, 프레임마다 겹침을 검사한다.
 import { createEngine } from '../src/engine.js';
 import { createInput } from '../src/input.js';
 import { createHud } from '../src/hud.js';
@@ -39,6 +40,7 @@ function check(name, cond) { if (!cond) errors.push('selfcheck 실패: ' + name)
 
 const params = new URLSearchParams(location.search);
 const modeId = params.get('mode') === 'infinite' ? 'infinite' : 'normal';
+const keepCrowd = params.get('crowd') === '1';
 
 const engine = createEngine(document.getElementById('gl'));
 const scene = new THREE.Scene();
@@ -98,6 +100,55 @@ function layoutNow() {
 
 function root() { return document.getElementById('hud'); }
 
+// 보이는 방향 표시끼리, 그리고 단추 묶음과 겹치는지 실제 사각형으로 본다. 겹침 설명 문자열 또는 ''을 돌려준다.
+function fmtRect(o) { const r = o.r; return o.name + '[' + Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.right) + ',' + Math.round(r.bottom) + ']'; }
+function markerOverlaps() {
+  const mk = document.querySelectorAll('.fp-hud-mk:not([hidden])');
+  const rects = [];
+  for (let i = 0; i < mk.length; i++) rects.push({ name: mk[i].textContent, r: mk[i].getBoundingClientRect(), marker: true });
+  const names = ['skillA', 'skillB', 'dash', 'jump', 'interact'];
+  const obs = [];
+  for (let i = 0; i < names.length; i++) {
+    const b = ctl.buttons[names[i]];
+    if (b.hidden) continue;
+    obs.push({ name: '단추 ' + names[i], r: b.getBoundingClientRect() });
+  }
+  const eps = 0.5;
+  const hit = (a, b) => a.r.left < b.r.right - eps && b.r.left < a.r.right - eps && a.r.top < b.r.bottom - eps && b.r.top < a.r.bottom - eps;
+  const out = [];
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) if (hit(rects[i], rects[j])) out.push(fmtRect(rects[i]) + ' x ' + fmtRect(rects[j]));
+    for (let j = 0; j < obs.length; j++) if (hit(rects[i], obs[j])) out.push(rects[i].name + '[' + Math.round(rects[i].r.left) + ',' + Math.round(rects[i].r.top) + ',' + Math.round(rects[i].r.right) + ',' + Math.round(rects[i].r.bottom) + '] x ' + obs[j].name + '[' + Math.round(obs[j].r.left) + ',' + Math.round(obs[j].r.top) + ',' + Math.round(obs[j].r.right) + ',' + Math.round(obs[j].r.bottom) + ']');
+  }
+  return out.join(', ');
+}
+
+// 비컨과 상자를 카메라 뒤쪽(카메라 위치 쪽)에 몰아 둔다. 비컨 70m, 상자 14, 17, 21, 26, 33m.
+function setCrowd() {
+  const ca = Math.cos(0.3);
+  const sa = Math.sin(0.3);
+  run.beacon.x = ca * 70; run.beacon.z = sa * 70;
+  const ds = [17, 14, 26, 21, 33];
+  for (let i = 0; i < 4; i++) run.interactables[i].used = true; // 기본 상자 끄기
+  for (let i = 0; i < ds.length; i++) {
+    const it = run.interactables[4 + i];
+    it.active = true; it.kind = i % 2 === 0 ? 'small' : 'large'; it.used = false; it.y = 0; it.cost = 30;
+    it.x = ca * ds[i] - sa * (i - 2) * 4; it.z = sa * ds[i] + ca * (i - 2) * 4;
+  }
+}
+function restoreScene() {
+  run.beacon.x = 30; run.beacon.z = -20;
+  for (let i = 0; i < 4; i++) {
+    const it = run.interactables[i];
+    it.used = false;
+    it.x = Math.cos(i * 1.6) * 25; it.z = Math.sin(i * 1.6) * 25;
+  }
+  for (let i = 4; i < 9; i++) run.interactables[i].active = false;
+}
+function chestArrowCount() {
+  return document.querySelectorAll('.fp-hud-mk.fp-chest:not([hidden])').length;
+}
+
 function selfCheck() {
   layoutNow();
   setPose(0.3);
@@ -132,7 +183,7 @@ function selfCheck() {
   check('상호작용 단추 다시 보임', ctl.buttons.interact.hidden === false);
   check('대기시간 덮개 3개', document.querySelectorAll('.fp-cd:not([hidden])').length === 3);
   const markers = document.querySelectorAll('.fp-hud-mk:not([hidden])');
-  check('방향 표시 비컨과 상자 3개', markers.length === 4);
+  check('방향 표시 비컨과 상자 2개 이상', markers.length >= 3 && markers.length <= 4);
 
   // 3. 풀 상한
   for (let i = 0; i < 100; i++) pushFx(run, FX.DMG_NUM, (i % 7) - 3, 1, (i % 5) - 2, 1000 * (i + 1) * 13.7, i % 4, 0, null);
@@ -155,11 +206,41 @@ function selfCheck() {
   hud.update(run, null);
   check('이름표 4개 이하', document.querySelectorAll('.fp-hud-tag:not([hidden])').length === 4);
   check('요소 수 불변', root().getElementsByTagName('*').length === nBefore);
+  check('기본 장면 표시 겹침 없음(' + markerOverlaps() + ')', markerOverlaps() === '');
+
+  // 4. 뒤쪽에 몰린 표시. 비컨이 가려지지 않고, 겹치지 않고, 화면 밖 상자는 2개 이하다.
+  setCrowd();
+  setPose(0.3);
+  hud.update(run, null);
+  const mk = document.querySelectorAll('.fp-hud-mk:not([hidden])');
+  check('몰린 장면 비컨 1개와 화면 밖 상자 2개(' + mk.length + ')', mk.length === 3);
+  check('몰린 장면 겹침 없음(' + markerOverlaps() + ')', markerOverlaps() === '');
+  check('비컨이 맨 위 층', getComputedStyle(document.querySelector('.fp-hud-mk.fp-beacon')).zIndex === '2');
+  let far = 0;
+  const all = document.querySelectorAll('.fp-hud-mk.fp-chest:not([hidden])');
+  for (let i = 0; i < all.length; i++) if (all[i].firstChild.textContent === '▶') far++;
+  check('화면 밖 상자 표시 2개 이하(' + far + ')', far <= 2);
+  // 상호작용 단추가 보이든 숨든 겹치지 않는다.
+  run.prompt.active = false;
+  hud.update(run, null);
+  check('단추 숨김 몰린 장면 겹침 없음(' + markerOverlaps() + ')', markerOverlaps() === '');
+  run.prompt.active = true;
+  hud.update(run, null);
+  // 카메라를 돌리며 여러 각도에서 본다.
+  for (let k = 0; k < 40; k++) {
+    setPose(0.3 + k * 0.16);
+    hud.update(run, null);
+    const ov = markerOverlaps();
+    if (ov) { check('각도 ' + k + ' 겹침 없음(' + ov + ')', false); break; }
+  }
+  if (!keepCrowd) { restoreScene(); setPose(0.3); hud.update(run, null); }
   check('안내 글', root().textContent.indexOf('자동으로 조준') >= 0);
   check('레벨업 글', root().textContent.indexOf('레벨 업') >= 0);
 }
 window.addEventListener('resize', layoutNow);
 try { selfCheck(); } catch (e) { errors.push('selfcheck 예외: ' + e.message); }
+if (keepCrowd) setCrowd();
+let crowdBad = false;
 
 // 화면 확인용으로 한 번 더 상태를 채운다. 이름표와 피해 숫자는 시간이 지나면 사라진다.
 let t = 0;

@@ -8,6 +8,13 @@ import { itemName } from './items.js';
 const MARKER_CAP = 12;          // 방향 표시 요소 풀(비컨 1 + 상자 11)
 const TAG_CAP = 4;              // 줍기 이름표 풀
 const CHEST_RANGE2 = 40 * 40;   // 닫힌 상자 표시 거리(m) 제곱
+const MARKER_FAR_MAX = 2;       // 화면 밖(가장자리) 상자 표시 최대 개수
+const MK_HH = 12;               // 방향 표시 높이의 절반(px)
+const MK_BASE_W = 44;           // 표시 너비 어림: 안쪽 여백, 테두리, 아이콘, 간격
+const MK_CHAR_W = 8;            // 글자 하나당 너비 어림(한글 12px 글꼴 기준)
+const OB_BUTTONS = Object.freeze(['skillA', 'skillB', 'dash', 'jump', 'interact']);
+const OB_CAP = 8;
+const OB_PAD = 2;               // 단추 둘레 여백(px)
 const DMG_LIFE = 800;           // 피해 숫자 수명(ms)
 const DMG_RISE = 46;            // 피해 숫자가 떠오르는 높이(px)
 const TAG_MS = 2000;
@@ -51,7 +58,7 @@ const CSS = `
 .fp-hud.fp-land .fp-hud-tl{width:min(30vw,190px)}
 .fp-hud.fp-land .fp-hud-mid{top:calc(8px + env(safe-area-inset-top))}
 .fp-hud-mk{position:absolute;left:0;top:0;display:flex;align-items:center;gap:4px;padding:2px 8px;border-radius:12px;background:rgba(10,14,24,.6);border:1px solid rgba(255,255,255,.35);font-size:12px;white-space:nowrap;will-change:transform}
-.fp-hud-mk.fp-beacon{color:#2ee6c8;border-color:#2ee6c8}
+.fp-hud-mk.fp-beacon{color:#2ee6c8;border-color:#2ee6c8;z-index:2}
 .fp-hud-mk.fp-chest{color:#ffd84d;border-color:#ffd84d}
 .fp-hud-ic{display:inline-block;width:14px;text-align:center}
 .fp-hud-dn{position:absolute;left:0;top:0;font-weight:800;font-size:18px;white-space:nowrap;will-change:transform}
@@ -206,6 +213,39 @@ export function createHud(root, inputCtl, engine) {
     mkEl[i] = m; mkIcon[i] = ic; mkLabel[i] = lb;
     mkX[i] = -1; mkY[i] = -1; mkRot[i] = 0; mkDist[i] = -1; mkKind[i] = -1; mkArrow[i] = -1;
   }
+  // 방향 표시 자리 계산 작업 배열(프레임마다 새로 만들지 않는다)
+  const mkNK = new Array(MARKER_CAP);      // 이번 프레임 종류
+  const mkND = new Array(MARKER_CAP);      // 이번 프레임 거리(m)
+  const mkD2 = new Array(MARKER_CAP);      // 거리 제곱(정렬용)
+  const mkNX = new Array(MARKER_CAP);
+  const mkNY = new Array(MARKER_CAP);
+  const mkNDeg = new Array(MARKER_CAP);
+  const mkHW = new Array(MARKER_CAP);      // 너비의 절반 어림값
+  const mkSide = new Array(MARKER_CAP);    // 0 안쪽(위로 비킴), 1 좌우 가장자리(세로로), 2 위아래 가장자리(가로로)
+  const mkClamped = new Array(MARKER_CAP);
+  const mkOn = new Array(MARKER_CAP);
+  const mkDir = new Array(MARKER_CAP);     // 직전 프레임에 비킨 방향(+1, -1, 0은 없음)
+  const mkOrd = new Array(MARKER_CAP);
+  const mkPlaced = new Array(MARKER_CAP);
+  for (let i = 0; i < MARKER_CAP; i++) {
+    mkNK[i] = 0; mkND[i] = 0; mkD2[i] = 0; mkNX[i] = 0; mkNY[i] = 0; mkNDeg[i] = 0; mkHW[i] = 30;
+    mkSide[i] = 0; mkClamped[i] = 0; mkOn[i] = 0; mkDir[i] = 0; mkOrd[i] = 0; mkPlaced[i] = 0;
+  }
+  let mkPn = 0;
+  let hitX = 0;
+  let hitY = 0;
+  let hitW = 0;
+  let hitH = 0;
+  let slX = 0;
+  let slY = 0;
+  // 오른쪽 아래 단추 묶음 장애물(중심과 반쪽 크기). 크기가 바뀔 때만 잰다.
+  const obX = new Array(OB_CAP);
+  const obY = new Array(OB_CAP);
+  const obHW = new Array(OB_CAP);
+  const obHH = new Array(OB_CAP);
+  for (let i = 0; i < OB_CAP; i++) { obX[i] = 0; obY[i] = 0; obHW[i] = 0; obHH[i] = 0; }
+  let obN = 0;
+  let obDirty = true;
 
   // 피해 숫자 풀
   const dnEl = new Array(DMG_NUMBER_CAP);
@@ -284,7 +324,7 @@ export function createHud(root, inputCtl, engine) {
   let insL = 0;
   let landscape = false;
   const scr = { sx: 0, sy: 0, behind: false };
-  const mkPos = { x: 0, y: 0, clamped: false, deg: 0 };
+  const mkPos = { x: 0, y: 0, clamped: false, side: 0, deg: 0, l: 0, r: 0, t: 0, b: 0 };
 
   bossBox.hidden = true;
   chargeBox.hidden = true;
@@ -300,6 +340,7 @@ export function createHud(root, inputCtl, engine) {
     insR = parseFloat(cs.paddingRight) || 0;
     insB = parseFloat(cs.paddingBottom) || 0;
     insL = parseFloat(cs.paddingLeft) || 0;
+    obDirty = true;
   }
   readInsets();
   if (engine && engine.onResize) engine.onResize(readInsets);
@@ -388,10 +429,11 @@ export function createHud(root, inputCtl, engine) {
     const left = 50 + insL;
     const right = width - 50 - insR;
     const top = (landscape ? 92 : 130) + insT;
-    let bottom = height - 24 - insB;
+    const bottom = height - 24 - insB;
     const inside = !scr.behind && scr.sx >= left && scr.sx <= right && scr.sy >= top && scr.sy <= bottom;
     let x = scr.sx;
     let y = scr.sy;
+    let side = 0;
     if (!inside) {
       let t = 1e9;
       if (dx > 0.001) t = Math.min(t, (right - cx) / dx);
@@ -400,40 +442,138 @@ export function createHud(root, inputCtl, engine) {
       else if (dy < -0.001) t = Math.min(t, (top - cy) / dy);
       x = cx + dx * t;
       y = cy + dy * t;
+      side = x <= left + 0.5 || x >= right - 0.5 ? 1 : 2;
     }
-    // 오른쪽 아래 단추 묶음 위쪽으로 비킨다.
-    bottom = height - 270 - insB;
-    if (x > width - 200 - insR && y > bottom) y = bottom;
     mkPos.x = Math.round(x);
     mkPos.y = Math.round(y);
     mkPos.clamped = !inside;
+    mkPos.side = side;
     mkPos.deg = Math.round(Math.atan2(dy, dx) * 57.29578);
+    mkPos.l = left;
+    mkPos.r = right;
+    mkPos.t = top;
+    mkPos.b = bottom;
+  }
+
+  // 단추 묶음 사각형을 잰다. 크기가 바뀌거나 상호작용 단추가 나타나고 사라질 때만 부른다.
+  function measureObstacles() {
+    obN = 0;
+    if (!inputCtl || !inputCtl.buttons) return;
+    for (let i = 0; i < OB_BUTTONS.length && obN < OB_CAP; i++) {
+      const b = inputCtl.buttons[OB_BUTTONS[i]];
+      if (!b || b.hidden) continue;
+      const r = b.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      obX[obN] = (r.left + r.right) * 0.5;
+      obY[obN] = (r.top + r.bottom) * 0.5;
+      obHW[obN] = r.width * 0.5 + OB_PAD;
+      obHH[obN] = r.height * 0.5 + OB_PAD;
+      obN++;
+    }
+  }
+
+  // (x, y)에 너비 절반 hw인 표시를 놓았을 때 겹치는 것(단추 묶음, 먼저 놓인 표시)을 찾아 hit* 에 담는다.
+  function findHit(x, y, hw) {
+    for (let k = 0; k < obN; k++) {
+      if (Math.abs(x - obX[k]) < hw + obHW[k] && Math.abs(y - obY[k]) < MK_HH + obHH[k]) {
+        hitX = obX[k]; hitY = obY[k]; hitW = obHW[k]; hitH = obHH[k];
+        return true;
+      }
+    }
+    for (let k = 0; k < mkPn; k++) {
+      const s = mkPlaced[k];
+      if (Math.abs(x - mkNX[s]) < hw + mkHW[s] && Math.abs(y - mkNY[s]) < MK_HH + MK_HH) {
+        hitX = mkNX[s]; hitY = mkNY[s]; hitW = mkHW[s]; hitH = MK_HH;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 슬롯 i를 한 방향(d)으로만 밀어 겹침이 없어지는 자리를 slX, slY에 담는다. 범위를 벗어나면 false.
+  function slide(i, vertical, d) {
+    const hw = mkHW[i];
+    const lo = vertical ? mkPos.t : mkPos.l;
+    const hi = vertical ? mkPos.b : mkPos.r;
+    let x = mkNX[i];
+    let y = mkNY[i];
+    for (let iter = 0; iter < 16; iter++) {
+      if (!findHit(x, y, hw)) { slX = x; slY = y; return true; }
+      if (vertical) y = hitY + d * (hitH + MK_HH + 1);
+      else x = hitX + d * (hitW + hw + 1);
+      const v = vertical ? y : x;
+      if (v < lo || v > hi) return false;
+    }
+    return false;
+  }
+
+  // 슬롯 i의 표시를 먼저 놓인 표시와 단추 묶음에서 비킨다.
+  // 가장자리 표시는 가장자리를 따라, 안쪽 표시는 위로 비킨다. 직전 프레임에 비킨 방향을 먼저 시도한다.
+  // 그 방향과 반대 방향 모두 자리가 없으면(작은 가로 화면) 화면 가운데 쪽 옆으로 비킨다.
+  function resolveMarker(i) {
+    const hw = mkHW[i];
+    if (!findHit(mkNX[i], mkNY[i], hw)) { mkDir[i] = 0; return; }
+    const vertical = mkSide[i] !== 2;
+    let d = mkDir[i];
+    if (d === 0) d = vertical ? -1 : (mkNX[i] < width * 0.5 ? 1 : -1);
+    let ok = slide(i, vertical, d);
+    if (!ok) { d = -d; ok = slide(i, vertical, d); }
+    if (!ok) {
+      const toCenter = mkNX[i] < width * 0.5 ? 1 : -1;
+      ok = slide(i, !vertical, vertical ? toCenter : -1);
+      if (!ok) ok = slide(i, !vertical, vertical ? -toCenter : 1);
+    }
+    mkDir[i] = d;
+    if (ok) { mkNX[i] = Math.round(slX); mkNY[i] = Math.round(slY); }
   }
 
 // @hot
+  // 위치만 계산해 작업 배열에 넣는다. DOM 쓰기는 updateMarkers 끝에서 한다.
   function showMarker(i, kind, wx, wy, wz, px, pz) {
     const ddx = wx - px;
     const ddz = wz - pz;
-    const dist = Math.round(Math.sqrt(ddx * ddx + ddz * ddz));
+    const d2 = ddx * ddx + ddz * ddz;
+    const dist = Math.round(Math.sqrt(d2));
+    let digits = 1;
+    for (let v = dist; v >= 10; v = (v / 10) | 0) digits++;
+    placeMarker(wx, wy, wz);
+    mkNK[i] = kind;
+    mkND[i] = dist;
+    mkD2[i] = d2;
+    mkHW[i] = (MK_BASE_W + (4 + digits) * MK_CHAR_W) * 0.5; // 글자 수는 '상자 ' 3 + 숫자 + 'm' 1
+    mkNX[i] = mkPos.x;
+    mkNY[i] = mkPos.y;
+    mkNDeg[i] = mkPos.deg;
+    mkSide[i] = mkPos.side;
+    mkClamped[i] = mkPos.clamped ? 1 : 0;
+    mkOn[i] = 1;
+  }
+
+  function writeMarkerSlot(i) {
     if (mkEl[i].hidden) mkEl[i].hidden = false;
+    const kind = mkNK[i];
+    const dist = mkND[i];
     if (mkKind[i] !== kind) { mkKind[i] = kind; setMarkerKind(i, kind); mkDist[i] = -1; }
     if (mkDist[i] !== dist) { mkDist[i] = dist; writeMarker(i, kind, dist); }
-    placeMarker(wx, wy, wz);
-    const arrow = mkPos.clamped ? 1 : 0;
+    const arrow = mkClamped[i];
     if (mkArrow[i] !== arrow) { mkArrow[i] = arrow; setMarkerIcon(i, arrow === 1); if (arrow === 0) mkRot[i] = 0; }
-    if (arrow === 1 && mkRot[i] !== mkPos.deg) { mkRot[i] = mkPos.deg; writeMarkerRot(i, mkPos.deg); }
-    if (mkX[i] !== mkPos.x || mkY[i] !== mkPos.y) {
-      mkX[i] = mkPos.x; mkY[i] = mkPos.y;
-      writeMarkerPos(i, mkPos.x, mkPos.y);
+    if (arrow === 1 && mkRot[i] !== mkNDeg[i]) { mkRot[i] = mkNDeg[i]; writeMarkerRot(i, mkNDeg[i]); }
+    if (mkX[i] !== mkNX[i] || mkY[i] !== mkNY[i]) {
+      mkX[i] = mkNX[i]; mkY[i] = mkNY[i];
+      writeMarkerPos(i, mkNX[i], mkNY[i]);
     }
   }
 
   function updateMarkers(run) {
+    if (obDirty) { obDirty = false; measureObstacles(); }
     const p = run.player;
     let n = 0;
+    let nc = 0;
+    let hasBeacon = false;
     const bc = run.beacon;
     if (run.phase !== PHASE.DEAD) {
       showMarker(n, 0, bc.x, bc.y + 2, bc.z, p.x, p.z);
+      hasBeacon = true;
       n++;
     }
     const list = run.interactables;
@@ -445,9 +585,29 @@ export function createHud(root, inputCtl, engine) {
       const ddz = it.z - p.z;
       if (ddx * ddx + ddz * ddz > CHEST_RANGE2) continue;
       showMarker(n, 1, it.x, it.y + 1, it.z, p.x, p.z);
+      // 가까운 순으로 끼워 넣는다.
+      let k = nc;
+      while (k > 0 && mkD2[mkOrd[k - 1]] > mkD2[n]) { mkOrd[k] = mkOrd[k - 1]; k--; }
+      mkOrd[k] = n;
+      nc++;
       n++;
     }
-    for (let i = n; i < MARKER_CAP; i++) {
+    for (let i = n; i < MARKER_CAP; i++) mkOn[i] = 0;
+
+    // 비컨을 먼저 놓고, 상자는 가까운 순으로 놓는다.
+    mkPn = 0;
+    if (hasBeacon) { resolveMarker(0); mkPlaced[mkPn++] = 0; }
+    let far = 0;
+    for (let k = 0; k < nc; k++) {
+      const s = mkOrd[k];
+      if (mkClamped[s] === 1 && ++far > MARKER_FAR_MAX) { mkOn[s] = 0; continue; }
+      resolveMarker(s);
+      mkPlaced[mkPn++] = s;
+    }
+
+    for (let i = 0; i < MARKER_CAP; i++) {
+      if (mkOn[i] === 1) { writeMarkerSlot(i); continue; }
+      mkDir[i] = 0;
       if (!mkEl[i].hidden) { mkEl[i].hidden = true; mkX[i] = -1; mkY[i] = -1; mkKind[i] = -1; mkArrow[i] = -1; }
     }
   }
@@ -568,7 +728,7 @@ export function createHud(root, inputCtl, engine) {
 
     // 상호작용 단추 표시와 문구
     const pr = run.prompt;
-    if (pr.active !== promptShown) { promptShown = pr.active; inputCtl.buttons.interact.hidden = !pr.active; }
+    if (pr.active !== promptShown) { promptShown = pr.active; inputCtl.buttons.interact.hidden = !pr.active; obDirty = true; }
     if (pr.active) {
       if (pr.label !== lastPromptLabel || pr.cost !== lastPromptCost) {
         lastPromptLabel = pr.label; lastPromptCost = pr.cost; writePrompt(pr.label, pr.cost);
@@ -647,6 +807,7 @@ export function createHud(root, inputCtl, engine) {
       wrap.hidden = !visible;
       if (!visible) inputCtl.buttons.interact.hidden = true;
       promptShown = false;
+      obDirty = true;
     },
     setLayout: applyLayout,
     showHint(key) {
