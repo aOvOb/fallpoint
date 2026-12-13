@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>input 확인</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #222; overflow: hidden; }
+  #app { position: fixed; inset: 0; }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #controls, #sheet { position: absolute; inset: 0; pointer-events: none; }
+  #dbg { position: absolute; left: 8px; top: 8px; color: #8f8; font: 13px/1.4 monospace; white-space: pre; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <div id="controls"></div>
+  <div id="sheet"></div>
+  <div id="dbg"></div>
+</div>
+<script type="module">
+import { createInputState } from '../src/state.js';
+import { createInput } from '../src/input.js';
+import { fmt, fmtTime } from '../src/dom.js';
+
+const errors = [];
+let frames = 0;
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+window.__fp = {
+  report() { return { frames, simTime: 0, calls: 0, depth: 0, geometries: 0, errors: errors.slice() }; },
+};
+
+const input = createInputState();
+input.enabled = true;
+const ctl = createInput(document.getElementById('controls'), input, document.getElementById('gl'));
+const dbg = document.getElementById('dbg');
+
+function check(name, cond) { if (!cond) errors.push('selfcheck 실패: ' + name); }
+
+function ptr(target, type, id, x, y, extra) {
+  target.dispatchEvent(new PointerEvent(type, Object.assign({
+    pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true,
+  }, extra || {})));
+}
+
+// 합성 입력으로 동작을 확인한다.
+function selfCheck() {
+  const stick = document.querySelector('.fp-in-stick');
+  const look = document.querySelector('.fp-in-look');
+  const h = window.innerHeight;
+  const sx = 60, sy = h - 100;
+  ptr(stick, 'pointerdown', 1, sx, sy);
+  ptr(stick, 'pointermove', 1, sx + 30, sy);
+  check('조이스틱 오른쪽', Math.abs(input.moveX - 0.5) < 0.02 && Math.abs(input.moveY) < 0.02);
+  ptr(stick, 'pointermove', 1, sx, sy - 500);
+  check('조이스틱 크기 1 이하', Math.abs(Math.hypot(input.moveX, input.moveY) - 1) < 0.02 && input.moveY > 0.99);
+  ptr(stick, 'pointerup', 1, sx, sy);
+  check('조이스틱 해제', input.moveX === 0 && input.moveY === 0);
+
+  const lx = window.innerWidth - 20;
+  ptr(look, 'pointerdown', 2, lx, 300);
+  ptr(look, 'pointermove', 2, lx - 10, 305);
+  check('시점 끌기', input.lookDX === -10 && input.lookDY === 5);
+  ptr(look, 'pointerup', 2, lx - 10, 305);
+  input.lookDX = 0; input.lookDY = 0;
+
+  ptr(ctl.buttons.skillA, 'pointerdown', 3, 0, 0);
+  check('단추 skillA', input.skillA === true);
+  ptr(ctl.buttons.skillA, 'pointerup', 3, 0, 0);
+  input.skillA = false;
+
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w', bubbles: true }));
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', key: 'd', bubbles: true }));
+  check('키보드 대각선', Math.abs(input.moveX - Math.SQRT1_2) < 0.01 && Math.abs(input.moveY - Math.SQRT1_2) < 0.01);
+  window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', bubbles: true }));
+  window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD', bubbles: true }));
+  check('키보드 해제', input.moveX === 0 && input.moveY === 0);
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true }));
+  check('점프 키', input.jump === true);
+  input.jump = false;
+
+  ctl.setEnabled(false);
+  ptr(ctl.buttons.dash, 'pointerdown', 4, 0, 0);
+  check('비활성 입력 무시', input.dash === false);
+  ctl.setEnabled(true);
+
+  check('fmt', fmt(1234567) === '1,234,567' && fmt(-1234) === '-1,234' && fmt(0) === '0');
+  check('fmtTime', fmtTime(192) === '03:12' && fmtTime(0) === '00:00');
+}
+try { selfCheck(); } catch (e) { errors.push('selfcheck 예외: ' + e.message); }
+
+function tick() {
+  frames += 1;
+  const w = window.innerWidth, hh = window.innerHeight;
+  ctl.setLayout(w > hh ? 'landscape' : 'portrait');
+  dbg.textContent = 'move ' + input.moveX.toFixed(2) + ',' + input.moveY.toFixed(2)
+    + '\nlook ' + input.lookDX + ',' + input.lookDY
+    + '\njump ' + input.jump + ' dash ' + input.dash + ' A ' + input.skillA + ' B ' + input.skillB
+    + '\ninteract ' + input.interact + ' pause ' + input.pause + ' bag ' + input.bag
+    + '\ntouch ' + input.touch;
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
