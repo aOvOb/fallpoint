@@ -5,6 +5,8 @@ import {
   ENEMY_CAP, INTERACT_RADIUS, PICKUP_RADIUS, PHASE, BEACON, BEACON_RADIUS, PLAY_HALF, PLAYER_RADIUS, OWNER,
 } from './constants.js';
 import { WEAPONS } from './data.js';
+import { steepAt, slopeAt } from './terrain.js';
+import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable } from './nav.js';
 
 const KITE_NEAR = 8;              // 이보다 가까우면 물러난다
 const KITE_FAR = 12;              // 이보다 멀면 다가간다
@@ -39,6 +41,12 @@ const BEAM_JUMP_NEAR = 0.3;       // 광선 앞 가장자리가 이 시간 안�
 const BEAM_JUMP_LEN = 35;         // 이보다 먼 곳은 광선이 닿지 않는다
 const STRIKE_MARGIN = 1.2;        // 지연 타격 원에서 이만큼 더 벗어난다
 const CHARGE_SPEED2 = 100;        // 이 제곱 속도를 넘는 돌등은 돌진 중
+// 지형: 벽 앞에서 등고선 방향으로 꺾기
+const WALL_LOOK_NEAR = 0.9;        // 이동 방향 앞 이 거리에 가파른 면이 있으면 벽으로 본다
+const WALL_LOOK_FAR = 1.8;
+const DETOUR_RATIO = 1.4;         // 걷는 거리가 직선의 이 배수(+DETOUR_PAD m)를 넘으면 직진 대신 흐름장을 따른다
+const DETOUR_PAD = 4;
+const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
 const S = { run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false };
@@ -46,6 +54,10 @@ const S = { run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detour
 const V = { x: 0, z: 0 };         // 이동 방향 결과(세계 좌표)
 const K = { ax: 0, az: 0, w: 0, close: 0, look: null };  // scanThreats 결과
 const H = { move: false, x: 0, z: 0, jump: false };      // scanHazards 결과
+const GF = createFlow();          // 목표 지점까지 걷는 거리 지도(봇 전용, 지형 설계 6.5)
+const FD = { x: 0, z: 0 };        // flowDir 결과
+const GRAD = { gx: 0, gz: 0 };    // slopeAt 결과
+let usedFlow = false;             // 이번 단계에 흐름장 방향을 썼는가
 
 function wrap(a) {
   while (a > Math.PI) a -= TWO_PI;
@@ -112,6 +124,52 @@ function toward(p, tx, tz) {
   V.x = dx / d;
   V.z = dz / d;
   return d;
+}
+
+// 목표(tx, tz)로 가는 방향을 V에 쓴다. 직진 길이 오르막 가파른 면에 막혔거나(12 m 안), 걷는 거리가 직선보다 훨씬 길면
+// 흐름장의 다음 칸 쪽으로 간다. 뒤쪽은 직진 판정이 12 m까지만 봐서 벽 앞에서 왔다 갔다 하는 것을 막는다.
+// 직선 거리를 돌려준다. GF는 같은 목표로 갱신돼 있어야 한다.
+function towardGoal(run, p, tx, tz) {
+  const d = toward(p, tx, tz);
+  const layout = run.layout;
+  if (layout && (!straightWalkable(layout, p.x, p.z, tx, tz) || flowDist(layout, GF, p.x, p.z) > d * DETOUR_RATIO + DETOUR_PAD)
+    && flowDir(layout, GF, p.x, p.z, FD)) {
+    V.x = FD.x;
+    V.z = FD.z;
+    usedFlow = true;
+  }
+  return d;
+}
+
+// 이동 방향 (wx, wz) 앞에 가파른 면이 있으면 벽을 따라 등고선 방향으로 꺾어 V에 쓴다.
+// 오르막 벽에는 못 올라가고, 내리막 벽에서는 떨어지므로 둘 다 피한다.
+function wallAdjust(run, p, wx, wz, sign) {
+  V.x = wx;
+  V.z = wz;
+  const layout = run.layout;
+  if (!layout) return;
+  const l = Math.sqrt(wx * wx + wz * wz);
+  if (l < 1e-4) return;
+  const ux = wx / l;
+  const uz = wz / l;
+  let px = p.x + ux * WALL_LOOK_NEAR;
+  let pz = p.z + uz * WALL_LOOK_NEAR;
+  if (!steepAt(layout, px, pz)) {
+    px = p.x + ux * WALL_LOOK_FAR;
+    pz = p.z + uz * WALL_LOOK_FAR;
+    if (!steepAt(layout, px, pz)) return;
+  }
+  const mag = slopeAt(layout, px, pz, GRAD);
+  if (mag < 1e-3) return;
+  const gx = GRAD.gx / mag;
+  const gz = GRAD.gz / mag;
+  const dot = wx * gx + wz * gz;
+  V.x = wx - dot * gx;
+  V.z = wz - dot * gz;
+  if (V.x * V.x + V.z * V.z < WALL_MIN_SLIDE) {
+    V.x = -gz * sign;
+    V.z = gx * sign;
+  }
 }
 
 // 세계 방향(wx, wz)을 조이스틱 값으로 바꿔 쓴다(stepPlayer의 변환의 역).
@@ -252,6 +310,7 @@ function resetState(run) {
   S.detourSign = 1;
   S.stuckCount = 0;
   S.wantBeacon = false;
+  resetFlow(GF);
 }
 
 export function autopilotStep(run, input, dt) {
@@ -317,6 +376,14 @@ export function autopilotStep(run, input, dt) {
     }
   }
 
+  // 목표 지점(상자, 드롭, 비컨)까지 걷는 거리 지도. 목표가 같은 칸에 있으면 다시 계산하지 않는다.
+  usedFlow = false;
+  let flowGoal = false;
+  if (run.layout) {
+    if (hasGoal) { updateFlow(run.layout, GF, goalX, goalZ, dt); flowGoal = true; }
+    else if (stay) { updateFlow(run.layout, GF, bc.x, bc.z, dt); flowGoal = true; }
+  }
+
   // 충전 중에는 보스가 살아 있으면 보스를 상대한다
   if (stay && run.boss.alive) {
     enemy = run.boss;
@@ -330,7 +397,7 @@ export function autopilotStep(run, input, dt) {
   let wz = 0;
   const strafeSign = Math.floor(run.stageTime / STRAFE_PERIOD) % 2 === 0 ? 1 : -1;
   if (hasGoal) {
-    const d = toward(p, goalX, goalZ);
+    const d = towardGoal(run, p, goalX, goalZ);
     const reach = interactable ? INTERACT_RADIUS * 0.5 : PICKUP_RADIUS * 0.5;
     if (d > reach) { wx = V.x; wz = V.z; }
     // 가는 길에 적이 너무 가까우면 물러나는 성분을 섞는다
@@ -347,7 +414,7 @@ export function autopilotStep(run, input, dt) {
     else { wx = -V.z * strafeSign; wz = V.x * strafeSign; }
     if (lowHp && ed < KITE_FAR) { wx = -V.x; wz = -V.z; }
   } else if (stay && dBeacon > bc.radius * 0.25) {
-    toward(p, bc.x, bc.z);
+    towardGoal(run, p, bc.x, bc.z);
     wx = V.x; wz = V.z;
   } else if (enemy !== null) {
     // 먼 적이라도 가까이 다가가 사냥한다
@@ -359,7 +426,7 @@ export function autopilotStep(run, input, dt) {
   if (stay && !chase) {
     const lim = (bc.radius > 0 ? bc.radius : BEACON_RADIUS) * STAY_FRAC;
     if (dBeacon > lim) {
-      toward(p, bc.x, bc.z);
+      towardGoal(run, p, bc.x, bc.z);
       wx = V.x; wz = V.z;
     }
   }
@@ -398,7 +465,7 @@ export function autopilotStep(run, input, dt) {
       if (S.stuckCount < STUCK_MAX) S.stuckCount++;
       if (S.stuckCount >= 2) S.detourSign = -S.detourSign;
       S.detourT = DETOUR_TIME * S.stuckCount;
-      input.jump = true;
+      if (!flowGoal) input.jump = true;
     } else {
       S.stuckCount = 0;
     }
@@ -408,10 +475,17 @@ export function autopilotStep(run, input, dt) {
   }
   if (S.detourT > 0) {
     S.detourT -= dt;
-    const nx = -wz * S.detourSign;
-    const nz = wx * S.detourSign;
-    wx = nx + wx * 0.3;
-    wz = nz + wz * 0.3;
+    if (flowGoal && flowDir(run.layout, GF, p.x, p.z, FD)) {
+      // 옆걸음 대신 길찾기의 다음 칸으로 간다(지형 설계 6.5)
+      wx = FD.x;
+      wz = FD.z;
+      usedFlow = true;
+    } else {
+      const nx = -wz * S.detourSign;
+      const nz = wx * S.detourSign;
+      wx = nx + wx * 0.3;
+      wz = nz + wz * 0.3;
+    }
   }
 
   // 예고 공격 피하기는 다른 이동보다 앞선다
@@ -421,6 +495,13 @@ export function autopilotStep(run, input, dt) {
     if (hl > 1e-4) { wx = H.x / hl; wz = H.z / hl; }
   }
   if (H.jump) input.jump = true;
+
+  // 벽 앞에서 꺾는다. 흐름장 방향은 내리막 절벽도 지나므로 그대로 둔다.
+  if (!usedFlow || H.move) {
+    wallAdjust(run, p, wx, wz, strafeSign);
+    wx = V.x;
+    wz = V.z;
+  }
 
   // 시점: 사냥할 적이 있으면 적을, 아니면 목표를 본다
   if (K.look !== null) {
