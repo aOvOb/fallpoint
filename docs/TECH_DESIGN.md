@@ -116,8 +116,10 @@ bosses
 player, enemies, spawner, effects
 combat
 runlogic, inventory
-modes, terrain, camera
-items, stats, save
+modes, camera
+terrain
+stats
+items, save
 state, rng, mathx, pool
 constants, data
 ```
@@ -635,6 +637,7 @@ damageReduction(armor) -> 수
 attackInterval(stats, extraAtkSpdPct) -> 초         // 무기 간격 / (1 + min(150, atkSpdPct+extra)/100)
 skillCooldown(stats, key) -> 초                     // key: 'shatter'|'orbital'|'dash'
 rollHit(stats, rng, coef, kind, isEliteOrBoss, condPct, extraCrit, out) -> out   // out = { damage, crit }. 기획 4.5
+    // rollHit이 안에서 stats.condDmgPct를 더한다. 인자 condPct는 상황에 따라 붙는 값만 받는다(예: 잿더미 세트 4부위 버프 +25)
 compareStats(before, after, out) -> out             // 장착 시 변화 6줄과 세트 변화 줄
     // 각 줄 { key, label, before, after, dir: 1|0|-1 }
 ```
@@ -744,7 +747,7 @@ segmentBlocked(layout, ax, ay, az, bx, by, bz) -> bool   // 지형 8표본 + 원
 
 - 높이: 시드로 정한 사인파 4개 합을 `0..maxHeight`로 맞춘다. `terraces`는 3.5 m 단위 계단에 경사를 남긴다. `crater`는 중심 반경 40 m를 우묵하게, 바깥에 발판 단. `|x|` 또는 `|z|`가 `PLAY_HALF`를 넘으면 높이 12의 벽.
 - 플레이어와 적은 경사 제한 없이 지면 높이를 따른다. 길 막힘을 없애기 위해서다.
-- 후보: 시작 4곳(귀퉁이 쪽, 중심에서 50 m 안팎), 비컨 6곳, 상자류 40곳(서로 6 m 이상, 원기둥과 겹치지 않음). `fixedBeacon`이면 비컨은 `center`.
+- 후보: 시작 4곳(귀퉁이 쪽, 중심에서 50 m 안팎, fixedBeacon 스테이지는 64 m 안팎), 비컨 6곳, 상자류 40곳(서로 6 m 이상, 원기둥과 겹치지 않음). `fixedBeacon`이면 비컨은 `center`.
 - 모든 시작 지점마다 60 m 이상 떨어진 비컨 후보가 하나 이상 있어야 한다.
 
 ### 4.12 `camera.js`
