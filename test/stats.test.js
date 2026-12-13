@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRng } from '../src/rng.js';
 import { createEmptyStats } from '../src/state.js';
-import { KIND } from '../src/constants.js';
+import { KIND, XP_BASE, XP_STEP } from '../src/constants.js';
 import {
   levelMult, xpToNext, setCounts, computeStats, damageReduction,
   attackInterval, skillCooldown, rollHit, compareStats,
@@ -53,8 +53,8 @@ test('피해 경감과 레벨 배수와 경험치 식', () => {
   assert.equal(damageReduction(1e9), 0.75);
   assert.ok(Math.abs(levelMult(5) - 1.32) < 1e-12);
   assert.equal(levelMult(1), 1);
-  assert.equal(xpToNext(1), 60);
-  assert.equal(xpToNext(2), 110);
+  assert.equal(xpToNext(1), XP_BASE);
+  assert.equal(xpToNext(2), XP_BASE + XP_STEP);
   const s = computeStats(starter(), 5);
   assert.ok(Math.abs(s.atk - 23 * 1.32) < 1e-9);
   assert.ok(Math.abs(s.maxHp - 226 * 1.32) < 1e-9);

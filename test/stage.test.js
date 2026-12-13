@@ -241,9 +241,9 @@ test('prompt: 가까운 물체를 고르고 멀면 끈다. 섬광이 모자라�
   assert.equal(run.prompt.active, true);
   assert.equal(run.prompt.target, small);
   assert.equal(run.prompt.label, small.label);
-  assert.equal(run.prompt.cost, 30);
+  assert.equal(run.prompt.cost, CHESTS.small.cost);
   assert.equal(run.prompt.affordable, false);
-  run.flux = 30;
+  run.flux = CHESTS.small.cost;
   stepStage(run, DT);
   assert.equal(run.prompt.affordable, true);
 });
@@ -263,10 +263,10 @@ test('prompt: 비컨과 상자가 겹치면 더 가까운 쪽', () => {
 test('상자: 섬광이 모자라면 열리지 않고 TOAST만 남기며 interact는 소비된다', () => {
   const run = newRun('normal');
   const small = chestsOf(run, 'small')[0];
-  run.flux = 29;
+  run.flux = CHESTS.small.cost - 1;
   press(run, small);
   assert.equal(small.used, false);
-  assert.equal(run.flux, 29);
+  assert.equal(run.flux, CHESTS.small.cost - 1);
   assert.equal(dropsActive(run), 0);
   assert.equal(fxCount(run, FX.TOAST), 1);
   assert.equal(run.input.interact, false);
@@ -275,16 +275,16 @@ test('상자: 섬광이 모자라면 열리지 않고 TOAST만 남기며 interac
 test('소형 보급함: 섬광을 내고 장비 하나가 떨어지며 3 m 안이면 가방에 줍는다', () => {
   const run = newRun('normal');
   const small = chestsOf(run, 'small')[0];
-  run.flux = 100;
+  run.flux = CHESTS.small.cost + 40;
   press(run, small);
   assert.equal(small.used, true);
-  assert.equal(run.flux, 70);
+  assert.equal(run.flux, 40);
   assert.equal(fxCount(run, FX.CHEST_OPEN), 1);
   assert.equal(bagTotal(run) + dropsActive(run), 1);
   // 다시 눌러도 열리지 않는다
   run.input.interact = true;
   stepStage(run, DT);
-  assert.equal(run.flux, 70);
+  assert.equal(run.flux, 40);
   // 3 m 안에서 줍는다
   standAt(run, small.x + PICKUP_RADIUS - 0.5, small.z);
   stepStage(run, DT);
@@ -296,7 +296,7 @@ test('소형 보급함: 섬광을 내고 장비 하나가 떨어지며 3 m 안�
 test('드롭 줍기: 3 m 밖이면 줍지 않고 age만 오른다', () => {
   const run = newRun('normal');
   const small = chestsOf(run, 'small')[0];
-  run.flux = 30;
+  run.flux = CHESTS.small.cost;
   press(run, small);
   standAt(run, small.x + PICKUP_RADIUS + 2, small.z);
   const before = bagTotal(run);
@@ -311,10 +311,10 @@ test('드롭 줍기: 3 m 밖이면 줍지 않고 age만 오른다', () => {
 test('대형 보급함: 희귀 이상 1개, 추가분은 30% 확률', () => {
   const run = newRun('normal');
   const large = chestsOf(run, 'large');
-  run.flux = 500;
+  run.flux = CHESTS.large.cost + 400;
   run.rng.chance = () => false;
   press(run, large[0]);
-  assert.equal(run.flux, 420);
+  assert.equal(run.flux, 400);
   assert.equal(dropsActive(run), 1);
   let item = null;
   for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active) item = run.drops[i].item;
@@ -331,7 +331,7 @@ test('지정 보급함: 표식 분류의 장비가 나온다', () => {
     for (let k = 0; k < 20; k++) {
       const it = typed[t];
       it.used = false;
-      run.flux = 50;
+      run.flux = CHESTS.typed.cost;
       for (let i = 0; i < run.drops.length; i++) { run.drops[i].active = false; run.drops[i].item = null; }
       press(run, it);
       let item = null;
@@ -354,12 +354,12 @@ test('잔해 더미: 무료, 골드와 고철이 run.loot에 쌓인다(등급 �
   assert.equal(dropsActive(run), 0);
 });
 
-test('수리 기둥: 섬광 20을 내고 최대 체력의 50%를 회복한다', () => {
+test('수리 기둥: 섬광을 내고 최대 체력의 50%를 회복한다', () => {
   const run = newRun('normal');
   const repair = chestsOf(run, 'repair')[0];
   const p = run.player;
   p.hp = 10;
-  run.flux = 25;
+  run.flux = CHESTS.repair.cost + 5;
   press(run, repair);
   assert.equal(run.flux, 5);
   assert.equal(repair.used, true);

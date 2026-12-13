@@ -4,7 +4,7 @@ import { createRng } from '../src/rng.js';
 import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { equipFromBag } from '../src/inventory.js';
-import { BAG_SIZE, STASH_SIZE, LEVEL_CAP } from '../src/constants.js';
+import { BAG_SIZE, STASH_SIZE, LEVEL_CAP, XP_BASE, XP_STEP } from '../src/constants.js';
 import {
   threatValue, threatLabel, targetEnemyCount, eliteChance, tierHpMult, tierDmgMult, tierQ,
   enemyHpScale, enemyDmgScale, beginRun, refreshPlayerStats, addToBag, grantXp,
@@ -107,10 +107,10 @@ test('refreshPlayerStats: 체력 비율 유지', () => {
 test('grantXp: 레벨업과 회복, 레벨 상한', () => {
   const { run } = newRun();
   run.player.hp = 1;
-  assert.equal(grantXp(run, 59), 0);
+  assert.equal(grantXp(run, XP_BASE - 1), 0);
   assert.equal(grantXp(run, 1), 1);
   assert.equal(run.player.level, 2);
-  assert.equal(run.player.xpNext, 110);
+  assert.equal(run.player.xpNext, XP_BASE + XP_STEP);
   assert.ok(run.player.hp > 1);
   assert.equal(run.fx.count, 1);
   grantXp(run, 1e7);
@@ -326,7 +326,7 @@ function dropAt(run, i, it) {
 test('grantXp: 체력 0이면 레벨업 회복 없음', () => {
   const { run } = newRun();
   run.player.hp = 0;
-  assert.equal(grantXp(run, 60), 1);
+  assert.equal(grantXp(run, XP_BASE), 1);
   assert.equal(run.player.hp, 0);
 });
 

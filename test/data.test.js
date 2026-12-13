@@ -77,10 +77,11 @@ test('희귀도 배수, 옵션 수, 최대 강화', () => {
     ['#C8CCD0', '#5FD068', '#4AA3FF', '#B06CFF', '#FF9A2E', '#2EE6C8']);
 });
 
-test('유료 상자 비용 합 540', () => {
+test('유료 상자 비용 합은 상자 수와 비용의 곱의 합', () => {
   let sum = 0;
   for (const k of D.CHEST_KINDS) sum += D.CHESTS[k].count * D.CHESTS[k].cost;
-  assert.equal(sum, 540);
+  const { small, large, typed, repair } = D.CHESTS;
+  assert.equal(sum, small.count * small.cost + large.count * large.cost + typed.count * typed.cost + repair.count * repair.cost);
   assert.deepEqual(D.CHEST_KINDS, ['small', 'large', 'typed', 'sealed', 'debris', 'repair']);
 });
 

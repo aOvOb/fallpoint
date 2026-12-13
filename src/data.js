@@ -174,12 +174,12 @@ export const TIERS = deepFreeze([
 ]);
 
 export const CHESTS = deepFreeze({
-  small:  { name: '소형 보급함', count: 8, cost: 30, source: 'small'  },
-  large:  { name: '대형 보급함', count: 2, cost: 80, source: 'large'  },
-  typed:  { name: '지정 보급함', count: 2, cost: 50, source: 'typed'  },
+  small:  { name: '소형 보급함', count: 8, cost: 60, source: 'small'  },
+  large:  { name: '대형 보급함', count: 2, cost: 160, source: 'large'  },
+  typed:  { name: '지정 보급함', count: 2, cost: 100, source: 'typed'  },
   sealed: { name: '봉인함',      count: 1, cost: 0,  source: 'sealed' },
   debris: { name: '잔해 더미',   count: 4, cost: 0,  source: null     },
-  repair: { name: '수리 기둥',   count: 2, cost: 20, source: null     },
+  repair: { name: '수리 기둥',   count: 2, cost: 40, source: null     },
 });
 export const CHEST_KINDS = deepFreeze(['small', 'large', 'typed', 'sealed', 'debris', 'repair']);
 
