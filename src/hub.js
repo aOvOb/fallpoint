@@ -1,0 +1,481 @@
+// 거점 화면. 상단 자원 줄, 아래 탭 4개(출격, 장비, 보관함, 공방). 브라우저 전용 모듈. 설계 4.29, 기획 2.4, 10.4, 13.7.
+// 배경 3D 장면(createHubScene)은 이 모듈이 아니라 main.js와 dev 페이지가 그린다.
+// 보관함과 공방 탭은 hub_stash.js, hub_workshop.js가 만든다. 파일이 없거나 불러오지 못하면 안내 글만 보인다.
+import { el, clear, injectCss, fmt, fmtTime, openSheet } from './dom.js';
+import { TIER_HP_BASE, TIER_DMG_BASE, TIER_MAX } from './constants.js';
+import { RARITIES, SLOTS, SLOT_INFO, TIERS, SETS, SET_SLOTS, INF_RECORD_REWARDS, MODE_NAMES } from './data.js';
+import { MODES } from './modes.js';
+import { getInfRecord } from './save.js';
+import { equippedItems, canSortie } from './inventory.js';
+import { computeStats, setCounts } from './stats.js';
+import { createEmptyStats } from './state.js';
+import { itemName } from './items.js';
+import { createSlotIcon, renderItemCell } from './ui_item.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const TAB_IDS = ['sortie', 'equip', 'stash', 'workshop'];
+const TAB_LABELS = { sortie: '출격', equip: '장비', stash: '보관함', workshop: '공방' };
+const RES_LABELS = [['scrap', '고철'], ['dust', '별가루'], ['shard', '핵편'], ['glow', '잔광']];
+const ACCENT = '#ff9a2e';
+const ACCENT_BTN = '#c9822b';
+
+const CSS = `
+.fph{position:absolute;inset:0;display:none;flex-direction:column;pointer-events:none;color:#eee;font:14px/1.35 system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+.fph button{font-family:inherit;touch-action:manipulation;cursor:pointer}
+.fph-top{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 6px calc(8px + env(safe-area-inset-left));background:linear-gradient(#0a0d16f0,#0a0d1688 80%,#0a0d1600)}
+.fph-res{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.fph-res::-webkit-scrollbar{display:none}
+.fph-chip{flex:none;display:flex;gap:5px;min-height:34px;box-sizing:border-box;padding:0 10px;align-items:center;border-radius:17px;background:#14161dcc;border:1px solid #3a3f4d;font-size:13px;white-space:nowrap}
+.fph-chip b{font-weight:700;font-size:14px;color:#fff}
+.fph-chip span{color:#aab}
+.fph-chip.fph-gold b{color:#ffd24a}
+.fph-gear{flex:none;width:44px;height:44px;padding:0;border:1px solid #3a3f4d;border-radius:12px;background:#14161dcc;color:#cfd3dc;display:flex;align-items:center;justify-content:center}
+.fph-gear:active{filter:brightness(1.4)}
+.fph-body{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end}
+.fph-pane{pointer-events:auto;display:none;flex-direction:column;box-sizing:border-box;max-height:100%;min-height:0;padding:12px calc(12px + env(safe-area-inset-right)) 10px calc(12px + env(safe-area-inset-left));background:linear-gradient(#14161d00,#14161de6 26px,#14161df5);overflow:hidden}
+.fph-pane.fph-on{display:flex}
+.fph-pane.fph-tall{height:100%;background:#14161df2}
+.fph-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.fph-seg{flex:none;display:flex;padding:3px;gap:3px;border-radius:14px;background:#0c0e14;border:1px solid #3a3f4d}
+.fph-seg button{flex:1;min-height:44px;border:0;border-radius:11px;background:transparent;color:#aab;font-size:15px;font-weight:700}
+.fph-seg button.fph-sel{background:${ACCENT_BTN};color:#fff}
+.fph-list{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.fph-tier{position:relative;display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;min-height:58px;padding:6px 12px 6px 6px;text-align:left;color:#eee;border:2px solid #3a3f4d;border-radius:12px;background:linear-gradient(100deg,#2a2e3a,#1d2028)}
+.fph-tier.fph-sel{border-color:${ACCENT};background:linear-gradient(100deg,#4a3418,#262016);box-shadow:0 0 10px #ff9a2e55}
+.fph-tier.fph-lock{opacity:.55;cursor:default;border-style:dashed}
+.fph-tn{flex:none;width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#0c0e14;color:${ACCENT};font-weight:800;font-size:20px}
+.fph-tier.fph-lock .fph-tn{color:#8a90a0}
+.fph-tm{flex:1;min-width:0}
+.fph-tt{font-size:15px;font-weight:700;color:#fff}
+.fph-ts{font-size:13px;color:#aab}
+.fph-tr{color:#8fe8ff}
+.fph-tlock{color:#ffb86b}
+.fph-warn{flex:none;margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#3a1f1f;border:1px solid #ff6a5f;color:#ffb3ab;font-size:13px}
+.fph-warn button{margin-top:6px;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font-size:14px}
+.fph-go{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60px;width:100%;margin-top:6px;border:0;border-radius:14px;background:linear-gradient(#ffa63a,#c9822b);color:#1a1206;box-shadow:0 3px 0 #7a4c12,0 0 14px #ff9a2e66}
+.fph-go:active{transform:translateY(2px);box-shadow:0 1px 0 #7a4c12}
+.fph-go b{font-size:20px;letter-spacing:2px}
+.fph-go span{font-size:13px;font-weight:600}
+.fph-go[disabled]{background:#3a3f4d;color:#9aa0b0;box-shadow:none;cursor:default}
+.fph-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:2px auto 12px;max-width:380px}
+.fph-slotw{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0}
+.fph-slotw .fpi-cell{max-width:96px;margin:0 auto}
+.fph-slotl{text-align:center;font-size:13px;color:#aab;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fph-empty{position:relative;box-sizing:border-box;display:block;width:100%;max-width:96px;margin:0 auto;aspect-ratio:1/1;min-width:56px;min-height:56px;padding:0;border:2px dashed #4a4f5e;border-radius:10px;background:#1b1d24;color:#6c7284}
+.fph-empty svg{position:absolute;left:50%;top:50%;width:50%;height:50%;transform:translate(-50%,-50%)}
+.fph-sum{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;padding:10px 12px;border-radius:12px;background:#1b1d24;border:1px solid #3a3f4d}
+.fph-kv{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.fph-kv span{color:#aab}
+.fph-kv b{color:#fff}
+.fph-sets{margin-top:10px;padding:10px 12px;border-radius:12px;background:#1b1d24;border:1px solid #3a3f4d}
+.fph-set{display:flex;justify-content:space-between;gap:8px;min-height:28px;align-items:center;font-size:14px;color:#6c7284}
+.fph-set.fph-act{color:#2ee6c8}
+.fph-set small{font-size:13px}
+.fph-more{display:block;width:100%;min-height:48px;margin-top:10px;border:1px solid #3a3f4d;border-radius:12px;background:#2a2e3a;color:#fff;font-size:15px}
+.fph-hint{margin:8px 2px 0;font-size:13px;color:#8a90a0}
+.fph-soon{padding:30px 10px;text-align:center;color:#aab;font-size:14px}
+.fph-tabs{pointer-events:auto;display:flex;box-sizing:border-box;background:#0c0e14;border-top:1px solid #3a3f4d;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.fph-tab{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;padding:6px 0;border:0;background:transparent;color:#8a90a0;font-size:13px;font-weight:700}
+.fph-tab svg{width:24px;height:24px}
+.fph-tab.fph-sel{color:${ACCENT};background:linear-gradient(#ff9a2e22,#ff9a2e00)}
+.fph-tab.fph-sel::before{content:"";position:absolute;left:22%;right:22%;top:0;height:3px;border-radius:0 0 3px 3px;background:${ACCENT}}
+.fph-sheet{color:#eee;font:15px/1.45 system-ui,sans-serif}
+.fph-sheet h3{margin:0 0 8px;font-size:18px}
+.fph-sheet .fph-kv{min-height:28px;align-items:center}
+.fph-sheet button{display:block;width:100%;min-height:48px;margin-top:12px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font-size:15px}
+`;
+
+function svgIcon(paths, fill) {
+  const s = document.createElementNS(SVG_NS, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('aria-hidden', 'true');
+  const g = document.createElementNS(SVG_NS, 'g');
+  g.setAttribute('fill', fill ? 'currentColor' : 'none');
+  g.setAttribute('fill-opacity', '0.25');
+  g.setAttribute('stroke', 'currentColor');
+  g.setAttribute('stroke-width', '1.8');
+  g.setAttribute('stroke-linejoin', 'round');
+  g.setAttribute('stroke-linecap', 'round');
+  for (let i = 0; i < paths.length; i++) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', paths[i]);
+    g.appendChild(p);
+  }
+  s.appendChild(g);
+  return s;
+}
+
+const TAB_ICON_PATHS = {
+  sortie: ['M12 3v11', 'M7 10l5 6 5-6', 'M4 20h16'],
+  equip: ['M3 6l5-3h8l5 3v6l-3 1v8H6v-8l-3-1z'],
+  stash: ['M3 8l9-5 9 5v10l-9 4-9-4z', 'M3 8l9 5 9-5', 'M12 13v9'],
+  workshop: ['M14 4a5 5 0 0 0-4 7L3 18l3 3 7-7a5 5 0 0 0 7-4l-3 3-3-1-1-3z'],
+};
+const GEAR_PATHS = [
+  'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
+  'M12 2l1.6 3 3.3-.8.8 3.3 3 1.6-1.9 2.8 1.9 2.8-3 1.6-.8 3.3-3.3-.8L12 22l-1.6-3-3.3.8-.8-3.3-3-1.6L5.2 12 3.3 9.2l3-1.6.8-3.3 3.3.8z',
+];
+
+function pct1(v) {
+  return (Math.round(v * 10) / 10) + '%';
+}
+
+function pct0(v) {
+  return Math.round(v * 100) + '%';
+}
+
+export function createHub(root, app) {
+  injectCss('fph-css', CSS);
+  const wrap = el('div', 'fph');
+  root.appendChild(wrap);
+
+  // 상단: 자원 줄과 설정 단추
+  const top = el('div', 'fph-top');
+  const resBox = el('div', 'fph-res');
+  const chipGold = el('div', 'fph-chip fph-gold');
+  chipGold.appendChild(el('span', '', '골드'));
+  const goldVal = el('b', '', '0');
+  chipGold.appendChild(goldVal);
+  resBox.appendChild(chipGold);
+  const resVals = {};
+  for (let i = 0; i < RES_LABELS.length; i++) {
+    const chip = el('div', 'fph-chip');
+    chip.appendChild(el('span', '', RES_LABELS[i][1]));
+    resVals[RES_LABELS[i][0]] = el('b', '', '0');
+    chip.appendChild(resVals[RES_LABELS[i][0]]);
+    resBox.appendChild(chip);
+  }
+  top.appendChild(resBox);
+  const gear = el('button', 'fph-gear');
+  gear.type = 'button';
+  gear.setAttribute('aria-label', '설정');
+  gear.appendChild(svgIcon(GEAR_PATHS, false));
+  gear.addEventListener('click', () => { if (app.openSettings) app.openSettings(); });
+  top.appendChild(gear);
+  wrap.appendChild(top);
+
+  // 가운데: 탭 내용
+  const body = el('div', 'fph-body');
+  wrap.appendChild(body);
+  const panes = {};
+  for (let i = 0; i < TAB_IDS.length; i++) {
+    const id = TAB_IDS[i];
+    panes[id] = el('div', 'fph-pane' + (id === 'stash' || id === 'workshop' ? ' fph-tall' : ''));
+    body.appendChild(panes[id]);
+  }
+
+  // 아래: 탭 막대
+  const tabBar = el('div', 'fph-tabs');
+  tabBar.setAttribute('role', 'tablist');
+  const tabBtns = {};
+  for (let i = 0; i < TAB_IDS.length; i++) {
+    const id = TAB_IDS[i];
+    const b = el('button', 'fph-tab');
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.appendChild(svgIcon(TAB_ICON_PATHS[id], true));
+    b.appendChild(el('span', '', TAB_LABELS[id]));
+    b.addEventListener('click', () => switchTab(id));
+    tabBar.appendChild(b);
+    tabBtns[id] = b;
+  }
+  wrap.appendChild(tabBar);
+
+  let tab = 'sortie';
+  let shown = false;
+  let curTier = 1;
+  let stashTab = null;
+  let workshopTab = null;
+  let pendingFilter = null;
+  const loading = { stash: false, workshop: false };
+
+  function save() { return app.save; }
+
+  function persist() { if (app.persist) app.persist(); }
+
+  function modeId() {
+    const id = save().selectedMode;
+    return MODES[id] ? id : 'normal';
+  }
+
+  function renderResources() {
+    const s = save();
+    goldVal.textContent = fmt(s.gold);
+    for (let i = 0; i < RES_LABELS.length; i++) resVals[RES_LABELS[i][0]].textContent = fmt(s.materials[RES_LABELS[i][0]]);
+  }
+
+  // ---- 출격 탭 ----
+  function pickTier(mode) {
+    const s = save();
+    if (mode.canEnter(s, s.selectedTier)) return s.selectedTier;
+    for (let t = TIER_MAX; t >= 1; t--) if (mode.canEnter(s, t)) return t;
+    return 0;
+  }
+
+  function renderSortie() {
+    const pane = panes.sortie;
+    clear(pane);
+    const s = save();
+    const id = modeId();
+    const mode = MODES[id];
+    curTier = pickTier(mode);
+
+    const seg = el('div', 'fph-seg');
+    seg.setAttribute('role', 'tablist');
+    const ids = Object.keys(MODES);
+    for (let i = 0; i < ids.length; i++) {
+      const b = el('button', ids[i] === id ? 'fph-sel' : '', MODE_NAMES[ids[i]]);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        if (s.selectedMode === ids[i]) return;
+        s.selectedMode = ids[i];
+        persist();
+        renderSortie();
+      });
+      seg.appendChild(b);
+    }
+    pane.appendChild(seg);
+
+    const scroll = el('div', 'fph-scroll');
+    const list = el('div', 'fph-list');
+    for (let i = 0; i < TIERS.length; i++) {
+      const T = TIERS[i].tier;
+      const open = mode.canEnter(s, T);
+      const row = el('button', 'fph-tier' + (open ? '' : ' fph-lock') + (open && T === curTier ? ' fph-sel' : ''));
+      row.type = 'button';
+      row.appendChild(el('div', 'fph-tn', String(T)));
+      const mid = el('div', 'fph-tm');
+      mid.appendChild(el('div', 'fph-tt', TIERS[i].name));
+      const hp = Math.pow(TIER_HP_BASE, T - 1).toFixed(2);
+      const dmg = Math.pow(TIER_DMG_BASE, T - 1).toFixed(2);
+      mid.appendChild(el('div', 'fph-ts', '적 체력 x' + hp + ', 피해 x' + dmg + ', 드롭 ilvl ' + (5 * T - 4) + '~' + 5 * T));
+      if (!open) {
+        mid.appendChild(el('div', 'fph-ts fph-tlock', id === 'infinite' ? '이 등급 원정을 완주하면 열림' : '앞 등급 원정을 완주하면 열림'));
+        row.setAttribute('aria-disabled', 'true');
+      } else if (id === 'infinite') {
+        const rec = getInfRecord(s, T);
+        const text = rec.bestDepth > 0
+          ? '깊이 ' + rec.bestDepth + ', ' + fmtTime(rec.bestTimeSec) + ', 보상 ' + rec.claimed.length + '/' + INF_RECORD_REWARDS.length
+          : '기록 없음, 보상 0/' + INF_RECORD_REWARDS.length;
+        mid.appendChild(el('div', 'fph-ts fph-tr', text));
+      }
+      row.appendChild(mid);
+      if (open) {
+        row.addEventListener('click', () => {
+          s.selectedTier = T;
+          persist();
+          renderSortie();
+        });
+      }
+      list.appendChild(row);
+    }
+    scroll.appendChild(list);
+    pane.appendChild(scroll);
+
+    const blocked = !canSortie(s);
+    if (blocked) {
+      const warn = el('div', 'fph-warn', '넘친 장비 ' + s.overflow.length + '개가 있다. 보관함에서 정리해야 출격할 수 있다.');
+      const go = el('button', '', '보관함 열기');
+      go.type = 'button';
+      go.addEventListener('click', () => switchTab('stash'));
+      warn.appendChild(go);
+      pane.appendChild(warn);
+    }
+    const btn = el('button', 'fph-go');
+    btn.type = 'button';
+    if (curTier === 0) {
+      btn.disabled = true;
+      btn.appendChild(el('b', '', '출격'));
+      btn.appendChild(el('span', '', '열린 등급이 없다'));
+    } else {
+      btn.disabled = blocked;
+      btn.appendChild(el('b', '', '출격'));
+      btn.appendChild(el('span', '', MODE_NAMES[id] + ', 등급 ' + curTier + ' ' + TIERS[curTier - 1].name));
+      btn.addEventListener('click', () => {
+        if (blocked || curTier === 0) return;
+        app.startRun(id, curTier);
+      });
+    }
+    pane.appendChild(btn);
+  }
+
+  // ---- 장비 탭 ----
+  function statRows(st) {
+    return [
+      ['공격력', fmt(st.atk)],
+      ['최대 체력', fmt(st.maxHp)],
+      ['방어도', fmt(st.armor) + ' (' + pct0(st.dr) + ')'],
+      ['치명', pct0(st.critChance) + ' / ' + pct0(st.critDamage)],
+      ['공격 속도', pct1(st.atkSpdPct)],
+      ['이동 속도', pct1(st.moveSpdPct)],
+    ];
+  }
+
+  function openAllStats(st) {
+    const box = el('div', 'fph-sheet');
+    box.appendChild(el('h3', '', '전체 능력치'));
+    const rows = statRows(st).concat([
+      ['재사용 단축', pct1(st.cdrPct)],
+      ['점멸 재사용 단축', pct1(st.dashCdrPct)],
+      ['스킬 피해', pct1(st.skillDmgPct)],
+      ['정예와 보스 피해', pct1(st.eliteDmgPct)],
+      ['발동 효과 피해', pct1(st.procDmgPct)],
+      ['범위', pct1(st.aoePct)],
+      ['섬광 획득', pct1(st.fluxPct)],
+      ['드롭 품질', pct1(st.findPct)],
+      ['처치 회복', fmt(st.killHeal)],
+      ['초당 회복', fmt(st.regenFlat)],
+    ]);
+    for (let i = 0; i < rows.length; i++) {
+      const r = el('div', 'fph-kv');
+      r.appendChild(el('span', '', rows[i][0]));
+      r.appendChild(el('b', '', rows[i][1]));
+      box.appendChild(r);
+    }
+    const close = el('button', '', '닫기');
+    close.type = 'button';
+    box.appendChild(close);
+    const h = openSheet(box);
+    close.addEventListener('click', () => h.close());
+  }
+
+  function renderEquip() {
+    const pane = panes.equip;
+    clear(pane);
+    const s = save();
+    const eq = equippedItems(s);
+    const scroll = el('div', 'fph-scroll');
+    const grid = el('div', 'fph-slots');
+    for (let i = 0; i < SLOTS.length; i++) {
+      const slot = SLOTS[i];
+      const item = eq[slot];
+      const w = el('div', 'fph-slotw');
+      if (item) {
+        w.appendChild(renderItemCell(item, { equipped: false, upgrade: false, onClick: () => openStash(slot) }));
+      } else {
+        const b = el('button', 'fph-empty');
+        b.type = 'button';
+        b.setAttribute('aria-label', SLOT_INFO[slot].name + ' 비어 있음');
+        b.appendChild(createSlotIcon(slot, ''));
+        b.addEventListener('click', () => openStash(slot));
+        w.appendChild(b);
+      }
+      w.appendChild(el('div', 'fph-slotl', item ? itemName(item) : SLOT_INFO[slot].name + ' 비어 있음'));
+      grid.appendChild(w);
+    }
+    scroll.appendChild(grid);
+
+    const st = computeStats(eq, 1, createEmptyStats());
+    const sum = el('div', 'fph-sum');
+    const rows = statRows(st);
+    for (let i = 0; i < rows.length; i++) {
+      const r = el('div', 'fph-kv');
+      r.appendChild(el('span', '', rows[i][0]));
+      r.appendChild(el('b', '', rows[i][1]));
+      sum.appendChild(r);
+    }
+    scroll.appendChild(sum);
+
+    const counts = setCounts(eq, { storm: 0, ash: 0 });
+    const sets = el('div', 'fph-sets');
+    const setIds = Object.keys(SETS);
+    for (let i = 0; i < setIds.length; i++) {
+      const n = counts[setIds[i]] || 0;
+      const row = el('div', 'fph-set' + (n > 0 ? ' fph-act' : ''));
+      row.appendChild(el('span', '', '세트: ' + SETS[setIds[i]].name + ' ' + n + '/' + SET_SLOTS.length));
+      row.appendChild(el('small', '', n >= 4 ? '4부위 효과' : n >= 2 ? '2부위 효과' : '효과 없음'));
+      sets.appendChild(row);
+    }
+    scroll.appendChild(sets);
+
+    const more = el('button', 'fph-more', '전체 능력치 보기');
+    more.type = 'button';
+    more.addEventListener('click', () => openAllStats(st));
+    scroll.appendChild(more);
+    scroll.appendChild(el('div', 'fph-hint', '능력치는 원정 시작 레벨 1 기준이다. 칸을 누르면 그 슬롯의 보관함이 열린다.'));
+    pane.appendChild(scroll);
+  }
+
+  function openStash(slot) {
+    pendingFilter = slot;
+    switchTab('stash');
+  }
+
+  // ---- 보관함, 공방 탭(다른 파일) ----
+  function soon(pane, text) {
+    clear(pane);
+    pane.appendChild(el('div', 'fph-soon', text));
+  }
+
+  function loadStash() {
+    if (stashTab || loading.stash) return;
+    loading.stash = true;
+    import('./hub_stash.js').then((m) => {
+      clear(panes.stash);
+      stashTab = m.createStashTab(panes.stash, app);
+      loading.stash = false;
+      if (pendingFilter) { stashTab.setFilter(pendingFilter); pendingFilter = null; }
+      stashTab.refresh();
+    }).catch(() => {
+      loading.stash = false;
+      soon(panes.stash, '보관함은 준비 중이다.');
+    });
+  }
+
+  function loadWorkshop() {
+    if (workshopTab || loading.workshop) return;
+    loading.workshop = true;
+    import('./hub_workshop.js').then((m) => {
+      clear(panes.workshop);
+      workshopTab = m.createWorkshopTab(panes.workshop, app);
+      loading.workshop = false;
+      workshopTab.refresh();
+    }).catch(() => {
+      loading.workshop = false;
+      soon(panes.workshop, '공방은 준비 중이다.');
+    });
+  }
+
+  // ---- 탭 전환 ----
+  function renderTab() {
+    for (let i = 0; i < TAB_IDS.length; i++) {
+      const id = TAB_IDS[i];
+      const on = id === tab;
+      panes[id].classList.toggle('fph-on', on);
+      tabBtns[id].classList.toggle('fph-sel', on);
+      tabBtns[id].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    if (tab === 'sortie') renderSortie();
+    else if (tab === 'equip') renderEquip();
+    else if (tab === 'stash') {
+      if (stashTab) {
+        if (pendingFilter) { stashTab.setFilter(pendingFilter); pendingFilter = null; }
+        stashTab.refresh();
+      } else loadStash();
+    } else if (workshopTab) workshopTab.refresh();
+    else loadWorkshop();
+  }
+
+  function switchTab(id) {
+    tab = id;
+    renderResources();
+    renderTab();
+  }
+
+  return {
+    show() {
+      shown = true;
+      wrap.style.display = 'flex';
+      switchTab(tab);
+    },
+    hide() {
+      shown = false;
+      wrap.style.display = 'none';
+    },
+    refresh() {
+      if (!shown) return;
+      renderResources();
+      renderTab();
+    },
+  };
+}

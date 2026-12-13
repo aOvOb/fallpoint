@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>거점 화면 확인</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: manipulation; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #screens, #sheet { position: fixed; inset: 0; pointer-events: none; }
+  button { min-width: 44px; min-height: 44px; pointer-events: auto; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="screens"></div>
+<div id="sheet"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+import { createEngine } from '../src/engine.js';
+import { createHubScene } from '../src/world.js';
+import { createRng } from '../src/rng.js';
+import { createItem } from '../src/items.js';
+import { createDefaultSave, writeSave } from '../src/save.js';
+import { createHub } from '../src/hub.js';
+
+// ?inf=1 심층 낙하 기록이 있는 저장, ?inf=0 기록 없음(등급 1만 완주). ?mode=infinite ?tab=equip|stash|workshop ?tier=2
+// ?full=1 넘친 장비가 있는 저장. ?check=0 이면 자체 검사를 건너뛴다.
+const params = new URLSearchParams(location.search);
+const withInf = params.get('inf') === '1';
+const errors = [];
+const calls = [];
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+function check(name, cond) { if (!cond) errors.push('selfcheck 실패: ' + name); }
+
+// 실제 저장을 건드리지 않는 메모리 저장소
+const mem = new Map();
+const storage = {
+  getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+  setItem: (k, v) => { mem.set(k, String(v)); return true; },
+  removeItem: (k) => { mem.delete(k); },
+};
+
+const rng = createRng(21);
+const save = createDefaultSave();
+save.gold = 12400;
+save.materials = { scrap: 88, dust: 12, shard: 3, glow: 2 };
+save.unlockedTier = withInf ? 4 : 2;
+save.clearedTier = withInf ? 3 : 1;
+save.selectedTier = Number(params.get('tier') || 1);
+if (params.get('mode') === 'infinite') save.selectedMode = 'infinite';
+if (withInf) {
+  save.infinite['1'] = { bestDepth: 7, bestTimeSec: 1880, bestKills: 210, claimed: [4, 6] };
+  save.infinite['2'] = { bestDepth: 4, bestTimeSec: 900, bestKills: 90, claimed: [4] };
+}
+// 세트 장비 2개와 전설 하나를 장착
+const sets = [['head', 'storm'], ['body', 'storm']];
+for (let i = 0; i < sets.length; i++) {
+  const it = createItem(rng, { slot: sets[i][0], weaponType: null, rarity: 5, ilvl: 18, uniqueId: null, setId: sets[i][1] });
+  save.stash.push(it);
+  save.equipped[sets[i][0]] = it.id;
+}
+const core = createItem(rng, { slot: 'core', weaponType: null, rarity: 3, ilvl: 12, uniqueId: null, setId: null });
+core.enh = 3;
+save.stash.push(core);
+save.equipped.core = core.id;
+if (params.get('full') === '1') save.overflow.push(createItem(rng, { slot: 'legs', weaponType: null, rarity: 1, ilvl: 8, uniqueId: null, setId: null }));
+
+const app = {
+  save, storage, rng,
+  persist() { writeSave(storage, save); },
+  startRun(modeId, tier) { calls.push('startRun ' + modeId + ' ' + tier); },
+  openSettings() { calls.push('openSettings'); },
+};
+
+// 배경 3D
+const engine = createEngine(document.getElementById('gl'));
+const hubScene = createHubScene();
+engine.setScene(hubScene.scene);
+const pose = { x: 0, y: 11, z: 38, tx: 0, ty: 0, tz: 0 };
+engine.applyCameraPose(pose);
+let frames = 0;
+let ready = false;
+engine.start((dt) => {
+  frames += 1;
+  hubScene.update(dt);
+  ready = true;
+});
+
+const hub = createHub(document.getElementById('screens'), app);
+window.__fp = {
+  hub, app, calls,
+  report() {
+    const i = engine.info();
+    return { frames, simTime: 0, calls: i.calls, depth: 0, geometries: i.geometries, textures: i.textures, ready, errors: errors.slice() };
+  },
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const q = (sel) => document.querySelector(sel);
+const qa = (sel) => Array.from(document.querySelectorAll(sel));
+
+function fontCheck(where) {
+  const nodes = qa('.fph *');
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    let own = '';
+    for (let c = n.firstChild; c; c = c.nextSibling) if (c.nodeType === 3) own += c.textContent.trim();
+    if (!own || n.closest('[hidden]')) continue;
+    if (n.getClientRects().length === 0) continue;
+    const px = parseFloat(getComputedStyle(n).fontSize);
+    check(where + ' 글자 13px 이상 ' + own.slice(0, 12) + ' ' + px, px >= 12.99);
+  }
+  const btns = qa('.fph button');
+  for (let i = 0; i < btns.length; i++) {
+    if (btns[i].getClientRects().length === 0) continue;
+    const r = btns[i].getBoundingClientRect();
+    check(where + ' 누름 영역 44 이상 ' + (btns[i].textContent || btns[i].className), r.width >= 43.9 && r.height >= 43.9);
+  }
+}
+
+async function selfCheck() {
+  hub.show();
+  await sleep(50);
+  const root = q('.fph');
+  check('이모지 없음', !/\p{Extended_Pictographic}/u.test(root.textContent));
+  check('가운뎃점 없음', root.textContent.indexOf('·') < 0 && root.textContent.indexOf('—') < 0);
+  const tabs = qa('.fph-tab');
+  check('탭 4개', tabs.length === 4);
+  const tr = tabs[0].getBoundingClientRect();
+  check('탭이 아래쪽', tr.bottom > innerHeight - 4 && tr.top > innerHeight * 0.8);
+  check('자원 골드 표시', q('.fph-gold b').textContent === '12,400');
+  fontCheck('출격');
+  if (params.get('full') === '1') {
+    check('넘침이면 출격 꺼짐', q('.fph-go').disabled === true && !!q('.fph-warn'));
+    fontCheck('넘침');
+    return;
+  }
+
+  // 원정 모드: 등급 1, 2 열림, 3 이상 잠김
+  let rows = qa('.fph-tier');
+  check('등급 줄 6개', rows.length === 6);
+  check('원정 잠금 수', qa('.fph-tier.fph-lock').length === 6 - save.unlockedTier);
+  rows[1].click();
+  check('등급 2 선택', save.selectedTier === 2 && qa('.fph-tier')[1].classList.contains('fph-sel'));
+  qa('.fph-go')[0].click();
+  check('원정 출격 호출', calls[calls.length - 1] === 'startRun normal 2');
+
+  // 심층 낙하로 전환
+  qa('.fph-seg button')[1].click();
+  check('모드 저장', save.selectedMode === 'infinite');
+  rows = qa('.fph-tier');
+  const texts = rows.map((r) => r.textContent);
+  if (withInf) {
+    check('기록 문구', texts[0].indexOf('깊이 7, 31:20, 보상 2/5') >= 0);
+    check('기록 문구 2', texts[1].indexOf('깊이 4, 15:00, 보상 1/5') >= 0);
+    check('기록 없는 등급', texts[2].indexOf('기록 없음') >= 0);
+    check('잠금 문구', texts[3].indexOf('이 등급 원정을 완주하면 열림') >= 0);
+  } else {
+    check('기록 없음 문구', texts[0].indexOf('기록 없음') >= 0);
+    check('심층 잠금 문구', texts[1].indexOf('이 등급 원정을 완주하면 열림') >= 0);
+  }
+  fontCheck('심층');
+  qa('.fph-go')[0].click();
+  check('심층 출격 호출', calls[calls.length - 1].startsWith('startRun infinite '));
+  qa('.fph-seg button')[0].click();
+  check('원정 복귀', save.selectedMode === 'normal');
+
+  // 장비 탭
+  tabs[1].click();
+  await sleep(30);
+  check('장비 칸 6개', qa('.fph-slotw').length === 6);
+  check('세트 진행도', root.textContent.indexOf('폭풍 전령 2/4') >= 0);
+  check('능력치 공격력', root.textContent.indexOf('공격력') >= 0);
+  fontCheck('장비');
+  qa('.fph-more')[0].click();
+  check('전체 능력치 시트', !!q('.fp-sheet'));
+  fontCheck('시트');
+  const sheetClose = q('.fp-sheet button');
+  if (sheetClose) sheetClose.click();
+  check('시트 닫힘', !q('.fp-sheet'));
+
+  // 보관함, 공방 탭은 파일이 없어도 오류 없이 안내 글
+  tabs[2].click();
+  await sleep(300);
+  tabs[3].click();
+  await sleep(300);
+  tabs[0].click();
+  check('설정 단추', (q('.fph-gear').click(), calls.indexOf('openSettings') >= 0));
+  // 요청한 탭으로
+  const want = params.get('tab');
+  if (want) {
+    const idx = { equip: 1, stash: 2, workshop: 3 }[want];
+    if (idx) qa('.fph-tab')[idx].click();
+  }
+}
+if (params.get('check') !== '0') {
+  selfCheck().then(() => { window.__fp.checked = true; }).catch((e) => { errors.push('selfcheck 예외: ' + e.message); });
+} else {
+  hub.show();
+  const want = params.get('tab');
+  if (want) qa('.fph-tab')[{ equip: 1, stash: 2, workshop: 3 }[want]].click();
+}
+</script>
+</body>
+</html>
