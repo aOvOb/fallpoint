@@ -19,7 +19,7 @@
 - 공방 재굴림: 굴린 뒤 고르기 전 후보가 탭 메모리에만 있어 새로고침하면 재료만 사라진다. 최종 리뷰 때 저장에 대기 후보를 둘지 결정.
 - smoke:sweep은 다른 coder가 돌리는 스모크 Chrome까지 끈다. 병렬 웨이브 중에는 각자 sweep 대신 자기 스모크 종료만 확인하게 하고, sweep은 관문에서만.
 - screens 규약(T28 main): 완주 화면 "거점으로"와 일반 "귀환"은 둘 다 `onReturn`을 부른다. main이 `mode.isFinalDepth`로 `settleRunEnd`에 'clear' 또는 'return'을 준다. `onEquip(bagIndex)`는 `bagSecured` 기준 인덱스이고 main이 `equipFromBag` 뒤 `refreshPlayerStats`를 한다. 설정 변경은 save.settings에만 쓰이므로 main이 입력 감도와 오디오 볼륨에 반영한다. sim은 `stageTime`, `stageKills`를 채워야 한다.
-- effects 규약(T28 main, sim): 시작과 장착 변경 때 `buildEffects(run.player.stats, run.effects)`. 시작 때 한 번 `setFireWeapon(fireWeapon)`(안 하면 L9 무동작). 처리기가 `run.scratch.effect`와 combat 버퍼를 쓴다.
+- effects 규약(T28 main, sim): 시작과 장착 변경 때 `buildEffects(run.player.stats, run.effects)`. (setFireWeapon 주입은 제거됨, effects가 fireWeapon을 직접 import). 처리기가 `run.scratch.effect`와 combat 버퍼를 쓴다.
 - player 규약(T25~T28): 한 프레임 순서는 stepPlayer, stepPlayerShots, 적 처리, stepStrikes, stepZones. stepPlayer는 카메라 pose를 갱신하지 않으므로 main이 cameraPose를 호출한다. 보스나 stage가 ENEMY_AREA 타격을 만들 때 s.variant(0~3)를 정하면 정예 변형 효과가 붙는다. 플레이어에게 주는 피해는 모두 damagePlayer를 거친다.
 - enemies 규약: stepEnemies는 보스를 건드리지 않는다(bosses.js 담당). stepSpawner 첫 호출에서 spawn.timer<=0이면 바로 무리 생성, 스테이지 시작 때 spawn.timer는 stage.js가 정한다. stage.js는 spawnEnemy 반환 적에 sealRef를 직접 붙인다. 적 탄 variant 0 없음, 1 작열, 2 서리, 3 차폐.
 - 정리 거리: effects.js L10이 spawnStrike에 radius*aoe를 넘기지만 player가 무시한다. 리뷰 때 effects에서 *aoe 제거.
@@ -38,4 +38,5 @@
 7. variant 표기: 적 탄과 타격은 숫자 0~3, `damagePlayer`와 Enemy.variant는 문자열. 보스 ENEMY_AREA 피해는 `enemyDmgScale(tier, fixedC)`를 곱한 절대값.
 8. sim: `newRun`에서 `buildEffects`. 결과 화면 장착 뒤 `runlogic.refreshRun(run, save)`(run.equipped 재구성, refreshPlayerStats, buildEffects, pendingRun.securedItems 갱신) 후 저장. 자동 플레이 중에는 `input.enabled=false`.
 9. main: 출격은 `canSortie` 확인, 통계 증가. 프레임마다 pendingSettle이면 정산 후 저장, `cameraPose`, 그리기, `clearFx`. `run.camera.halfFovH = engine.halfFovH`. 마지막 깊이 결과 진입 때 secureStage 다음 바로 `settleRunEnd('clear')`와 저장(완주 화면에서 앱을 닫아도 보상 유지). 완주 화면에는 장착 단추가 없다.
-10. effects는 player 위 층으로 올라가 fireWeapon을 직접 import한다(setFireWeapon 주입 제거 예정).
+10. effects는 player 위 층으로 올라가 fireWeapon을 직접 import한다(완료, 1b563b5).
+- 완주 처리 결정(T28 main): 마지막 깊이 완료 후 비컨 상호작용 때 main은 secureStage, settleRunEnd('clear'), 저장을 하고 스테이지 결과 화면 대신 원정 종료 화면(showRunEnd, RunSummary의 items와 완주 보상 표시)을 바로 띄운다. screens의 완주 카드("거점으로 돌아가면 정산합니다", bagSecured 목록)는 이 경로에서 쓰지 않는다. 마무리 단계에서 완주 카드 문구 정리.
