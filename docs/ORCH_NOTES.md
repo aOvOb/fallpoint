@@ -40,3 +40,8 @@
 9. main: 출격은 `canSortie` 확인, 통계 증가. 프레임마다 pendingSettle이면 정산 후 저장, `cameraPose`, 그리기, `clearFx`. `run.camera.halfFovH = engine.halfFovH`. 마지막 깊이 결과 진입 때 secureStage 다음 바로 `settleRunEnd('clear')`와 저장(완주 화면에서 앱을 닫아도 보상 유지). 완주 화면에는 장착 단추가 없다.
 10. effects는 player 위 층으로 올라가 fireWeapon을 직접 import한다(완료, 1b563b5).
 - 완주 처리 결정(T28 main): 마지막 깊이 완료 후 비컨 상호작용 때 main은 secureStage, settleRunEnd('clear'), 저장을 하고 스테이지 결과 화면 대신 원정 종료 화면(showRunEnd, RunSummary의 items와 완주 보상 표시)을 바로 띄운다. screens의 완주 카드("거점으로 돌아가면 정산합니다", bagSecured 목록)는 이 경로에서 쓰지 않는다. 마무리 단계에서 완주 카드 문구 정리.
+- 정산 규약(T28 main, 수정 D 확정):
+  - `secureStage(save, run) -> number`, `refreshRun(run, save) -> void`. refreshRun은 buildEffects를 부르지 않는다(순환). main이 직접 부른다.
+  - 깊이 완료: settleDepthComplete(COMPLETE 순간) → 결과 진입 때 secureStage → 마지막 깊이면 settleRunEnd('clear') → 저장.
+  - 결과 화면 장착: equipFromBag(save, run.bagSecured, i) → refreshRun → buildEffects → 저장.
+  - settleRunEnd는 같은 run에 두 번 불려도 첫 결과를 돌려주고 중복 지급하지 않는다.
