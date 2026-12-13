@@ -172,7 +172,7 @@ function endBeam(e, def) {
 }
 
 // 광선 하나의 판정. 보스 중심 기준 각도 차가 0.6 / 거리 이내, 거리 beamLen 이하, 발이 지면 + beamHeight 아래,
-// 그리고 발 높이가 광선 높이(보스 발밑 지면 + 1)에서 BEAM_HEIGHT_TOL 안이다. 고원 위나 아래에 있으면 맞지 않는다.
+// 그리고 플레이어 발밑 지면과 보스 발밑 지면의 높이 차가 BEAM_HEIGHT_TOL 이하다(점프 높이와 무관). 한 단 위나 아래에 있으면 맞지 않는다.
 function beamHit(run, e, def, b) {
   const p = run.player;
   const dx = p.x - e.x;
@@ -182,7 +182,7 @@ function beamHit(run, e, def, b) {
   const half = BEAM_WIDTH / (d > MIN_BEAM_DIST ? d : MIN_BEAM_DIST);
   if (Math.abs(angleDiff(Math.atan2(dz, dx), b.angle)) > half) return;
   if (p.y - groundY(run, p.x, p.z) >= def.beamHeight) return;
-  const dy = p.y - (groundY(run, e.x, e.z) + 1);
+  const dy = groundY(run, p.x, p.z) - groundY(run, e.x, e.z);
   if (dy > BEAM_HEIGHT_TOL || dy < -BEAM_HEIGHT_TOL) return;
   if (damagePlayer(run, def.beamDmg * e.dmg, e, null) > 0) b.hitT = BEAM_REHIT;
 }

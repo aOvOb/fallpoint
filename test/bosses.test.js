@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
-import { BOSSES } from '../src/data.js';
+import { BOSSES, STAGES } from '../src/data.js';
+import { buildStageLayout, heightAt } from '../src/terrain.js';
 import { FX, PHASE, STRIKE, OWNER } from '../src/constants.js';
 import { spawnBoss, stepBoss } from '../src/bosses.js';
 
@@ -487,4 +488,32 @@ test('오르문은 플레이어와 9~16 m 거리를 유지하며 떠다닌다', 
   steps(run, 0.5);
   assert.ok(Math.hypot(run.player.x - e.x, run.player.z - e.z) > d1 - 0.001);
   assert.ok(e.y > 5);
+});
+
+test('오르문 광선: 발밑 지면이 보스 지면과 1.75 m 넘게 다르면 맞지 않고, 이하면 맞는다', () => {
+  const run = newRun();
+  run.layout = buildStageLayout(STAGES[1]);
+  const e = spawnBoss(run, 'ormun', 0, 0);
+  force(run, 0);
+  assert.ok(stepsUntil(run, () => e.beams[0].active, 10));
+  const b = e.beams[0];
+  const gb = heightAt(run.layout, e.x, e.z);
+  let hits = 0;
+  let misses = 0;
+  for (let d = 3; d <= 30; d += 0.5) {
+    const px = e.x + Math.cos(b.angle) * d;
+    const pz = e.z + Math.sin(b.angle) * d;
+    const gp = heightAt(run.layout, px, pz);
+    const diff = Math.abs(gp - gb);
+    if (diff > 1.6 && diff < 1.9) continue; // 경계 근처는 제외
+    run.player.hp = run.player.stats.maxHp;
+    run.player.invulnT = 0;
+    b.hitT = 0;
+    run.player.x = px; run.player.z = pz; run.player.y = gp;
+    const hp0 = run.player.hp;
+    stepBoss(run, DT);
+    if (diff <= 1.6) { assert.ok(run.player.hp < hp0, `d ${d} diff ${diff} 맞아야 함`); hits++; }
+    else { assert.equal(run.player.hp, hp0, `d ${d} diff ${diff} 안 맞아야 함`); misses++; }
+  }
+  assert.ok(hits > 0 && misses > 0, `hits ${hits} misses ${misses}`);
 });
