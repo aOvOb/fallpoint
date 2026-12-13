@@ -2,7 +2,8 @@
 // 줍기 이름표, 단추 대기시간, 안내 글. 브라우저 전용 모듈. 설계 4.27, 기획 10.2와 13.7.
 import { el, injectCss, fmt, fmtTime } from './dom.js';
 import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE } from './constants.js';
-import { RARITIES, RARITY, SLOT_INFO, WEAPONS, LEGENDARIES, SETS, BOSSES, THREAT_LABELS } from './data.js';
+import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS } from './data.js';
+import { itemName } from './items.js';
 
 const MARKER_CAP = 12;          // 방향 표시 요소 풀(비컨 1 + 상자 11)
 const TAG_CAP = 4;              // 줍기 이름표 풀
@@ -82,15 +83,10 @@ const CD_BUTTONS = Object.freeze([['skillA', 'shatter'], ['skillB', 'orbital'], 
 
 function itemLabel(item) {
   if (!item) return '장비';
-  if (item.rarity === RARITY.LEGENDARY && item.uniqueId && LEGENDARIES[item.uniqueId]) return LEGENDARIES[item.uniqueId].name;
-  if (item.rarity === RARITY.SET && item.setId && SETS[item.setId]) {
-    const piece = SETS[item.setId].pieces[item.slot];
-    if (piece) return piece;
-  }
+  if (item.rarity === RARITY.LEGENDARY && item.uniqueId && LEGENDARIES[item.uniqueId]) return itemName(item);
+  if (item.rarity === RARITY.SET && item.setId && SETS[item.setId] && SETS[item.setId].pieces[item.slot]) return itemName(item);
   const r = RARITIES[item.rarity] || RARITIES[0];
-  let kind = SLOT_INFO[item.slot] ? SLOT_INFO[item.slot].name : '장비';
-  if (item.slot === 'weapon' && item.weaponType && WEAPONS[item.weaponType]) kind = WEAPONS[item.weaponType].name;
-  return r.name + ' ' + kind;
+  return r.name + ' ' + itemName(item);
 }
 
 function dmgText(v) {
