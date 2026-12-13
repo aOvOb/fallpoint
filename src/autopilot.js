@@ -49,7 +49,7 @@ const DETOUR_PAD = 4;
 const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
-const S = { run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false };
+const S = { run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false, flowX: NaN, flowZ: NaN };
 
 const V = { x: 0, z: 0 };         // 이동 방향 결과(세계 좌표)
 const K = { ax: 0, az: 0, w: 0, close: 0, look: null };  // scanThreats 결과
@@ -299,6 +299,16 @@ function scanHazards(run, p) {
   }
 }
 
+// GF를 (gx, gz) 목표로 갱신한다. 목표 위치가 지난번과 다르면 먼저 초기화한다.
+function flowFor(run, gx, gz, dt) {
+  if (gx !== S.flowX || gz !== S.flowZ) {
+    resetFlow(GF);
+    S.flowX = gx;
+    S.flowZ = gz;
+  }
+  updateFlow(run.layout, GF, gx, gz, dt);
+}
+
 function resetState(run) {
   S.run = run;
   S.depth = run.depth;
@@ -310,6 +320,8 @@ function resetState(run) {
   S.detourSign = 1;
   S.stuckCount = 0;
   S.wantBeacon = false;
+  S.flowX = NaN;
+  S.flowZ = NaN;
   resetFlow(GF);
 }
 
@@ -380,8 +392,9 @@ export function autopilotStep(run, input, dt) {
   usedFlow = false;
   let flowGoal = false;
   if (run.layout) {
-    if (hasGoal) { updateFlow(run.layout, GF, goalX, goalZ, dt); flowGoal = true; }
-    else if (stay) { updateFlow(run.layout, GF, bc.x, bc.z, dt); flowGoal = true; }
+    // 목표가 바뀌면 0.25초를 기다리지 않고 같은 프레임에 거리 지도를 다시 계산한다
+    if (hasGoal) { flowFor(run, goalX, goalZ, dt); flowGoal = true; }
+    else if (stay) { flowFor(run, bc.x, bc.z, dt); flowGoal = true; }
   }
 
   // 충전 중에는 보스가 살아 있으면 보스를 상대한다
