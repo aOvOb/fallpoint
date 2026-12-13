@@ -14,6 +14,7 @@ import { buildStageLayout, heightAt, resolveCollision } from './terrain.js';
 import { rollDrop } from './items.js';
 import { addToBag } from './runlogic.js';
 import { dropLoot, spawnDrop, healPlayer } from './combat.js';
+import { nearestWalkable, resetFlow, updateFlow } from './nav.js';
 import { forceSpawn, fadeAllEnemies } from './enemies.js';
 import { spawnBoss } from './bosses.js';
 
@@ -44,8 +45,15 @@ const TYPED_LABELS = {
   trinket: '지정 보급함(장신구) 열기',
 };
 
-// stageIndex별 배치 캐시. 같은 stageDef면 같은 결과이므로 한 번만 만든다.
+// (stageIndex, 지형 변주 번호)별 배치 캐시. 같은 stageDef와 변주면 같은 결과이므로 한 번만 만든다.
+// 변주 0(기본)은 세 장이 전부 남고, 변주 1 이상은 가장 최근 세 장만 남긴다(지형 설계 6.2).
 const layoutCache = new Map();
+const VARIANT_KEEP = 3;
+const VARIANT_KEY = 100;
+const BOSS_TURN_STEP = 0.35;       // 보스 위치가 걷는 면이 아닐 때 각도를 돌리는 간격(라디안)
+const BOSS_TURN_MAX = 9;
+const BOSS_HEIGHT_TOL = 3.5;
+const SEAL_HEIGHT_TOL = 3.5;
 
 // 상자 배치용 순서 배열(스테이지 시작 때만 쓴다)
 const ORDER = [];
@@ -54,13 +62,39 @@ const TYPED_OPTS = { category: null, forceRarity: null, ilvl: null };
 // 봉인함 정예 종류 가중치(씨앗폭 제외, 재사용)
 const SEAL_WEIGHTS = { crack: 0, spitter: 0, shell: 0, eye: 0, seed: 0 };
 const SEAL_EXCLUDE = 'seed';
+// 자리 종류별 배분(지형 설계 3.3). 앞에서부터 채우고 자리가 모자라면 남은 후보에서 뽑는다.
+// cliff는 평지 후보 중 절벽에 가장 가까운 것(절벽 밑 평지)이다.
+const CHEST_PLAN = {
+  large: ['high', 'low'],
+  typed: ['ledge', 'ledge'],
+  repair: ['open', 'open'],
+  debris: ['low', 'low', 'cliff', 'cliff'],
+  small: ['open', 'open', 'open', 'open', 'high', 'high', 'low', 'low'],
+};
+const PLAN_ORDER = ['large', 'typed', 'repair', 'debris', 'small'];
+const ASSIGN = { small: [], large: [], typed: [], debris: [], repair: [] };
+const USED = [];
 const OUT = { x: 0, z: 0 };
+const WALK = { x: 0, z: 0 };
 
-function getLayout(stageIndex) {
-  let layout = layoutCache.get(stageIndex);
+function getLayout(stageIndex, variant) {
+  const key = variant * VARIANT_KEY + stageIndex;
+  let layout = layoutCache.get(key);
   if (layout === undefined) {
-    layout = buildStageLayout(STAGES[stageIndex]);
-    layoutCache.set(stageIndex, layout);
+    layout = buildStageLayout(STAGES[stageIndex], variant);
+    if (variant > 0) {
+      let count = 0;
+      for (const k of layoutCache.keys()) if (k >= VARIANT_KEY) count++;
+      if (count >= VARIANT_KEEP) {
+        for (const k of layoutCache.keys()) {
+          if (k >= VARIANT_KEY) { layoutCache.delete(k); break; }
+        }
+      }
+    }
+    layoutCache.set(key, layout);
+  } else if (variant > 0) {
+    layoutCache.delete(key);          // 가장 최근 순서로 옮긴다
+    layoutCache.set(key, layout);
   }
   return layout;
 }
@@ -119,21 +153,70 @@ function placeChest(run, kind, spot, category) {
   return it;
 }
 
+// 아직 안 쓴 후보 중 tag 자리를 하나 뽑는다(섞인 순서대로). tag가 모자라면 아무 남은 후보.
+function takeSpot(spots, tag, preferTop) {
+  const n = spots.length;
+  let pick = -1;
+  if (tag === 'cliff') {
+    let best = Infinity;
+    for (let i = 0; i < n; i++) {
+      const s = spots[ORDER[i]];
+      if (USED[ORDER[i]] === 1 || s.tag !== 'open') continue;
+      if (s.cliff < best) { best = s.cliff; pick = i; }
+    }
+  } else {
+    if (preferTop) {
+      for (let i = 0; i < n && pick < 0; i++) {
+        if (USED[ORDER[i]] === 0 && spots[ORDER[i]].tag === tag && spots[ORDER[i]].top) pick = i;
+      }
+    }
+    for (let i = 0; i < n && pick < 0; i++) {
+      if (USED[ORDER[i]] === 0 && spots[ORDER[i]].tag === tag) pick = i;
+    }
+  }
+  for (let i = 0; i < n && pick < 0; i++) if (USED[ORDER[i]] === 0) pick = i;
+  if (pick < 0) return null;
+  USED[ORDER[pick]] = 1;
+  return spots[ORDER[pick]];
+}
+
 function placeChests(run, layout) {
   const spots = layout.spots;
-  shuffleOrder(run.rng, spots.length);
-  let next = 0;
+  const rng = run.rng;
+  shuffleOrder(rng, spots.length);
+  for (let i = 0; i < spots.length; i++) USED[i] = 0;
+  for (let k = 0; k < PLAN_ORDER.length; k++) {
+    const kind = PLAN_ORDER[k];
+    const plan = CHEST_PLAN[kind];
+    const list = ASSIGN[kind];
+    list.length = 0;
+    const count = CHESTS[kind].count;
+    for (let n = 0; n < count; n++) {
+      const tag = n < plan.length ? plan[n] : 'any';
+      const s = takeSpot(spots, tag, kind === 'large' && n === 0);
+      if (s === null) break;
+      list.push(s);
+    }
+  }
   // 지정 보급함 두 개의 분류는 서로 다르게 고른다
-  const firstCat = run.rng.int(0, CATEGORIES.length - 1);
-  const secondCat = (firstCat + run.rng.int(1, CATEGORIES.length - 1)) % CATEGORIES.length;
+  const firstCat = rng.int(0, CATEGORIES.length - 1);
+  const secondCat = (firstCat + rng.int(1, CATEGORIES.length - 1)) % CATEGORIES.length;
   for (let k = 0; k < CHEST_KINDS.length; k++) {
     const kind = CHEST_KINDS[k];
-    const count = CHESTS[kind].count;
-    for (let n = 0; n < count && next < spots.length; n++) {
+    if (kind === 'sealed') {
+      // 봉인함은 봉인 터 전용 후보에서 뽑는다
+      const seals = layout.sealSpots;
+      const count = CHESTS.sealed.count;
+      for (let n = 0; n < count && seals.length > 0; n++) {
+        if (placeChest(run, kind, seals[rng.int(0, seals.length - 1)], null) === null) return;
+      }
+      continue;
+    }
+    const list = ASSIGN[kind];
+    for (let n = 0; n < list.length; n++) {
       let category = null;
       if (kind === 'typed') category = CATEGORIES[n === 0 ? firstCat : secondCat];
-      if (placeChest(run, kind, spots[ORDER[next]], category) === null) return;
-      next++;
+      if (placeChest(run, kind, list[n], category) === null) return;
     }
   }
 }
@@ -146,7 +229,7 @@ export function startStage(run, n) {
   const stageIndex = mode.stageIndexFor(n); // mode-ok
   run.stageIndex = stageIndex;
   run.stageDef = STAGES[stageIndex];
-  run.layout = getLayout(stageIndex);
+  run.layout = getLayout(stageIndex, mode.terrainVariantFor(n)); // mode-ok
   run.qBonus = mode.depthQBonus(n); // mode-ok
   run.eliteCap = mode.eliteCap(n); // mode-ok
   run.spawnWeights = mode.spawnWeights(n, stageIndex); // mode-ok
@@ -178,9 +261,12 @@ export function startStage(run, n) {
   p.vx = 0; p.vy = 0; p.vz = 0;
   p.onGround = true;
   p.dashT = 0;
+  p.coyoteT = 0; p.sliding = false;
   p.burnT = 0; p.burnDps = 0;
   p.slowT = 0; p.slowPct = 0;
   p.target = null;
+  resetFlow(run.nav);
+  updateFlow(layout, run.nav, p.x, p.z, 0);
   // 시작 때 지도 중심을 본다(카메라 정면은 (-sin yaw, -cos yaw))
   const yaw = Math.atan2(start.x - layout.center.x, start.z - layout.center.z);
   p.yaw = yaw;
@@ -206,10 +292,23 @@ function spawnBossAtBeacon(run) {
   let x = bc.x;
   let z = bc.z;
   if (!run.stageDef.fixedBeacon) {
-    const a = Math.atan2(-bc.z, -bc.x) + run.rng.range(-BOSS_ANGLE_JITTER, BOSS_ANGLE_JITTER);
-    resolveCollision(run.layout, bc.x + Math.cos(a) * BOSS_SPAWN_DIST, bc.z + Math.sin(a) * BOSS_SPAWN_DIST, BOSS_BODY, OUT);
-    x = OUT.x;
-    z = OUT.z;
+    const a0 = Math.atan2(-bc.z, -bc.x) + run.rng.range(-BOSS_ANGLE_JITTER, BOSS_ANGLE_JITTER);
+    // 걷는 면이고 비컨과 높이 차가 3.5 m 이하인 점을 찾는다. 아니면 각도를 번갈아 돌린다(지형 설계 3.4의 5번).
+    let found = false;
+    for (let k = 0; k <= BOSS_TURN_MAX && !found; k++) {
+      const a = a0 + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * BOSS_TURN_STEP;
+      resolveCollision(run.layout, bc.x + Math.cos(a) * BOSS_SPAWN_DIST, bc.z + Math.sin(a) * BOSS_SPAWN_DIST, BOSS_BODY, OUT);
+      if (!nearestWalkable(run.layout, OUT.x, OUT.z, WALK)) continue;
+      if (Math.abs(heightAt(run.layout, WALK.x, WALK.z) - bc.y) > BOSS_HEIGHT_TOL) continue;
+      x = WALK.x;
+      z = WALK.z;
+      found = true;
+    }
+    if (!found) {
+      resolveCollision(run.layout, bc.x + Math.cos(a0) * BOSS_SPAWN_DIST, bc.z + Math.sin(a0) * BOSS_SPAWN_DIST, BOSS_BODY, OUT);
+      x = OUT.x;
+      z = OUT.z;
+    }
   }
   bc.bossSpawned = true;
   // run.bossEnhanced는 startStage가 이미 채웠고, spawnBoss가 지금의 run.threat를 보스 위협도로 고정한다
@@ -318,6 +417,11 @@ function openSealed(run, it) {
     const a = first + (TWO_PI * i) / SEALED_ELITES + rng.range(-0.3, 0.3);
     const r = SEAL_RING + rng.range(0, SEAL_RING_SPREAD);
     resolveCollision(run.layout, it.x + Math.cos(a) * r, it.z + Math.sin(a) * r, SEAL_BODY, OUT);
+    // 걷는 면이고 봉인함과 높이 차가 작은 자리에만 세운다
+    if (!nearestWalkable(run.layout, OUT.x, OUT.z, WALK)) continue;
+    if (Math.abs(heightAt(run.layout, WALK.x, WALK.z) - it.y) > SEAL_HEIGHT_TOL) continue;
+    OUT.x = WALK.x;
+    OUT.z = WALK.z;
     const type = rng.weightedKeys(SEAL_WEIGHTS, ENEMY_TYPES) || 'crack';
     const variant = ELITE_TYPES[rng.int(0, ELITE_TYPES.length - 1)];
     const e = forceSpawn(run, type, OUT.x, OUT.z, variant);
