@@ -305,7 +305,9 @@ function stepShell(run, e, def, dt, d, ux, uz) {
   const p = run.player;
   if (e.ai === SHELL_WALK) {
     if (e.patternT > 0) e.patternT -= dt;
-    if (e.patternT <= 0 && d >= def.chargeMin && d <= def.chargeMax) {
+    // 돌진은 걷는 길이 직선과 비슷할 때만 건다. 층이 다르면 절벽 아래로 떨어져 한참 돌아오게 된다.
+    if (e.patternT <= 0 && d >= def.chargeMin && d <= def.chargeMax
+      && (!run.layout || flowDist(run.layout, run.nav, e.x, e.z) <= d * DETOUR_RATIO + DETOUR_PAD)) {
       e.ai = SHELL_WINDUP;
       e.aiT = def.windup;
       e.tele = 0; e.teleKind = 1;
@@ -331,9 +333,8 @@ function stepShell(run, e, def, dt, d, ux, uz) {
     }
   } else if (e.ai === SHELL_CHARGE) {
     // 벽(오르막 가파른 면)에 닿으면 돌진을 끝낸다
-    dropOk = true; // 돌진 중에는 가장자리에서 멈추지 않고 떨어진다(지형 설계 3.2)
+    // 층 높이가 7 m라 돌진이 절벽 밑으로 떨어지면 한참 돌아와야 한다. 가장자리에서 멈춘다.
     const hitWall = stepBody(run, e, dt);
-    dropOk = false;
     e.aiT -= dt;
     if (hitWall) e.aiT = 0;
     if (e.burstLeft === 0) {

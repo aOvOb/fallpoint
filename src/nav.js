@@ -308,8 +308,9 @@ export function flowDir(layout, flow, x, z, out) {
     const ax = cz * N + cx + DX[bestK];
     const az = (cz + DZ[bestK]) * N + cx;
     const walk = layout.navWalk;
-    if (walk[ax] === 0 && walk[az] !== 0) best = az;
-    else if (walk[az] === 0 && walk[ax] !== 0) best = ax;
+    // 거치는 칸이 지금 칸보다 멀면 되돌아가는 길이라 두 칸 사이를 왔다 갔다 한다. 그때는 대각선 그대로 간다.
+    if (walk[ax] === 0 && walk[az] !== 0 && dist[az] < here) best = az;
+    else if (walk[az] === 0 && walk[ax] !== 0 && dist[ax] < here) best = ax;
   }
   let dx = cellX(best) - x;
   let dz = cellZ(best) - z;
