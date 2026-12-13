@@ -155,7 +155,8 @@ export function createRunState({ tier, seed, input, mode }) {
     player: createPlayer(),
     nav: createFlowState(),
     camera: {
-      yaw: 0, pitch: 0.2, halfFovH: 0.8, reach: 1,
+      yaw: 0, pitch: 0.14, halfFovH: 0.8, halfFovV: 0.52, reach: 1,
+      autoLook: true, autoTilt: 0, manualT: 0,
       pose: { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 },
     },
     enemies, aliveCount: 0,

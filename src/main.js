@@ -474,6 +474,8 @@ function runFrame(dt) {
     if (!autoplay) { pauseRun(); if (state !== S.RUN) return; }
   }
   run.camera.halfFovH = engine.halfFovH;
+  run.camera.halfFovV = engine.halfFovV;
+  run.camera.autoLook = save.settings.autoLook !== false;
   // 자동 플레이 + fast는 메모리 스모크용 가속: 실시간의 4배, 한 프레임 최대 24단계
   const boost = autoplay && debugFast;
   const maxSteps = boost ? 24 : MAX_STEPS_PER_FRAME;

@@ -27,6 +27,7 @@ export function createEngine(canvas) {
     get scene() { return scene; },
     orientation: 'portrait',
     halfFovH: 0.8,
+    halfFovV: 0.52,
     setScene(s) { scene = s; dirty = true; },
     // 정지 화면이면 true. 켜는 순간 한 번은 그린다.
     setIdle(v) {
@@ -64,6 +65,7 @@ export function createEngine(canvas) {
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
       engine.halfFovH = Math.atan(Math.tan(fov * Math.PI / 360) * aspect);
+      engine.halfFovV = (fov * Math.PI) / 360;
       renderer.setPixelRatio(dpr);
       renderer.setSize(cssW, cssH, false);
       dirty = true;
