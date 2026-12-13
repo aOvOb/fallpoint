@@ -115,7 +115,8 @@ dom
 sim, autopilot
 stage
 bosses
-player, enemies, spawner, effects
+spawner
+player, enemies, effects
 combat
 runlogic, inventory
 modes, camera
