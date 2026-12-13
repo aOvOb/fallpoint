@@ -1172,10 +1172,12 @@ node tools/smoke.mjs [--url 경로] [--seconds 15] [--size 412x915] [--min-frame
 - `dev/*.html`도 같은 도구로 확인한다(`--min-sim 0`).
 
 표준 스모크 묶음(runner가 차례로):
-1. `node tools/smoke.mjs --url "/index.html?autoplay=1&god=1&seed=7" --seconds 20 --min-sim 10`
+1. `node tools/smoke.mjs --url "/index.html?autoplay=1&god=1&seed=7" --seconds 20 --min-sim 8`
 2. 같은 것을 `--size 915x412`(가로)
 3. `node tools/smoke.mjs --url "/index.html" --seconds 5 --min-sim 0`(시작 화면만)
 4. 5.3의 메모리 시험
+
+기본 `smoke`의 `--min-sim`은 10에서 8로 낮췄다. 소프트웨어 GL(GPU 없는 헤드리스)에서는 프레임 속도가 흔들려 20초 동안의 simTime이 9.1~10.7초로 나오고, 10 기준에서는 같은 코드가 가끔 실패했다. 8은 "시뮬레이션이 멈추지 않고 돈다"를 확인하는 하한이다.
 
 ### 5.5 정적 검사 `tools/lint.mjs`
 
@@ -1185,7 +1187,7 @@ node tools/smoke.mjs [--url 경로] [--seconds 15] [--size 412x915] [--min-frame
 
 ```json
 { "test": "node --test \"test/**/*.test.js\"", "lint": "node tools/lint.mjs",
-  "smoke": "node tools/smoke.mjs --url \"/index.html?autoplay=1&god=1&seed=7\" --seconds 20 --min-sim 10",
+  "smoke": "node tools/smoke.mjs --url \"/index.html?autoplay=1&god=1&seed=7\" --seconds 20 --min-sim 8",
   "smoke:mem": "node tools/smoke.mjs --url \"/index.html?autoplay=1&mode=infinite&god=1&fast=1&seed=5\" --seconds 60 --min-depth 6 --max-geo-growth 0",
   "serve": "node tools/serve.mjs --port 8123" }
 ```
