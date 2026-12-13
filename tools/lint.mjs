@@ -16,7 +16,8 @@ const PURE = new Set([
 // 설계 1.3의 의존 방향 표. 위 줄은 아래 줄만 import한다. 같은 줄끼리와 위 줄 import는 위반이다.
 const LAYERS = [
   ['main'],
-  ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'ui_item', 'view', 'view_fx', 'world', 'audio', 'input', 'engine', 'dom'],
+  ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'ui_item', 'view', 'view_fx', 'world', 'audio', 'input', 'engine'],
+  ['dom'],
   ['sim', 'autopilot'],
   ['stage'],
   ['bosses'],
@@ -27,7 +28,8 @@ const LAYERS = [
   ['terrain'],
   ['stats'],
   ['items', 'save'],
-  ['state', 'rng', 'mathx', 'pool'],
+  ['state'],
+  ['rng', 'mathx', 'pool'],
   ['constants', 'data'],
 ];
 // 설계 1.3 아래 글에 적힌 예외. 같은 줄 import를 허용한다.

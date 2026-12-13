@@ -109,7 +109,8 @@
 
 ```
 main
-screens, hub, hub_stash, hub_workshop, hud, ui_item, view, view_fx, world, audio, input, engine, dom
+screens, hub, hub_stash, hub_workshop, hud, ui_item, view, view_fx, world, audio, input, engine
+dom
 sim, autopilot
 stage
 bosses
@@ -120,7 +121,8 @@ modes, camera
 terrain
 stats
 items, save
-state, rng, mathx, pool
+state
+rng, mathx, pool
 constants, data
 ```
 
