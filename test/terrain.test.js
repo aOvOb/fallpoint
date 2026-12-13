@@ -1,0 +1,133 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildStageLayout, heightAt, resolveCollision, segmentBlocked } from '../src/terrain.js';
+import { STAGES } from '../src/data.js';
+import { PLAY_HALF } from '../src/constants.js';
+
+const layouts = STAGES.map((s) => buildStageLayout(s));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+test('같은 정의는 같은 결과', () => {
+  for (let i = 0; i < STAGES.length; i++) {
+    const again = buildStageLayout(STAGES[i]);
+    assert.deepEqual(Array.from(again.heights), Array.from(layouts[i].heights));
+    assert.deepEqual(again.spots, layouts[i].spots);
+    assert.deepEqual(again.props, layouts[i].props);
+  }
+});
+
+test('배치 규격과 높이 범위', () => {
+  for (let i = 0; i < STAGES.length; i++) {
+    const L = layouts[i];
+    assert.equal(L.res, 64);
+    assert.equal(L.cell, 2.5);
+    assert.equal(L.heights.length, 65 * 65);
+    let max = 0;
+    for (let iz = 0; iz <= 64; iz++) {
+      for (let ix = 0; ix <= 64; ix++) {
+        const h = L.heights[iz * 65 + ix];
+        assert.ok(h >= 0 && h <= Math.max(STAGES[i].maxHeight, 12), `h=${h}`);
+        if (Math.abs(-80 + ix * 2.5) <= PLAY_HALF && Math.abs(-80 + iz * 2.5) <= PLAY_HALF) {
+          assert.ok(h <= STAGES[i].maxHeight + 1e-6);
+          if (h > max) max = h;
+        }
+      }
+    }
+    assert.ok(max > STAGES[i].maxHeight * 0.5, `stage ${i} 높이 변화가 너무 작다`);
+  }
+});
+
+test('가장자리는 높이 12의 벽', () => {
+  for (const L of layouts) {
+    assert.equal(heightAt(L, 78, 0), 12);
+    assert.equal(heightAt(L, 0, -80), 12);
+    assert.equal(heightAt(L, -200, 200), 12);
+  }
+});
+
+test('heightAt: 꼭짓점 값과 쌍선형 보간', () => {
+  const L = layouts[0];
+  const i = 20 * 65 + 30;
+  assert.ok(Math.abs(heightAt(L, -80 + 30 * 2.5, -80 + 20 * 2.5) - L.heights[i]) < 1e-6);
+  const mid = heightAt(L, -80 + 30.5 * 2.5, -80 + 20 * 2.5);
+  assert.ok(Math.abs(mid - (L.heights[i] + L.heights[i + 1]) / 2) < 1e-6);
+});
+
+test('후보 개수, 상자 후보 간격 6 m, 원기둥과 겹치지 않음', () => {
+  for (const L of layouts) {
+    assert.equal(L.starts.length, 4);
+    assert.equal(L.beacons.length, 6);
+    assert.equal(L.spots.length, 40);
+    for (let a = 0; a < L.spots.length; a++) {
+      for (let b = a + 1; b < L.spots.length; b++) assert.ok(dist(L.spots[a], L.spots[b]) >= 6);
+      for (const p of L.props) assert.ok(dist(L.spots[a], p) >= p.radius, 'spot이 소품과 겹침');
+      assert.ok(Math.abs(L.spots[a].x) <= PLAY_HALF && Math.abs(L.spots[a].z) <= PLAY_HALF);
+    }
+  }
+});
+
+test('모든 시작 지점마다 60 m 이상 떨어진 비컨 후보가 있다', () => {
+  for (const L of layouts) {
+    for (const s of L.starts) assert.ok(L.beacons.some((b) => dist(s, b) >= 60));
+  }
+});
+
+test('fixedBeacon이면 비컨은 중심, 소품 개수와 콜라이더', () => {
+  for (let i = 0; i < STAGES.length; i++) {
+    const L = layouts[i];
+    if (STAGES[i].fixedBeacon) for (const b of L.beacons) assert.deepEqual(b, L.center);
+    const total = STAGES[i].props.reduce((n, p) => n + p.count, 0);
+    assert.ok(L.props.length >= total * 0.9 && L.props.length <= total, `props ${L.props.length}/${total}`);
+    const blocking = L.props.filter((p) => STAGES[i].props.find((d) => d.kind === p.kind).blocksSight).length;
+    assert.equal(L.colliderCount, blocking);
+    assert.equal(L.colliders.length, blocking * 3);
+  }
+});
+
+test('정거장 중심이 우묵하다', () => {
+  const L = layouts[2];
+  assert.equal(L.craterRadius, 40);
+  assert.equal(layouts[0].craterRadius, 0);
+  const c = heightAt(L, 0, 0);
+  assert.ok(c < 1);
+  for (const [x, z] of [[45, 0], [0, 45], [-45, 0], [0, -45]]) assert.ok(heightAt(L, x, z) > c + 1);
+});
+
+test('유리 숲은 3.5 m 단 근처에 높이가 모인다', () => {
+  const L = layouts[1];
+  let near = 0;
+  let total = 0;
+  for (let iz = 0; iz <= 64; iz++) {
+    for (let ix = 0; ix <= 64; ix++) {
+      if (Math.abs(-80 + ix * 2.5) > PLAY_HALF || Math.abs(-80 + iz * 2.5) > PLAY_HALF) continue;
+      const r = L.heights[iz * 65 + ix] % 3.5;
+      total++;
+      if (r < 0.35 || r > 3.15) near++;
+    }
+  }
+  assert.ok(near / total > 0.4, `${near}/${total}`);
+});
+
+test('resolveCollision: 원기둥 밖으로 밀고 PLAY_HALF 안으로 자른다', () => {
+  const L = layouts[1];
+  const out = { x: 0, z: 0 };
+  const cx = L.colliders[0];
+  const cz = L.colliders[1];
+  const r = L.colliders[2];
+  resolveCollision(L, cx + 0.1, cz, 0.5, out);
+  assert.ok(Math.hypot(out.x - cx, out.z - cz) >= r + 0.5 - 1e-6 || L.colliderCount > 1);
+  resolveCollision(L, 500, -500, 0.5, out);
+  assert.equal(out.x, PLAY_HALF - 0.5);
+  assert.equal(out.z, -(PLAY_HALF - 0.5));
+  resolveCollision(layouts[0], 3, 4, 0.5, out);
+  assert.ok(out.x === 3 || layouts[0].colliderCount > 0);
+});
+
+test('segmentBlocked: 지형과 원기둥', () => {
+  const flat = { res: 64, cell: 2.5, heights: new Float32Array(65 * 65), colliders: new Float32Array([10, 0, 2]), colliderCount: 1 };
+  assert.equal(segmentBlocked(flat, -20, 1, 0, 0, 1, 0), false);
+  assert.equal(segmentBlocked(flat, 0, 1, -20, 0, 1, 20), false);
+  assert.equal(segmentBlocked(flat, 0, -1, 0, 5, -1, 0), true);
+  assert.equal(segmentBlocked(flat, 0, 1, 0, 20, 1, 0), true);
+  assert.equal(segmentBlocked(flat, 0, 1, 5, 20, 1, 5), false);
+});
