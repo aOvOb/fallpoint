@@ -13,6 +13,28 @@ const PURE = new Set([
   'spawner', 'bosses', 'stage', 'sim', 'autopilot',
 ].map((n) => n + '.js'));
 
+// 설계 1.3의 의존 방향 표. 위 줄은 아래 줄만 import한다. 같은 줄끼리와 위 줄 import는 위반이다.
+const LAYERS = [
+  ['main'],
+  ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'ui_item', 'view', 'view_fx', 'world', 'audio', 'input', 'engine', 'dom'],
+  ['sim', 'autopilot'],
+  ['stage'],
+  ['bosses'],
+  ['player', 'enemies', 'spawner', 'effects'],
+  ['combat'],
+  ['runlogic', 'inventory'],
+  ['modes', 'camera'],
+  ['terrain'],
+  ['stats'],
+  ['items', 'save'],
+  ['state', 'rng', 'mathx', 'pool'],
+  ['constants', 'data'],
+];
+// 설계 1.3 아래 글에 적힌 예외. 같은 줄 import를 허용한다.
+const SAME_ROW_OK = new Set(['view.js>view_fx.js', 'hub.js>hub_stash.js', 'hub.js>hub_workshop.js']);
+const LAYER_OF = new Map();
+LAYERS.forEach((row, i) => row.forEach((n) => LAYER_OF.set(n + '.js', i)));
+
 // 모드 이름과 depth 이름을 쓰면 안 되는 파일
 const NO_MODE = new Set(['stage.js', 'spawner.js', 'bosses.js', 'enemies.js', 'combat.js', 'player.js']);
 
@@ -124,6 +146,19 @@ function lintFile(name, text, out) {
         if (!base || !PURE.has(base)) add(k + 1, `순수 모듈이 순수가 아닌 모듈 import: ${spec}`);
       }
     }
+  }
+
+  // import 방향
+  const myLayer = LAYER_OF.get(name);
+  if (myLayer === undefined) add(1, '층 표(설계 1.3)에 없는 파일');
+  for (let k = 0; k < code.length; k++) {
+    const m = /\bfrom\s*(["'])([^"']+)\1|\bimport\s*(["'])([^"']+)\3/.exec(plain[k]);
+    if (!m || myLayer === undefined) continue;
+    const spec = m[2] ?? m[4];
+    if (!spec.startsWith('./')) continue;
+    const target = LAYER_OF.get(spec.slice(2));
+    if (target === undefined) add(k + 1, `층 표에 없는 모듈 import: ${spec}`);
+    else if (target <= myLayer && !SAME_ROW_OK.has(name + '>' + spec.slice(2))) add(k + 1, `import 방향 위반: ${name}(${myLayer}층)이 ${spec}(${target}층)를 import`);
   }
 
   if (NO_MODE.has(name)) {
