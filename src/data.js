@@ -144,20 +144,19 @@ export const BOSSES = deepFreeze({
 // 색, 안개는 기획 1.4 표. props의 개수와 크기는 기획에 없어 임시로 정했다(확인 필요).
 // 소품 kind: 그리기 모듈이 도형을 고른다. blocksSight가 참이면 자동 조준 시야를 막는다.
 export const STAGES = deepFreeze([
-  { id: 'plains',  name: '재의 평원',       seed: 1101, maxHeight: 32,
+  { id: 'plains',  name: '재의 평원',       seed: 1101, maxHeight: 33,
     terrain: {
       kind: 'plains', ground: 3.5, undul: 1.0,
       // 고원은 안쪽에서 바깥으로 순서대로 쌓는다. ramps, steps는 가장자리 방위(도, +x에서 +z 쪽으로)
-      // 높이는 ground 기준. 층 7 m(수직 설계 1, 6장). 정상 고리탑(28 m)과 부양구는 이후 단계에서 얹는다.
+      // 높이는 ground 기준. 층 7 m(수직 설계 1, 6장).
       plateaus: [
         { x: -14, z: -10, rx: 20, rz: 14, top: 7, low: 0, ramps: [180, 315], steps: [270], arc: [150, 340] },
-        // (40, -6)은 고리탑 자리. 탑이 서기 전까지는 7 m 아래 단과 14 m 위 단으로 둔다.
-        { x: 44,  z: -10, rx: 26, rz: 26, top: 7, low: 0, ramps: [90, 270, 225], steps: [], fixed: true, group: 'tower' },
-        { x: 52,  z: -10, rx: 16, rz: 16, top: 14, low: 7, ramps: [180], steps: [], fixed: true, group: 'tower' },
-        // 남쪽 겹고원(결전 단): 아래 반경 24에 7 m, 위 반경 9에 14 m
-        { x: 2,   z: 44,  rx: 24, rz: 24, top: 7, low: 0, ramps: [315, 150], steps: [0], fixed: true, group: 'south' },
-        { x: 2,   z: 52,  rx: 9,  rz: 9,  top: 14, low: 7, ramps: [270], steps: [], fixed: true, group: 'south' },
+        // 남쪽 겹고원(결전 단): 아래 반경 26에 7 m, 위 반경 15에 14 m. 14 m 층이 걷는 넓이의 3%를 넘어야 해서(검증기 규칙 11) 설계값 9보다 넓힌다
+        { x: 2,   z: 38,  rx: 26, rz: 26, top: 7, low: 0, ramps: [335, 150, 25], steps: [], arc: [180, 255], avoid: [285], fixed: true, group: 'south' },
+        { x: 2,   z: 44,  rx: 15, rz: 15, top: 14, low: 7, ramps: [285], steps: [], fixed: true, group: 'south' },
       ],
+      // 고리탑(수직 설계 6장): 윗면 반경 r, 나선 바깥 반경 ro(설계 17.5는 길찾기 칸이 끊겨 폭을 10 m로 넓혔다), 높이 base에서 top(ground 기준), span도 안에 나선 한 바퀴. 입구 방위 a0(도)
+      towers: [{ x: 36, z: -6, r: 10, ro: 20, base: 0, top: 28, span: 300, a0: 135 }],
       hills: [{ x: -50, z: -52, r: 13, h: 2.5 }, { x: 52, z: 52, r: 14, h: 3 }, { x: -52, z: 50, r: 12, h: 2 }],
       channel: { width: 10, depth: 2, pts: [[-68, 4], [-44, 12], [-20, 18], [4, 14], [20, 6]] },
       arches: [{ plateau: 0, ramp: 0 }],
@@ -171,19 +170,19 @@ export const STAGES = deepFreeze([
       { kind: 'ringShard', count: 14, radius: 2.5, height: 5, color: '#8A7F76', blocksSight: true, on: 'field' },
       { kind: 'deadTree',  count: 40, radius: 0.5, height: 5, color: '#4A403A', blocksSight: false },
     ] },
-  { id: 'forest',  name: '유리 숲',         seed: 2251, maxHeight: 36,
+  { id: 'forest',  name: '유리 숲',         seed: 2253, maxHeight: 36,
     terrain: {
       kind: 'forest', ground: 0, undul: 0.6,
       // 단 경계(대각 좌표 s = (x - z) / 루트2)와 굽는 폭, 경계 줄마다 경사로와 징검 단 수
       bounds: [-40, -12, 18], wiggle: 5, rampsPerLine: 3, stepsPerLine: 2,
       canyon: { u: 14, s0: -12, w: 10, neckW: 6, basinS: 3, basinR: 8 },
       island: { x: 8, z: -44, r: 11, gap: 8, causeW: 6, causeLen: 8 },
-      // 수정 봉우리: 4층(21 m) 위 +7 m. 수정 탑(35 m, 나선과 부양구)은 이후 단계에서 얹는다.
-      peak: { x: 46, z: -46, r: 9, top: 28 },
+      // 수정 탑(수직 설계 6장): 4층(21 m) 위 +14 m, 반 바퀴 나선(170도)과 부양구 1개. base와 top은 절대 높이
+      towers: [{ x: 42, z: -42, r: 9, ro: 19, base: 21, top: 35, span: 170, a0: 100 }],
       arches: 2,
-      starts: [[-35, 35], [35, 35], [-35, -35], [35, -35]],
+      starts: [[-35, 35], [35, 35], [-35, -35], [18, -24]],
       // 비컨 후보(단 번호, 힌트 좌표)
-      beacons: [[0, -60, 60], [1, -4, 24], [1, -42, -5], [2, 15, 15], [2, -20, -26], [3, 24, -60]],
+      beacons: [[0, -60, 60], [1, -4, 24], [1, -42, -5], [2, 15, 15], [2, -20, -26], [3, 6, -52]],
       seals: [[-30, -50], [60, 40]],
     },
     sky: '#3B2A5C', ground: ['#2F5D62', '#1F3D4A'], fog: { color: '#4A3A78', near: 30, far: 140 },
@@ -193,11 +192,11 @@ export const STAGES = deepFreeze([
       { kind: 'crystalB', count: 20, radius: 1.2, height: 7, color: '#C08CFF', blocksSight: true },
       { kind: 'rockStep', count: 12, radius: 3,   height: 3, color: '#3A5560', blocksSight: true, on: 'cliffFoot' },
     ] },
-  { id: 'station', name: '가라앉은 정거장', seed: 3307, maxHeight: 13,
+  { id: 'station', name: '가라앉은 정거장', seed: 3307, maxHeight: 29,
     terrain: {
-      kind: 'station', ground: 4.3, undul: 1.0,
-      // 반경(m)과 높이. 바닥 r < floorR, 안쪽 절벽, 중간 테라스, 바깥 절벽, 테두리, 바깥 비탈, 들판, 관제 발판
-      floorR: 20, terraceR: 32, rimR: 42, slopeR: 56, bowl: 0.8, padR: 60, padSize: 12,
+      kind: 'station', ground: 7, undul: 1.0,
+      // 14 m 원형 극장(수직 설계 6장). 반경(m): 바닥 r < floorR(0), 테라스(7), 테두리(14), 바깥 비탈(14에서 7로), 들판(7), 관제 발판 4개(들판 + 7 m 2개, 관제탑 28 m 2개)
+      floorR: 20, terraceR: 34, rimR: 42, slopeR: 56, bowl: 0.8, padR: 60, padSize: 14,
       starts: [[-45, -45], [45, -45], [45, 45], [-45, 45]],
       seals: [[-62, -30], [30, 64], [62, 30]],
     },

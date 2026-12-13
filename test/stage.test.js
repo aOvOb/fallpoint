@@ -260,7 +260,20 @@ test('interactableLabel: 종류마다 같은 문자열을 돌려준다', () => {
 test('prompt: 가까운 물체를 고르고 멀면 끈다. 섬광이 모자라면 affordable이 false', () => {
   const run = newRun('normal');
   const small = chestsOf(run, 'small')[0];
-  standAt(run, small.x + INTERACT_RADIUS + 1, small.z);
+  // 다른 상자와 비컨이 INTERACT_RADIUS 안에 들지 않는 방위를 고른다
+  let far = null;
+  for (let k = 0; k < 16 && far === null; k++) {
+    const a = (k * Math.PI) / 8;
+    const x = small.x + Math.cos(a) * (INTERACT_RADIUS + 1);
+    const z = small.z + Math.sin(a) * (INTERACT_RADIUS + 1);
+    let clear = Math.hypot(run.beacon.x - x, run.beacon.z - z) > INTERACT_RADIUS;
+    for (const it of run.interactables) {
+      if (it.active && it !== small && Math.hypot(it.x - x, it.z - z) <= INTERACT_RADIUS) clear = false;
+    }
+    if (clear) far = { x, z };
+  }
+  assert.ok(far !== null, '멀리 설 자리');
+  standAt(run, far.x, far.z);
   stepStage(run, DT);
   assert.equal(run.prompt.active, false);
   standAt(run, small.x + 1, small.z);

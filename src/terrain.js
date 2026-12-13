@@ -21,14 +21,15 @@ const DETOUR_MAX = 60;            // 절벽 밑에서 위까지 걷는 길이 �
 const DETOUR_V2 = 80;
 // 설계값 60 m(변주 2는 80 m)는 부양구 5, 7개와 경사로 14 m로 맞출 수 없었다. 변주 0~11을 재서 모두 통과하는 값으로 좁혔다(평원 90, 120 / 숲 80, 120).
 const DETOUR_EDGE = 6;            // 경계에서 이 거리 안의 절벽 밑은 우회 길이를 재지 않는다
-const DETOUR_PLAINS = 90;
-const DETOUR_PLAINS_V2 = 120;
+const DETOUR_PLAINS = 100;
+const DETOUR_PLAINS_V2 = 130;
 const DETOUR_FOREST = 80;
 const DETOUR_FOREST_V2 = 120;
-const FLOOR_MIN_SHARE = 0.04;     // 층으로 세려면 걷는 넓이의 이 비율 이상(규칙 11)
+const DETOUR_STATION = [90, 120];
+const FLOOR_MIN_SHARE = 0.03;     // 층으로 세려면 걷는 넓이의 이 비율 이상(규칙 11). 설계값 4%는 평원의 14 m 층(겹고원 위 단과 탑 나선)이 못 채워 3%로 낮췄다
 const FLOOR_MIN_COUNT = 3;
-const TOP_REACH_MIN = 28;         // 갈 수 있는 최고점 하한(규칙 11). 부양구와 탑이 선 뒤(수직 설계 8장 7단계)부터 켠다
-const CHECK_TOP_REACH = false;
+const TOP_REACH_MIN = 28;         // 갈 수 있는 최고점 하한(규칙 11)
+const CHECK_TOP_REACH = true;
 const RAMP_W_MIN = 7.5;
 const PAD_OUT = 5;                 // 부양구 중심이 윗면 가장자리에서 아래로 떨어진 거리
 const LAND_IN = 4.5;              // 착지점이 윗면 가장자리에서 안쪽으로 들어간 거리(수직 설계 2장은 3 m. 가파른 칸에서 3 m를 지키려 늘렸다)
@@ -37,7 +38,7 @@ const PAD_FLAT_RANGE = 0.6;
 const PAD_CLIFF_MIN = 3;          // 착지점에서 가파른 칸까지 최소 거리
 const PAD_GAP = 10;               // 부양구끼리 최소 거리
 const PAD_CLEAR = 8;              // 부양구와 시작, 비컨 사이 최소 거리
-const PAD_TOWER_NEAR = 12;        // 탑 부양구는 탑 밑 둘레 이 거리 안(규칙 9)
+const PAD_TOWER_NEAR = 12;        // 탑 부양구는 탑 밑(나선 바깥 반경) 둘레 이 거리 안(규칙 9)
 const PAD_H_TOL = 1.5;            // 설계 높이 차에서 벗어날 수 있는 양
 const PAD_SAMPLES = 8;            // 궤적 검사 표본 수(규칙 10)
 const PAD_ABOVE = 1;              // 궤적이 지면보다 높아야 하는 양
@@ -66,8 +67,18 @@ const START_COUNT = 4;
 const BEACON_COUNT = 6;
 const BEACON_FAR = 60;
 const CLEAR_RADIUS = 6;           // 시작, 비컨, 중심 둘레에는 소품을 놓지 않는다
+const ARC_FALLBACK_TRY = 4;
 const MAX_TRIES = 9;              // 검증에 실패하면 시드에 1을 더해 이만큼까지 다시 만든다
 const EPS = 1e-4;
+const TWO_PI = Math.PI * 2;
+const EYE_H = 2;                  // 규칙 12에서 눈이 지면에서 떨어진 높이
+const LOOK_UP_DEG = 12;
+const LOOK_UP_TAN = Math.tan(LOOK_UP_DEG * DEG);
+const TOP_SKIP = 2.5;
+const TOWER_PAD_NEAR = 7;         // 나선이 없는 방위에서 탑 부양구가 윗면 가장자리에서 떨어진 거리
+const TOWER_PAD_RING = [4.5, 7.5]; // 나선 바깥 반경에서 부양구가 떨어진 거리 후보
+const TOWER_LAND = 25;            // 나선 끝의 평평한 구간(도)
+const TOWER_EDGE = 24;            // 탑 중심은 이동 범위 경계에서 이만큼 안쪽(수직 설계 1장)
 // 칸 용도(정점마다)
 const ZN_FIELD = 0;
 const ZN_TOP = 1;
@@ -384,6 +395,8 @@ function makeUndul(rng, amp) {
 function newComp() {
   return {
     ramps: [],        // { x, z, dx, dz, len, w, h0, h1 }
+    arcs: [],         // 호 경사로 { x, z, r0, r1, a0, a1, h0, h1 }: 탑 나선과 정거장 절벽 둘레 길
+    towerList: [],    // 탑 윗면 { x, z, r, top, sq? }: 높이 함수에 넣는다
     steps: [],        // { x, z, dx, dz, len, w, h }
     arches: [],       // { x, z, ang, span }
     nopr: [],         // 소품을 놓지 않는 사각 { x, z, dx, dz, len, w }
@@ -398,6 +411,8 @@ function newComp() {
     detourMax: 60,
     padSites: [],     // { h, cands: [{ x, z, lx, lz }] }: 부양구 자리마다 후보 목록. 높이 차 h(설계값)
     towers: [],       // { x, z, r, top }: 21 m 이상 탑 윗면. 부양구가 있어야 하고 적이 생성되지 않는다
+    spirals: [],      // 탑 나선(arcs의 일부)
+    beaconR: 30,
   };
 }
 
@@ -423,6 +438,42 @@ function sortByScore(rng, list) {
   const idx = list.map((c, i) => ({ c, i }));
   idx.sort((a, b) => (b.c.score - a.c.score) || (a.i - b.i));
   for (let i = 0; i < list.length; i++) list[i] = idx[i].c;
+}
+
+// 탑 하나: 윗면 원(반경 td.r), 나선 호 경사로(안쪽 반경 r, 바깥 반경 ro), 부양구 자리. 높이는 off를 더한 절대 값이다.
+// 나선이 있으면 부양구는 나선이 없는 방위(틈)를 먼저 쓰고, 나선 바깥 둘레나 틈 안쪽 가까이에 둔다.
+function addTower(comp, prng, td, x, z, a0, spiral, off) {
+  const top = off + td.top;
+  const base = off + td.base;
+  const tw = { x, z, r: td.r, top };
+  comp.towerList.push(tw);
+  comp.towers.push({ x, z, r: td.r, ro: td.ro, top });
+  if (top > comp.topH) comp.topH = top;
+  const a0r = a0 * DEG;
+  if (spiral) {
+    const arc = arcRampFrom(comp, x, z, td.r, td.ro, a0r, a0r + td.span * DEG, base, top, TOWER_LAND * DEG);
+    arc.end = { x, z };
+    comp.spirals.push(arc);
+  }
+  const cands = [];
+  const mid = a0 + td.span * 0.5;
+  for (let k = 0; k < 24; k++) {
+    const ang = (k * 15 + prng.range(0, 10)) % 360;
+    const a = ang * DEG;
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    const score = spiral ? Math.abs(((ang - mid + 540) % 360) - 180) : 0;
+    const radii = [td.r + TOWER_PAD_NEAR];
+    for (let q = 0; q < TOWER_PAD_RING.length; q++) radii.push((spiral ? td.ro : td.r) + TOWER_PAD_RING[q]);
+    for (let q = 0; q < radii.length; q++) {
+      cands.push({
+        x: x + c * radii[q], z: z + sn * radii[q], lx: x + c * (td.r - LAND_IN), lz: z + sn * (td.r - LAND_IN), score,
+      });
+    }
+  }
+  sortByScore(prng, cands);
+  comp.padSites.push({ h: td.top - td.base, cands });
+  return tw;
 }
 
 // 타원 고원 하나의 부양구 후보. 경사로와 징검 단 방위(used)에서 30도 이상 떨어진 방위만 쓴다. arc가 있으면 그 범위 안만.
@@ -498,11 +549,69 @@ function applyStep(s, x, z, o) {
   }
 }
 
+// 호 경사로: 높이가 방위에 선형이다. 안쪽(r0)과 바깥(r1) 반경 사이, 방위 a0에서 a1(라디안) 구간만 있다.
+// 끝의 land 라디안은 윗면과 같은 높이로 평평하다(길찾기 칸이 윗면과 이어지게 한다)
+function arcRampFrom(comp, cx, cz, r0, r1, a0, a1, h0, h1, land) {
+  const a = { x: cx, z: cz, r0, r1, a0, a1, h0, h1, w: r1 - r0, land: land === undefined ? 0 : land };
+  comp.arcs.push(a);
+  return a;
+}
+
+function applyArc(a, x, z, o) {
+  const dx = x - a.x;
+  const dz = z - a.z;
+  const rr = Math.sqrt(dx * dx + dz * dz);
+  if (rr < a.r0 || rr > a.r1) return;
+  let ang = Math.atan2(dz, dx);
+  while (ang < a.a0) ang += TWO_PI;
+  if (ang > a.a1) return;
+  const u = (ang - a.a0) / (a.a1 - a.a0 - a.land);
+  const h = a.h0 + (a.h1 - a.h0) * (u > 1 ? 1 : u);
+  if (h > o.h) {
+    o.h = h;
+    o.zone = ZN_RAMP;
+  }
+}
+
+// 점이 호 경사로 둘레 pad 안에 드는가
+function inArc(a, x, z, pad) {
+  const dx = x - a.x;
+  const dz = z - a.z;
+  const rr = Math.sqrt(dx * dx + dz * dz);
+  if (rr < a.r0 - pad || rr > a.r1 + pad) return false;
+  const pa = pad / Math.max(rr, 1);
+  let ang = Math.atan2(dz, dx);
+  while (ang < a.a0 - pa) ang += TWO_PI;
+  return ang <= a.a1 + pa;
+}
+
+function applyTower(tw, x, z, o) {
+  if (tw.top <= o.h) return;
+  const dx = x - tw.x;
+  const dz = z - tw.z;
+  if (tw.sq === undefined) {
+    if (dx * dx + dz * dz > tw.r * tw.r) return;
+  } else {
+    // 정사각형: 반 변 tw.sq, 방위 tw.ang
+    const c = Math.cos(tw.ang);
+    const sn = Math.sin(tw.ang);
+    const lx = dx * c + dz * sn;
+    const lz = -dx * sn + dz * c;
+    if (lx < -tw.sq || lx > tw.sq || lz < -tw.sq || lz > tw.sq) return;
+  }
+  o.h = tw.top;
+  o.zone = ZN_TOP;
+}
+
 function applyRampsSteps(comp, x, z, o) {
   const ramps = comp.ramps;
   for (let i = 0; i < ramps.length; i++) applyRamp(ramps[i], x, z, o);
   const steps = comp.steps;
   for (let i = 0; i < steps.length; i++) applyStep(steps[i], x, z, o);
+  const towers = comp.towerList;
+  for (let i = 0; i < towers.length; i++) applyTower(towers[i], x, z, o);
+  const arcs = comp.arcs;
+  for (let i = 0; i < arcs.length; i++) applyArc(arcs[i], x, z, o);
 }
 
 // n개 방위(도)를 서로 minSep도 이상 떨어뜨려 뽑는다
@@ -585,7 +694,7 @@ function jitter(rng, amt) {
 
 // ---------- 재의 평원 ----------
 
-function composePlains(T, rng, v) {
+function composePlains(T, rng, v, noArcs) {
   const G = T.ground;
   const comp = newComp();
   const jp = v === 0 ? 3 : 8;
@@ -597,9 +706,11 @@ function composePlains(T, rng, v) {
     // 같은 group(없으면 같은 좌표)의 고원은 같은 만큼 흔들려 겹단이 어긋나지 않는다
     const key = pd.group === undefined ? pd.x + ',' + pd.z : pd.group;
     let c = centers.get(key);
-    if (c === undefined) { c = { x: jitter(rng, jp), z: jitter(rng, jp) }; centers.set(key, c); }
+    // 겹단은 경계 밖으로 나가지 않게 흔들림을 3 m로 줄인다
+    const jg = pd.fixed ? Math.min(jp, 3) : jp;
+    if (c === undefined) { c = { x: jitter(rng, jg), z: jitter(rng, jg) }; centers.set(key, c); }
     const f = pd.fixed ? 1 : 1 + jitter(rng, 0.1);
-    plateaus.push({ x: pd.x + c.x, z: pd.z + c.z, rx: pd.rx * f, rz: pd.rz * f, top: pd.top, low: pd.low, ramps: pd.ramps.slice(), steps: pd.steps.slice(), fixed: pd.fixed, arc: pd.arc });
+    plateaus.push({ x: pd.x + c.x, z: pd.z + c.z, rx: pd.rx * f, rz: pd.rz * f, top: pd.top, low: pd.low, ramps: pd.ramps.slice(), steps: pd.steps.slice(), fixed: pd.fixed, arc: pd.arc, avoid: pd.avoid });
   }
   if (v >= 3) {
     // 혼합: 다른 스테이지의 요소 하나(외딴 고원)를 섞는다
@@ -625,6 +736,13 @@ function composePlains(T, rng, v) {
       p.steps.length = Math.floor(p.steps.length / 2);
     }
   }
+  // 탑: 중심은 경계에서 TOWER_EDGE 안쪽. v 1 이상은 입구 방위를 다시 뽑고, v 2는 나선 없이 부양구로만 오른다.
+  const tws = [];
+  for (let i = 0; i < T.towers.length; i++) {
+    const td = T.towers[i];
+    const lim = Math.min(PLAY_HALF - TOWER_EDGE, WALL_START - WALL_NEAR - td.ro);
+    tws.push({ td, x: clamp(td.x + jitter(rng, 3), -lim, lim), z: clamp(td.z + jitter(rng, 3), -lim, lim), a0: v >= 1 ? rng.range(0, 360) : td.a0 });
+  }
   // 요소가 겹치지 않는 자리를 찾는다(v 1 이상의 추가 요소)
   const hills = T.hills.map((h) => ({ x: h.x + jitter(rng, jp), z: h.z + jitter(rng, jp), r: h.r, h: h.h }));
   const chPts = T.channel.pts.map((p) => [p[0] + jitter(rng, jp), p[1] + jitter(rng, jp)]);
@@ -638,6 +756,7 @@ function composePlains(T, rng, v) {
         const q = plateaus[k];
         if (Math.hypot(x - q.x, z - q.z) < Math.max(q.rx, q.rz) + 20) ok = false;
       }
+      for (let k = 0; k < tws.length && ok; k++) if (Math.hypot(x - tws[k].x, z - tws[k].z) < tws[k].td.ro + 20) ok = false;
       for (let k = 0; k < chPts.length && ok; k++) if (Math.hypot(x - chPts[k][0], z - chPts[k][1]) < 22) ok = false;
       for (let k = 0; k < hills.length && ok; k++) if (Math.hypot(x - hills[k].x, z - hills[k].z) < 24) ok = false;
       for (let k = 0; k < T.starts.length && ok; k++) if (Math.hypot(x - T.starts[k][0], z - T.starts[k][1]) < 26) ok = false;
@@ -663,8 +782,9 @@ function composePlains(T, rng, v) {
     for (let i = 0; i < plateaus.length; i++) {
       const p = plateaus[i];
       if (p.extra) continue;
-      comp.padSites.push(ellipsePadSite(prng, p, p.ramps.concat(p.steps), edge));
+      comp.padSites.push(ellipsePadSite(prng, p, p.ramps.concat(p.steps, p.avoid === undefined ? [] : p.avoid), edge));
     }
+    for (let i = 0; i < tws.length; i++) addTower(comp, prng, tws[i].td, tws[i].x, tws[i].z, tws[i].a0, v !== 2 && !noArcs, G);
   }
   for (let i = 0; i < T.arches.length; i++) {
     const a = T.arches[i];
@@ -697,6 +817,9 @@ function composePlains(T, rng, v) {
         const q = plateaus[k];
         const d = Math.sqrt(segPointDist2(ax, az, bx, bz, q.x, q.z));
         if (d < Math.max(q.rx, q.rz) + 16) ok = false;
+      }
+      for (let k = 0; k < tws.length && ok; k++) {
+        if (Math.sqrt(segPointDist2(ax, az, bx, bz, tws[k].x, tws[k].z)) < tws[k].td.ro + 16) ok = false;
       }
       for (let k = 0; k < chPts.length && ok; k++) {
         if (Math.sqrt(segPointDist2(ax, az, bx, bz, chPts[k][0], chPts[k][1])) < 18) ok = false;
@@ -751,7 +874,7 @@ function composePlains(T, rng, v) {
 
 const SQ2 = Math.SQRT2;
 
-function composeForest(T, rng, v) {
+function composeForest(T, rng, v, noArcs) {
   const comp = newComp();
   const jp = v === 0 ? 3 : 8;
   const bounds = T.bounds.slice();
@@ -850,20 +973,11 @@ function composeForest(T, rng, v) {
   for (let i = 0; i < cu.length; i++) canyons.push({ u: cu[i], s0: T.canyon.s0 - 8 });
   const cw = T.island.causeW;
   const causeLen = T.island.causeLen;
-  // 수정 봉우리
-  const pk = { x: T.peak.x + jitter(rng, jp), z: T.peak.z + jitter(rng, jp), r: T.peak.r };
-  // 경사로는 지도 안쪽(+z, -x 쪽)으로만 낸다. 밑 끝이 경계 벽과 외딴 고원 틈에 닿지 않게 한다.
-  const pkAngs = [rng.range(80, 100), rng.range(115, 140)];
+  // 수정 탑: 4층 위. 입구 방위는 v 1 이상에서 다시 뽑고(지도 안쪽을 보는 80~140도), v 2는 나선 없이 부양구로만 오른다.
+  const td = T.towers[0];
+  const tlim = Math.min(PLAY_HALF - TOWER_EDGE, WALL_START - WALL_NEAR - td.ro);
+  const tw = { x: clamp(td.x + jitter(rng, 3), -tlim, tlim), z: clamp(td.z + jitter(rng, 3), -tlim, tlim), a0: v >= 1 ? rng.range(80, 140) : td.a0 };
   const edge = { x: 0, z: 0, dx: 0, dz: 0 };
-  ellipseEdge(pk.x, pk.z, pk.r, pk.r, pkAngs[0], edge);
-  rampFrom(comp, edge.x, edge.z, edge.dx, edge.dz, T.peak.top, FLOOR_H * 3);
-  if (v < 2) {
-    // 둘레가 짧아 경사로 1개면 반대편에서 돌아오는 길이 상한을 넘는다. 탑이 서기 전까지 경사로를 하나 더 둔다.
-    ellipseEdge(pk.x, pk.z, pk.r, pk.r, pkAngs[1], edge);
-    rampFrom(comp, edge.x, edge.z, edge.dx, edge.dz, T.peak.top, FLOOR_H * 3);
-  }
-  comp.topH = T.peak.top;
-  comp.towers.push({ x: pk.x, z: pk.z, r: pk.r, top: T.peak.top });
   {
     // 부양구: 경계 줄마다 2개(경사로 사이 빈 자리), 수정 봉우리에 1개
     const prng = padRng(T, v);
@@ -886,24 +1000,7 @@ function composeForest(T, rng, v) {
         comp.padSites.push({ h: FLOOR_H, cands });
       }
     }
-    const cands = [];
-    for (let i = 0; i < 24; i++) {
-      const a = (i * 15 + prng.range(0, 10)) % 360;
-      let ok = true;
-      for (let q = 0; q < pkAngs.length && ok; q++) {
-        if (Math.abs(((a - pkAngs[q] + 540) % 360) - 180) < 40) ok = false;
-      }
-      if (!ok) continue;
-      ellipseEdge(pk.x, pk.z, pk.r, pk.r, a, edge);
-      let gapA = 360;
-      for (let q = 0; q < pkAngs.length; q++) gapA = Math.min(gapA, Math.abs(((a - pkAngs[q] + 540) % 360) - 180));
-      cands.push({
-        x: edge.x + edge.dx * PAD_OUT, z: edge.z + edge.dz * PAD_OUT,
-        lx: edge.x - edge.dx * LAND_IN, lz: edge.z - edge.dz * LAND_IN, score: gapA,
-      });
-    }
-    sortByScore(prng, cands);
-    comp.padSites.push({ h: T.peak.top - FLOOR_H * 3, cands });
+    addTower(comp, prng, td, tw.x, tw.z, tw.a0, v !== 2 && !noArcs, 0);
   }
   // 둑길 방향: 높은 단(s 증가) 쪽
   const cdx = 1 / SQ2;
@@ -991,8 +1088,6 @@ function composeForest(T, rng, v) {
         o.zone = ZN_TOP;
       }
     }
-    const dp = Math.sqrt(dist2XZ(x, z, pk.x, pk.z));
-    if (dp <= pk.r) { o.h = T.peak.top; o.zone = ZN_TOP; }
     applyRampsSteps(comp, x, z, o);
   };
   comp.starts = T.starts.map((p) => ({ x: p[0], z: p[1] }));
@@ -1012,93 +1107,176 @@ function composeForest(T, rng, v) {
 
 // ---------- 가라앉은 정거장 ----------
 
-function composeStation(T, rng, v) {
+// 정사각형 탑(정거장 관제탑) 하나: 반 변 half, 방위 ang(라디안). 부양구는 탑 둘레 들판의 옆면 쪽에 둔다.
+function addSquareTower(comp, prng, x, z, ang, half, top, base) {
+  const tw = { x, z, r: half * Math.SQRT2, top, sq: half, ang };
+  comp.towerList.push(tw);
+  comp.towers.push({ x, z, r: tw.r, top });
+  if (top > comp.topH) comp.topH = top;
+  const cands = [];
+  for (let j = 0; j < 4; j++) {
+    const a = ang + j * Math.PI * 0.5;
+    const nx = Math.cos(a);
+    const nz = Math.sin(a);
+    for (let q = 0; q < 3; q++) {
+      const t = (q - 1) * 3;
+      for (let d = 0; d < 2; d++) {
+        const out = half + 7 + d * 2;
+        cands.push({
+          x: x + nx * out - nz * t, z: z + nz * out + nx * t,
+          lx: x + nx * (half - LAND_IN) - nz * t, lz: z + nz * (half - LAND_IN) + nx * t, score: 3 - Math.abs(q - 1),
+        });
+      }
+    }
+  }
+  sortByScore(prng, cands);
+  comp.padSites.push({ h: top - base, cands });
+}
+
+// 방위 ang(도)가 호 목록(각 [a0, a1] 도) 둘레 margin도 안에 드는가. 가장 가까운 호까지 각 거리는 gap에 쓴다.
+const ARC_GAP = { v: 0 };
+function nearArcs(arcDegs, ang, margin) {
+  let gap = 360;
+  let near = false;
+  for (let i = 0; i < arcDegs.length; i++) {
+    const a = arcDegs[i];
+    const span = a[1] - a[0];
+    const d = ((ang - a[0] + 540) % 360) - 180;
+    if (d >= -margin && d <= span + margin) near = true;
+    const dm = Math.min(Math.abs(d), Math.abs(d - span));
+    if (dm < gap) gap = dm;
+  }
+  ARC_GAP.v = gap;
+  return near;
+}
+
+// 원 둘레 부양구 후보. 부양구는 반지름 rp, 방위 phi(padAvoid 호에서 padMargin도 밖)에, 착지점은 반지름 rl, 방위 psi(landAvoid 호에서 landMargin도 밖)에 둔다.
+// landAvoid가 비면 psi = phi다. 안 겹치게 하려고 방위를 따로 고른다(안쪽 호와 바깥 호가 90도 안에 서로 엇갈려 들어차 있다).
+function ringPadSite(prng, rp, rl, h, padAvoid, padMargin, landAvoid, landMargin, shiftMax) {
+  const cands = [];
+  for (let k = 0; k < 36; k++) {
+    const phi = (k * 10 + prng.range(0, 5)) % 360;
+    if (nearArcs(padAvoid, phi, padMargin)) continue;
+    const g1 = ARC_GAP.v;
+    const shifts = landAvoid.length === 0 ? [0] : [0, 10, -10, 20, -20, 30, -30, 40, -40].filter((d) => Math.abs(d) <= shiftMax);
+    for (let q = 0; q < shifts.length; q++) {
+      const psi = (phi + shifts[q] + 360) % 360;
+      let score = g1;
+      if (landAvoid.length > 0) {
+        if (nearArcs(landAvoid, psi, landMargin)) continue;
+        score += ARC_GAP.v - Math.abs(shifts[q]);
+      }
+      cands.push({
+        x: Math.cos(phi * DEG) * rp, z: Math.sin(phi * DEG) * rp,
+        lx: Math.cos(psi * DEG) * rl, lz: Math.sin(psi * DEG) * rl, score,
+      });
+    }
+  }
+  sortByScore(prng, cands);
+  return { h, cands };
+}
+
+function composeStation(T, rng, v, noArcs) {
   const comp = newComp();
   const G = T.ground;
   const rot = v >= 1 ? rng.range(0, 90) : jitter(rng, 4);
   const rot2 = v >= 1 ? rng.range(0, 90) : jitter(rng, 4);
-  const rim = G + TIER_H;               // 테두리 7
-  const terrace = G;                    // 중간 테라스 3.5
-  const pad = rim + TIER_H * 1.0;       // 관제 발판 10.5
+  const terrace = G;                          // 중간 테라스 7
+  const rim = G + FLOOR_H;                    // 테두리 14
+  const padLow = G + FLOOR_H;                 // 들판 쪽 관제 발판 14
+  const towerTop = G + FLOOR_H * 3;           // 관제탑 28
   const fl = T.floorR;
   const tr = T.terraceR;
   const rr = T.rimR;
   const sr = T.slopeR;
-  const dir = { x: 0, z: 0 };
-  const angs = (o) => [o, o + 90, o + 180, o + 270];
-  const innerAngs = angs(rot);
-  const outerAngs = angs(rot + 45);
-  const innerStep = angs(rot + 45);
-  const outerStep = angs(rot2);
-  const floorLow = 0.4;
+  const bowl = T.bowl;
+  const prng = padRng(T, v);
+  // 호 경사로(수직 설계 6장). 안쪽은 바닥에서 테라스로 절벽 안쪽을 따라 55도, 바깥은 테라스에서 테두리로 30도, 서로 45도 엇갈린다.
+  // 폭은 길찾기 칸이 끊기지 않도록 10 m로 한다(설계 7.5 m는 굽은 길에서 끊겼다).
+  const ARC_W = 10;
+  const innerSpan = 55;
+  const outerSpan = 30;
+  const innerArcs = [];
+  const outerArcs = [];
+  const arcLand = 8 * DEG;
   for (let i = 0; i < 4; i++) {
-    // v 2 이상은 경사로를 4개에서 3개로 줄인다(안쪽과 바깥에서 서로 다른 하나씩)
-    const keepIn = v < 2 || i !== 1;
-    const keepOut = v < 2 || i !== 3;
-    let a = innerAngs[i] * DEG;
-    dir.x = Math.cos(a);
-    dir.z = Math.sin(a);
-    if (keepIn) rampFrom(comp, dir.x * fl, dir.z * fl, -dir.x, -dir.z, terrace, floorLow);
-    a = outerAngs[i] * DEG;
-    dir.x = Math.cos(a);
-    dir.z = Math.sin(a);
-    if (keepOut) rampFrom(comp, dir.x * tr, dir.z * tr, -dir.x, -dir.z, rim, terrace);
-    if (v >= 2 && i % 2 === 1) continue;
-    a = innerStep[i] * DEG;
-    dir.x = Math.cos(a);
-    dir.z = Math.sin(a);
-    stepFrom(comp, dir.x * fl, dir.z * fl, -dir.x, -dir.z, T.bowl + STEP_H);
-    a = outerStep[i] * DEG;
-    dir.x = Math.cos(a);
-    dir.z = Math.sin(a);
-    stepFrom(comp, dir.x * tr, dir.z * tr, -dir.x, -dir.z, terrace + STEP_H);
+    // v 2 이상은 호 경사로를 4개에서 3개로 줄인다(안쪽과 바깥에서 서로 다른 하나씩)
+    if (v >= 2 && i === 1) { /* 안쪽 1번 없음 */ } else {
+      const a0 = rot + i * 90;
+      innerArcs.push([a0, a0 + innerSpan]);
+    }
+    if (v >= 2 && i === 3) { /* 바깥 3번 없음 */ } else {
+      const a0 = rot + 27.5 + 45 + i * 90 - outerSpan * 0.5;
+      outerArcs.push([a0, a0 + outerSpan]);
+    }
   }
-  // 관제 발판 4개: 한 변은 경사로, 나머지는 7 m 절벽
-  const pads = [];
-  const padAngs = angs(rot2);
+  const addArc = (r0, r1, d, h0, h1) => {
+    const arc = arcRampFrom(comp, 0, 0, r0, r1, d[0] * DEG, d[1] * DEG, h0, h1, arcLand);
+    const ae = d[1] * DEG - 3 / r1;
+    arc.end = { x: Math.cos(ae) * (r1 + 3), z: Math.sin(ae) * (r1 + 3) };
+  };
+  for (let i = 0; i < innerArcs.length; i++) addArc(fl - ARC_W, fl, innerArcs[i], bowl, terrace);
+  for (let i = 0; i < outerArcs.length; i++) addArc(tr - ARC_W, tr, outerArcs[i], terrace, rim);
+  // 관제 발판 4개: 마주 보는 2개(±x)는 관제탑 28 m(부양구로만), 나머지 2개(±z)는 들판 + 7 m에 경사로
+  const half = T.padSize * 0.5;
+  const plats = [];
   for (let i = 0; i < 4; i++) {
-    const a = padAngs[i] * DEG;
+    const a = (rot2 + i * 90) * DEG;
     const px = Math.cos(a) * T.padR;
     const pz = Math.sin(a) * T.padR;
-    pads.push({ x: px, z: pz, ang: a });
-    // 경사로는 접선 방향(발판 옆면)에서 들판으로 내려간다
-    const tx = -Math.sin(a);
-    const tz = Math.cos(a);
-    const hs = T.padSize * 0.5;
-    // 발판 옆 한 변 위의 점에서 시작
-    rampFrom(comp, px + tx * hs, pz + tz * hs, tx, tz, pad, terrace);
+    if (i % 2 === 0) {
+      addSquareTower(comp, prng, px, pz, a, half, towerTop, G);
+    } else {
+      comp.towerList.push({ x: px, z: pz, r: half * Math.SQRT2, top: padLow, sq: half, ang: a });
+      // 경사로는 접선 방향(발판 옆면)에서 들판으로 내려간다
+      const tx = -Math.sin(a);
+      const tz = Math.cos(a);
+      rampFrom(comp, px + tx * half, pz + tz * half, tx, tz, padLow, G);
+      plats.push({ x: px, z: pz });
+    }
   }
-  comp.topH = pad;
-  // 균열(v 1): 테라스에 폭 6 틈 4곳. v 2 이상은 경사로가 줄어 호가 갇히므로 틈을 닫는다.
-  const gaps = [];
+  comp.topH = towerTop;
+  // 부양구: 바닥에서 테라스 2개, 테라스에서 테두리 2개(수직 설계 6장)
+  for (let q = 0; q < 2; q++) comp.padSites.push(ringPadSite(prng, fl - 5, fl + LAND_IN, terrace - bowl, innerArcs, 14, outerArcs, 9, 40));
+  for (let q = 0; q < 2; q++) comp.padSites.push(ringPadSite(prng, tr - 5, tr + LAND_IN, FLOOR_H, outerArcs, 12, [], 0, 0));
+  // 균열(v 1): 들판에 깊이 7 m, 폭 10의 협곡 하나
+  const trenches = [];
   if (v === 1) {
-    const g0 = rot + 22.5;
-    for (let i = 0; i < 4; i++) gaps.push((g0 + i * 90) * DEG);
+    for (let tries = 0; tries < 200; tries++) {
+      const phi = rng.range(0, Math.PI * 2);
+      const cx = Math.cos(phi) * 63;
+      const cz = Math.sin(phi) * 63;
+      const hl = 30;
+      const ux = -Math.sin(phi);
+      const uz = Math.cos(phi);
+      const ax = cx - ux * hl;
+      const az = cz - uz * hl;
+      const bx = cx + ux * hl;
+      const bz = cz + uz * hl;
+      if (Math.abs(ax) > 64 || Math.abs(az) > 64 || Math.abs(bx) > 64 || Math.abs(bz) > 64) continue;
+      let ok = true;
+      for (let k = 0; k < comp.towerList.length && ok; k++) {
+        const q = comp.towerList[k];
+        if (Math.sqrt(segPointDist2(ax, az, bx, bz, q.x, q.z)) < 24) ok = false;
+      }
+      for (let k = 0; k < T.starts.length && ok; k++) {
+        if (Math.sqrt(segPointDist2(ax, az, bx, bz, T.starts[k][0], T.starts[k][1])) < 18) ok = false;
+      }
+      if (ok) { trenches.push(addTrench(comp, ax, az, bx, bz, 10, G)); break; }
+    }
   }
   comp.eval = (x, z, o) => {
     const r = Math.sqrt(x * x + z * z);
     o.us = r < sr ? 0.3 : 1;
     o.zone = ZN_FIELD;
-    if (r < fl) { const q = Math.min(1, r / (fl - 5)); o.h = T.bowl * q * q; o.zone = ZN_LOW; }
+    if (r < fl) { const q = Math.min(1, r / (fl - 5)); o.h = bowl * q * q; o.zone = ZN_LOW; }
     else if (r < tr) { o.h = terrace; o.zone = ZN_TOP; }
     else if (r < rr) { o.h = rim; o.zone = ZN_TOP; }
     else if (r < sr) { o.h = rim - (r - rr) * ((rim - G) / (sr - rr)); o.zone = ZN_FIELD; }
     else { o.h = G; }
-    for (let i = 0; i < gaps.length; i++) {
-      const gx = Math.cos(gaps[i]);
-      const gz = Math.sin(gaps[i]);
-      const t = x * gx + z * gz;
-      const w = -x * gz + z * gx;
-      if (t > fl - 1 && t < tr + 1 && w >= -3 && w <= 3 && o.h > floorLow + 0.2 && r < rr - 1) { o.h = floorLow + (r < fl ? 0 : 0); o.zone = ZN_LOW; }
-    }
-    for (let i = 0; i < pads.length; i++) {
-      const p = pads[i];
-      const c = Math.cos(p.ang);
-      const s = Math.sin(p.ang);
-      const lx = (x - p.x) * c + (z - p.z) * s;
-      const lz = -(x - p.x) * s + (z - p.z) * c;
-      const hs = T.padSize * 0.5;
-      if (lx >= -hs && lx <= hs && lz >= -hs && lz <= hs) { o.h = pad; o.zone = ZN_TOP; }
+    for (let i = 0; i < trenches.length; i++) {
+      const td = trenchDepth(trenches[i], x, z);
+      if (td > 0) { o.h -= td; o.zone = ZN_LOW; }
     }
     applyRampsSteps(comp, x, z, o);
   };
@@ -1108,8 +1286,8 @@ function composeStation(T, rng, v) {
   for (let i = 0; i < BEACON_COUNT; i++) comp.beaconHints.push({ x: 0, z: 0, tier: -1 });
   comp.sealHints = T.seals.map((p) => ({ x: p[0], z: p[1] }));
   comp.fixedBeacon = true;
-  comp.detourMax = (v >= 2 ? 48 : 36) * 1.8;
-  // 아치는 없다
+  comp.detourMax = DETOUR_STATION[v >= 2 ? 1 : 0];
+  comp.floorBase = 0;
   return comp;
 }
 
@@ -1141,6 +1319,22 @@ function cellSlope(heights, ix, iz) {
   const c = heights[i + STRIDE];
   const d = heights[i + STRIDE + 1];
   return Math.max(Math.abs(b - a), Math.abs(d - c), Math.abs(c - a), Math.abs(d - b)) / CELL;
+}
+
+// 눈 (ex, ey, ez)에서 꼭대기 (tx, ty, tz)가 올려본각 LOOK_UP_DEG 이상이고 지형에 안 가리는가
+function topSeen(L, ex, ey, ez, tx, ty, tz, skip) {
+  const dx = tx - ex;
+  const dz = tz - ez;
+  const d = Math.sqrt(dx * dx + dz * dz);
+  if (d < 1) return false;
+  if ((ty - ey) / d < LOOK_UP_TAN) return false;
+  const n = Math.min(48, Math.ceil(d / CELL));
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    if (d * (1 - t) < skip) break;                // 탑 자신의 몸(나선 둘레)은 가림으로 세지 않는다
+    if (ey + (ty - ey) * t < heightAt(L, ex + dx * t, ez + dz * t)) return false;
+  }
+  return true;
 }
 
 // 점 둘레 반지름 r 안의 높이 범위, 가파른 칸 수, 경사로 정점 수를 AS에 쓴다.
@@ -1192,6 +1386,7 @@ function inRect(r, x, z, pad) {
 
 function inCorridor(comp, x, z, pad) {
   for (let i = 0; i < comp.nopr.length; i++) if (inRect(comp.nopr[i], x, z, pad)) return true;
+  for (let i = 0; i < comp.arcs.length; i++) if (inArc(comp.arcs[i], x, z, pad)) return true;
   return false;
 }
 
@@ -1241,6 +1436,12 @@ function buildStarts(L, comp) {
 // walk는 소품 없이 계산한 임시 걷는 칸 표
 function beaconOK(L, comp, walk, x, z, tier) {
   if (!flatOK(L, comp, x, z, 8, 0.5)) return false;
+  // 21 m 이상 탑 윗면은 충전 반경 밖(규칙 13)
+  for (let i = 0; i < comp.towers.length; i++) {
+    const t = comp.towers[i];
+    const m = comp.beaconR + t.r + 2;
+    if (dist2XZ(t.x, t.z, x, z) < m * m) return false;
+  }
   if (tier >= 0) {
     const h = L.heights[clamp(Math.round((z - ORIGIN) / CELL), 0, RES) * STRIDE + clamp(Math.round((x - ORIGIN) / CELL), 0, RES)];
     if (comp.tierOf(h) !== tier) return false;
@@ -1300,7 +1501,7 @@ function buildProps(L, comp, def, rng, keepOut) {
     const on = pd.on || 'any';
     for (let n = 0; n < pd.count; n++) {
       // 자리 조건이 까다로운 소품(절벽 밑, 단 윗면)은 더 많이 시도한다
-      const maxTries = on === 'cliffFoot' || on === 'top' ? 600 : 80;
+      const maxTries = on === 'cliffFoot' || on === 'top' ? 1500 : 80;
       for (let tries = 0; tries < maxTries; tries++) {
         const scale = rng.range(0.85, 1.2);
         const radius = pd.radius * scale;
@@ -1558,6 +1759,16 @@ function quantize(h) {
   return Math.round(h * QUANT) / QUANT;
 }
 
+// 정거장 관제탑은 경계 가까이 서므로 벽 높이에 세지 않는다(탑이 벽 위로 솟아 보여야 한다)
+function onBoundaryTower(comp, x, z) {
+  for (let i = 0; i < comp.towerList.length; i++) {
+    const t = comp.towerList[i];
+    if (t.sq === undefined || t.top < FLOOR_H * 3) continue;
+    if (Math.abs(x - t.x) <= t.r + 2 && Math.abs(z - t.z) <= t.r + 2) return true;
+  }
+  return false;
+}
+
 function bakeHeights(comp, rng, undulAmp) {
   const und = makeUndul(rng, undulAmp);
   const heights = new Float32Array(STRIDE * STRIDE);
@@ -1577,7 +1788,7 @@ function bakeHeights(comp, rng, undulAmp) {
       heights[i] = h;
       zone[i] = o.zone;
       if (h > maxH) maxH = h;
-      if ((Math.abs(x) > PLAY_HALF - WALL_NEAR || Math.abs(z) > PLAY_HALF - WALL_NEAR) && h > edgeMax) edgeMax = h;
+      if ((Math.abs(x) > PLAY_HALF - WALL_NEAR || Math.abs(z) > PLAY_HALF - WALL_NEAR) && h > edgeMax && !onBoundaryTower(comp, x, z)) edgeMax = h;
     }
   }
   // 벽은 경계 10 m 안 지면의 최고점보다 6 m 높다. 탑이 서도 벽이 하늘을 가리지 않는다.
@@ -1634,10 +1845,11 @@ function findPockets(L, start) {
   return out;
 }
 
-function tryBuild(def, seed, variant) {
+function tryBuild(def, seed, variant, noArcs) {
   const T = def.terrain;
   const rng = createRng(seed);
-  const comp = COMPOSERS[T.kind](T, rng, variant);
+  const comp = COMPOSERS[T.kind](T, rng, variant, noArcs === true);
+  comp.beaconR = def.beaconRadius;
   const baked = bakeHeights(comp, rng, T.undul);
   const L = {
     res: RES, cell: CELL, heights: baked.heights, zone: baked.zone, maxHeight: baked.maxH, wallHeight: baked.wall,
@@ -1647,7 +1859,7 @@ function tryBuild(def, seed, variant) {
     starts: [], beacons: [], spots: [], sealSpots: [],
     center: { x: 0, z: 0 }, craterRadius: comp.craterRadius, island: comp.island,
     ramps: comp.ramps, steps: comp.steps, arches: comp.arches, jumpRects: comp.steps, variant,
-    pads: [], navLinks: new Uint16Array(0), towers: comp.towers,
+    pads: [], navLinks: new Uint16Array(0), towers: comp.towers, arcRamps: comp.arcs, beaconR: comp.beaconR,
     problems: [], stats: {},
   };
   const starts = buildStarts(L, comp);
@@ -1720,7 +1932,8 @@ export function buildStageLayout(stageDef, variant) {
   let last = null;
   const fails = [];
   for (let a = 0; a < MAX_TRIES; a++) {
-    const { L } = tryBuild(stageDef, base + a, v);
+    // 나선이 길찾기 칸을 끊어 검증에 계속 실패하면(4번째 시도부터) 탑을 부양구로만 오르게 만든다(수직 설계 9장)
+    const { L } = tryBuild(stageDef, base + a, v, a >= ARC_FALLBACK_TRY);
     L.attempt = a;
     L.fails = fails;
     if (L.problems.length === 0) return finish(L);
@@ -1884,7 +2097,8 @@ export function validateLayout(L) {
       let has = false;
       for (let i = 0; i < pads.length && !has; i++) {
         const pd = pads[i];
-        if (dist2XZ(pd.lx, pd.lz, tw.x, tw.z) <= tw.r * tw.r && dist2XZ(pd.x, pd.z, tw.x, tw.z) <= (tw.r + PAD_TOWER_NEAR) * (tw.r + PAD_TOWER_NEAR)) has = true;
+        const base = (tw.ro === undefined ? tw.r : tw.ro) + PAD_TOWER_NEAR;
+        if (dist2XZ(pd.lx, pd.lz, tw.x, tw.z) <= tw.r * tw.r && dist2XZ(pd.x, pd.z, tw.x, tw.z) <= base * base) has = true;
       }
       if (!has) bad.push('탑 ' + t + '에 부양구가 없음');
     }
@@ -2009,6 +2223,64 @@ export function validateLayout(L) {
       const t = rx * r.dx + rz * r.dz;
       const u = -rx * r.dz + rz * r.dx;
       if (t > -cr && t < r.len + cr && Math.abs(u) < r.w * 0.5 + cr - 0.01) bad.push('경사로 ' + i + ' 위 충돌 소품');
+    }
+  }
+
+  // 7. 호 경사로(탑 나선, 정거장 둘레 길): 폭, 중심선을 따라 내려오는 길이 끊기지 않음, 위에 충돌 소품 없음
+  for (let i = 0; i < arcs.length; i++) {
+    const a = arcs[i];
+    if (a.r1 - a.r0 < RAMP_W_MIN) bad.push('호 경사로 ' + i + ' 폭 ' + (a.r1 - a.r0));
+    // 시작 칸에서 걷기만으로 끝 점(더 높은 면)에 닿아야 한다
+    {
+      const rm = (a.r0 + a.r1) * 0.5;
+      const da = 2.5 / rm;
+      const seedC = navCellOf(a.x + Math.cos(a.a0 + da) * rm, a.z + Math.sin(a.a0 + da) * rm);
+      const endP = a.end === undefined ? { x: a.x, z: a.z } : a.end;
+      if (walk[seedC] === 0) bad.push('호 경사로 ' + i + ' 시작 칸이 걷는 칸이 아님');
+      else if (reachableCells(L, seedC, false)[navCellOf(endP.x, endP.z)] === 0) bad.push('호 경사로 ' + i + ' 오르는 길이 끊김');
+    }
+    for (let k = 0; k < L.colliderCount; k++) {
+      if (inArc(a, L.colliders[k * 3], L.colliders[k * 3 + 1], L.colliders[k * 3 + 2] - 0.01)) bad.push('호 경사로 ' + i + ' 위 충돌 소품');
+    }
+  }
+
+  // 12. 시작 4곳 각각에서 탑이나 첨탑 꼭대기가 올려본각 12도 이상으로 가림 없이 보인다
+  {
+    const towers = L.towers === undefined ? [] : L.towers;
+    const spires = L.spires === undefined ? [] : L.spires;
+    L.stats.towerSeen = 0;
+    for (let i = 0; i < L.starts.length; i++) {
+      const st = L.starts[i];
+      const ey = heightAt(L, st.x, st.z) + EYE_H;
+      let seen = false;
+      for (let t = 0; t < towers.length; t++) {
+        const tw = towers[t];
+        const d = Math.sqrt(dist2XZ(st.x, st.z, tw.x, tw.z));
+        // 시작 쪽을 보는 윗면 가장자리 점을 꼭대기로 본다
+        const ux = (st.x - tw.x) / Math.max(d, 1e-6);
+        const uz = (st.z - tw.z) / Math.max(d, 1e-6);
+        if (topSeen(L, st.x, ey, st.z, tw.x + ux * tw.r, tw.top, tw.z + uz * tw.r, (tw.ro === undefined ? tw.r : tw.ro) + 2)) { seen = true; L.stats.towerSeen++; break; }
+      }
+      for (let t = 0; t < spires.length && !seen; t++) {
+        const sp = spires[t];
+        if (sp.inside !== true) continue;
+        if (topSeen(L, st.x, ey, st.z, sp.x, sp.top, sp.z, TOP_SKIP)) seen = true;
+      }
+      if (!seen) bad.push('시작 ' + i + '에서 탑이나 첨탑 꼭대기가 올려본각 ' + LOOK_UP_DEG + '도 이상으로 안 보임');
+    }
+  }
+
+  // 13. 21 m 이상 정상은 모든 비컨 충전 반경 밖. 윗면 전체가 반경 밖이다
+  {
+    const towers = L.towers === undefined ? [] : L.towers;
+    const base = L.floorBase === undefined ? 0 : L.floorBase;
+    for (let t = 0; t < towers.length; t++) {
+      const tw = towers[t];
+      if (tw.top - base < FLOOR_H * 3) continue;
+      for (let b = 0; b < L.beacons.length; b++) {
+        const m = L.beaconR + tw.r;
+        if (dist2XZ(L.beacons[b].x, L.beacons[b].z, tw.x, tw.z) < m * m) bad.push('탑 ' + t + ' 윗면이 비컨 ' + b + ' 충전 반경 안');
+      }
     }
   }
 

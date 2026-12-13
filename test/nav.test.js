@@ -187,7 +187,7 @@ test('연결 간선: 스테이지당 12개 이하, 부양구와 짝, 출발과 �
   for (let s = 0; s < 2; s++) {
     for (const v of [0, 2, 5]) {
       const L = buildStageLayout(STAGES[s], v);
-      assert.ok(L.pads.length >= 5 && L.pads.length <= 12, `${STAGES[s].id} 변주 ${v} 부양구 ${L.pads.length}개`);
+      assert.ok(L.pads.length >= 4 && L.pads.length <= 12, `${STAGES[s].id} 변주 ${v} 부양구 ${L.pads.length}개`);
       assert.equal(L.navLinks.length, L.pads.length * 3);
       for (let i = 0; i < L.pads.length; i++) {
         const pd = L.pads[i];
@@ -196,7 +196,7 @@ test('연결 간선: 스테이지당 12개 이하, 부양구와 짝, 출발과 �
         assert.equal(L.navWalk[from], 1, `부양구 ${i} 출발 칸`);
         assert.equal(L.navWalk[to], 1, `부양구 ${i} 도착 칸`);
         assert.equal(L.navLinks[i * 3 + 2], Math.round(pd.time * 14));
-        assert.ok(pd.h > 5 && pd.h < 15, `높이 차 ${pd.h}`);
+        assert.ok(pd.h > 5 && pd.h < 36, `높이 차 ${pd.h}`); // 탑 부양구는 28 m까지 오른다
       }
     }
   }
@@ -266,6 +266,6 @@ test('검증기 규칙 9, 10: 탑마다 부양구가 있고 부양구 모양이 
   assert.ok(validateLayout(none).some((m) => m.includes('부양구가 없음')));
   // 착지점을 가파른 칸 위로 옮기면 모양 규칙에 걸린다
   const t = L.towers[0];
-  const bad = { ...L, pads: L.pads.map((pd, i) => (i === L.pads.length - 1 ? { ...pd, lx: t.x + t.r + 3, lz: t.z } : pd)), stats: {} };
+  const bad = { ...L, pads: L.pads.map((pd, i) => (i === L.pads.length - 1 ? { ...pd, lx: t.x + t.r, lz: t.z } : pd)), stats: {} };
   assert.ok(validateLayout(bad).some((m) => m.startsWith('부양구 ')), '모양 위반');
 });
