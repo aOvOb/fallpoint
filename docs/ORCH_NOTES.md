@@ -14,3 +14,5 @@
 - 아티팩트 하위 폴더 모듈 로드는 시험 게시(https://claude.ai/artifact/XhCThBK4t5r7v1SgdCoupw)로 사용자 확인 대기.
 - hud.js가 장비 이름을 자체로 만든다. items.js의 itemName과 중복이므로 G3 후 itemName을 쓰도록 정리한다.
 - view.js 규약(T25 bosses에 전달): 보스 `beams[i].angle`은 xz 평면에서 `Math.atan2(dz, dx)`, 방향 벡터 `(cos, sin)`. yaw는 0이면 -z를 본다. 보스 광선과 뜬눈 조준선은 view.js가 그린다(fx 이벤트 불필요).
+- combat 규약(T21 effects): `onCrit` 사건은 기본 공격 적중마다 발행되고 `ev.isCrit`로 구분한다. 처리기는 반드시 isCrit를 확인한다.
+- combat 규약(T26 stage, T28 main): 플레이어 체력이 0이 되어도 combat은 phase를 바꾸지 않는다. stage나 main이 `hp<=0`을 감지해 사망 처리한다.
