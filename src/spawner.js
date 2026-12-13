@@ -1,14 +1,14 @@
 // 적 무리 생성과 이탈한 적 재배치. 순수 모듈. 설계 4.17, 기획 6.1, 7.1.
-// enemies.js와 같은 층이라 import할 수 없다(설계 1.3). 그래서 무리 구성원은 placeMember가 enemies.js의
-// 생성 규칙과 같은 필드 값으로 직접 채운다. test/enemies.test.js가 두 결과가 같은지 비교한다.
+// 무리 구성원은 enemies.js의 spawnEnemy로 만든다(spawner는 enemies 위 층, 설계 1.3).
 import {
-  ENEMY_CAP, ELITE_SCALE, SPAWN_TICK, SPAWN_DIST_MIN, SPAWN_DIST_MAX, SPAWN_TRIES, LEASH_DIST,
+  ENEMY_CAP, SPAWN_TICK, SPAWN_DIST_MIN, SPAWN_DIST_MAX, SPAWN_TRIES, LEASH_DIST,
   PLAY_HALF, PHASE, FX,
 } from './constants.js';
-import { ENEMIES, ENEMY_TYPES, ELITES, ELITE_TYPES } from './data.js';
+import { ENEMIES, ENEMY_TYPES, ELITE_TYPES } from './data.js';
 import { pushFx } from './state.js';
 import { heightAt, resolveCollision } from './terrain.js';
-import { enemyHpScale, enemyDmgScale, targetEnemyCount, eliteChance } from './runlogic.js';
+import { targetEnemyCount, eliteChance } from './runlogic.js';
+import { spawnEnemy } from './enemies.js';
 
 const PACK_SPREAD = 2.5;
 const FOV_PAD = 0.2;
@@ -66,67 +66,9 @@ export function findSpawnPoint(run, out) {
 }
 // @endhot
 
-// enemies.js의 initEnemy와 같은 값을 쓴다. 빈 칸 번호를 돌려주고 없으면 null.
+// 빈 칸에 적을 만든다. 빈 칸이 없으면 null.
 function placeMember(run, type, x, z, variant) {
-  const enemies = run.enemies;
-  let e = null;
-  for (let i = 0; i < ENEMY_CAP; i++) {
-    if (!enemies[i].alive) { e = enemies[i]; break; }
-  }
-  if (e === null) return null;
-  const def = ENEMIES[type];
-  const p = run.player;
-  const rng = run.rng;
-  const elite = variant !== null;
-  const ed = elite ? ELITES[variant] : null;
-  const scale = elite ? ELITE_SCALE : 1;
-  const hpScale = enemyHpScale(run.tier, run.threat) * (elite ? ed.hpMult : 1);
-  const dmgScale = enemyDmgScale(run.tier, run.threat) * (elite ? ed.dmgMult : 1);
-  e.alive = true;
-  e.serial++;
-  e.type = type;
-  e.isBoss = false;
-  e.isElite = elite;
-  e.variant = elite ? variant : null;
-  e.x = x; e.z = z;
-  e.y = groundY(run, x, z) + (type === 'eye' ? def.hover : 0);
-  e.vx = 0; e.vz = 0;
-  e.yaw = Math.atan2(p.x - x, p.z - z);
-  e.radius = def.radius * scale;
-  e.height = def.height * scale;
-  e.scale = scale;
-  e.maxHp = def.hp * hpScale;
-  e.hp = e.maxHp;
-  e.shieldMax = elite && variant === 'shield' ? e.maxHp * ed.shieldPct : 0;
-  e.shield = e.shieldMax;
-  e.shieldRegenT = 0;
-  e.dmg = def.dmg * dmgScale;
-  e.speed = def.speed;
-  const base = def.interval !== undefined ? def.interval : 1;
-  e.ai = 0; e.aiT = 0;
-  e.attackT = rng.range(0.3 * base, base);
-  e.burstLeft = 0;
-  e.tele = 0; e.teleKind = 0;
-  e.aimX = 0; e.aimY = 0; e.aimZ = 0;
-  e.stunT = 0; e.slowT = 0; e.burnT = 0; e.burnDps = 0; e.burnTickT = 0;
-  e.hitFlashT = 0; e.despawnT = 0;
-  e.sealRef = null;
-  e.orbitDir = rng.chance(0.5) ? 1 : -1;
-  e.pattern = 0;
-  e.patternT = type === 'shell' ? rng.range(1, def.chargeCd) : 0;
-  e.patternStep = 0;
-  e.phase2 = false; e.summoned = false; e.fixedC = 1; e.enhanced = false;
-  for (let i = 0; i < e.beams.length; i++) {
-    const b = e.beams[i];
-    b.active = false; b.warn = false; b.angle = 0; b.speed = 0; b.hitT = 0;
-  }
-  e.orbAngle = 0;
-  run.aliveCount++;
-  if (elite && variant === 'shield' && run.shieldEliteCount < ENEMY_CAP) {
-    run.shieldElites[run.shieldEliteCount++] = e;
-  }
-  pushFx(run, FX.SPAWN, x, e.y, z, 0, 0, 0, null);
-  return e;
+  return spawnEnemy(run, type, x, z, variant);
 }
 
 // 중심점 둘레에 무리를 만든다.

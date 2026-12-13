@@ -521,41 +521,6 @@ test('스포너: 정예는 세 변형이 고르게 나오고 비율은 확률 �
   for (const v of ELITE_TYPES) assert.ok(seen[v] > elites * 0.2, `${v} ${seen[v]}/${elites}`);
 });
 
-test('스포너로 만든 적은 spawnEnemy로 만든 적과 같은 필드 값', () => {
-  const run = newRun(3, 2);
-  run.spawnWeights = weights({ crack: 1, spitter: 1, shell: 1, eye: 1, seed: 1 });
-  run.eliteCap = 1;
-  const ref = newRun(3, 2);
-  // 난수에서 오는 필드는 비교하지 않는다
-  const skip = new Set(['attackT', 'orbitDir', 'patternT']);
-  let compared = 0;
-  let sawShield = false;
-  for (let k = 0; k < 80; k++) {
-    for (let i = 0; i < ENEMY_CAP; i++) run.enemies[i].alive = false;
-    run.aliveCount = 0;
-    run.shieldEliteCount = 0;
-    stepSpawner(run, SPAWN_TICK);
-    for (let i = 0; i < ENEMY_CAP; i++) {
-      const e = run.enemies[i];
-      if (!e.alive) continue;
-      for (let j = 0; j < ENEMY_CAP; j++) ref.enemies[j].alive = false;
-      ref.aliveCount = 0;
-      ref.shieldEliteCount = 0;
-      const r = spawnEnemy(ref, e.type, e.x, e.z, e.variant);
-      assert.deepEqual(Object.keys(e), Object.keys(r));
-      for (const key of Object.keys(e)) {
-        if (skip.has(key) || key === 'index' || key === 'serial') continue;
-        assert.deepEqual(e[key], r[key], `${e.type} ${key}`);
-      }
-      assert.ok(e.attackT > 0 && r.attackT > 0);
-      if (e.variant === 'shield') sawShield = true;
-      compared++;
-    }
-  }
-  assert.ok(compared > 100);
-  assert.equal(sawShield, true);
-});
-
 test('스포너: 차폐 정예가 목록에 등록된다', () => {
   const run = newRun(6, 3);
   run.spawnWeights = weights({ crack: 1 });
