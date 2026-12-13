@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>screens 확인</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #app { position: fixed; inset: 0; background: linear-gradient(180deg, #203040, #405040); }
+  #screens, #sheet { position: absolute; inset: 0; pointer-events: none; }
+  button, [data-tap] { min-width: 48px; min-height: 48px; pointer-events: auto; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="screens"></div>
+  <div id="sheet"></div>
+</div>
+<script type="module">
+// 쓰는 법: /dev/screens.html 은 화면을 차례로 띄우며 검사한다.
+// ?hold=이름 이면 그 화면에서 멈춘다(title, normal1, final, inf6, inf5, endclear, enddeath, endreturn, recovered, notice, pause, settings).
+// ?step=밀리초로 화면 간 간격을 바꾼다. ?still=1이면 애니메이션을 끝 상태로 둔다(스크린샷용).
+import { createScreens } from '../src/screens.js';
+import { createRunState, createInputState } from '../src/state.js';
+import { createDefaultSave } from '../src/save.js';
+import { getMode } from '../src/modes.js';
+import { createItem, rollLegendaryOrSet } from '../src/items.js';
+import { createRng } from '../src/rng.js';
+import { equipFromBag } from '../src/inventory.js';
+import { settleDepthComplete, settleRunEnd, recoverPendingRun, refreshPlayerStats } from '../src/runlogic.js';
+
+const errors = [];
+let frames = 0;
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+function check(name, cond) { if (!cond) errors.push('selfcheck 실패: ' + name); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const params = new URLSearchParams(location.search);
+const hold = params.get('hold');
+const step = Number(params.get('step')) || 450;
+if (params.get('still') === '1') {
+  const st = document.createElement('style');
+  st.textContent = '*{animation:none!important}';
+  document.head.appendChild(st);
+}
+
+const rng = createRng(21);
+const input = createInputState();
+const app = { save: createDefaultSave(), storage: null, persist() { app.persisted = (app.persisted || 0) + 1; }, startRun() {}, openSettings() {}, rng };
+const screens = createScreens(document.getElementById('screens'), app);
+
+function mk(rarity, slot, ilvl) {
+  return createItem(rng, { slot, weaponType: null, rarity, ilvl: ilvl || 8, uniqueId: null, setId: null });
+}
+
+// 가짜 run. 가방에 여러 희귀도를 넣고 실제 settleDepthComplete로 확보 상태와 보고를 만든다.
+function makeRun(modeId, depth, tier) {
+  app.save = createDefaultSave();
+  app.save.clearedTier = 1;
+  const run = createRunState({ tier: tier || 1, seed: 5, input, mode: getMode(modeId) });
+  run.depth = depth;
+  run.runTime = 612 + depth * 40;
+  run.threatTime = run.runTime;
+  run.stageTime = 251;
+  run.stageKills = 63;
+  run.totalKills = 63 * depth;
+  run.flux = 340;
+  run.player.level = 7;
+  run.bagStage.push(mk(0, 'head'), mk(1, 'body'), mk(2, 'legs'), mk(3, 'core'), mk(4, 'weapon', 14), mk(5, 'head', 14), mk(2, 'module'));
+  return run;
+}
+function settle(run) {
+  settleDepthComplete(app.save, run, rng);
+  return run;
+}
+function addLost(run) {
+  run.bagStage.push(mk(4, 'weapon', 12), mk(1, 'module'));
+}
+
+const noop = () => {};
+const text = () => document.getElementById('screens').textContent;
+const has = (s) => text().indexOf(s) >= 0;
+
+// 공통 검사: 누름 영역 44px 이상, 글자 13px 이상
+function common(name) {
+  const layer = document.querySelector('.fps-layer');
+  check(name + ': 화면이 있음', !!layer);
+  if (!layer) return;
+  const taps = document.querySelectorAll('#screens button:not(.fpi-cell), #screens .fps-tap, #screens input');
+  for (const b of taps) {
+    const r = b.getBoundingClientRect();
+    if (r.width < 44 || r.height < 44) check(name + ': 누름 영역 44px 미만 ' + (b.textContent || b.className) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height), false);
+  }
+  const eqCells = document.querySelectorAll('#screens .fps-eq .fpi-cell');
+  for (const c of eqCells) {
+    const r = c.getBoundingClientRect();
+    if (r.width < 44) check(name + ': 착용 칸 44px 미만 ' + Math.round(r.width), false);
+  }
+  const all = document.querySelectorAll('#screens *');
+  for (const n of all) {
+    let own = '';
+    for (const c of n.childNodes) if (c.nodeType === 3) own += c.textContent;
+    if (own.trim() === '' || n instanceof SVGElement) continue;
+    const fs = parseFloat(getComputedStyle(n).fontSize);
+    if (fs < 13) { check(name + ': 글자 13px 미만 ' + own.trim().slice(0, 12) + ' ' + fs, false); break; }
+  }
+  const body = layer.querySelector('.fps-body');
+  if (body) check(name + ': 단추가 화면 안', layer.querySelector('.fps-foot').getBoundingClientRect().bottom <= window.innerHeight + 1);
+}
+
+function clickText(label) {
+  const bs = document.querySelectorAll('#screens button, #sheet button');
+  for (const b of bs) if (b.textContent === label) { b.click(); return true; }
+  return false;
+}
+
+const STEPS = [
+  ['title', () => {
+    let started = 0;
+    screens.showTitle(() => { started++; });
+    check('시작 화면 문구', has('낙하점') && has('시작'));
+    clickText('시작');
+    check('시작 콜백', started === 1);
+    screens.hideTitle();
+    check('hideTitle', !has('낙하점'));
+    screens.showTitle(noop);
+  }],
+  ['normal1', () => {
+    const run = settle(makeRun('normal', 1));
+    let equipped = -1; let cont = 0; let ret = 0;
+    screens.showStageResult(run, {
+      onEquip(i) { equipped = i; equipFromBag(app.save, run.bagSecured, i); refreshPlayerStats(run); },
+      onContinue() { cont++; }, onReturn() { ret++; },
+    });
+    check('일반 결과 제목', has('스테이지 완료') && !has('깊이 1 완료'));
+    check('일반 결과 계속과 귀환', has('계속') && has('귀환') && !has('더 깊이'));
+    check('일반 결과 확보 장비 7개', has('확보한 장비 7개'));
+    check('일반 결과 다음 스테이지', has('다음 스테이지') && !has('시작 위협도'));
+    check('전설과 세트 강조 줄', document.querySelectorAll('.fps-row.fps-top').length === 2);
+    check('착용 칸 6개', document.querySelectorAll('.fps-eq > *').length === 6);
+    // 첫 줄(세트 또는 전설)을 눌러 시트를 열고 장착한다
+    const before = run.bagSecured.length;
+    const row = document.querySelector('.fps-list .fps-row');
+    row.click();
+    check('장비 시트 열림', document.querySelectorAll('#sheet .fpi-sheet').length === 1);
+    document.querySelector('#sheet .fpi-btn.fpi-main').click();
+    check('onEquip 호출', equipped >= 0);
+    check('장착 뒤 가방 길이 유지 또는 감소', run.bagSecured.length <= before);
+    check('장착 안내', has('장착'));
+    clickText('계속');
+    check('계속 콜백', cont === 1);
+    clickText('귀환');
+    check('귀환은 확인 창을 띄움', document.querySelectorAll('.fp-dialog').length === 1 && ret === 0);
+    clickText('취소');
+  }],
+  ['final', () => {
+    const run = settle(makeRun('normal', 3));
+    let ret = 0;
+    screens.showStageResult(run, { onEquip: noop, onContinue: noop, onReturn() { ret++; } });
+    check('완주 제목', has('원정 완주'));
+    check('완주 정산 예고', has('거점으로 돌아가면 정산합니다') && has('완주 골드') && has('+500'));
+    check('완주는 단추 하나', document.querySelectorAll('.fps-foot button').length === 1 && has('거점으로'));
+    clickText('거점으로');
+    check('완주 콜백', ret === 1);
+  }],
+  ['inf6', () => {
+    const run = settle(makeRun('infinite', 6, 2));
+    screens.showStageResult(run, { onEquip: noop, onContinue: noop, onReturn: noop });
+    check('심층 제목', has('깊이 6 완료'));
+    check('깊이 기록 갱신 표시', has('깊이 기록 갱신'));
+    check('기록 보상 표시', has('기록 보상 (깊이 6)') && has('골드 +1,600'));
+    check('기록 보상 장비 줄', document.querySelectorAll('.fps-banner .fps-row').length === 1);
+    check('다섯 줄 정보', has('스테이지') && has('시작 위협도') && has('깊이 보정') && has('이 등급 최고 기록') && has('다음 기록 보상'));
+    check('더 깊이 단추', has('더 깊이'));
+  }],
+  ['inf5', () => {
+    const run = settle(makeRun('infinite', 5));
+    screens.showStageResult(run, { onEquip: noop, onContinue: noop, onReturn: noop });
+    check('보상 없음 심층', has('깊이 5 완료') && !has('기록 보상 (깊이') && has('깊이 기록 갱신'));
+    check('다음 보상 깊이 6', has('깊이 6 (1깊이 남음)'));
+  }],
+  ['endclear', () => {
+    const run = settle(makeRun('normal', 3));
+    addLost(run);
+    run.bagStage.length = 0;
+    app.save.hints.infiniteUnlocked = false;
+    const s = settleRunEnd(app.save, run, 'clear', rng);
+    s.toOverflow = 1;
+    let closed = 0;
+    screens.showRunEnd(s, () => { closed++; });
+    check('종료 완주 제목', has('원정 완주'));
+    check('완주 보상 장비', has('완주 보상'));
+    check('가져가는 장비', has('가져가는 장비 8개'));
+    check('등급 해금 표시', has('낙하 등급 2 열림'));
+    check('심층 낙하 안내', has('심층 낙하 열림'));
+    check('수령함 안내', has('임시 수령함'));
+    clickText('거점으로');
+    check('종료 콜백과 닫힘', closed === 1 && !has('원정 완주'));
+    screens.showRunEnd(s, noop);
+  }],
+  ['enddeath', () => {
+    const run = settle(makeRun('infinite', 4));
+    addLost(run);
+    run.depth = 5;
+    const s = settleRunEnd(app.save, run, 'death', rng);
+    screens.showRunEnd(s, noop);
+    check('사망 제목', has('원정 실패'));
+    check('잃은 장비', has('잃은 장비 2개') && document.querySelectorAll('.fps-row.fps-lost').length === 2);
+    check('소실 표시', has('소실'));
+    check('도달 깊이', has('완료한 깊이'));
+    check('기록 갱신 표시', has('깊이 기록 갱신'));
+  }],
+  ['endreturn', () => {
+    const run = settle(makeRun('normal', 2));
+    const s = settleRunEnd(app.save, run, 'return', rng);
+    screens.showRunEnd(s, noop);
+    check('귀환 제목', has('귀환') && has('가져가는 장비 7개'));
+    check('귀환 골드', has('얻은 골드'));
+  }],
+  ['recovered', () => {
+    const run = settle(makeRun('normal', 2));
+    const s = recoverPendingRun(app.save);
+    screens.showRecovered(s, noop);
+    check('복구 제목', has('이전 원정 복구') && has('확인'));
+  }],
+  ['notice', () => {
+    let closed = 0;
+    screens.showNotice('저장 데이터를 읽지 못해\n새로 시작합니다.', () => { closed++; });
+    check('안내 문구', has('새로 시작합니다'));
+    clickText('확인');
+    check('안내 닫힘', closed === 1 && !has('새로 시작합니다'));
+    screens.showNotice('저장 데이터를 읽지 못해\n새로 시작합니다.', noop);
+  }],
+  ['pause', () => {
+    const run = settle(makeRun('infinite', 3));
+    let resumed = 0; let settings = 0; let abandoned = 0;
+    screens.showPause(run, { onResume() { resumed++; }, onAbandon() { abandoned++; }, onSettings() { settings++; } });
+    check('일시정지 문구', has('일시정지') && has('깊이') && has('섬광') && has('원정 포기'));
+    clickText('설정');
+    check('설정 콜백', settings === 1);
+    clickText('계속');
+    check('계속 콜백', resumed === 1);
+    clickText('원정 포기');
+    check('포기는 확인 창을 띄움', document.querySelectorAll('.fp-dialog').length === 1 && abandoned === 0);
+    clickText('취소');
+  }],
+  ['settings', () => {
+    app.save = createDefaultSave();
+    app.persisted = 0;
+    let closed = 0;
+    screens.showSettings(app, () => { closed++; });
+    check('설정 문구', has('자동 분해') && has('시점 감도') && has('효과음 크기'));
+    clickText('고급까지');
+    check('자동 분해 변경', app.save.settings.autoSalvage === 'uncommon' && app.persisted >= 1);
+    const sliders = document.querySelectorAll('#screens input[type=range]');
+    check('슬라이더 2개', sliders.length === 2);
+    sliders[0].value = '2.0';
+    sliders[0].dispatchEvent(new Event('input'));
+    sliders[0].dispatchEvent(new Event('change'));
+    check('감도 변경', app.save.settings.lookSensitivity === 2);
+    check('감도 표시', has('2.0배'));
+    sliders[1].value = '0.5';
+    sliders[1].dispatchEvent(new Event('input'));
+    check('볼륨 변경', app.save.settings.sfxVolume === 0.5 && has('50%'));
+    screens.showPause(settle(makeRun('normal', 1)), { onResume: noop, onAbandon: noop, onSettings: noop });
+    app.save = createDefaultSave();
+    screens.showSettings(app, () => { closed++; });
+    check('설정이 일시정지 위에 쌓임', document.querySelectorAll('.fps-layer').length === 2);
+    clickText('닫기');
+    check('설정 닫기 콜백', closed === 1);
+    screens.hideAll();
+    check('hideAll', document.querySelectorAll('.fps-layer').length === 0);
+    screens.showSettings(app, noop);
+  }],
+];
+
+(async () => {
+  for (const [name, fn] of STEPS) {
+    if (hold && hold !== name) continue;
+    screens.hideAll();
+    document.getElementById('sheet').textContent = '';
+    try {
+      fn();
+      await sleep(80);
+      common(name);
+    } catch (e) { errors.push(name + ' 예외: ' + e.message); }
+    if (hold) break;
+    await sleep(step);
+  }
+  window.__fpDone = true;
+})();
+
+function tick() { frames += 1; requestAnimationFrame(tick); }
+requestAnimationFrame(tick);
+
+window.__fp = {
+  report() {
+    return { frames, simTime: 0, calls: 0, depth: 0, geometries: 0, errors: errors.slice() };
+  },
+};
+</script>
+</body>
+</html>

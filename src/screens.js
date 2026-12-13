@@ -1,0 +1,521 @@
+// 시작, 일시정지, 스테이지 결과, 원정 종료, 설정, 복구, 안내 화면. 브라우저 전용 모듈. 설계 4.29, 기획 2.2, 2.3, 10.3, 13.5, 13.7.
+import { RARITIES, SLOTS, MODE_NAMES, MATERIAL_NAMES, SETS, LEGENDARIES } from './data.js';
+import { BAG_SIZE, STAGE_CLEAR_GOLD, RUN_CLEAR_GOLD } from './constants.js';
+import { itemName } from './items.js';
+import { getInfRecord } from './save.js';
+import { threatValue, threatLabel } from './runlogic.js';
+import { getMode } from './modes.js';
+import { el, clear, injectCss, confirmDialog, fmt, fmtTime } from './dom.js';
+import { renderItemCell, openItemSheet, itemTitle, itemSubtitle } from './ui_item.js';
+
+const TOAST_MS = 1800;
+const SALVAGE_CHOICES = Object.freeze([
+  { id: 'off', label: '끔' },
+  { id: 'common', label: '일반까지' },
+  { id: 'uncommon', label: '고급까지' },
+]);
+
+function buildCss() {
+  let css = `
+.fps-layer{position:absolute;inset:0;z-index:40;pointer-events:auto;display:flex;flex-direction:column;box-sizing:border-box;color:#eee;font:15px/1.45 system-ui,sans-serif;background:rgba(8,10,16,.93);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);user-select:none;-webkit-user-select:none}
+.fps-layer *{box-sizing:border-box}
+.fps-layer.fps-clear{background:rgba(8,10,16,.55)}
+.fps-layer.fps-center{align-items:center;justify-content:center}
+.fps-title{background:linear-gradient(180deg,rgba(10,14,24,.35),rgba(10,14,24,.9))}
+.fps-big{font-size:44px;font-weight:800;letter-spacing:.12em;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.8)}
+.fps-tag{margin:6px 0 28px;font-size:15px;color:#aab}
+.fps-panel{width:min(92vw,420px);max-height:100%;overflow-y:auto;background:#1b1d24;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.fps-h1{margin:0;font-size:24px;font-weight:800;color:#fff;word-break:keep-all}
+.fps-h2{margin:0 0 6px;font-size:15px;font-weight:700;color:#ccd}
+.fps-sub{font-size:14px;color:#aab}
+.fps-gold{color:#ffe08a}
+.fps-teal{color:#2ee6c8}
+.fps-cyan{color:#8fe8ff}
+.fps-warn{color:#ff8a80}
+.fps-kv{display:flex;justify-content:space-between;gap:10px;min-height:26px;align-items:baseline;font-size:15px}
+.fps-kv span:first-child{color:#aab;font-size:14px}
+.fps-kv span:last-child{text-align:right;font-weight:600}
+.fps-btn{min-width:48px;min-height:48px;padding:0 18px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.fps-btn:active{filter:brightness(1.25)}
+.fps-btn.fps-main{background:#c9822b;font-size:17px;font-weight:800}
+.fps-btn.fps-danger{background:#6a2a2e}
+.fps-btn.fps-wide{width:100%}
+.fps-btns{display:flex;gap:10px}
+.fps-btns .fps-main{flex:1}
+.fps-btns.fps-col{flex-direction:column}
+.fps-body{flex:1;min-height:0;overflow-y:auto;padding:14px 14px 8px;display:flex;flex-direction:column;gap:14px}
+.fps-side,.fps-mainc{display:flex;flex-direction:column;gap:12px;min-width:0}
+.fps-foot{flex:none;display:flex;gap:12px;padding:10px 14px 14px;background:linear-gradient(180deg,rgba(8,10,16,0),rgba(8,10,16,.95) 30%)}
+.fps-foot .fps-main{flex:1;min-height:56px}
+.fps-foot .fps-ret{flex:none;min-width:96px}
+@media (orientation:landscape){
+  .fps-body{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;overflow:hidden}
+  .fps-side,.fps-mainc{overflow-y:auto;min-height:0}
+  .fps-h1{font-size:22px}
+}
+.fps-banner{border-radius:12px;padding:12px 14px;background:linear-gradient(135deg,#ff9a2e44,#2ee6c833);border:2px solid #ffd24a;box-shadow:0 0 16px #ffd24a66}
+.fps-banner .fps-bt{font-size:17px;font-weight:800;color:#ffe08a}
+.fps-banner.fps-rec{background:#2a6a8a44;border-color:#8fe8ff;box-shadow:0 0 14px #8fe8ff55}
+.fps-banner.fps-rec .fps-bt{color:#8fe8ff}
+.fps-banner.fps-unlock{background:#2ee6c833;border-color:#2ee6c8;box-shadow:0 0 14px #2ee6c855}
+.fps-banner.fps-unlock .fps-bt{color:#2ee6c8}
+.fps-card{background:#20232b;border-radius:12px;padding:10px 12px}
+.fps-eq{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.fps-eq .fpi-cell{min-width:0;min-height:0}
+.fps-list{display:flex;flex-direction:column;gap:8px}
+.fps-row{position:relative;display:flex;align-items:center;gap:10px;min-height:64px;padding:6px 10px 6px 6px;border-radius:12px;background:#20232b;border-left:5px solid #888;text-align:left}
+.fps-row.fps-tap{cursor:pointer;touch-action:manipulation}
+.fps-row.fps-tap:active{filter:brightness(1.3)}
+.fps-rcell{flex:none;width:52px;pointer-events:none}
+.fps-rcell .fpi-cell{min-width:0;min-height:0}
+.fps-rtxt{flex:1;min-width:0}
+.fps-rname{font-size:16px;font-weight:700;word-break:keep-all}
+.fps-rsub{font-size:13px;color:#aab}
+.fps-rx{font-size:13px;color:#ddd;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fps-bdg{flex:none;align-self:flex-start;padding:2px 8px;border-radius:6px;font-size:13px;font-weight:800;color:#111}
+.fps-row.fps-top{min-height:84px;padding-top:10px;padding-bottom:10px}
+.fps-row.fps-top .fps-rcell{width:64px}
+.fps-row.fps-top .fps-rname{font-size:18px}
+.fps-row.fps-lost{opacity:.55;border-left-style:dashed}
+.fps-row.fps-lost .fps-rname{text-decoration:line-through}
+.fps-empty{padding:14px;border-radius:12px;background:#20232b;color:#aab;font-size:14px;text-align:center}
+.fps-toast{position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:88vw;padding:10px 16px;border-radius:10px;background:rgba(10,14,24,.92);border:1px solid #ffffff55;font-size:14px;font-weight:600;z-index:2;text-align:center}
+.fps-seg{display:flex;gap:6px}
+.fps-seg .fps-btn{flex:1;padding:0 6px;font-size:14px}
+.fps-seg .fps-btn.fps-on{background:#c9822b}
+.fps-slider{display:flex;align-items:center;gap:10px;min-height:48px}
+.fps-slider input{flex:1;min-height:44px;margin:0;accent-color:#c9822b}
+.fps-slider .fps-val{flex:none;min-width:52px;text-align:right;font-weight:700}
+.fps-set{font-size:13px;color:#2ee6c8}
+@media (max-height:480px){.fps-panel{gap:6px;padding:12px 18px}.fps-h1{font-size:20px}.fps-slider{min-height:44px}}
+@keyframes fps-pop{0%{transform:scale(.94);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes fps-glint{0%,100%{box-shadow:0 0 6px 0 var(--fps-c)}50%{box-shadow:0 0 18px 3px var(--fps-c)}}
+.fps-row.fps-top{animation:fps-pop .35s ease-out,fps-glint 2.2s ease-in-out .35s infinite}
+.fps-banner{animation:fps-pop .35s ease-out}
+@media (prefers-reduced-motion:reduce){.fps-row.fps-top,.fps-banner{animation:none}}
+`;
+  for (let i = 0; i < RARITIES.length; i++) {
+    const c = RARITIES[i].color;
+    css += '.fps-row.fps-r' + i + '{border-left-color:' + c + ';--fps-c:' + c + '88}\n';
+    css += '.fps-row.fps-top.fps-r' + i + '{background:linear-gradient(100deg,' + c + '55,#20232b 65%);border:2px solid ' + c + ';border-left-width:6px}\n';
+    css += '.fps-c' + i + '{color:' + c + '}\n';
+    css += '.fps-bdg.fps-b' + i + '{background:' + c + '}\n';
+  }
+  return css;
+}
+
+function kv(label, value, cls) {
+  const row = el('div', 'fps-kv');
+  row.appendChild(el('span', '', label));
+  row.appendChild(el('span', cls || '', value));
+  return row;
+}
+
+function button(text, cls, onClick) {
+  const b = el('button', 'fps-btn' + (cls ? ' ' + cls : ''), text);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function sortedIndices(items) {
+  const idx = [];
+  for (let i = 0; i < items.length; i++) idx.push(i);
+  idx.sort((a, b) => (items[b].rarity - items[a].rarity) || (a - b));
+  return idx;
+}
+
+// 장비 한 줄. 전설과 세트는 크고 빛나며 이름 아래에 고유 효과나 세트 이름을 보인다.
+function itemRow(item, o) {
+  const top = item.rarity >= 4;
+  const row = el('div', 'fps-row fps-r' + item.rarity + (top ? ' fps-top' : '') + (o.lost ? ' fps-lost' : '') + (o.onOpen ? ' fps-tap' : ''));
+  const cellBox = el('div', 'fps-rcell');
+  const cell = renderItemCell(item, {});
+  cell.tabIndex = -1;
+  cellBox.appendChild(cell);
+  row.appendChild(cellBox);
+  const txt = el('div', 'fps-rtxt');
+  txt.appendChild(el('div', 'fps-rname fps-c' + item.rarity, itemTitle(item)));
+  txt.appendChild(el('div', 'fps-rsub', itemSubtitle(item)));
+  if (item.setId && SETS[item.setId]) txt.appendChild(el('div', 'fps-set', '세트: ' + SETS[item.setId].name));
+  else if (item.uniqueId && LEGENDARIES[item.uniqueId]) txt.appendChild(el('div', 'fps-rx', LEGENDARIES[item.uniqueId].desc));
+  row.appendChild(txt);
+  if (o.tag) row.appendChild(el('span', 'fps-bdg fps-b' + item.rarity, o.tag));
+  else if (top) row.appendChild(el('span', 'fps-bdg fps-b' + item.rarity, RARITIES[item.rarity].name));
+  if (o.onOpen) {
+    row.setAttribute('role', 'button');
+    row.tabIndex = 0;
+    row.setAttribute('aria-label', itemTitle(item) + ', ' + itemSubtitle(item));
+    row.addEventListener('click', () => o.onOpen(item));
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); o.onOpen(item); }
+    });
+  }
+  return row;
+}
+
+function itemList(items, o) {
+  const list = el('div', 'fps-list');
+  const idx = sortedIndices(items);
+  for (let i = 0; i < idx.length; i++) list.appendChild(itemRow(items[idx[i]], o));
+  return list;
+}
+
+function equippedCells(save, onOpen) {
+  const box = el('div', 'fps-eq');
+  for (let i = 0; i < SLOTS.length; i++) {
+    const id = save.equipped[SLOTS[i]];
+    let item = null;
+    for (let k = 0; k < save.stash.length; k++) if (save.stash[k].id === id) { item = save.stash[k]; break; }
+    if (item) box.appendChild(renderItemCell(item, { equipped: false, onClick: onOpen }));
+    else {
+      const empty = el('div', 'fpi-cell');
+      empty.style.cssText = 'aspect-ratio:1/1;border-radius:10px;border:2px dashed #3a3f4d;display:flex;align-items:center;justify-content:center;color:#667;font-size:13px';
+      empty.textContent = '빈칸';
+      box.appendChild(empty);
+    }
+  }
+  return box;
+}
+
+function rewardBanner(r) {
+  const box = el('div', 'fps-banner');
+  box.appendChild(el('div', 'fps-bt', '기록 보상 (깊이 ' + r.depth + ')'));
+  const parts = ['골드 +' + fmt(r.gold)];
+  if (r.glow > 0) parts.push(MATERIAL_NAMES.glow + ' +' + r.glow);
+  box.appendChild(el('div', 'fps-gold', parts.join(', ')));
+  if (r.item) box.appendChild(itemRow(r.item, { tag: '기록 보상' }));
+  return box;
+}
+
+export function createScreens(root, app) {
+  injectCss('fps-css', buildCss());
+  const layers = new Map();
+  let toastTimer = 0;
+
+  function drop(name) {
+    const l = layers.get(name);
+    if (!l) return;
+    layers.delete(name);
+    if (l.parentNode) l.parentNode.removeChild(l);
+  }
+
+  function open(name, node) {
+    drop(name);
+    layers.set(name, node);
+    root.appendChild(node);
+    return node;
+  }
+
+  function layer(cls) {
+    const n = el('div', 'fps-layer' + (cls ? ' ' + cls : ''));
+    return n;
+  }
+
+  function toast(host, text) {
+    const old = host.querySelector('.fps-toast');
+    if (old) old.remove();
+    const t = el('div', 'fps-toast', text);
+    t.setAttribute('role', 'status');
+    host.appendChild(t);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, TOAST_MS);
+  }
+
+  function showTitle(onStart) {
+    const n = layer('fps-title fps-center');
+    n.appendChild(el('div', 'fps-big', '낙하점'));
+    n.appendChild(el('div', 'fps-tag', '낙하해서 장비를 챙기고, 귀환한다'));
+    n.appendChild(button('시작', 'fps-main', () => { if (onStart) onStart(); }));
+    n.lastChild.style.minWidth = '180px';
+    n.lastChild.style.minHeight = '56px';
+    open('title', n);
+  }
+
+  function hideTitle() { drop('title'); }
+
+  function showPause(run, cb) {
+    const n = layer('fps-clear fps-center');
+    const p = el('div', 'fps-panel');
+    p.appendChild(el('h1', 'fps-h1', '일시정지'));
+    p.appendChild(kv('방식', run.mode.name + ', 등급 ' + run.tier));
+    if (run.mode.showDepth) p.appendChild(kv('깊이', String(run.depth), 'fps-cyan'));
+    p.appendChild(kv('경과 시간', fmtTime(run.runTime)));
+    p.appendChild(kv('처치 수', fmt(run.totalKills)));
+    p.appendChild(kv('섬광', fmt(run.flux), 'fps-gold'));
+    p.appendChild(kv('가방', (run.bagStage.length + run.bagSecured.length) + '/' + BAG_SIZE));
+    const btns = el('div', 'fps-btns fps-col');
+    btns.appendChild(button('계속', 'fps-main fps-wide', () => { if (cb.onResume) cb.onResume(); }));
+    btns.appendChild(button('설정', 'fps-wide', () => { if (cb.onSettings) cb.onSettings(); }));
+    btns.appendChild(button('원정 포기', 'fps-danger fps-wide', async () => {
+      const ok = await confirmDialog('원정을 포기할까요?\n이번 스테이지에서 얻은 장비는 사라집니다. 이미 확보한 장비는 가져갑니다.', '포기', '취소');
+      if (ok && cb.onAbandon) cb.onAbandon();
+    }));
+    p.appendChild(btns);
+    n.appendChild(p);
+    open('pause', n);
+  }
+
+  function showStageResult(run, cb) {
+    const mode = run.mode;
+    const save = app.save;
+    const isFinal = mode.isFinalDepth(run.depth);
+    const n = layer();
+    const body = el('div', 'fps-body');
+    const side = el('div', 'fps-side');
+    const mainc = el('div', 'fps-mainc');
+    body.appendChild(side);
+    body.appendChild(mainc);
+
+    // 위: 제목, 시간, 처치 수
+    const title = isFinal ? '원정 완주' : (mode.showDepth ? '깊이 ' + run.depth + ' 완료' : '스테이지 완료');
+    side.appendChild(el('h1', 'fps-h1', title));
+    const stats = el('div', 'fps-card');
+    stats.appendChild(kv('이번 스테이지 시간', fmtTime(run.stageTime)));
+    stats.appendChild(kv('이번 스테이지 처치', fmt(run.stageKills)));
+    stats.appendChild(kv('누적 시간', fmtTime(run.runTime)));
+    stats.appendChild(kv('누적 처치', fmt(run.totalKills)));
+    stats.appendChild(kv('깊이 완료 골드', '+' + fmt(STAGE_CLEAR_GOLD * run.tier), 'fps-gold'));
+    side.appendChild(stats);
+
+    // 기록 갱신과 보상(심층 낙하)
+    const report = run.lastReport;
+    if (report && report.recordUpdated) {
+      const b = el('div', 'fps-banner fps-rec');
+      b.appendChild(el('div', 'fps-bt', '깊이 기록 갱신'));
+      b.appendChild(el('div', 'fps-sub', '최고 깊이 ' + run.depth + ', ' + fmtTime(run.runTime) + ', 처치 ' + fmt(run.totalKills)));
+      side.appendChild(b);
+    }
+    if (report && report.rewards) {
+      for (let i = 0; i < report.rewards.length; i++) side.appendChild(rewardBanner(report.rewards[i]));
+    }
+
+    // 완주: 정산 예고. 아니면 다음 깊이 정보
+    if (isFinal) {
+      const c = el('div', 'fps-card');
+      c.appendChild(el('div', 'fps-h2', '거점으로 돌아가면 정산합니다'));
+      c.appendChild(kv('남은 섬광 환전', fmt(run.flux), 'fps-gold'));
+      if (mode.hasClearReward) {
+        c.appendChild(kv('완주 골드', '+' + fmt(RUN_CLEAR_GOLD * run.tier), 'fps-gold'));
+        c.appendChild(kv('완주 보상 장비', '1개', 'fps-teal'));
+      }
+      if (mode.unlocksTier) c.appendChild(kv('다음 낙하 등급', '열림', 'fps-teal'));
+      side.appendChild(c);
+    } else {
+      const pv = mode.previewNext(save, run);
+      const c = el('div', 'fps-card');
+      c.appendChild(el('div', 'fps-h2', '다음 스테이지'));
+      c.appendChild(kv('스테이지', pv.stageName));
+      if (mode.showDepth) {
+        const C = threatValue(run.threatTime, pv.depth);
+        c.appendChild(kv('시작 위협도', threatLabel(C) + ' (' + C.toFixed(2) + ')', 'fps-gold'));
+        c.appendChild(kv('깊이 보정', pv.qBonus > 0 ? '품질 +' + pv.qBonus.toFixed(2) : '없음', 'fps-cyan'));
+        c.appendChild(kv('이 등급 최고 기록', pv.bestDepth > 0 ? '깊이 ' + pv.bestDepth : '없음'));
+        c.appendChild(kv('다음 기록 보상', pv.nextRewardDepth === null ? '남은 보상 없음' : '깊이 ' + pv.nextRewardDepth + ' (' + pv.remaining + '깊이 남음)', 'fps-teal'));
+      }
+      side.appendChild(c);
+    }
+
+    // 가운데: 착용 중, 확보한 장비
+    const eqHead = el('div', 'fps-h2', '착용 중');
+    const eqBox = el('div');
+    const listHead = el('div', 'fps-h2');
+    const listBox = el('div');
+    mainc.appendChild(eqHead);
+    mainc.appendChild(eqBox);
+    mainc.appendChild(listHead);
+    mainc.appendChild(listBox);
+
+    const equipFrom = (item) => {
+      const idx = run.bagSecured.indexOf(item);
+      if (idx < 0) return;
+      if (cb.onEquip) cb.onEquip(idx);
+      toast(n, itemName(item) + ' 장착');
+      paint();
+    };
+    const openSheet = (item) => {
+      openItemSheet(item, {
+        save, mode: 'bag', level: run.player ? run.player.level : 1,
+        onEquip: equipFrom,
+        onLock: (it) => { it.locked = !it.locked; if (app.persist) app.persist(); paint(); },
+        onSalvage: () => toast(n, '분해는 거점의 보관함에서 할 수 있습니다'),
+      });
+    };
+    function paint() {
+      clear(eqBox);
+      eqBox.appendChild(equippedCells(save, (it) => openSheet(it)));
+      listHead.textContent = '확보한 장비 ' + run.bagSecured.length + '개';
+      clear(listBox);
+      if (run.bagSecured.length === 0) listBox.appendChild(el('div', 'fps-empty', '확보한 장비가 없습니다'));
+      else listBox.appendChild(itemList(run.bagSecured, { onOpen: openSheet }));
+    }
+    paint();
+
+    // 아래: 단추
+    const foot = el('div', 'fps-foot');
+    if (isFinal) {
+      foot.appendChild(button('거점으로', 'fps-main', () => { if (cb.onReturn) cb.onReturn(); }));
+    } else {
+      foot.appendChild(button('귀환', 'fps-ret', async () => {
+        const msg = mode.showDepth ? '여기서 귀환할까요?\n확보한 장비를 가져가고 남은 섬광은 골드로 바뀝니다.' : '지금 귀환할까요?\n확보한 장비를 가져가고 남은 섬광은 골드로 바뀝니다.';
+        const ok = await confirmDialog(msg, '귀환', '취소');
+        if (ok && cb.onReturn) cb.onReturn();
+      }));
+      foot.appendChild(button(mode.showDepth ? '더 깊이' : '계속', 'fps-main', () => { if (cb.onContinue) cb.onContinue(); }));
+    }
+    n.appendChild(body);
+    n.appendChild(foot);
+    open('result', n);
+  }
+
+  // 원정 종료와 복구가 함께 쓰는 본문
+  function summaryLayer(summary, titleText, noteText, closeLabel, onClose) {
+    const mode = getMode(summary.modeId);
+    const n = layer();
+    const body = el('div', 'fps-body');
+    const side = el('div', 'fps-side');
+    const mainc = el('div', 'fps-mainc');
+    body.appendChild(side);
+    body.appendChild(mainc);
+
+    side.appendChild(el('h1', 'fps-h1', titleText));
+    if (noteText) side.appendChild(el('div', 'fps-sub', noteText));
+    const c = el('div', 'fps-card');
+    c.appendChild(kv('방식', MODE_NAMES[summary.modeId] + ', 등급 ' + summary.tier));
+    c.appendChild(kv(mode.showDepth ? '완료한 깊이' : '완료한 스테이지', String(summary.depth), mode.showDepth ? 'fps-cyan' : ''));
+    c.appendChild(kv('걸린 시간', fmtTime(summary.timeSec)));
+    if (summary.kills > 0) c.appendChild(kv('처치 수', fmt(summary.kills)));
+    c.appendChild(kv('얻은 골드', '+' + fmt(summary.gold), 'fps-gold'));
+    if (summary.fluxConverted > 0) c.appendChild(kv('섬광 환전 (골드에 포함)', fmt(summary.fluxConverted), 'fps-gold'));
+    side.appendChild(c);
+
+    if (summary.unlockedTier) {
+      const b = el('div', 'fps-banner fps-unlock');
+      b.appendChild(el('div', 'fps-bt', '낙하 등급 ' + summary.unlockedTier + ' 열림'));
+      side.appendChild(b);
+    }
+    if (summary.infiniteHint) {
+      const b = el('div', 'fps-banner fps-unlock');
+      b.appendChild(el('div', 'fps-bt', MODE_NAMES.infinite + ' 열림'));
+      b.appendChild(el('div', 'fps-sub', '거점의 출격 탭에서 "' + MODE_NAMES.infinite + '"으로 바꿀 수 있습니다.'));
+      side.appendChild(b);
+    }
+    if (summary.modeId === 'infinite') {
+      const rec = getInfRecord(app.save, summary.tier);
+      if (summary.recordUpdated) {
+        const b = el('div', 'fps-banner fps-rec');
+        b.appendChild(el('div', 'fps-bt', '깊이 기록 갱신'));
+        b.appendChild(el('div', 'fps-sub', '최고 깊이 ' + rec.bestDepth + ', ' + fmtTime(rec.bestTimeSec) + ', 처치 ' + fmt(rec.bestKills)));
+        side.appendChild(b);
+      } else if (rec.bestDepth > 0) {
+        side.appendChild(kv('이 등급 최고 기록', '깊이 ' + rec.bestDepth));
+      }
+    }
+    if (summary.toOverflow > 0) {
+      side.appendChild(el('div', 'fps-sub fps-warn', '보관함이 가득 차 ' + summary.toOverflow + '개는 임시 수령함으로 갔습니다. 거점에서 정리하세요.'));
+    }
+
+    // 장비: 완주 보상, 가져가는 장비, 잃은 장비
+    const total = summary.items.length + (summary.rewardItem ? 1 : 0);
+    mainc.appendChild(el('div', 'fps-h2', '가져가는 장비 ' + total + '개'));
+    if (total === 0) mainc.appendChild(el('div', 'fps-empty', '가져가는 장비가 없습니다'));
+    else {
+      const list = el('div', 'fps-list');
+      if (summary.rewardItem) list.appendChild(itemRow(summary.rewardItem, { tag: '완주 보상' }));
+      const idx = sortedIndices(summary.items);
+      for (let i = 0; i < idx.length; i++) list.appendChild(itemRow(summary.items[idx[i]], {}));
+      mainc.appendChild(list);
+    }
+    if (summary.lostItems && summary.lostItems.length > 0) {
+      mainc.appendChild(el('div', 'fps-h2 fps-warn', '잃은 장비 ' + summary.lostItems.length + '개'));
+      mainc.appendChild(itemList(summary.lostItems, { lost: true, tag: '소실' }));
+    }
+
+    const foot = el('div', 'fps-foot');
+    foot.appendChild(button(closeLabel, 'fps-main', () => { drop('end'); if (onClose) onClose(); }));
+    n.appendChild(body);
+    n.appendChild(foot);
+    return open('end', n);
+  }
+
+  function showRunEnd(summary, onClose) {
+    const titles = { clear: '원정 완주', return: '귀환', death: '원정 실패', abandon: '원정 포기' };
+    const notes = {
+      clear: '완주 보상을 받았습니다.',
+      return: '확보한 장비를 모두 가져갑니다.',
+      death: '이번 스테이지에서 얻은 장비와 섬광은 잃었습니다.',
+      abandon: '확보한 장비만 가져갑니다.',
+    };
+    summaryLayer(summary, titles[summary.how] || '원정 종료', notes[summary.how] || '', '거점으로', onClose);
+  }
+
+  function showRecovered(summary, onClose) {
+    summaryLayer(summary, '이전 원정 복구', '원정이 중간에 끝나 귀환으로 처리했습니다. 확보한 장비와 섬광 환전분을 받았습니다.', '확인', onClose);
+  }
+
+  function showSettings(appArg, onClose) {
+    const a = appArg || app;
+    const st = a.save.settings;
+    const n = layer('fps-clear fps-center');
+    const p = el('div', 'fps-panel');
+    p.appendChild(el('h1', 'fps-h1', '설정'));
+
+    p.appendChild(el('div', 'fps-h2', '자동 분해'));
+    const seg = el('div', 'fps-seg');
+    const segBtns = [];
+    const paintSeg = () => {
+      for (let i = 0; i < segBtns.length; i++) segBtns[i].className = 'fps-btn' + (SALVAGE_CHOICES[i].id === st.autoSalvage ? ' fps-on' : '');
+    };
+    for (let i = 0; i < SALVAGE_CHOICES.length; i++) {
+      const b = button(SALVAGE_CHOICES[i].label, '', () => {
+        st.autoSalvage = SALVAGE_CHOICES[i].id;
+        paintSeg();
+        if (a.persist) a.persist();
+      });
+      segBtns.push(b);
+      seg.appendChild(b);
+    }
+    paintSeg();
+    p.appendChild(seg);
+
+    const slider = (label, min, max, step, get, set, show) => {
+      p.appendChild(el('div', 'fps-h2', label));
+      const row = el('div', 'fps-slider');
+      const input = el('input');
+      input.type = 'range';
+      input.min = String(min); input.max = String(max); input.step = String(step);
+      input.value = String(get());
+      input.setAttribute('aria-label', label);
+      const val = el('span', 'fps-val', show(get()));
+      input.addEventListener('input', () => { set(Number(input.value)); val.textContent = show(get()); });
+      input.addEventListener('change', () => { if (a.persist) a.persist(); });
+      row.appendChild(input);
+      row.appendChild(val);
+      p.appendChild(row);
+    };
+    slider('시점 감도', 0.2, 3, 0.1, () => st.lookSensitivity, (v) => { st.lookSensitivity = v; }, (v) => v.toFixed(1) + '배');
+    slider('효과음 크기', 0, 1, 0.05, () => st.sfxVolume, (v) => { st.sfxVolume = v; }, (v) => Math.round(v * 100) + '%');
+
+    p.appendChild(button('닫기', 'fps-main fps-wide', () => { drop('settings'); if (onClose) onClose(); }));
+    n.appendChild(p);
+    open('settings', n);
+  }
+
+  function showNotice(text, onClose) {
+    const n = layer('fps-clear fps-center');
+    const p = el('div', 'fps-panel');
+    const t = el('div', '', text);
+    t.style.whiteSpace = 'pre-line';
+    p.appendChild(t);
+    p.appendChild(button('확인', 'fps-main fps-wide', () => { drop('notice'); if (onClose) onClose(); }));
+    n.appendChild(p);
+    open('notice', n);
+  }
+
+  function hideAll() {
+    clearTimeout(toastTimer);
+    for (const name of Array.from(layers.keys())) drop(name);
+  }
+
+  return { showTitle, hideTitle, showPause, showStageResult, showRunEnd, showSettings, showRecovered, showNotice, hideAll };
+}
