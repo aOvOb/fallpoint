@@ -1,0 +1,423 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createInputState } from '../src/state.js';
+import { createDefaultSave } from '../src/save.js';
+import { beginRun } from '../src/runlogic.js';
+import { buildStageLayout } from '../src/terrain.js';
+import { STAGES, ENEMIES, ELITES } from '../src/data.js';
+import { KIND, FX, OWNER, STRIKE, ZONE, DMG_STYLE, ENEMY_CAP, DROP_CAP, ZONE_CAP, STRIKE_CAP } from '../src/constants.js';
+import { createItem } from '../src/items.js';
+import {
+  NO_EVENTS, emit, queryEnemies, raycastEnemies, lineOfSight, playerHit, explode, flatDamage, applyBurn,
+  killEnemy, damagePlayer, healPlayer, spawnDrop, dropLoot, spawnStrike, spawnZone, stepEnemyStatus,
+} from '../src/combat.js';
+
+const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
+
+function fakeMode() {
+  return {
+    id: 'fakeA', name: '가짜', showDepth: false, hasClearReward: true, unlocksTier: true,
+    canEnter: () => true, stageIndexFor: (d) => d - 1, isFinalDepth: () => false,
+    depthQBonus: () => 0, eliteCap: () => 0.35, spawnWeights: () => null, bossEnhanced: () => false,
+    bossDrops: () => 2, onDepthComplete: () => ({ recordUpdated: false, rewards: [] }), previewNext: () => null,
+  };
+}
+
+function newRun(tier = 1) {
+  const run = beginRun(createDefaultSave(), fakeMode(), tier, 11, createInputState());
+  // 시작 장비의 영향을 없애 계산을 단순하게 한다.
+  const st = run.player.stats;
+  st.atk = 10; st.dr = 0; st.critChance = 0; st.critDamage = 1.5;
+  st.skillDmgPct = 0; st.procDmgPct = 0; st.eliteDmgPct = 0; st.aoePct = 0;
+  st.fluxPct = 0; st.findPct = 0; st.killHeal = 0; st.condDmgPct = 0;
+  st.uniques.L3 = false;
+  run.player.x = 0; run.player.z = 0;
+  return run;
+}
+
+function put(run, i, o = {}) {
+  const e = i === 'boss' ? run.boss : run.enemies[i];
+  const type = o.type || 'crack';
+  e.alive = true; e.type = type;
+  e.isBoss = !!o.boss; e.isElite = !!o.variant; e.variant = o.variant || null;
+  const d = ENEMIES[type];
+  e.radius = o.radius ?? (d ? d.radius : 2); e.height = o.height ?? (d ? d.height : 4);
+  e.x = o.x ?? 0; e.y = o.y ?? 0; e.z = o.z ?? 0;
+  e.hp = o.hp ?? 100; e.maxHp = e.hp;
+  e.shield = o.shield ?? 0; e.shieldMax = o.shield ?? 0; e.shieldRegenT = 0;
+  e.dmg = o.dmg ?? (d ? d.dmg : 10);
+  e.stunT = 0; e.burnT = 0; e.burnDps = 0; e.despawnT = 0; e.sealRef = o.sealRef ?? null;
+  if (!o.boss) run.aliveCount++;
+  return e;
+}
+
+function fxOf(run, type) {
+  const out = [];
+  for (let i = 0; i < run.fx.count; i++) if (run.fx.list[i].type === type) out.push(run.fx.list[i]);
+  return out;
+}
+
+test('emit: 처리기를 등록 순서대로 (run, ev)로 부른다', () => {
+  const run = newRun();
+  const log = [];
+  run.effects.onKill.push((r, ev) => log.push(['a', r === run, ev.damage]));
+  run.effects.onKill.push((r, ev) => log.push(['b', r === run, ev.damage]));
+  run.ev.damage = 7;
+  emit(run, 'onKill', run.ev);
+  assert.deepEqual(log, [['a', true, 7], ['b', true, 7]]);
+  emit(run, 'onDash', run.ev);
+});
+
+test('queryEnemies: 반경, 죽은 적, 사라지는 적, 보스 포함 여부', () => {
+  const run = newRun();
+  put(run, 0, { x: 5 });
+  put(run, 1, { x: 30 });
+  put(run, 2, { x: 4 }).alive = false;
+  put(run, 3, { x: 3 }).despawnT = 1;
+  put(run, 'boss', { type: 'ormun', boss: true, x: 6, radius: 1 });
+  const out = new Array(48).fill(null);
+  assert.equal(queryEnemies(run, 0, 0, 10, out, false), 1);
+  assert.equal(out[0], run.enemies[0]);
+  assert.equal(queryEnemies(run, 0, 0, 10, out, true), 2);
+  assert.equal(out[1], run.boss);
+  assert.equal(queryEnemies(run, 0, 0, 100, new Array(1).fill(null), true), 1);
+});
+
+test('raycastEnemies: 가까운 순, 사거리 밖과 빗나간 적 제외', () => {
+  const run = newRun();
+  put(run, 0, { x: 0, z: -20, y: 0, height: 2, radius: 1 });
+  put(run, 1, { x: 0, z: -10, y: 0, height: 2, radius: 1 });
+  put(run, 2, { x: 8, z: -10, y: 0, height: 2, radius: 1 });
+  put(run, 3, { x: 0, z: -50, y: 0, height: 2, radius: 1 });
+  const out = new Array(48).fill(null);
+  const dist = new Float32Array(48);
+  const n = raycastEnemies(run, 0, 1, 0, 0, 0, -1, 30, out, dist);
+  assert.equal(n, 2);
+  assert.equal(out[0], run.enemies[1]);
+  assert.equal(out[1], run.enemies[0]);
+  near(dist[0], 9, 1e-4);
+  near(dist[1], 19, 1e-4);
+});
+
+test('lineOfSight: 배치가 없으면 참, 지형 아래로 지나는 선분은 막힘', () => {
+  const run = newRun();
+  assert.equal(lineOfSight(run, 0, 1, 0, 10, 1, 10), true);
+  run.layout = buildStageLayout(STAGES[0]);
+  assert.equal(lineOfSight(run, 0, 80, 0, 10, 80, 10), true);
+  assert.equal(lineOfSight(run, 0, -50, 0, 10, -50, 10), false);
+});
+
+test('playerHit: 피해, 체력, 피해 숫자, 적중 효과 호출', () => {
+  const run = newRun();
+  const e = put(run, 0, { hp: 100 });
+  const events = [];
+  run.effects.onHit.push((r, ev) => events.push(['hit', ev.target === e, ev.kind, ev.procCoef]));
+  run.effects.onCrit.push((r, ev) => events.push(['crit', ev.isCrit]));
+  const dmg = playerHit(run, e, 2, KIND.BASIC, 1, 0);
+  near(dmg, 20);
+  near(e.hp, 80);
+  const nums = fxOf(run, FX.DMG_NUM);
+  assert.equal(nums.length, 1);
+  near(nums[0].a, 20);
+  assert.equal(nums[0].b, DMG_STYLE.NORMAL);
+  assert.deepEqual(events, [['crit', false], ['hit', true, KIND.BASIC, 1]]);
+});
+
+test('playerHit: 발동 피해와 NO_EVENTS는 onHit을 부르지 않는다', () => {
+  const run = newRun();
+  const e = put(run, 0, { hp: 1000 });
+  let hits = 0;
+  run.effects.onHit.push(() => { hits++; });
+  playerHit(run, e, 1, KIND.PROC, 1, 0);
+  playerHit(run, e, 1, KIND.SKILL, 1, NO_EVENTS);
+  assert.equal(hits, 0);
+  playerHit(run, e, 1, KIND.SKILL, 1, 0);
+  assert.equal(hits, 1);
+});
+
+test('playerHit: 치명타는 CRIT fx와 치명 피해 배수', () => {
+  const run = newRun();
+  run.player.stats.critChance = 1;
+  const e = put(run, 0, { hp: 100 });
+  const dmg = playerHit(run, e, 1, KIND.BASIC, 1, 0);
+  near(dmg, 10 * run.player.stats.critDamage);
+  assert.equal(fxOf(run, FX.CRIT).length, 1);
+  assert.equal(fxOf(run, FX.DMG_NUM)[0].b, DMG_STYLE.CRIT);
+});
+
+test('playerHit: condDmgPct는 rollHit 안에서만 더해진다(상황 값은 잿더미 버프뿐)', () => {
+  const run = newRun();
+  run.player.stats.condDmgPct = 40;
+  const e = put(run, 0, { hp: 1000 });
+  near(playerHit(run, e, 1, KIND.BASIC, 1, 0), 14);
+  run.player.ashBuffT = 2;
+  near(playerHit(run, e, 1, KIND.BASIC, 1, 0), 10 * (1 + 0.65));
+});
+
+test('playerHit: 처치하면 killEnemy가 불리고 두 번 보상하지 않는다', () => {
+  const run = newRun();
+  const e = put(run, 0, { hp: 5 });
+  playerHit(run, e, 1, KIND.BASIC, 1, 0);
+  assert.equal(e.alive, false);
+  assert.equal(run.totalKills, 1);
+  assert.equal(run.aliveCount, 0);
+  playerHit(run, e, 1, KIND.BASIC, 1, 0);
+  assert.equal(run.totalKills, 1);
+});
+
+test('playerHit: 차폐 오라는 다른 적 피해를 30% 줄인다', () => {
+  const run = newRun();
+  const s = put(run, 0, { variant: 'shield', x: 0, z: 0, hp: 100, shield: 50 });
+  run.shieldElites[0] = s; run.shieldEliteCount = 1;
+  const near1 = put(run, 1, { x: 5, hp: 100 });
+  const far = put(run, 2, { x: 20, hp: 100 });
+  near(playerHit(run, near1, 1, KIND.BASIC, 1, 0), 7);
+  near(playerHit(run, far, 1, KIND.BASIC, 1, 0), 10);
+  near(playerHit(run, s, 1, KIND.BASIC, 1, 0), 10);
+});
+
+test('playerHit: 보호막이 먼저 줄고 넘친 피해가 체력으로 간다', () => {
+  const run = newRun();
+  const e = put(run, 0, { hp: 100, shield: 6 });
+  playerHit(run, e, 1, KIND.BASIC, 1, 0);
+  near(e.shield, 0);
+  near(e.hp, 96);
+  assert.equal(e.shieldRegenT, ELITES.shield.regenDelay);
+});
+
+test('explode: 반경에 aoePct 적용, 기절, 보스 기절 면역, 맞은 수', () => {
+  const run = newRun();
+  run.player.stats.aoePct = 100;
+  put(run, 0, { x: 8, hp: 100 });
+  put(run, 1, { x: 25, hp: 100 });
+  put(run, 'boss', { type: 'ormun', boss: true, x: 3, hp: 1000, radius: 1 });
+  const n = explode(run, 0, 0, 0, 5, 1, KIND.SKILL, 1, 2, 0);
+  assert.equal(n, 2);
+  near(run.enemies[0].hp, 90);
+  near(run.enemies[0].stunT, 2);
+  assert.equal(run.enemies[1].hp, 100);
+  assert.equal(run.boss.stunT, 0);
+  const ex = fxOf(run, FX.EXPLODE);
+  assert.equal(ex.length, 1);
+  near(ex[0].a, 10);
+});
+
+test('explode: 처치 연쇄가 중첩돼도 바깥 대상 목록이 유지된다', () => {
+  const run = newRun();
+  // 처리기가 처치 위치에서 다시 폭발한다. 단계 5에서 멈춘다.
+  run.effects.onKill.push((r, ev) => {
+    if (ev.chainDepth < 5) explode(r, ev.x, ev.y, ev.z, 3, 100, KIND.PROC, 1, 0, ev.chainDepth + 1);
+  });
+  for (let i = 0; i < 6; i++) put(run, i, { x: 2 + i * 2, hp: 1 });
+  const n = explode(run, 0, 0, 0, 3, 100, KIND.SKILL, 1, 0, 0);
+  assert.equal(n >= 1, true);
+  for (let i = 0; i < 6; i++) assert.equal(run.enemies[i].alive, false, `enemy ${i}`);
+  assert.equal(run.totalKills, 6);
+});
+
+test('onKill의 chainDepth는 explode가 넘긴 단계를 따른다', () => {
+  const run = newRun();
+  const seen = [];
+  run.effects.onKill.push((r, ev) => seen.push(ev.chainDepth));
+  put(run, 0, { x: 1, hp: 1 });
+  explode(run, 0, 0, 0, 5, 100, KIND.PROC, 1, 0, 3);
+  assert.deepEqual(seen, [3]);
+});
+
+test('flatDamage: 공격력 대신 고정값으로 coef 계산', () => {
+  const run = newRun();
+  const e = put(run, 0, { hp: 100 });
+  near(flatDamage(run, e, 30, KIND.PROC), 30);
+  near(e.hp, 70);
+  run.player.stats.procDmgPct = 50;
+  near(flatDamage(run, e, 30, KIND.PROC), 45);
+});
+
+test('applyBurn: 같은 적에는 큰 값으로 덮어쓴다', () => {
+  const run = newRun();
+  const e = put(run, 0);
+  applyBurn(run, e, 5, 3);
+  applyBurn(run, e, 3, 1);
+  near(e.burnDps, 5);
+  near(e.burnT, 3);
+  applyBurn(run, e, 8, 4);
+  near(e.burnDps, 8);
+  near(e.burnT, 4);
+});
+
+test('stepEnemyStatus: 화상 틱, 처치, 기절과 번쩍임 감소, 보호막 재충전', () => {
+  const run = newRun();
+  const e = put(run, 0, { hp: 10 });
+  applyBurn(run, e, 4, 2);
+  e.stunT = 1; e.hitFlashT = 0.1;
+  const s = put(run, 5, { hp: 10, shield: 20 }); s.shield = 0; s.shieldRegenT = 0.6;
+  for (let i = 0; i < 40; i++) stepEnemyStatus(run, 1 / 60);
+  near(e.hp, 8, 1e-6);
+  near(e.stunT, 1 - 40 / 60, 1e-6);
+  assert.equal(e.hitFlashT, 0);
+  assert.equal(s.shield, 20);
+  const k = put(run, 1, { hp: 1 });
+  applyBurn(run, k, 10, 3);
+  for (let i = 0; i < 40; i++) stepEnemyStatus(run, 1 / 60);
+  assert.equal(k.alive, false);
+  assert.equal(run.totalKills, 1);
+});
+
+test('killEnemy: 경험치, 섬광(fluxPct), 정예 4배', () => {
+  const run = newRun();
+  run.player.stats.fluxPct = 50;
+  const e = put(run, 0, { type: 'crack', hp: 1 });
+  killEnemy(run, e, 0);
+  assert.equal(run.player.xp, 4);
+  assert.equal(run.flux, Math.round(3 * 1.5));
+  const el = put(run, 1, { type: 'crack', variant: 'shield', hp: 1, dmg: 12 });
+  run.shieldElites[0] = el; run.shieldEliteCount = 1;
+  const before = run.flux;
+  killEnemy(run, el, 0);
+  assert.equal(run.flux - before, Math.round(3 * 4 * 1.5));
+  assert.equal(run.shieldEliteCount, 0);
+  assert.equal(fxOf(run, FX.ENEMY_DIE).length, 2);
+});
+
+test('killEnemy: 보스는 bossDead와 mode.bossDrops 개수만큼 드롭', () => {
+  const run = newRun();
+  const b = put(run, 'boss', { type: 'ormun', boss: true, hp: 1 });
+  killEnemy(run, b, 0);
+  assert.equal(run.beacon.bossDead, true);
+  assert.equal(run.flux, 100);
+  let drops = 0;
+  for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active) drops++;
+  assert.equal(drops, 2);
+  assert.equal(run.aliveCount, 0);
+  assert.ok(fxOf(run, FX.ITEM_DROP).length === 2);
+});
+
+test('killEnemy: 봉인함 sealAlive 감소, 정예 사망 효과(작열 지대, 서리 타격)', () => {
+  const run = newRun();
+  const seal = { sealAlive: 3 };
+  const a = put(run, 0, { variant: 'blaze', hp: 1, dmg: ENEMIES.crack.dmg * 1.5 * 2, sealRef: seal, x: 4, z: 6 });
+  killEnemy(run, a, 0);
+  assert.equal(seal.sealAlive, 2);
+  const zone = run.zones.find((z) => z.active);
+  assert.ok(zone);
+  assert.equal(zone.owner, OWNER.ENEMY);
+  assert.equal(zone.kind, ZONE.ENEMY_FIRE);
+  near(zone.dps, ELITES.blaze.deathFireDps * 2);
+  near(zone.radius, 3);
+  near(zone.t, 3);
+  const f = put(run, 1, { variant: 'frost', hp: 1, dmg: ENEMIES.crack.dmg * 1.5 * 3 });
+  killEnemy(run, f, 0);
+  const st = run.strikes.find((s) => s.active);
+  assert.ok(st);
+  assert.equal(st.owner, OWNER.ENEMY);
+  assert.equal(st.kind, STRIKE.ENEMY_AREA);
+  near(st.delay, 2);
+  near(st.radius, 6);
+  near(st.dmg, 90);
+});
+
+test('killEnemy: killHeal과 onKill 사건', () => {
+  const run = newRun();
+  run.player.hp = 100;
+  run.player.stats.killHeal = 5;
+  const seen = [];
+  run.effects.onKill.push((r, ev) => seen.push([ev.target.index, ev.chainDepth, ev.x]));
+  const e = put(run, 2, { hp: 1, x: 3 });
+  killEnemy(run, e, 2);
+  near(run.player.hp, 105);
+  assert.deepEqual(seen, [[2, 2, 3]]);
+  assert.equal(fxOf(run, FX.HEAL).length, 1);
+});
+
+test('damagePlayer: 피해 경감, 무적, god, onDamaged', () => {
+  const run = newRun();
+  run.player.hp = 100;
+  run.player.stats.dr = 0.5;
+  let got = 0;
+  run.effects.onDamaged.push((r, ev) => { got = ev.damage; });
+  near(damagePlayer(run, 20, null, null), 10);
+  near(run.player.hp, 90);
+  near(got, 10);
+  assert.equal(fxOf(run, FX.PLAYER_HURT).length, 1);
+  assert.equal(fxOf(run, FX.DMG_NUM)[0].b, DMG_STYLE.PLAYER);
+  run.player.invulnT = 0.3;
+  assert.equal(damagePlayer(run, 20, null, null), 0);
+  run.player.invulnT = 0;
+  run.debug.god = true;
+  assert.equal(damagePlayer(run, 20, null, null), 0);
+  near(run.player.hp, 90);
+});
+
+test('damagePlayer: 작열은 화상, 서리는 감속', () => {
+  const run = newRun();
+  run.player.hp = 100;
+  damagePlayer(run, 50, null, 'blaze');
+  near(run.player.burnT, 3);
+  near(run.player.burnDps, 10);
+  damagePlayer(run, 10, null, 'frost');
+  near(run.player.slowT, 2);
+  near(run.player.slowPct, 0.3);
+});
+
+test('damagePlayer: 체력은 0 아래로 내려가지 않는다', () => {
+  const run = newRun();
+  run.player.hp = 5;
+  damagePlayer(run, 50, null, null);
+  assert.equal(run.player.hp, 0);
+});
+
+test('healPlayer: 최대 체력까지', () => {
+  const run = newRun();
+  const max = run.player.stats.maxHp;
+  run.player.hp = max - 3;
+  healPlayer(run, 50);
+  near(run.player.hp, max);
+  assert.equal(fxOf(run, FX.HEAL)[0].a, 3);
+});
+
+test('spawnDrop: 풀이 가득이면 가방으로 간다', () => {
+  const run = newRun();
+  const mk = () => createItem(run.rng, { slot: 'head', weaponType: null, rarity: 2, ilvl: 3, uniqueId: null, setId: null });
+  for (let i = 0; i < DROP_CAP; i++) spawnDrop(run, mk(), i, 0);
+  assert.equal(run.bagStage.length, 0);
+  spawnDrop(run, mk(), 0, 0);
+  assert.equal(run.bagStage.length, 1);
+});
+
+test('dropLoot: count개를 드롭 풀에 넣는다', () => {
+  const run = newRun();
+  dropLoot(run, 'large', 3, 4, 3);
+  let n = 0;
+  for (let i = 0; i < run.drops.length; i++) {
+    const d = run.drops[i];
+    if (!d.active) continue;
+    n++;
+    assert.ok(d.item.rarity >= 2);
+    assert.equal(d.x, 3);
+    assert.equal(d.z, 4);
+  }
+  assert.equal(n, 3);
+});
+
+test('spawnStrike: 필드 설정, 가득이면 null', () => {
+  const run = newRun();
+  const s = spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, 1, 2, 7, 0.8, 9, 0, 1, 1);
+  assert.equal(s.active, true);
+  assert.equal(s.total, 0.8);
+  assert.equal(s.delay, 0.8);
+  assert.equal(s.coef, 9);
+  assert.equal(s.stun, 1);
+  for (let i = 1; i < STRIKE_CAP; i++) spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, 0, 0, 1, 1, 1, 0, 1, 0);
+  assert.equal(spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, 0, 0, 1, 1, 1, 0, 1, 0), null);
+});
+
+test('spawnZone: 가득이면 남은 시간이 가장 짧은 지대를 덮어쓴다', () => {
+  const run = newRun();
+  for (let i = 0; i < ZONE_CAP; i++) spawnZone(run, OWNER.PLAYER, ZONE.PLAYER_FIRE, 0, 0, 0, 0, 1, 5 + i, 1);
+  run.zones[4].t = 0.1;
+  const z = spawnZone(run, OWNER.PLAYER, ZONE.PLAYER_FIRE, 9, 9, 9, 9, 2, 3, 7);
+  assert.equal(z, run.zones[4]);
+  assert.equal(z.ax, 9);
+  assert.equal(z.t, 3);
+  assert.equal(z.dps, 7);
+});

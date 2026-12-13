@@ -1,0 +1,409 @@
+// 전투 규칙: 사건 발행, 질의, 피해, 폭발, 처치, 드롭, 지연 타격과 지대 생성, 적 상태 이상. 순수 모듈. 설계 4.13, 기획 4.5, 7.2, 9.2.
+// effects.js를 import하지 않는다(설계 1.3). 처리기 목록은 run.effects에 있고 여기서는 호출만 한다.
+import {
+  KIND, FX, DMG_STYLE, OWNER, STRIKE, ZONE, ENEMY_CAP, ELITE_XP_MULT, ELITE_FLUX_MULT, BOSS_FLUX,
+  ENEMY_DROP_CHANCE, ELITE_DROP_CHANCE, BURN_TICK, ZONE_TICK,
+} from './constants.js';
+import { ENEMIES, BOSSES, ELITES, SETS } from './data.js';
+import { dist2XZ, raySphere } from './mathx.js';
+import { pushFx } from './state.js';
+import { acquire } from './pool.js';
+import { heightAt, segmentBlocked } from './terrain.js';
+import { rollDrop } from './items.js';
+import { rollHit } from './stats.js';
+import { grantXp, addToBag } from './runlogic.js';
+
+export const NO_EVENTS = 1;
+
+const NEST_MAX = 8;
+const HIT = { damage: 0, crit: false };
+
+// 폭발이 중첩될 때(처치 연쇄) 바깥 폭발의 대상 목록을 지키려고 깊이마다 따로 쓰는 목록. 0단계는 run.scratch.combat을 쓴다.
+const EXTRA_BUFS = [];
+for (let i = 0; i < NEST_MAX - 1; i++) {
+  const b = new Array(48);
+  for (let k = 0; k < 48; k++) b[k] = null;
+  EXTRA_BUFS.push(b);
+}
+let nest = 0;
+// playerHit이 처치를 부를 때 넘길 연쇄 단계. explode가 감싸 설정하고 되돌린다.
+let chainNow = 0;
+
+// 처리기를 순서대로 (run, ev)로 부른다.
+// @hot
+export function emit(run, name, ev) {
+  const list = run.effects[name];
+  for (let i = 0; i < list.length; i++) list[i](run, ev);
+}
+// @endhot
+
+// 반경 안의 살아 있는 적(사라지는 중 제외)을 out에 담고 개수를 돌려준다. out 길이를 넘기지 않는다.
+// @hot
+export function queryEnemies(run, x, z, radius, out, includeBoss) {
+  const enemies = run.enemies;
+  const cap = out.length;
+  let n = 0;
+  for (let i = 0; i < ENEMY_CAP && n < cap; i++) {
+    const e = enemies[i];
+    if (!e.alive || e.despawnT > 0) continue;
+    const r = radius + e.radius;
+    if (dist2XZ(e.x, e.z, x, z) <= r * r) out[n++] = e;
+  }
+  if (includeBoss && n < cap) {
+    const b = run.boss;
+    if (b.alive && b.despawnT <= 0) {
+      const r = radius + b.radius;
+      if (dist2XZ(b.x, b.z, x, z) <= r * r) out[n++] = b;
+    }
+  }
+  return n;
+}
+// @endhot
+
+// 광선(d는 단위 벡터)과 만나는 적을 가까운 순으로 out, outDist에 담는다. 적의 몸은 중심 y + height x 0.5, 반지름 radius인 구로 본다.
+// @hot
+export function raycastEnemies(run, ox, oy, oz, dx, dy, dz, range, out, outDist) {
+  const enemies = run.enemies;
+  const cap = out.length;
+  let n = 0;
+  for (let i = 0; i <= ENEMY_CAP; i++) {
+    const e = i < ENEMY_CAP ? enemies[i] : run.boss;
+    if (!e.alive || e.despawnT > 0) continue;
+    const t = raySphere(ox, oy, oz, dx, dy, dz, e.x, e.y + e.height * 0.5, e.z, e.radius);
+    if (t < 0 || t > range) continue;
+    let k = n < cap ? n : cap - 1;
+    if (n >= cap && outDist[k] <= t) continue;
+    if (n < cap) n++;
+    while (k > 0 && outDist[k - 1] > t) {
+      out[k] = out[k - 1];
+      outDist[k] = outDist[k - 1];
+      k--;
+    }
+    out[k] = e;
+    outDist[k] = t;
+  }
+  return n;
+}
+// @endhot
+
+// 두 점 사이에 지형이나 소품이 없으면 참. 배치가 없으면 참.
+// @hot
+export function lineOfSight(run, ax, ay, az, bx, by, bz) {
+  if (!run.layout) return true;
+  return !segmentBlocked(run.layout, ax, ay, az, bx, by, bz);
+}
+// @endhot
+
+function groundY(run, x, z) {
+  return run.layout ? heightAt(run.layout, x, z) : 0;
+}
+
+// 차폐 정예의 오라가 target을 덮으면 감소 배수, 아니면 1. 겹쳐도 한 번만 적용한다.
+// @hot
+function auraMult(run, target) {
+  const list = run.shieldElites;
+  const n = run.shieldEliteCount;
+  const reach = ELITES.shield.auraRadius;
+  for (let i = 0; i < n; i++) {
+    const s = list[i];
+    if (s === null || s === target || !s.alive) continue;
+    if (dist2XZ(s.x, s.z, target.x, target.z) <= reach * reach) return 1 - ELITES.shield.auraReduce;
+  }
+  return 1;
+}
+
+// 오라 감소, 보호막, 체력, 피해 숫자까지. 처치 처리는 부른 쪽이 한다. 입힌 피해(감소 뒤 값)를 돌려준다.
+function dealDamage(run, target, dmg, style) {
+  if (run.shieldEliteCount > 0) dmg *= auraMult(run, target);
+  if (target.shield > 0) {
+    if (target.shield >= dmg) {
+      target.shield -= dmg;
+      target.shieldRegenT = ELITES.shield.regenDelay;
+      target.hitFlashT = 0.1;
+      pushFx(run, FX.DMG_NUM, target.x, target.y + target.height, target.z, dmg, style, 0, null);
+      return dmg;
+    }
+    target.hp -= dmg - target.shield;
+    target.shield = 0;
+  } else {
+    target.hp -= dmg;
+  }
+  if (target.shieldMax > 0) target.shieldRegenT = ELITES.shield.regenDelay;
+  target.hitFlashT = 0.1;
+  pushFx(run, FX.DMG_NUM, target.x, target.y + target.height, target.z, dmg, style, 0, null);
+  return dmg;
+}
+
+function setEv(run, target, kind, procCoef, crit, dmg) {
+  const ev = run.ev;
+  ev.target = target;
+  ev.x = target.x; ev.y = target.y + target.height * 0.5; ev.z = target.z;
+  ev.kind = kind; ev.procCoef = procCoef; ev.isCrit = crit; ev.damage = dmg;
+  ev.chainDepth = chainNow; ev.skill = ''; ev.extraShot = false;
+}
+
+// 한 번의 적중. 순서: rollHit, 차폐 오라 감소, 보호막, 체력, 피해 숫자, onCrit, onHit, 처치. 입힌 피해를 돌려준다.
+export function playerHit(run, target, coef, kind, procCoef, flags) {
+  if (!target.alive || target.despawnT > 0) return 0;
+  const p = run.player;
+  const st = p.stats;
+  const extraCrit = kind === KIND.BASIC && st.uniques.L3 ? 0.25 * p.railStacks : 0;
+  const cond = p.ashBuffT > 0 ? SETS.ash.four.dmgPct : 0;
+  rollHit(st, run.rng, coef, kind, target.isElite || target.isBoss, cond, extraCrit, HIT);
+  const crit = HIT.crit;
+  const dmg = dealDamage(run, target, HIT.damage, crit ? DMG_STYLE.CRIT : (kind === KIND.PROC ? DMG_STYLE.PROC : DMG_STYLE.NORMAL));
+  pushFx(run, crit ? FX.CRIT : FX.HIT, target.x, target.y + target.height * 0.5, target.z, 0, 0, 0, null);
+  if (!(flags & NO_EVENTS)) {
+    // L3는 치명타가 아닌 기본 공격도 센다. 그래서 기본 공격은 치명타 여부와 관계없이 onCrit을 부른다.
+    if (crit || kind === KIND.BASIC) {
+      setEv(run, target, kind, procCoef, crit, dmg);
+      emit(run, 'onCrit', run.ev);
+    }
+    if (kind !== KIND.PROC) {
+      setEv(run, target, kind, procCoef, crit, dmg);
+      emit(run, 'onHit', run.ev);
+    }
+  }
+  if (target.hp <= 0) killEnemy(run, target, chainNow);
+  return dmg;
+}
+
+// 반경에 aoePct를 곱한다. 보스는 기절 면역. 맞은 수를 돌려준다.
+export function explode(run, x, y, z, radius, coef, kind, procCoef, stun, chainDepth) {
+  if (nest >= NEST_MAX) return 0;
+  const r = radius * (1 + run.player.stats.aoePct / 100);
+  pushFx(run, FX.EXPLODE, x, y, z, r, 0, 0, null);
+  const buf = nest === 0 ? run.scratch.combat : EXTRA_BUFS[nest - 1];
+  const savedChain = chainNow;
+  nest++;
+  chainNow = chainDepth;
+  const n = queryEnemies(run, x, z, r, buf, true);
+  let hit = 0;
+  for (let i = 0; i < n; i++) {
+    const e = buf[i];
+    buf[i] = null;
+    if (!e.alive) continue;
+    playerHit(run, e, coef, kind, procCoef, 0);
+    hit++;
+    if (stun > 0 && !e.isBoss && e.alive && e.stunT < stun) e.stunT = stun;
+  }
+  chainNow = savedChain;
+  nest--;
+  return hit;
+}
+
+// 공격력 대신 고정값. 치명타 판정과 종류 배수를 그대로 받는다.
+export function flatDamage(run, target, amount, kind) {
+  const atk = run.player.stats.atk;
+  if (!(atk > 0)) return 0;
+  return playerHit(run, target, amount / atk, kind, 0, 0);
+}
+
+// 같은 적에는 큰 값으로 덮어쓴다.
+export function applyBurn(run, enemy, dps, time) {
+  if (!enemy.alive) return;
+  if (enemy.burnT <= 0) {
+    enemy.burnDps = dps;
+    enemy.burnTickT = BURN_TICK;
+    enemy.burnT = time;
+    return;
+  }
+  if (dps > enemy.burnDps) enemy.burnDps = dps;
+  if (time > enemy.burnT) enemy.burnT = time;
+}
+
+function removeShieldElite(run, enemy) {
+  const list = run.shieldElites;
+  const n = run.shieldEliteCount;
+  for (let i = 0; i < n; i++) {
+    if (list[i] !== enemy) continue;
+    list[i] = list[n - 1];
+    list[n - 1] = null;
+    run.shieldEliteCount = n - 1;
+    return;
+  }
+}
+
+// 이미 죽은 적에게 다시 불러도 보상은 한 번만 준다.
+export function killEnemy(run, enemy, chainDepth) {
+  if (!enemy.alive) return;
+  enemy.alive = false;
+  enemy.hp = 0;
+  const p = run.player;
+  const st = p.stats;
+  const isBoss = enemy.isBoss;
+  const isElite = enemy.isElite;
+  const ex = enemy.x, ey = enemy.y, ez = enemy.z;
+  if (!isBoss) run.aliveCount--;
+  if (p.target === enemy) p.target = null;
+  if (isElite && enemy.variant === 'shield') removeShieldElite(run, enemy);
+  run.stageKills++;
+  run.totalKills++;
+
+  const def = isBoss ? BOSSES[enemy.type] : ENEMIES[enemy.type];
+  let xp = def.xp;
+  let flux = isBoss ? BOSS_FLUX : def.flux;
+  if (isElite) { xp *= ELITE_XP_MULT; flux *= ELITE_FLUX_MULT; }
+  grantXp(run, xp);
+  flux = Math.round(flux * (1 + st.fluxPct / 100));
+  if (flux > 0) {
+    run.flux += flux;
+    pushFx(run, FX.FLUX, ex, ey, ez, flux, 0, 0, null);
+  }
+
+  if (isBoss) {
+    run.beacon.bossDead = true;
+    const count = run.mode ? run.mode.bossDrops(enemy.type) : def.drops;
+    dropLoot(run, 'boss', ex, ez, count);
+  } else if (isElite) {
+    if (run.rng.chance(ELITE_DROP_CHANCE)) dropLoot(run, 'elite', ex, ez, 1);
+  } else if (run.rng.chance(ENEMY_DROP_CHANCE)) {
+    dropLoot(run, 'enemy', ex, ez, 1);
+  }
+
+  if (enemy.sealRef !== null) {
+    if (enemy.sealRef.sealAlive > 0) enemy.sealRef.sealAlive--;
+    enemy.sealRef = null;
+  }
+
+  if (isElite) {
+    const ed = ELITES[enemy.variant];
+    // 배수는 등급 피해 배수 x 시간 피해 배수이므로 정예 배수를 뺀다.
+    const mult = enemy.dmg / (def.dmg * ed.dmgMult);
+    if (enemy.variant === 'blaze') {
+      spawnZone(run, OWNER.ENEMY, ZONE.ENEMY_FIRE, ex, ez, ex, ez, ed.deathFireRadius, ed.deathFireTime, ed.deathFireDps * mult);
+    } else if (enemy.variant === 'frost') {
+      spawnStrike(run, OWNER.ENEMY, STRIKE.ENEMY_AREA, ex, ez, ed.deathRadius, ed.deathDelay, 0, ed.deathDmg * mult, 0, 0);
+    }
+  }
+
+  if (st.killHeal > 0) healPlayer(run, st.killHeal);
+
+  const ev = run.ev;
+  ev.target = enemy;
+  ev.x = ex; ev.y = ey + enemy.height * 0.5; ev.z = ez;
+  ev.kind = KIND.PROC; ev.procCoef = 0; ev.isCrit = false; ev.damage = 0;
+  ev.chainDepth = chainDepth; ev.skill = ''; ev.extraShot = false;
+  emit(run, 'onKill', ev);
+
+  pushFx(run, FX.ENEMY_DIE, ex, ey, ez, enemy.radius, 0, 0, enemy.type);
+}
+
+// 무적, god, 피해 경감, 정예 변형 효과(작열 화상, 서리 감속), onDamaged. 받은 피해를 돌려준다.
+// source가 객체(적)이면 ev.target에 넣는다. variant는 정예 변형 이름이고 그 밖의 값은 무시한다.
+export function damagePlayer(run, amount, source, variant) {
+  const p = run.player;
+  if (p.invulnT > 0 || run.debug.god || p.hp <= 0) return 0;
+  const dmg = amount * (1 - p.stats.dr);
+  p.hp -= dmg;
+  if (p.hp < 0) p.hp = 0;
+  p.hurtFlashT = 0.2;
+  if (variant === 'blaze') {
+    const ed = ELITES.blaze;
+    if (p.burnT < ed.burnTime) p.burnT = ed.burnTime;
+    const bd = dmg * ed.burnPct;
+    if (bd > p.burnDps) p.burnDps = bd;
+  } else if (variant === 'frost') {
+    const ed = ELITES.frost;
+    if (p.slowT < ed.slowTime) p.slowT = ed.slowTime;
+    p.slowPct = ed.slowPct;
+  }
+  pushFx(run, FX.PLAYER_HURT, p.x, p.y, p.z, dmg, 0, 0, null);
+  pushFx(run, FX.DMG_NUM, p.x, p.y + 1.8, p.z, dmg, DMG_STYLE.PLAYER, 0, null);
+  const ev = run.ev;
+  ev.target = source !== null && typeof source === 'object' ? source : null;
+  ev.x = p.x; ev.y = p.y; ev.z = p.z;
+  ev.kind = KIND.BASIC; ev.procCoef = 0; ev.isCrit = false; ev.damage = dmg;
+  ev.chainDepth = 0; ev.skill = ''; ev.extraShot = false;
+  emit(run, 'onDamaged', ev);
+  return dmg;
+}
+
+export function healPlayer(run, amount) {
+  const p = run.player;
+  const before = p.hp;
+  const max = p.stats.maxHp;
+  p.hp = before + amount > max ? max : before + amount;
+  const got = p.hp - before;
+  if (got > 0) pushFx(run, FX.HEAL, p.x, p.y, p.z, got, 0, 0, null);
+}
+
+// 드롭 풀이 가득이면 바로 가방에 넣는다.
+export function spawnDrop(run, item, x, z) {
+  const d = acquire(run.drops);
+  if (d === null) {
+    addToBag(run, item); // alloc-ok: 드롭
+    return;
+  }
+  d.item = item;
+  d.x = x; d.z = z;
+  d.y = groundY(run, x, z);
+  d.age = 0;
+  pushFx(run, FX.ITEM_DROP, x, d.y, z, item.rarity, 0, 0, item);
+}
+
+export function dropLoot(run, source, x, z, count) {
+  const findPct = run.player.stats.findPct;
+  for (let i = 0; i < count; i++) {
+    const item = rollDrop(run.rng, source, run.tier, findPct, run.qBonus, null); // alloc-ok: 드롭
+    spawnDrop(run, item, x, z);
+  }
+}
+
+// 풀이 가득이면 null
+export function spawnStrike(run, owner, kind, x, z, radius, delay, coef, dmg, procCoef, stun) {
+  const s = acquire(run.strikes);
+  if (s === null) return null;
+  s.owner = owner; s.kind = kind;
+  s.x = x; s.z = z; s.y = groundY(run, x, z);
+  s.radius = radius; s.delay = delay; s.total = delay;
+  s.coef = coef; s.dmg = dmg; s.procCoef = procCoef; s.stun = stun;
+  s.variant = 0; s.chainIndex = 0;
+  return s;
+}
+
+// 가득 차면 남은 시간이 가장 짧은 지대를 덮어쓴다.
+export function spawnZone(run, owner, kind, ax, az, bx, bz, radius, time, dps) {
+  const zones = run.zones;
+  let z = acquire(zones);
+  if (z === null) {
+    z = zones[0];
+    for (let i = 1; i < zones.length; i++) if (zones[i].t < z.t) z = zones[i];
+    z.active = true;
+  }
+  z.owner = owner; z.kind = kind;
+  z.ax = ax; z.az = az; z.bx = bx; z.bz = bz;
+  z.radius = radius; z.t = time; z.dps = dps; z.tickT = ZONE_TICK;
+  return z;
+}
+
+// 화상 틱, 기절, 감속, 피격 번쩍임, 보호막 재충전.
+// @hot
+function stepOne(run, e, dt) {
+  if (e.hitFlashT > 0) e.hitFlashT = e.hitFlashT > dt ? e.hitFlashT - dt : 0;
+  if (e.stunT > 0) e.stunT = e.stunT > dt ? e.stunT - dt : 0;
+  if (e.slowT > 0) e.slowT = e.slowT > dt ? e.slowT - dt : 0;
+  if (e.shieldMax > 0 && e.shield < e.shieldMax) {
+    e.shieldRegenT -= dt;
+    if (e.shieldRegenT <= 0) e.shield = e.shieldMax;
+  }
+  if (e.burnT > 0) {
+    e.burnT -= dt;
+    e.burnTickT -= dt;
+    if (e.burnTickT <= 0) {
+      e.burnTickT += BURN_TICK;
+      dealDamage(run, e, e.burnDps * BURN_TICK, DMG_STYLE.PROC);
+      if (e.hp <= 0) { killEnemy(run, e, 0); return; }
+    }
+    if (e.burnT <= 0) { e.burnT = 0; e.burnDps = 0; }
+  }
+}
+
+export function stepEnemyStatus(run, dt) {
+  const enemies = run.enemies;
+  for (let i = 0; i < ENEMY_CAP; i++) {
+    if (enemies[i].alive) stepOne(run, enemies[i], dt);
+  }
+  if (run.boss.alive) stepOne(run, run.boss, dt);
+}
+// @endhot
