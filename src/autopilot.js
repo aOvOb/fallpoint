@@ -46,6 +46,7 @@ const WALL_LOOK_NEAR = 0.9;        // 이동 방향 앞 이 거리에 가파른 
 const WALL_LOOK_FAR = 1.8;
 const DETOUR_RATIO = 1.4;         // 걷는 거리가 직선의 이 배수(+DETOUR_PAD m)를 넘으면 직진 대신 흐름장을 따른다
 const DETOUR_PAD = 4;
+const STRAIGHT_NEAR = 12;         // 직선 검사(straightWalkable)가 보는 거리. 이보다 먼 목표는 직진을 믿지 않고 흐름장을 따른다
 const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
@@ -126,13 +127,14 @@ function toward(p, tx, tz) {
   return d;
 }
 
-// 목표(tx, tz)로 가는 방향을 V에 쓴다. 직진 길이 오르막 가파른 면에 막혔거나(12 m 안), 걷는 거리가 직선보다 훨씬 길면
-// 흐름장의 다음 칸 쪽으로 간다. 뒤쪽은 직진 판정이 12 m까지만 봐서 벽 앞에서 왔다 갔다 하는 것을 막는다.
+// 목표(tx, tz)로 가는 방향을 V에 쓴다. 직진은 목표가 12 m 안이고 길이 막히지 않았고 걷는 거리가 직선보다 많이 길지 않을 때만 쓴다.
+// 그 밖에는 흐름장의 다음 칸 쪽으로 간다. 직선 검사가 12 m까지만 보므로 먼 목표에 직진을 허용하면, 그 너머 절벽 앞에서
+// 직진과 흐름장 방향이 번갈아 바뀌며 제자리를 도는 문제가 있었다(유리 숲 깊이 2, 시드 26 등).
 // 직선 거리를 돌려준다. GF는 같은 목표로 갱신돼 있어야 한다.
 function towardGoal(run, p, tx, tz) {
   const d = toward(p, tx, tz);
   const layout = run.layout;
-  if (layout && (!straightWalkable(layout, p.x, p.z, tx, tz) || flowDist(layout, GF, p.x, p.z) > d * DETOUR_RATIO + DETOUR_PAD)
+  if (layout && (d > STRAIGHT_NEAR || !straightWalkable(layout, p.x, p.z, tx, tz) || flowDist(layout, GF, p.x, p.z) > d * DETOUR_RATIO + DETOUR_PAD)
     && flowDir(layout, GF, p.x, p.z, FD)) {
     V.x = FD.x;
     V.z = FD.z;
