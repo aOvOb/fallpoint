@@ -6,7 +6,11 @@ import { ENEMIES, ENEMY_TYPES, ELITES, ELITE_TYPES, BOSSES } from './data.js';
 import { heightAt } from './terrain.js';
 import { createFxView } from './view_fx.js';
 
-const LINE_CAP = ENEMY_CAP + 2;
+// 보스 광선은 5 m 조각 7개(길이 35 m), 광선 2줄. 소환 예고 원은 16조각.
+const BEAM_SEGS = 7;
+const BEAM_SEG_LEN = 5;
+const SUMMON_RING_SEGS = 16;
+const LINE_CAP = ENEMY_CAP + 2 * BEAM_SEGS + SUMMON_RING_SEGS;
 const SHADOW_CAP = ENEMY_CAP + 2;
 const HALF_PI = Math.PI / 2;
 
@@ -602,6 +606,14 @@ function drawBoss(v, run, e, t) {
   let sc = 1;
   if (e.despawnT > 0 && e.despawnT < 0.5) sc = e.despawnT * 2;
   const flash = e.hitFlashT > 0 ? Math.min(1, e.hitFlashT * 8) * 0.55 : 0;
+  // 예고(소환, 탄막 고리) 중에는 tele에 비례해 몸을 붉게 깜박인다.
+  let blink = 0;
+  if (e.tele > 0 && (e.teleKind === 4 || e.teleKind === 5)) {
+    blink = e.tele * (0.45 + 0.55 * Math.sin(t * (8 + e.tele * 20))) * 0.9;
+    if (blink < 0) blink = 0;
+  }
+  const er = flash > blink ? flash : blink;
+  const eg = flash;
   const def = isOrmun ? BOSSES.ormun : BOSSES.eiron;
   const bob = Math.sin(t * 1.3) * 0.25;
   if (isOrmun) {
@@ -614,8 +626,8 @@ function drawBoss(v, run, e, t) {
     const pulse = 1 + Math.sin(t * (e.phase2 ? 7 : 3.5)) * 0.1;
     v.ormunCore.scale.set(pulse, pulse, pulse);
     S.ormun.coreMat.color.setRGB(1, e.phase2 ? 0.6 : 0.3, e.phase2 ? 0.2 : 0.37);
-    S.ormun.ringMat.emissive.setRGB(flash, flash, flash);
-    S.ormun.casingMat.emissive.setRGB(flash, flash, flash);
+    S.ormun.ringMat.emissive.setRGB(er, eg, eg);
+    S.ormun.casingMat.emissive.setRGB(er, eg, eg);
   } else {
     const grp = v.bossEiron;
     grp.position.set(e.x, e.y + bob, e.z);
@@ -624,23 +636,50 @@ function drawBoss(v, run, e, t) {
     v.eironShell.rotation.y = t * 0.25;
     v.eironGlow.rotation.y = t * 0.25;
     v.eironOrbs.rotation.y = e.orbAngle;
-    S.eiron.shellMat.emissive.setRGB(flash, flash, flash);
-    S.eiron.orbMat.emissive.setRGB(flash, flash, flash);
+    S.eiron.shellMat.emissive.setRGB(er, eg, eg);
+    S.eiron.orbMat.emissive.setRGB(er, eg, eg);
   }
-  const gy = groundY(run, e.x, e.z);
   addShadow(v, run, e.x, e.y, e.z, (isOrmun ? 4.2 : 3.4) * sc);
   for (let i = 0; i < 2; i++) {
     const bm = e.beams[i];
     if (!bm.active && !bm.warn) continue;
-    const dx = Math.cos(bm.angle);
-    const dz = Math.sin(bm.angle);
-    const len = def.beamLen;
-    const by = gy + 0.5;
-    if (bm.active) {
-      addLine(v, e.x, by, e.z, e.x + dx * len, by, e.z + dz * len, 0.8, def.beamHeight, true);
-    } else {
-      addLine(v, e.x, by, e.z, e.x + dx * len, by, e.z + dz * len, 0.12, 0.12, false);
-    }
+    drawBeam(v, run, e, bm, def);
+  }
+  if (e.teleKind === 4 && e.tele > 0) drawSummonRing(v, run, e, isOrmun ? 6 : 8);
+}
+
+// 광선과 예고선을 5 m 조각으로 나눠 지형 높이를 따라 그린다. 조각 끝점을 이웃과 공유해 틈이 없다.
+function drawBeam(v, run, e, bm, def) {
+  const dx = Math.cos(bm.angle);
+  const dz = Math.sin(bm.angle);
+  const w = bm.active ? 0.8 : 0.12;
+  const h = bm.active ? def.beamHeight : 0.12;
+  let ax = e.x;
+  let az = e.z;
+  let ay = groundY(run, ax, az) + 0.5;
+  for (let k = 1; k <= BEAM_SEGS; k++) {
+    const d = k * BEAM_SEG_LEN;
+    const bx = e.x + dx * d;
+    const bz = e.z + dz * d;
+    const by = groundY(run, bx, bz) + 0.5;
+    addLine(v, ax, ay, az, bx, by, bz, w, h, bm.active);
+    ax = bx; az = bz; ay = by;
+  }
+}
+
+// 소환 예고: 졸개가 생길 고리 둘레에 원을 그린다. tele가 커질수록 굵어진다.
+function drawSummonRing(v, run, e, radius) {
+  const w = 0.1 + e.tele * 0.2;
+  let ax = e.x + radius;
+  let az = e.z;
+  let ay = groundY(run, ax, az) + 0.3;
+  for (let k = 1; k <= SUMMON_RING_SEGS; k++) {
+    const a = (k / SUMMON_RING_SEGS) * Math.PI * 2;
+    const bx = e.x + Math.cos(a) * radius;
+    const bz = e.z + Math.sin(a) * radius;
+    const by = groundY(run, bx, bz) + 0.3;
+    addLine(v, ax, ay, az, bx, by, bz, w, 0.1, false);
+    ax = bx; az = bz; ay = by;
   }
 }
 
