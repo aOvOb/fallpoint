@@ -18,3 +18,4 @@
 - combat 규약(T26 stage, T28 main): 플레이어 체력이 0이 되어도 combat은 phase를 바꾸지 않는다. stage나 main이 `hp<=0`을 감지해 사망 처리한다.
 - 공방 재굴림: 굴린 뒤 고르기 전 후보가 탭 메모리에만 있어 새로고침하면 재료만 사라진다. 최종 리뷰 때 저장에 대기 후보를 둘지 결정.
 - smoke:sweep은 다른 coder가 돌리는 스모크 Chrome까지 끈다. 병렬 웨이브 중에는 각자 sweep 대신 자기 스모크 종료만 확인하게 하고, sweep은 관문에서만.
+- screens 규약(T28 main): 완주 화면 "거점으로"와 일반 "귀환"은 둘 다 `onReturn`을 부른다. main이 `mode.isFinalDepth`로 `settleRunEnd`에 'clear' 또는 'return'을 준다. `onEquip(bagIndex)`는 `bagSecured` 기준 인덱스이고 main이 `equipFromBag` 뒤 `refreshPlayerStats`를 한다. 설정 변경은 save.settings에만 쓰이므로 main이 입력 감도와 오디오 볼륨에 반영한다. sim은 `stageTime`, `stageKills`를 채워야 한다.
