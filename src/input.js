@@ -62,6 +62,7 @@ export function createInput(root, input, canvas) {
   let stickId = -1;
   let stickX = 0;
   let stickY = 0;
+  let stickRect = null; // pointerdown에서 한 번만 잰다
   let stickVX = 0;
   let stickVY = 0;
   const keys = { up: false, down: false, left: false, right: false };
@@ -83,8 +84,8 @@ export function createInput(root, input, canvas) {
   }
 
   function stickPoint(e) {
-    const rect = stickZone.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    stickRect = stickZone.getBoundingClientRect();
+    return { x: e.clientX - stickRect.left, y: e.clientY - stickRect.top };
   }
 
   on(stickZone, 'pointerdown', (e) => {
@@ -106,8 +107,8 @@ export function createInput(root, input, canvas) {
   });
   on(stickZone, 'pointermove', (e) => {
     if (e.pointerId !== stickId || !input.enabled) return;
-    let dx = e.clientX - (stickZone.getBoundingClientRect().left + stickX);
-    let dy = e.clientY - (stickZone.getBoundingClientRect().top + stickY);
+    let dx = e.clientX - (stickRect.left + stickX);
+    let dy = e.clientY - (stickRect.top + stickY);
     const len = Math.sqrt(dx * dx + dy * dy);
     if (len > STICK_RADIUS) { dx = dx / len * STICK_RADIUS; dy = dy / len * STICK_RADIUS; }
     stickVX = dx / STICK_RADIUS;
@@ -215,12 +216,18 @@ export function createInput(root, input, canvas) {
     keys[dir] = false;
     applyMove();
   });
-  on(window, 'blur', () => {
+  const releasePointers = () => {
     keys.up = keys.down = keys.left = keys.right = false;
     stickId = -1;
+    lookId = -1;
+    stickVX = 0;
+    stickVY = 0;
+    knob.style.transform = '';
     base.hidden = true;
     applyMove();
-  });
+  };
+  on(window, 'blur', releasePointers);
+  on(document, 'visibilitychange', () => { if (document.hidden) releasePointers(); });
 
   function resetState() {
     keys.up = keys.down = keys.left = keys.right = false;
