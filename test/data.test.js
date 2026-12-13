@@ -141,6 +141,6 @@ test('데이터 표는 동결되어 있다', () => {
 
 test('화면 문구에 가운뎃점과 긴 대시가 없다', () => {
   const text = JSON.stringify(D);
-  assert.ok(!text.includes('00B7'));
-  assert.ok(!text.includes('2014'));
+  assert.ok(!text.includes(String.fromCharCode(0xB7)));
+  assert.ok(!text.includes(String.fromCharCode(0x2014)));
 });
