@@ -171,6 +171,7 @@ let blankScene = null;
 let sceneKind = 'none'; // 'hub' | 'world' | 'none'
 let worldScene = null;
 let view = null;
+let parkScene = null;
 let acc = 0;
 let autoWait = 0;
 let autoSeedStep = 0;
@@ -253,7 +254,9 @@ function startRun(modeId, tier, seedOverride) {
   run.debug.god = debugGod;
   run.debug.fastClear = debugFast;
   worldScene = createStageScene(run.stageDef, run.layout);
-  view = createRunView(worldScene.scene);
+  // RunView는 한 번만 만들고 원정마다 새 장면에 붙여 쓴다(원정을 반복해도 GPU 자원이 늘지 않게)
+  if (view) view.attach(worldScene.scene);
+  else view = createRunView(worldScene.scene);
   warmUpScene(worldScene.scene);
   engine.setScene(worldScene.scene);
   sceneKind = 'world';
@@ -276,7 +279,11 @@ function endRun(summary) {
   state = S.RUN_END;
   setControls(false);
   screens.hideAll();
-  if (view) { view.dispose(); view = null; }
+  if (view) {
+    // world 장면을 해제하면 안에 있는 객체의 지오메트리도 해제되므로, 먼저 RunView를 빈 장면으로 옮겨 둔다
+    if (!parkScene) parkScene = new THREE.Scene();
+    view.attach(parkScene);
+  }
   if (worldScene) { worldScene.dispose(); worldScene = null; }
   run = null;
   autoWait = 0;
