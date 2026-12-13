@@ -9,6 +9,7 @@ const MARKER_CAP = 12;          // 방향 표시 요소 풀(비컨 1 + 상자 11
 const TAG_CAP = 4;              // 줍기 이름표 풀
 const CHEST_RANGE2 = 40 * 40;   // 닫힌 상자 표시 거리(m) 제곱
 const MARKER_FAR_MAX = 2;       // 화면 밖(가장자리) 상자 표시 최대 개수
+const MARKER_FAR_LOOKOUT = 6;   // 전망대가 켜졌을 때의 최대 개수
 const MK_HH = 12;               // 방향 표시 높이의 절반(px)
 const MK_BASE_W = 44;           // 표시 너비 어림: 안쪽 여백, 테두리, 아이콘, 간격
 const MK_CHAR_W = 8;            // 글자 하나당 너비 어림(한글 12px 글꼴 기준)
@@ -625,7 +626,7 @@ export function createHud(root, inputCtl, engine) {
       if (it.kind !== 'small' && it.kind !== 'large' && it.kind !== 'typed') continue;
       const ddx = it.x - p.x;
       const ddz = it.z - p.z;
-      if (ddx * ddx + ddz * ddz > CHEST_RANGE2) continue;
+      if (!run.lookoutOn && ddx * ddx + ddz * ddz > CHEST_RANGE2) continue;
       showMarker(n, 1, it.x, it.y + 1, it.z, p.x, p.z);
       // 가까운 순으로 끼워 넣는다.
       let k = nc;
@@ -642,7 +643,7 @@ export function createHud(root, inputCtl, engine) {
     let far = 0;
     for (let k = 0; k < nc; k++) {
       const s = mkOrd[k];
-      if (mkClamped[s] === 1 && ++far > MARKER_FAR_MAX) { mkOn[s] = 0; continue; }
+      if (mkClamped[s] === 1 && ++far > (run.lookoutOn ? MARKER_FAR_LOOKOUT : MARKER_FAR_MAX)) { mkOn[s] = 0; continue; }
       resolveMarker(s);
       mkPlaced[mkPn++] = s;
     }

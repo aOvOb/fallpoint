@@ -521,6 +521,68 @@ function addPads(scene, tk, layout) {
   }
 }
 
+// 첨탑(수직 설계 5장): InstancedMesh 1개, 안개 없는 재질. 밑동은 안개색, 꼭대기는 밝게 해 멀리서 하늘에 녹는다.
+// 높이 1, 밑면 반지름 1인 뿔대를 인스턴스마다 늘린다.
+const SPIRE_SINK = 6;
+function addSpires(scene, tk, layout, mood) {
+  const spires = layout.spires;
+  if (spires === undefined || spires.length === 0) return;
+  const g = new THREE.CylinderGeometry(0.42, 1, 1, 7, 6, true);
+  g.translate(0, 0.5, 0);
+  const pos = g.attributes.position;
+  const base = new THREE.Color(mood.horizon);
+  const peak = new THREE.Color(mood.horizon).lerp(new THREE.Color(mood.ground[0]), 0.35).multiplyScalar(1.35);
+  const col = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    c.copy(base).lerp(peak, clamp(pos.getY(i), 0, 1));
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const geo = tk.geo(g);
+  const mat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  const mesh = tk.mesh(new THREE.InstancedMesh(geo, mat, spires.length));
+  tmpObj.rotation.set(0, 0, 0);
+  for (let i = 0; i < spires.length; i++) {
+    const sp = spires[i];
+    tmpObj.position.set(sp.x, sp.y - SPIRE_SINK, sp.z);
+    tmpObj.rotation.y = i * 0.9;
+    tmpObj.scale.set(sp.r, sp.top - sp.y + SPIRE_SINK, sp.r);
+    tmpObj.updateMatrix();
+    mesh.setMatrixAt(i, tmpObj.matrix);
+  }
+  tmpObj.rotation.set(0, 0, 0);
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.needsUpdate = true;
+  scene.add(mesh);
+}
+
+// 전망대 표지: 21 m 이상 탑 윗면 한가운데의 기둥과 고리. 올라서면 상자 표시가 멀리까지 켜진다(stage.stepLookout).
+function addLookouts(scene, tk, layout) {
+  const towers = layout.towers;
+  if (towers === undefined) return;
+  const list = [];
+  for (let i = 0; i < towers.length; i++) if (towers[i].top >= 21) list.push(towers[i]);
+  if (list.length === 0) return;
+  const geo = tk.geo(bake([
+    { geo: new THREE.CylinderGeometry(0.18, 0.18, 4.5, 8), y: 2.25, color: 0xffd36a },
+    { geo: new THREE.OctahedronGeometry(0.7), y: 5.1, color: 0xfff2b8 },
+    { geo: new THREE.RingGeometry(1.6, 2.1, 24), rx: -Math.PI / 2, y: 0.1, color: 0xffd36a },
+  ], 1, 0.8));
+  const mat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));
+  const mesh = tk.mesh(new THREE.InstancedMesh(geo, mat, list.length));
+  for (let i = 0; i < list.length; i++) {
+    tmpObj.rotation.set(0, 0, 0);
+    tmpObj.position.set(list[i].x, list[i].top, list[i].z);
+    tmpObj.scale.set(1, 1, 1);
+    tmpObj.updateMatrix();
+    mesh.setMatrixAt(i, tmpObj.matrix);
+  }
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.needsUpdate = true;
+  scene.add(mesh);
+}
+
 // ---------- 하늘 ----------
 
 function starsGeo(count, seed, color) {
@@ -744,6 +806,8 @@ export function createStageScene(stageDef, layout) {
   walls.instanceMatrix.needsUpdate = true;
   scene.add(walls);
   addPads(scene, tk, layout);
+  addSpires(scene, tk, layout, mood);
+  addLookouts(scene, tk, layout);
 
   // 소품: kind마다 InstancedMesh 1개
   const defs = new Map();

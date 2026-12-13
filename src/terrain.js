@@ -1845,6 +1845,48 @@ function findPockets(L, start) {
   return out;
 }
 
+// 첨탑(수직 설계 5장): 안쪽 것은 지형 위에 서는 충돌 기둥, 바깥 것은 경계 밖 배경이다. [안쪽, 바깥] 개수
+const SPIRE_COUNT = { plains: [2, 6], forest: [3, 6], station: [2, 6] };
+const SPIRE_H = [45, 60];
+const SPIRE_R_IN = [3, 5];
+const SPIRE_RING = [100, 135];
+const SPIRE_SIDE_GAP = 18;        // 안쪽 첨탑과 시작, 비컨, 부양구, 탑 사이 최소 거리(기둥 가장자리 기준 여유 포함)
+
+function buildSpires(L, comp, T, seed, starts, beacons, padPts) {
+  const cnt = SPIRE_COUNT[T.kind];
+  const rng = createRng(seed ^ 0x5b1e);
+  const out = [];
+  for (let tries = 0; tries < 3000 && out.length < cnt[0]; tries++) {
+    const x = rng.range(-(PLAY_HALF - 14), PLAY_HALF - 14);
+    const z = rng.range(-(PLAY_HALF - 14), PLAY_HALF - 14);
+    const r = rng.range(SPIRE_R_IN[0], SPIRE_R_IN[1]);
+    if (Math.abs(x) > WALL_START - 3 || Math.abs(z) > WALL_START - 3) continue;
+    if (!farEnough(starts, starts.length, x, z, SPIRE_SIDE_GAP)) continue;
+    if (!farEnough(padPts, padPts.length, x, z, r + 8)) continue;
+    if (!farEnough(out, out.length, x, z, 40)) continue;
+    let ok = true;
+    for (let i = 0; i < beacons.length && ok; i++) if (dist2XZ(beacons[i].x, beacons[i].z, x, z) < (r + 12) * (r + 12)) ok = false;
+    for (let i = 0; i < comp.towerList.length && ok; i++) {
+      const t = comp.towerList[i];
+      const m = (t.ro === undefined ? t.r : t.ro) + r + 8;
+      if (dist2XZ(t.x, t.z, x, z) < m * m) ok = false;
+    }
+    if (!ok || dist2XZ(0, 0, x, z) < (comp.craterRadius + r + 4) * (comp.craterRadius + r + 4)) continue;
+    if (inCorridor(comp, x, z, r + 3)) continue;
+    areaStats(L, x, z, r + 1.5);
+    if (AS.steep > 0 || AS.ramp > 0 || AS.hi - AS.lo > 1.2) continue;
+    const y = heightAt(L, x, z);
+    out.push({ x, z, r, y, top: y + rng.range(SPIRE_H[0], SPIRE_H[1]), inside: true });
+  }
+  if (out.length < cnt[0]) return null;
+  for (let i = 0; i < cnt[1]; i++) {
+    const a = ((i + rng.range(0.1, 0.9)) / cnt[1]) * Math.PI * 2;
+    const d = rng.range(SPIRE_RING[0], SPIRE_RING[1]);
+    out.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r: rng.range(6, 10), y: 0, top: rng.range(SPIRE_H[0], SPIRE_H[1]), inside: false });
+  }
+  return out;
+}
+
 function tryBuild(def, seed, variant, noArcs) {
   const T = def.terrain;
   const rng = createRng(seed);
@@ -1859,7 +1901,7 @@ function tryBuild(def, seed, variant, noArcs) {
     starts: [], beacons: [], spots: [], sealSpots: [],
     center: { x: 0, z: 0 }, craterRadius: comp.craterRadius, island: comp.island,
     ramps: comp.ramps, steps: comp.steps, arches: comp.arches, jumpRects: comp.steps, variant,
-    pads: [], navLinks: new Uint16Array(0), towers: comp.towers, arcRamps: comp.arcs, beaconR: comp.beaconR,
+    spires: [], pads: [], navLinks: new Uint16Array(0), towers: comp.towers, arcRamps: comp.arcs, beaconR: comp.beaconR,
     problems: [], stats: {},
   };
   const starts = buildStarts(L, comp);
@@ -1877,7 +1919,16 @@ function tryBuild(def, seed, variant, noArcs) {
   L.navLinks = buildNavLinks(pads);
   const padPts = [];
   for (let i = 0; i < pads.length; i++) padPts.push({ x: pads[i].x, z: pads[i].z }, { x: pads[i].lx, z: pads[i].lz });
+  const spires = buildSpires(L, comp, T, seed, starts, beacons, padPts);
+  if (spires === null) { L.problems.push('첨탑 자리를 못 찾음'); return { L, comp }; }
+  L.spires = spires;
   const keepOut = starts.concat(beacons, [L.center], padPts);
+  for (let i = 0; i < spires.length; i++) {
+    const sp = spires[i];
+    if (!sp.inside) continue;
+    keepOut.push({ x: sp.x, z: sp.z });
+    for (let k = 0; k < 4; k++) keepOut.push({ x: sp.x + Math.cos(k * Math.PI * 0.5) * sp.r, z: sp.z + Math.sin(k * Math.PI * 0.5) * sp.r });
+  }
   L.props = buildProps(L, comp, def, rng, keepOut);
   // 소품 중 시야를 막는 것과 아치 기둥이 충돌체다
   const defs = new Map();
@@ -1894,6 +1945,7 @@ function tryBuild(def, seed, variant, noArcs) {
       cols.push(a.x + px * a.span, a.z + pz * a.span, ARCH_PILLAR);
       cols.push(a.x - px * a.span, a.z - pz * a.span, ARCH_PILLAR);
     }
+    for (let i = 0; i < spires.length; i++) if (spires[i].inside) cols.push(spires[i].x, spires[i].z, spires[i].r);
     L.colliders = new Float32Array(cols);
     L.colliderCount = cols.length / 3;
     L.navWalk = buildNavWalk(L);

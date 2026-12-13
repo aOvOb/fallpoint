@@ -685,3 +685,23 @@ test('봉인함: 높이 제한에 모두 걸려도 정예를 최소 1마리 세�
   for (let i = 0; i < ENEMY_CAP; i++) if (run.enemies[i].alive && run.enemies[i].sealRef === sealed) linked++;
   assert.equal(linked, sealed.sealAlive);
 });
+
+test('전망대: 탑 꼭대기에 오르면 켜지고 TOAST가 한 번 나오며, 스테이지를 새로 시작하면 꺼진다', () => {
+  const run = newRun('normal');
+  assert.equal(run.lookoutOn, false);
+  const towers = run.layout.towers.filter((t) => t.top >= 21);
+  if (towers.length === 0) return;
+  const t = towers[0];
+  standAt(run, t.x, t.z);
+  run.player.y = t.top - 8;
+  stepStage(run, DT);
+  assert.equal(run.lookoutOn, false, '탑 중턱에서는 꺼져 있다');
+  run.player.y = t.top;
+  stepStage(run, DT);
+  assert.equal(run.lookoutOn, true);
+  const before = fxCount(run, FX.TOAST);
+  stepStage(run, DT);
+  assert.equal(fxCount(run, FX.TOAST), before, 'TOAST는 한 번만');
+  startStage(run, 2);
+  assert.equal(run.lookoutOn, false);
+});

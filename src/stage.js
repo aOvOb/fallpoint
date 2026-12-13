@@ -32,6 +32,8 @@ const CATEGORIES = ['weapon', 'armor', 'trinket'];
 
 // 화면에 띄울 고정 문구(할당 없이 쓰려고 미리 만든다)
 const TOAST_NEED_FLUX = '섬광이 모자랍니다';
+const TOAST_LOOKOUT = '전망대: 열지 않은 상자가 모두 보입니다';
+const LOOKOUT_DROP = 1.5;        // 탑 윗면보다 이만큼 이내로 낮으면 올라선 것으로 본다
 const LABEL_BEACON_ARM = '비컨 작동';
 const LABEL_BEACON_RESULT = '스테이지 결과';
 const LABELS = {
@@ -238,6 +240,7 @@ export function startStage(run, n) {
   run.bossEnhanced = mode.bossEnhanced(n, stageIndex); // mode-ok
 
   resetStagePools(run);
+  run.lookoutOn = false;
   const layout = run.layout;
   const def = run.stageDef;
   const rng = run.rng;
@@ -527,6 +530,22 @@ function pickupDrops(run, dt) {
 }
 // @endhot
 
+// 탑 꼭대기(21 m 이상)에 올라서면 전망대가 켜진다. 한 번 켜면 스테이지가 끝날 때까지 유지된다.
+function stepLookout(run) {
+  if (run.lookoutOn) return;
+  const towers = run.layout.towers;
+  if (towers === undefined) return;
+  const p = run.player;
+  for (let i = 0; i < towers.length; i++) {
+    const t = towers[i];
+    if (t.top < 21 || p.y < t.top - LOOKOUT_DROP) continue;
+    if (dist2XZ(p.x, p.z, t.x, t.z) > t.r * t.r) continue;
+    run.lookoutOn = true;
+    pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, TOAST_LOOKOUT);
+    return;
+  }
+}
+
 // 한 프레임. 순서: 사망, 비컨, 봉인함 보상, prompt와 상호작용, 드롭 줍기.
 export function stepStage(run, dt) {
   if (run.outcome !== null) return;
@@ -549,6 +568,7 @@ export function stepStage(run, dt) {
     return;
   }
   stepBeacon(run, dt);
+  stepLookout(run);
   stepSeals(run);
   updatePrompt(run);
   if (handleInteract(run)) {

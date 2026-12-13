@@ -150,6 +150,7 @@ export function createRunState({ tier, seed, input, mode }) {
     saveDirty: false,
     runTime: 0, threatTime: 0, stageTime: 0, threat: 1, deadT: 0,
     flux: 0,
+    lookoutOn: false,                   // 탑 꼭대기 전망대를 밟으면 이번 스테이지 동안 켜진다(상자가 멀리서도 표시된다)
     loot: { gold: 0, scrap: 0, dust: 0, shard: 0, glow: 0 },
     bagStage: [], bagSecured: [],
     autoSalvage: 'off',

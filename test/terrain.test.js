@@ -86,8 +86,8 @@ test('fixedBeacon이면 비컨은 중심, 소품 개수와 콜라이더', () => 
     const total = STAGES[i].props.reduce((n, p) => n + p.count, 0);
     assert.ok(L.props.length >= total * 0.9 && L.props.length <= total, `props ${L.props.length}/${total}`);
     const blocking = L.props.filter((p) => STAGES[i].props.find((d) => d.kind === p.kind).blocksSight).length;
-    // 시야를 막는 소품에 아치 기둥(아치마다 2개)이 더해진다
-    const expected = blocking + L.arches.length * 2;
+    // 시야를 막는 소품에 아치 기둥(아치마다 2개)과 안쪽 첨탑이 더해진다
+    const expected = blocking + L.arches.length * 2 + L.spires.filter((sp) => sp.inside).length;
     assert.equal(L.colliderCount, expected);
     assert.equal(L.colliders.length, expected * 3);
   }
@@ -149,5 +149,20 @@ test('비컨 보정: 시작 지점이 60 m 밖 비컨을 가진다, 모든 시�
     assert.deepEqual(L.problems, [], `seed ${seed}`);
     assert.equal(L.beacons.length, 6);
     for (const s of L.starts) assert.ok(L.beacons.some((b) => dist(s, b) >= 60), `seed ${seed}`);
+  }
+});
+
+test('첨탑: 스테이지마다 안쪽 2~3개와 바깥 6개, 높이 45~60 m, 안쪽은 충돌체로 걷는 길을 막지 않는다', () => {
+  const want = [[2, 6], [3, 6], [2, 6]];
+  for (let i = 0; i < STAGES.length; i++) {
+    const L = layouts[i];
+    assert.equal(L.spires.filter((sp) => sp.inside).length, want[i][0], STAGES[i].id + ' 안쪽');
+    assert.equal(L.spires.filter((sp) => !sp.inside).length, want[i][1], STAGES[i].id + ' 바깥');
+    for (const sp of L.spires) {
+      const h = sp.top - sp.y;
+      assert.ok(h >= 45 && h <= 60, STAGES[i].id + ' 높이 ' + h);
+      if (sp.inside) assert.ok(sp.r >= 3 && sp.r <= 5);
+      else assert.ok(Math.max(Math.abs(sp.x), Math.abs(sp.z)) >= 80, '바깥 첨탑이 경기장 안');
+    }
   }
 });
