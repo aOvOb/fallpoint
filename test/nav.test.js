@@ -116,8 +116,8 @@ function reachTime(layout, type, pair, limit) {
 test('길찾기: 깨진이가 걷는 거리 / 속도 x 1.5 시간 안에 닿는다(스테이지마다 걷는 칸 쌍)', () => {
   for (let s = 0; s < STAGES.length; s++) {
     const L = buildStageLayout(STAGES[s], 0);
-    const pairs = pickPairs(L, 40, 25, 110, 100 + s);
-    assert.ok(pairs.length >= 30, `${STAGES[s].id} 쌍 ${pairs.length}개`);
+    const pairs = pickPairs(L, 200, 25, 110, 100 + s);
+    assert.ok(pairs.length >= 150, `${STAGES[s].id} 쌍 ${pairs.length}개`);
     let worst = 0;
     for (const pr of pairs) {
       const limit = (pr.d / ENEMIES.crack.speed) * 1.5 + 2;
