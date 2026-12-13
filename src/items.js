@@ -1,0 +1,273 @@
+// 장비 생성, 드롭 굴림, 분해와 강화와 재굴림 비용 계산. 순수 모듈.
+import {
+  ENHANCE_STEP, ENHANCE_GOLD_K, ENHANCE_REFUND, REROLL_GOLD_K, REROLL_GOLD_GROWTH,
+  PITY_THRESHOLD, TIER_Q_STEP,
+} from './constants.js';
+import {
+  RARITY, RARITY_RANK, RARITIES, SLOTS, SLOT_INFO, WEAPON_TYPES, WEAPONS, AFFIXES, AFFIX_IDS,
+  LEGENDARIES, SETS, SET_SLOTS, DROP_SOURCES, SALVAGE,
+} from './data.js';
+
+const LEGENDARY_IDS = Object.keys(LEGENDARIES);
+const SET_IDS = Object.keys(SETS);
+
+// 낙하 등급 T에서 오는 기본 Q(기획 9.2)
+function tierQOf(tier) {
+  return TIER_Q_STEP * (tier - 1);
+}
+
+function tierCoef(ilvl) {
+  return Math.ceil(ilvl / 5);
+}
+
+// 기획 9.3. minRarity는 null 또는 RARITY_RANK 기준 값
+export function rarityWeights(Q, minRarity, out) {
+  out[0] = 60 / (1 + Q);
+  out[1] = 28 / (1 + 0.3 * Q);
+  out[2] = 9.5 * (1 + 0.5 * Q);
+  out[3] = 2.0 * (1 + Q);
+  out[4] = 0.2 * (1 + 1.5 * Q);
+  out[5] = 0.3 * (1 + 1.5 * Q);
+  if (minRarity !== null && minRarity !== undefined) {
+    for (let r = 0; r < 6; r++) {
+      if (RARITY_RANK[r] < minRarity) out[r] = 0;
+    }
+  }
+  return out;
+}
+
+const weightBuf = new Float64Array(6);
+
+export function rollRarity(rng, Q, minRarity) {
+  rarityWeights(Q, minRarity, weightBuf);
+  return rng.weighted(weightBuf);
+}
+
+function slotsOfCategory(category) {
+  if (category === null || category === undefined) return SLOTS;
+  const list = [];
+  for (let i = 0; i < SLOTS.length; i++) {
+    if (SLOT_INFO[SLOTS[i]].category === category) list.push(SLOTS[i]);
+  }
+  return list;
+}
+
+export function rollSlot(rng, category) {
+  const list = slotsOfCategory(category);
+  const w = new Float64Array(list.length);
+  for (let i = 0; i < list.length; i++) w[i] = SLOT_INFO[list[i]].weight;
+  return list[rng.weighted(w)];
+}
+
+export function rollIlvl(rng, tier, high) {
+  const top = 5 * tier;
+  if (high) return rng.chance(0.5) ? top - 1 : top;
+  return rng.int(top - 4, top);
+}
+
+function roundValue(id, v) {
+  if (AFFIXES[id].pct) return Math.round(v * 10) / 10;
+  return Math.round(v - 1e-9); // 정수 옵션의 .5는 내림(기획 4.4 표의 D1 58)
+}
+
+export function affixValueRange(affixId, ilvl) {
+  const a = AFFIXES[affixId];
+  const k = 1 + a.g * (ilvl - 1);
+  return { min: roundValue(affixId, a.min * k), max: roundValue(affixId, a.max * k) };
+}
+
+export function rollAffixValue(rng, affixId, ilvl) {
+  const a = AFFIXES[affixId];
+  const k = 1 + a.g * (ilvl - 1);
+  return roundValue(affixId, rng.range(a.min, a.max) * k);
+}
+
+export function rollAffixes(rng, slot, count, ilvl, excludeIds) {
+  const pool = [];
+  for (let i = 0; i < AFFIX_IDS.length; i++) {
+    const id = AFFIX_IDS[i];
+    if (!AFFIXES[id].slots.includes(slot)) continue;
+    if (excludeIds && excludeIds.includes(id)) continue;
+    pool.push(id);
+  }
+  const out = [];
+  for (let n = 0; n < count && pool.length > 0; n++) {
+    const idx = rng.int(0, pool.length - 1);
+    const id = pool[idx];
+    pool.splice(idx, 1);
+    out.push({ id, value: rollAffixValue(rng, id, ilvl) });
+  }
+  return out;
+}
+
+export function newItemId(rng) {
+  let s = 'i';
+  for (let i = 0; i < 8; i++) s += rng.int(0, 35).toString(36);
+  return s;
+}
+
+// 전설 고유 효과 번호를 슬롯에서 고른다. 무기는 L1~L3 중 고르게
+function pickUnique(rng, slot) {
+  const list = [];
+  for (let i = 0; i < LEGENDARY_IDS.length; i++) {
+    if (LEGENDARIES[LEGENDARY_IDS[i]].slot === slot) list.push(LEGENDARY_IDS[i]);
+  }
+  return rng.pick(list);
+}
+
+// opts = { slot, weaponType, rarity, ilvl, uniqueId, setId }
+export function createItem(rng, opts) {
+  const rarity = opts.rarity;
+  let slot = opts.slot;
+  let setId = opts.setId || null;
+  let uniqueId = opts.uniqueId || null;
+  let weaponType = opts.weaponType || null;
+
+  if (rarity === RARITY.SET) {
+    if (!SET_SLOTS.includes(slot)) slot = rng.pick(SET_SLOTS);
+    if (!setId) setId = rng.pick(SET_IDS);
+  } else {
+    setId = null;
+  }
+  if (rarity === RARITY.LEGENDARY) {
+    if (!uniqueId) uniqueId = pickUnique(rng, slot);
+    else slot = LEGENDARIES[uniqueId].slot;
+    weaponType = LEGENDARIES[uniqueId].weaponType;
+  } else {
+    uniqueId = null;
+  }
+  if (slot === 'weapon') {
+    if (!weaponType) weaponType = rng.pick(WEAPON_TYPES);
+  } else {
+    weaponType = null;
+  }
+
+  const ilvl = opts.ilvl;
+  return {
+    id: newItemId(rng),
+    slot,
+    weaponType,
+    rarity,
+    ilvl,
+    affixes: rollAffixes(rng, slot, RARITIES[rarity].affixCount, ilvl, null),
+    uniqueId,
+    setId,
+    enh: 0,
+    rerollIndex: null,
+    rerollCount: 0,
+    locked: false,
+  };
+}
+
+// 슬롯을 먼저 정하고 희귀도가 세트면 세트 슬롯에서 다시 고른다(기획 9.4)
+function rollDropSlot(rng, rarity, category) {
+  let slot = rollSlot(rng, category);
+  if (rarity === RARITY.SET && !SET_SLOTS.includes(slot)) {
+    const list = slotsOfCategory(category);
+    const allowed = [];
+    for (let i = 0; i < list.length; i++) if (SET_SLOTS.includes(list[i])) allowed.push(list[i]);
+    slot = rng.pick(allowed.length > 0 ? allowed : SET_SLOTS);
+  }
+  return slot;
+}
+
+// opts = { category: null|'weapon'|'armor'|'trinket', forceRarity: null|rarity, ilvl: null|수 }
+export function rollDrop(rng, source, tier, findPct, qBonus, opts) {
+  const src = DROP_SOURCES[source];
+  const category = opts ? opts.category : null;
+  const forceRarity = opts ? opts.forceRarity : null;
+  const forceIlvl = opts ? opts.ilvl : null;
+  const Q = tierQOf(tier) + src.q + findPct / 100 + qBonus;
+  const rarity = forceRarity !== null && forceRarity !== undefined ? forceRarity : rollRarity(rng, Q, src.minRarity);
+  const slot = rollDropSlot(rng, rarity, category);
+  const high = source === 'boss' || source === 'clear';
+  const ilvl = forceIlvl !== null && forceIlvl !== undefined ? forceIlvl : rollIlvl(rng, tier, high);
+  return createItem(rng, { slot, weaponType: null, rarity, ilvl, uniqueId: null, setId: null });
+}
+
+// 보정 장치. pity는 전설이나 세트가 나오지 않은 연속 횟수
+export function rollClearReward(rng, tier, findPct, pity) {
+  if (pity >= PITY_THRESHOLD) {
+    return { item: rollLegendaryOrSet(rng, rollIlvl(rng, tier, true)), pity: 0 };
+  }
+  const item = rollDrop(rng, 'clear', tier, findPct, 0, null);
+  const top = item.rarity === RARITY.LEGENDARY || item.rarity === RARITY.SET;
+  return { item, pity: top ? 0 : pity + 1 };
+}
+
+export function rollLegendaryOrSet(rng, ilvl) {
+  const rarity = rng.chance(0.5) ? RARITY.LEGENDARY : RARITY.SET;
+  const slot = rollDropSlot(rng, rarity, null);
+  return createItem(rng, { slot, weaponType: null, rarity, ilvl, uniqueId: null, setId: null });
+}
+
+export function baseStatKind(slot) {
+  return SLOT_INFO[slot].base;
+}
+
+export function baseStatValue(item) {
+  const s = SLOT_INFO[item.slot];
+  return (s.a + s.b * item.ilvl) * RARITIES[item.rarity].baseMult * (1 + ENHANCE_STEP * item.enh);
+}
+
+// +n에서 +n+1로 올리는 고철(기획 5.3)
+function enhanceScrapAt(n, T) {
+  return 4 * (n + 1) * T;
+}
+
+export function spentEnhanceScrap(item) {
+  const T = tierCoef(item.ilvl);
+  let sum = 0;
+  for (let n = 0; n < item.enh; n++) sum += enhanceScrapAt(n, T);
+  return sum;
+}
+
+export function salvageYield(item) {
+  const T = tierCoef(item.ilvl);
+  const s = SALVAGE[item.rarity];
+  return {
+    scrap: s.scrap * T + Math.floor(spentEnhanceScrap(item) * ENHANCE_REFUND),
+    dust: s.dust,
+    shard: s.shard,
+    glow: s.glow,
+  };
+}
+
+export function enhanceCost(item) {
+  const n = item.enh;
+  if (n >= RARITIES[item.rarity].maxEnh) return null;
+  const T = tierCoef(item.ilvl);
+  const target = n + 1;
+  return {
+    gold: ENHANCE_GOLD_K * item.ilvl * (n + 1),
+    scrap: enhanceScrapAt(n, T),
+    dust: target >= 5 ? 2 * (n - 3) : 0,
+    shard: target >= 8 ? target - 7 : 0,
+    glow: target >= 9 ? target - 8 : 0,
+  };
+}
+
+export function rerollCost(item) {
+  const k = item.rerollCount;
+  return {
+    gold: Math.floor(REROLL_GOLD_K * item.ilvl * Math.pow(REROLL_GOLD_GROWTH, k) + 1e-9),
+    dust: 2 + k,
+    glow: RARITY_RANK[item.rarity] >= 4 ? 1 : 0,
+  };
+}
+
+// 고른 칸을 뺀 다른 칸의 옵션을 제외하고 새 후보 2개를 굴린다
+export function rerollCandidates(rng, item, index) {
+  const exclude = [];
+  for (let i = 0; i < item.affixes.length; i++) {
+    if (i !== index) exclude.push(item.affixes[i].id);
+  }
+  return rollAffixes(rng, item.slot, 2, item.ilvl, exclude);
+}
+
+export function itemName(item) {
+  if (item.uniqueId) return LEGENDARIES[item.uniqueId].name;
+  if (item.setId) return SETS[item.setId].pieces[item.slot];
+  if (item.slot === 'weapon') return WEAPONS[item.weaponType].name;
+  return SLOT_INFO[item.slot].name;
+}
