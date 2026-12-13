@@ -1,0 +1,16 @@
+# 오케스트레이션 메모
+
+웨이브 4 이후 coder 지시에 반드시 넣을 주의사항이다(웨이브 0~2 리뷰, opus).
+
+1. `rollHit`은 `stats.condDmgPct`를 안에서 더한다. 호출자는 잿더미 4의 버프 같은 상황 값만 넘긴다. `flatDamage`는 `coef = amount / stats.atk`로 `rollHit`을 쓴다.
+2. `rollDrop`과 `createItem`은 할당한다. `combat.dropLoot`에서 호출하는 줄에 `// alloc-ok: 드롭`을 붙인다.
+3. `spawnEnemy`는 재사용 레코드의 모든 필드를 초기화하고 `serial++` 한다. 대상 필드는 `sealRef`, 상태 이상, 보호막, `despawnT`, `isElite`, `variant`, `beams`다. `resetStagePools`는 `alive`만 끈다.
+4. `segmentBlocked`의 대상 끝점은 적의 발이 아니라 몸 중심 `y + height x 0.5`로 준다.
+5. `stage.js`는 `buildStageLayout` 결과를 `stageIndex`별로 캐시한다. `Interactable.sealAlive`는 수, `kind`는 `CHEST_KINDS` 문자열이다.
+
+기타:
+- Git Bash에서 스모크는 `MSYS_NO_PATHCONV=1`을 붙인다. 끝나면 `npm run smoke:sweep`.
+- 탄 궤적이 1픽셀 선(LineSegments)이라 휴대폰에서 가늘 수 있다. 조립 후 화면 확인.
+- 아티팩트 하위 폴더 모듈 로드는 시험 게시(https://claude.ai/artifact/XhCThBK4t5r7v1SgdCoupw)로 사용자 확인 대기.
+- hud.js가 장비 이름을 자체로 만든다. items.js의 itemName과 중복이므로 G3 후 itemName을 쓰도록 정리한다.
+- view.js 규약(T25 bosses에 전달): 보스 `beams[i].angle`은 xz 평면에서 `Math.atan2(dz, dx)`, 방향 벡터 `(cos, sin)`. yaw는 0이면 -z를 본다. 보스 광선과 뜬눈 조준선은 view.js가 그린다(fx 이벤트 불필요).
