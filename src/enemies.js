@@ -1,12 +1,13 @@
 // 적 생성과 행동, 적 탄환. 순수 모듈. 설계 3.7, 4.16, 기획 6.1, 7.1, 7.2.
 // 피해는 combat.js의 damagePlayer로 처리한다. 보스는 bosses.js가 맡고 여기서는 건드리지 않는다.
 import {
-  ENEMY_CAP, ELITE_SCALE, COMPLETE_FADE_TIME, PLAYER_RADIUS, PLAY_HALF, FX, OWNER,
+  ENEMY_CAP, ELITE_SCALE, COMPLETE_FADE_TIME, PLAYER_RADIUS, PLAY_HALF, FX, OWNER, GRAVITY,
 } from './constants.js';
 import { ENEMIES, ELITES, ELITE_TYPES } from './data.js';
 import { pushFx } from './state.js';
 import { acquire, releaseAll } from './pool.js';
-import { heightAt, resolveCollision } from './terrain.js';
+import { heightAt, resolveCollision, moveBody, slideBody, steepAt } from './terrain.js';
+import { straightWalkable, flowDir, flowDist, nearestWalkable } from './nav.js';
 import { enemyHpScale, enemyDmgScale } from './runlogic.js';
 import { damagePlayer, lineOfSight } from './combat.js';
 
@@ -34,6 +35,20 @@ const SEED_ROLL = 0;
 const SEED_FUSE = 1;
 
 const OUT = { x: 0, z: 0 };
+const MB = { x: 0, z: 0, blocked: false, fall: false };   // moveBody 출력
+const FD = { x: 0, z: 0 };                                 // flowDir 출력
+const SL = { x: 0, z: 0 };                                 // slideBody 출력
+
+const FALL_START = 0.01;       // 떨어지기 시작하는 초속(fallV는 음수가 낙하)
+const EYE_FOLLOW = 6;          // 뜬눈이 지면 높이를 따라가는 속도(m/s)
+const LOS_REPATH = 2;          // 침꾼이 이 시간 시야가 막히면 흐름장으로 돌아간다
+const STUCK_WINDOW = 2;        // 끼임 판정 창(초)
+const STUCK_MOVE = 0.5;        // 창 동안 이만큼도 못 움직이면 끼임
+const NAV_STEP = 2.5;          // 끼임 때 옮길 길찾기 칸 크기
+let dropOk = false;     // 흐름장을 따라 걷는 동안만 참. 흐름장이 내려가라고 할 때만 절벽에서 뛰어내린다
+const DETOUR_RATIO = 1.4;      // 걷는 거리가 직선의 이 배수(+DETOUR_PAD m)를 넘으면 직진 판정이 통과해도 흐름장을 따른다
+const DETOUR_PAD = 4;
+const STRAIGHT_NEAR = 12;      // 이 거리 안에서만 직진을 쓴다(nav의 직선 검사 범위와 같다)
 
 function variantIndex(v) {
   if (v === 'blaze') return 1;
@@ -65,6 +80,7 @@ function initEnemy(run, e, type, x, z, variant) {
   e.x = x; e.z = z;
   e.y = groundY(run, x, z) + (type === 'eye' ? def.hover : 0);
   e.vx = 0; e.vz = 0;
+  e.stuckT = 0; e.stuckX = x; e.stuckZ = z; e.stuckN = 0; e.fallV = 0; e.losT = 0;
   e.yaw = Math.atan2(p.x - x, p.z - z);
   e.radius = def.radius * scale;
   e.height = def.height * scale;
@@ -183,12 +199,54 @@ function face(e, dx, dz) {
   e.yaw = Math.atan2(-dx, -dz);
 }
 
-function moveDir(e, ux, uz, speed, dt) {
+// 몸 하나를 (vx, vz)로 dt만큼 옮긴다. 가파른 면 규칙은 플레이어와 같다(moveBody). 막히면 참.
+function stepBody(run, e, dt) {
+  const layout = run.layout;
+  const nx = e.x + e.vx * dt;
+  const nz = e.z + e.vz * dt;
+  if (!layout || e.type === 'eye') {
+    e.x = nx;
+    e.z = nz;
+    return false;
+  }
+  // 흐름장을 따를 때만 절벽에서 뛰어내린다. 그 밖에는 가장자리에서 멈춘다.
+  moveBody(layout, e.x, e.z, e.y, nx, nz, e.fallV === 0, MB, !dropOk);
+  e.x = MB.x;
+  e.z = MB.z;
+  if (MB.fall && e.fallV === 0) e.fallV = -FALL_START;
+  return MB.blocked;
+}
+
+function moveDir(run, e, ux, uz, speed, dt) {
   const s = e.slowT > 0 ? speed * SLOW_MULT : speed;
   e.vx = ux * s;
   e.vz = uz * s;
-  e.x += e.vx * dt;
-  e.z += e.vz * dt;
+  return stepBody(run, e, dt);
+}
+
+// 플레이어 쪽으로 간다. 직진이 막혀 있으면 흐름장의 다음 칸 쪽으로 간다(지형 설계 6.4).
+function approach(run, e, ux, uz, speed, dt) {
+  const layout = run.layout;
+  if (layout) {
+    const p = run.player;
+    const dx = p.x - e.x;
+    const dz = p.z - e.z;
+    // 직선 검사는 12 m까지만 보므로, 그보다 멀면 흐름장을 따른다
+    const straight = dx * dx + dz * dz <= STRAIGHT_NEAR * STRAIGHT_NEAR
+      && straightWalkable(layout, e.x, e.z, p.x, p.z)
+      && flowDist(layout, run.nav, e.x, e.z) <= Math.sqrt(dx * dx + dz * dz) * DETOUR_RATIO + DETOUR_PAD;
+    if (straight) {
+      if (!moveDir(run, e, ux, uz, speed, dt)) return;
+      // 직진이 막혔다(절벽 가장자리 등). 같은 틱에 흐름장 쪽으로 다시 간다.
+    }
+    if (flowDir(layout, run.nav, e.x, e.z, FD)) {
+      ux = FD.x;
+      uz = FD.z;
+      dropOk = true;
+    }
+  }
+  moveDir(run, e, ux, uz, speed, dt);
+  dropOk = false;
 }
 
 function halt(e) {
@@ -217,7 +275,7 @@ function fireShot(run, e, speed) {
 }
 
 function stepCrack(run, e, def, dt, d, ux, uz) {
-  if (d > def.range * 0.8) moveDir(e, ux, uz, e.speed, dt); else halt(e);
+  if (d > def.range * 0.8) approach(run, e, ux, uz, e.speed, dt); else halt(e);
   if (d <= def.range + PLAYER_RADIUS && e.attackT <= 0) {
     damagePlayer(run, e.dmg, e, e.variant);
     e.attackT = def.interval;
@@ -225,10 +283,16 @@ function stepCrack(run, e, def, dt, d, ux, uz) {
 }
 
 function stepSpitter(run, e, def, dt, d, ux, uz) {
-  if (d < def.keepMin) moveDir(e, -ux, -uz, e.speed, dt);
-  else if (d > def.keepMax) moveDir(e, ux, uz, e.speed, dt);
-  else moveDir(e, -uz * e.orbitDir, ux * e.orbitDir, e.speed * 0.5, dt);
-  if (e.attackT <= 0 && d <= def.keepMax + 4) {
+  // 시야가 막히면 쏘지 못한다. 2초 넘게 막히면 거리 두기를 멈추고 흐름장으로 돌아 들어간다.
+  const p = run.player;
+  const sy = e.y + e.height * 0.8;
+  const los = lineOfSight(run, e.x, sy, e.z, p.x, p.y + BODY_Y, p.z);
+  if (los) e.losT = 0; else e.losT += dt;
+  if (!los && e.losT > LOS_REPATH) approach(run, e, ux, uz, e.speed, dt);
+  else if (d < def.keepMin) moveDir(run, e, -ux, -uz, e.speed, dt);
+  else if (d > def.keepMax) approach(run, e, ux, uz, e.speed, dt);
+  else moveDir(run, e, -uz * e.orbitDir, ux * e.orbitDir, e.speed * 0.5, dt);
+  if (los && e.attackT <= 0 && d <= def.keepMax + 4) {
     if (fireShot(run, e, def.shotSpeed)) e.attackT = def.interval; else e.attackT = 0.2;
   }
 }
@@ -244,7 +308,7 @@ function stepShell(run, e, def, dt, d, ux, uz) {
       halt(e);
       return;
     }
-    if (d > def.range * 0.8) moveDir(e, ux, uz, e.speed, dt); else halt(e);
+    if (d > def.range * 0.8) approach(run, e, ux, uz, e.speed, dt); else halt(e);
     if (d <= def.range + PLAYER_RADIUS && e.attackT <= 0) {
       damagePlayer(run, e.dmg, e, e.variant);
       e.attackT = def.interval;
@@ -262,9 +326,10 @@ function stepShell(run, e, def, dt, d, ux, uz) {
       e.vz = uz * def.chargeSpeed;
     }
   } else if (e.ai === SHELL_CHARGE) {
-    e.x += e.vx * dt;
-    e.z += e.vz * dt;
+    // 벽(오르막 가파른 면)에 닿으면 돌진을 끝낸다
+    const hitWall = stepBody(run, e, dt);
     e.aiT -= dt;
+    if (hitWall) e.aiT = 0;
     if (e.burstLeft === 0) {
       const dx = p.x - e.x;
       const dz = p.z - e.z;
@@ -326,7 +391,7 @@ function stepEye(run, e, def, dt, d, ux, uz) {
   let vz = uz * radial + ux * e.orbitDir;
   const vl = Math.sqrt(vx * vx + vz * vz) || 1;
   vx /= vl; vz /= vl;
-  moveDir(e, vx, vz, e.speed, dt);
+  moveDir(run, e, vx, vz, e.speed, dt);
   if (e.ai === EYE_ORBIT) {
     e.aimX = p.x; e.aimY = p.y + BODY_Y; e.aimZ = p.z;
     if (e.attackT <= def.aimTime) {
@@ -357,7 +422,7 @@ function stepEye(run, e, def, dt, d, ux, uz) {
 
 function stepSeed(run, e, def, dt, d, ux, uz) {
   if (e.ai === SEED_ROLL) {
-    moveDir(e, ux, uz, e.speed, dt);
+    approach(run, e, ux, uz, e.speed, dt);
     if (d <= def.trigger) {
       e.ai = SEED_FUSE;
       e.aiT = def.fuse;
@@ -403,11 +468,40 @@ function stepOne(run, e, dt) {
   else if (t === 'shell') stepShell(run, e, def, dt, d, ux, uz);
   else if (t === 'eye') stepEye(run, e, def, dt, d, ux, uz);
   else if (t === 'seed') stepSeed(run, e, def, dt, d, ux, uz);
+  checkStuck(run, e, dt);
+}
+
+// 끼임 방지(지형 설계 6.4): 움직이려는데 2초 동안 0.5 m도 못 가면 흐름장의 다음 칸으로 옮긴다.
+// 창이 두 번 이어서 실패하면 stuckN이 2 이상이 되고, spawner가 다시 배치한다.
+function checkStuck(run, e, dt) {
+  const layout = run.layout;
+  if (!layout || e.type === 'eye' || e.fallV < 0 || !e.alive || e.vx * e.vx + e.vz * e.vz < 0.01) {
+    e.stuckT = 0;
+    e.stuckX = e.x;
+    e.stuckZ = e.z;
+    return;
+  }
+  e.stuckT += dt;
+  if (e.stuckT < STUCK_WINDOW) return;
+  const dx = e.x - e.stuckX;
+  const dz = e.z - e.stuckZ;
+  e.stuckT = 0;
+  e.stuckX = e.x;
+  e.stuckZ = e.z;
+  if (dx * dx + dz * dz >= STUCK_MOVE * STUCK_MOVE) { e.stuckN = 0; return; }
+  e.stuckN++;
+  if (flowDir(layout, run.nav, e.x, e.z, FD) && nearestWalkable(layout, e.x + FD.x * NAV_STEP, e.z + FD.z * NAV_STEP, OUT)) {
+    e.x = OUT.x;
+    e.z = OUT.z;
+    e.stuckX = e.x;
+    e.stuckZ = e.z;
+  }
 }
 
 // 같은 층(지상끼리, 공중끼리)의 겹친 적을 서로 민다. O(n²).
 function separate(run, dt) {
   const enemies = run.enemies;
+  const layout = run.layout;
   const k = Math.min(1, SEPARATE_RATE * dt) * 0.5;
   for (let i = 0; i < ENEMY_CAP; i++) {
     const a = enemies[i];
@@ -426,14 +520,29 @@ function separate(run, dt) {
       let nz = 0;
       if (d > 1e-4) { nx = dx / d; nz = dz / d; }
       const push = (min - d) * k;
+      const ax = a.x;
+      const az = a.z;
+      const bx = b.x;
+      const bz = b.z;
       a.x -= nx * push; a.z -= nz * push;
       b.x += nx * push; b.z += nz * push;
+      // 밀린 뒤에도 벽 판정을 지킨다. 오르막 가파른 면으로 밀린 이동은 취소한다.
+      if (layout) {
+        if (a.type !== 'eye') {
+          moveBody(layout, ax, az, a.y, a.x, a.z, a.fallV === 0, MB);
+          if (MB.blocked || MB.fall) { a.x = ax; a.z = az; }
+        }
+        if (b.type !== 'eye') {
+          moveBody(layout, bx, bz, b.y, b.x, b.z, b.fallV === 0, MB);
+          if (MB.blocked || MB.fall) { b.x = bx; b.z = bz; }
+        }
+      }
     }
   }
 }
 
 // 지형 충돌, 높이, 차폐 목록을 정리한다.
-function settle(run) {
+function settle(run, dt) {
   const enemies = run.enemies;
   const layout = run.layout;
   let shields = 0;
@@ -444,11 +553,27 @@ function settle(run) {
       const lim = PLAY_HALF - e.radius;
       e.x = e.x < -lim ? -lim : e.x > lim ? lim : e.x;
       e.z = e.z < -lim ? -lim : e.z > lim ? lim : e.z;
-      e.y = groundY(run, e.x, e.z) + ENEMIES.eye.hover;
+      // 뜬눈은 지면 높이를 부드럽게 따라간다(절벽 앞에서 순간 이동하지 않는다)
+      const want = groundY(run, e.x, e.z) + ENEMIES.eye.hover;
+      const step = EYE_FOLLOW * dt;
+      e.y = e.y < want - step ? e.y + step : e.y > want + step ? e.y - step : want;
     } else if (layout) {
+      if (e.fallV === 0 && steepAt(layout, e.x, e.z)) {
+        // 가파른 면 위에 서 있으면 미끄러진다
+        slideBody(layout, e.x, e.z, dt, SL);
+        e.x = SL.x; e.z = SL.z;
+      }
       resolveCollision(layout, e.x, e.z, e.radius, OUT);
       e.x = OUT.x; e.z = OUT.z;
-      e.y = heightAt(layout, e.x, e.z);
+      const g = heightAt(layout, e.x, e.z);
+      if (e.fallV < 0) {
+        // 높이는 순간 이동하지 않고 중력으로 떨어진다. 피해는 없다.
+        e.fallV -= GRAVITY * dt;
+        e.y += e.fallV * dt;
+        if (e.y <= g) { e.y = g; e.fallV = 0; }
+      } else {
+        e.y = g;
+      }
     }
     if (e.isElite && e.variant === 'shield' && e.despawnT <= 0) run.shieldElites[shields++] = e;
   }
@@ -463,7 +588,7 @@ export function stepEnemies(run, dt) {
     if (enemies[i].alive) stepOne(run, enemies[i], dt);
   }
   separate(run, dt);
-  settle(run);
+  settle(run, dt);
 }
 
 export function stepEnemyShots(run, dt) {

@@ -10,12 +10,13 @@
 //   aimX       탄막 고리의 기준 각도, aimY 지금까지 소환한 졸개 수
 //   tele       예고 진행 0..1, teleKind는 예고 종류(4 소환, 5 탄막 고리). view가 읽는다
 //   beams      광선. angle은 xz 평면 Math.atan2(dz, dx), speed는 초당 라디안
-import { PHASE, FX, OWNER, STRIKE, PLAY_HALF } from './constants.js';
+import { PHASE, FX, OWNER, STRIKE, PLAY_HALF, BEAM_HEIGHT_TOL } from './constants.js';
 import { BOSSES, ENEMY_TYPES, ELITE_TYPES } from './data.js';
 import { pushFx } from './state.js';
 import { acquire } from './pool.js';
 import { angleDiff } from './mathx.js';
 import { heightAt, resolveCollision } from './terrain.js';
+import { nearestWalkable } from './nav.js';
 import { enemyHpScale, enemyDmgScale } from './runlogic.js';
 import { damagePlayer, spawnStrike } from './combat.js';
 import { forceSpawn } from './enemies.js';
@@ -57,6 +58,8 @@ const HALF_HP = 0.5;
 const FAST_CLEAR_HP = 0.01;
 
 const OUT = { x: 0, z: 0 };
+const WALK = { x: 0, z: 0 };
+const FOLLOW = 6;                // 보스가 지면 높이를 따라가는 속도(m/s)
 
 function groundY(run, x, z) {
   return run.layout ? heightAt(run.layout, x, z) : 0;
@@ -168,7 +171,8 @@ function endBeam(e, def) {
   endPattern(e, def);
 }
 
-// 광선 하나의 판정. 보스 중심 기준 각도 차가 0.6 / 거리 이내, 거리 beamLen 이하, 발이 지면 + beamHeight 아래.
+// 광선 하나의 판정. 보스 중심 기준 각도 차가 0.6 / 거리 이내, 거리 beamLen 이하, 발이 지면 + beamHeight 아래,
+// 그리고 발 높이가 광선 높이(보스 발밑 지면 + 1)에서 BEAM_HEIGHT_TOL 안이다. 고원 위나 아래에 있으면 맞지 않는다.
 function beamHit(run, e, def, b) {
   const p = run.player;
   const dx = p.x - e.x;
@@ -178,6 +182,8 @@ function beamHit(run, e, def, b) {
   const half = BEAM_WIDTH / (d > MIN_BEAM_DIST ? d : MIN_BEAM_DIST);
   if (Math.abs(angleDiff(Math.atan2(dz, dx), b.angle)) > half) return;
   if (p.y - groundY(run, p.x, p.z) >= def.beamHeight) return;
+  const dy = p.y - (groundY(run, e.x, e.z) + 1);
+  if (dy > BEAM_HEIGHT_TOL || dy < -BEAM_HEIGHT_TOL) return;
   if (damagePlayer(run, def.beamDmg * e.dmg, e, null) > 0) b.hitT = BEAM_REHIT;
 }
 
@@ -245,6 +251,8 @@ function summonRing(run, e, type, count, ringDist, elite) {
   for (let i = 0; i < count; i++) {
     const a = a0 + (i * TWO_PI) / count;
     fitPoint(run, e.x + Math.cos(a) * ringDist, e.z + Math.sin(a) * ringDist);
+    // 졸개는 걷는 면에 세운다
+    if (run.layout && nearestWalkable(run.layout, OUT.x, OUT.z, WALK)) { OUT.x = WALK.x; OUT.z = WALK.z; }
     let t = type;
     let variant = null;
     if (elite) {
@@ -392,7 +400,10 @@ export function stepBoss(run, dt) {
   if (!e.phase2 && e.hp <= e.maxHp * HALF_HP) e.phase2 = true;
   e.orbAngle += ORB_SPIN * dt;
   stepMove(run, e, dt);
-  e.y = groundY(run, e.x, e.z) + def.hover;
+  // 지면 높이를 부드럽게 따라간다
+  const want = groundY(run, e.x, e.z) + def.hover;
+  const step = FOLLOW * dt;
+  e.y = e.y < want - step ? e.y + step : e.y > want + step ? e.y - step : want;
   const pat = e.pattern;
   if (pat === P_IDLE) {
     e.patternT -= dt;
