@@ -62,6 +62,11 @@ export function initAudio() {
   }
 }
 
+// 탭이 가려지면 멈춘다. 다시 깨우는 길은 initAudio(보일 때와 사용자 입력 때)다.
+export function suspendAudio() {
+  if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+}
+
 export function setVolume(v) {
   volume = clamp01(v);
   if (master) master.gain.value = volume;

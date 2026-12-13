@@ -17,6 +17,8 @@ export function createEngine(canvas) {
   let rafId = 0;
   let lastT = -1;
   let onFrameFn = null;
+  let idle = false; // 참이면 그릴 필요가 생겼을 때만 그린다(결과, 일시정지 등 정지 화면)
+  let dirty = true;
 
   const engine = {
     renderer,
@@ -24,7 +26,12 @@ export function createEngine(canvas) {
     get scene() { return scene; },
     orientation: 'portrait',
     halfFovH: 0.8,
-    setScene(s) { scene = s; },
+    setScene(s) { scene = s; dirty = true; },
+    // 정지 화면이면 true. 켜는 순간 한 번은 그린다.
+    setIdle(v) {
+      if (v && !idle) dirty = true;
+      idle = v;
+    },
     start(onFrame) {
       onFrameFn = onFrame;
       if (running) return;
@@ -50,9 +57,11 @@ export function createEngine(canvas) {
       engine.halfFovH = Math.atan(Math.tan(fov * Math.PI / 360) * aspect);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
       renderer.setSize(cssW, cssH, false);
+      dirty = true;
       for (let i = 0; i < resizeFns.length; i++) resizeFns[i]();
     },
     applyCameraPose(pose) {
+      dirty = true;
       camera.position.set(pose.x, pose.y, pose.z);
       camera.up.set(0, 1, 0);
       upVec.set(pose.tx, pose.ty, pose.tz);
@@ -88,7 +97,10 @@ export function createEngine(canvas) {
     lastT = t;
     if (dt > MAX_DT_REAL) dt = MAX_DT_REAL;
     if (onFrameFn) onFrameFn(dt);
-    renderer.render(scene, camera);
+    if (!idle || dirty) {
+      renderer.render(scene, camera);
+      dirty = false;
+    }
   }
 
   // WebGL 컨텍스트를 잃으면 복원을 허용하고, 진단 errors(main.js의 error 수집)에 남긴다.

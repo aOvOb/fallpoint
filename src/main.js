@@ -17,7 +17,7 @@ import { createInput } from './input.js';
 import { createHud } from './hud.js';
 import { createHub } from './hub.js';
 import { createScreens } from './screens.js';
-import { initAudio, setVolume, consumeFx as audioConsumeFx } from './audio.js';
+import { initAudio, suspendAudio, setVolume, consumeFx as audioConsumeFx } from './audio.js';
 
 const S = Object.freeze({ TITLE: 0, HUB: 1, RUN: 2, PAUSE: 3, RESULT: 4, RUN_END: 5 });
 const STATE_NAMES = ['title', 'hub', 'run', 'pause', 'result', 'run_end'];
@@ -478,6 +478,8 @@ function onFrame(dt) {
     }
   }
   if (sceneKind === 'hub' && hubScene) hubScene.update(dt);
+  // 결과, 일시정지, 원정 종료는 화면이 멈춰 있으므로 한 번 그린 뒤 그리기를 건너뛴다
+  engine.setIdle(state === S.PAUSE || state === S.RESULT || state === S.RUN_END);
 }
 
 // ---- 부팅 ----
@@ -508,7 +510,7 @@ function boot() {
     window.addEventListener('pointerdown', wake, true);
     window.addEventListener('keydown', wake, true);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { pauseRun(); persistLoot(); }
+      if (document.hidden) { pauseRun(); persistLoot(); suspendAudio(); }
       else initAudio();
     });
     window.addEventListener('pagehide', persistLoot);
