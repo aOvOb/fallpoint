@@ -77,8 +77,70 @@ function createMemoryStorage() {
   };
 }
 
+// ---- 탭 중복 방지 ----
+// 같은 저장을 두 탭이 쓰면 서로 덮어쓰므로, 늦게 연 탭은 안내만 띄우고 저장하지 않는다.
+const TAB_KEY = 'fallpoint-tab';
+const TAB_WAIT_MS = 300;
+
+// BroadcastChannel이 없는 브라우저에서는 탭 감지를 하지 않는다(층 규칙상 localStorage는 save.js만 쓴다).
+function openTabLink(onMsg) {
+  if (typeof BroadcastChannel !== 'function') return { send() {} };
+  const ch = new BroadcastChannel(TAB_KEY);
+  ch.onmessage = (e) => onMsg(e.data);
+  return { send: (m) => ch.postMessage(m) };
+}
+
+// 먼저 연 탭이 이긴다. 동시에 열면 id가 작은 쪽이 이긴다. 결과는 { primary, onGone(fn), bye() }.
+function claimTab() {
+  const myId = Date.now() + Math.random();
+  let active = false;
+  let lost = false;
+  let goneFn = null;
+  const link = openTabLink((m) => {
+    if (!m || typeof m !== 'object') return;
+    if (m.type === 'hello' && m.id !== myId) {
+      if (active) link.send({ type: 'here', to: m.id });
+      else if (m.id < myId) lost = true;
+    } else if (m.type === 'here' && m.to === myId) {
+      lost = true;
+    } else if (m.type === 'bye' && lost && goneFn) {
+      goneFn();
+    }
+  });
+  link.send({ type: 'hello', id: myId });
+  return new Promise((ok) => {
+    setTimeout(() => {
+      if (!lost) active = true;
+      ok({ primary: !lost, onGone(fn) { goneFn = fn; }, bye() { link.send({ type: 'bye' }); } });
+    }, TAB_WAIT_MS);
+  });
+}
+
+function showTabBlocker(claim) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#0b0f14;color:#e8eef5;font:16px sans-serif;text-align:center;padding:24px';
+  const msg = document.createElement('div');
+  msg.textContent = '다른 탭에서 실행 중입니다.\n이 탭에서는 저장하지 않습니다.';
+  msg.style.whiteSpace = 'pre-line';
+  box.appendChild(msg);
+  document.body.appendChild(box);
+  claim.onGone(() => {
+    msg.textContent = '다른 탭이 닫혔습니다.\n새로 고침하면 이 탭에서 시작할 수 있습니다.';
+    if (box.querySelector('button')) return;
+    const b = document.createElement('button');
+    b.textContent = '새로 고침';
+    b.style.cssText = 'min-width:160px;min-height:52px;font-size:16px';
+    b.addEventListener('click', () => location.reload());
+    box.appendChild(b);
+  });
+}
+
+const tabClaim = autoplay ? null : await claimTab();
+const otherTabActive = tabClaim !== null && !tabClaim.primary;
+if (tabClaim && tabClaim.primary) window.addEventListener('pagehide', () => tabClaim.bye());
+
 const storage = autoplay ? createMemoryStorage() : createStorage();
-const loaded = autoplay ? { save: createDefaultSave(), status: 'new' } : loadSave(storage);
+const loaded = (autoplay || otherTabActive) ? { save: createDefaultSave(), status: 'new' } : loadSave(storage);
 const save = loaded.save;
 if (autoplay) {
   save.unlockedTier = Math.max(save.unlockedTier, paramTier);
@@ -86,7 +148,7 @@ if (autoplay) {
 }
 const seedBase = paramSeed !== null ? paramSeed : (Math.random() * 2147483647) | 0;
 // 마지막 깊이를 끝낸 원정(pendingRun.final)은 완주로 정산한다(보상 장비 추첨에 쓰는 rng를 따로 둔다)
-const recovered = autoplay ? null : recoverPendingRun(save, createRng(seedBase + 2000), save.pendingRun ? MODES[save.pendingRun.mode] : null);
+const recovered = (autoplay || otherTabActive) ? null : recoverPendingRun(save, createRng(seedBase + 2000), save.pendingRun ? MODES[save.pendingRun.mode] : null);
 if (recovered) writeSave(storage, save);
 const app = {
   save, storage,
@@ -477,7 +539,8 @@ function boot() {
 }
 
 try {
-  boot();
+  if (otherTabActive) showTabBlocker(tabClaim);
+  else boot();
 } catch (e) {
   errors.push(String(e && e.stack ? e.stack : e));
 }
