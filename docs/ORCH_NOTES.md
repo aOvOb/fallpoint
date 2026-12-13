@@ -26,3 +26,16 @@
 - bosses 규약(T26 stage): startStage에서 run.bossEnhanced를 채운 뒤 spawnBoss. run.threat는 보스 등장 순간 값이 fixedC로 고정된다. 에이론은 분화구 중앙 좌표로 spawnBoss. 보스 사망 시 combat.killEnemy가 beacon.bossDead를 세운다. fadeAllEnemies는 보스를 지우지 않는다.
 - 프레임 순서(T27 sim, 보스 포함): stepPlayer, stepPlayerShots, stepEnemies, stepBoss, stepEnemyShots, stepStrikes, stepZones, stepEnemyStatus.
 - 확인 필요: 보스 광선 판정은 플레이어 발밑 지면 기준인데 view는 보스 아래 지면 +0.5에 그린다(언덕에서 보이는 위치와 판정이 어긋날 수 있음). 에이론 소환과 탄막 예고는 boss.tele로만 노출되니 view.js가 읽는지 확인.
+
+## 웨이브 3~5 리뷰(opus) 결과, T26~T28 연결 체크리스트
+
+1. stepSim 순서는 설계 4.20 그대로. stage가 `outcome === 'stageResult'`를 내면 main이 결과 화면 전에 `runlogic.secureStage(save, run)`를 부르고 저장한다(바닥 드롭 자동 수령, bagStage를 bagSecured로, pendingRun 갱신).
+2. `startStage` 초기화: run의 `spawn.timer`, `beacon` 전 필드, `prompt`, `phase`, `outcome=null`, `stageTime`, `stageKills`, `pendingSettle=false`, `deadT=0`. player의 x, y, z, `onGround=true`, vy, dashT, burnT, burnDps, slowT, slowPct, `target=null`. 스킬 쿨다운은 유지.
+3. 사망: hp<=0이면 `PHASE.DEAD`, `deadT`를 0부터 올림(view가 씀). `DEATH_DELAY` 뒤 `outcome='dead'`.
+4. 비컨: COMPLETE 때 `state=DONE`, `fadeAllEnemies`(적 탄, 적 타격, 적 지대까지 정리), `pendingSettle=true`. 결과 진입은 그다음 비컨 상호작용 때. HUD는 `phase === COMPLETE`를 본다.
+5. 봉인함: stage가 `sealRef`를 직접 연결. `sealAlive`는 killEnemy만 줄인다. 처치로 0이 될 때 sealed 드롭을 한 번만(`Interactable.claimed`). 봉인함 정예 종류에서 seed(씨앗폭)는 뺀다.
+6. 지정 보급함은 `rollDrop(..., run.qBonus, { category })` 다음 `spawnDrop`. `dropLoot`는 opts를 받지 않는다. 대형 보급함의 추가분 출처는 'small'.
+7. variant 표기: 적 탄과 타격은 숫자 0~3, `damagePlayer`와 Enemy.variant는 문자열. 보스 ENEMY_AREA 피해는 `enemyDmgScale(tier, fixedC)`를 곱한 절대값.
+8. sim: `newRun`에서 `buildEffects`. 결과 화면 장착 뒤 `runlogic.refreshRun(run, save)`(run.equipped 재구성, refreshPlayerStats, buildEffects, pendingRun.securedItems 갱신) 후 저장. 자동 플레이 중에는 `input.enabled=false`.
+9. main: 출격은 `canSortie` 확인, 통계 증가. 프레임마다 pendingSettle이면 정산 후 저장, `cameraPose`, 그리기, `clearFx`. `run.camera.halfFovH = engine.halfFovH`. 마지막 깊이 결과 진입 때 secureStage 다음 바로 `settleRunEnd('clear')`와 저장(완주 화면에서 앱을 닫아도 보상 유지). 완주 화면에는 장착 단추가 없다.
+10. effects는 player 위 층으로 올라가 fireWeapon을 직접 import한다(setFireWeapon 주입 제거 예정).
