@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
-import { buildStageLayout } from '../src/terrain.js';
+import { buildStageLayout, steepAt } from '../src/terrain.js';
 import { STAGES, ENEMIES, ELITES, ELITE_TYPES } from '../src/data.js';
 import { ENEMY_CAP, ELITE_SCALE, OWNER, STRIKE, ZONE, COMPLETE_FADE_TIME, PHASE, FX, SPAWN_TICK, LEASH_DIST } from '../src/constants.js';
 import { killEnemy, spawnStrike, spawnZone } from '../src/combat.js';
@@ -634,4 +634,37 @@ test('fadeAllEnemies는 적이 만든 낙하와 장판도 끈다', () => {
   assert.equal(run.strikes.filter((s) => s.active && s.owner === OWNER.ENEMY).length, 0);
   assert.equal(run.strikes.filter((s) => s.active && s.owner === OWNER.PLAYER).length, 1);
   assert.equal(run.zones.some((z) => z.active), false);
+});
+
+test('접근: 한 틱에 속도 x dt보다 더 가지 않는다(직진이 막혀도 이중 이동 없음)', () => {
+  const run = newRun();
+  let moved = 0;
+  for (let si = 0; si < STAGES.length; si++) {
+    run.layout = buildStageLayout(STAGES[si]);
+    for (let k = 0; k < 400; k++) {
+      const a = k * 2.399;
+      const r = 4 + (k % 9) * 1.3;
+      run.player.x = Math.cos(a) * 20;
+      run.player.z = Math.sin(a) * 20;
+      run.player.y = 0;
+      const e = spawnEnemy(run, 'crack', run.player.x + Math.cos(a * 3) * r, run.player.z + Math.sin(a * 3) * r, null);
+      if (e === null) continue;
+      e.attackT = 100;
+      e.stunT = 0.01; // 기절 한 틱으로 지형 보정을 먼저 끝낸다
+      const wx = e.x;
+      const wz = e.z;
+      stepEnemies(run, DT);
+      e.stunT = 0;
+      // 가파른 면 위나 벽 속에서 시작한 경우는 보정 이동이 섞이므로 제외한다
+      if (e.x !== wx || e.z !== wz || steepAt(run.layout, e.x, e.z)) { e.alive = false; run.aliveCount = 0; continue; }
+      const x0 = e.x;
+      const z0 = e.z;
+      stepEnemies(run, DT);
+      const d = Math.hypot(e.x - x0, e.z - z0);
+      if (d > 1e-9) moved++;
+      assert.ok(d <= e.speed * DT * 1.001 + 1e-9, `stage ${si} k ${k}: ${d} > ${e.speed * DT}`);
+      e.alive = false; run.aliveCount = 0;
+    }
+  }
+  assert.ok(moved > 0);
 });

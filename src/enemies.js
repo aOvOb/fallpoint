@@ -236,8 +236,12 @@ function approach(run, e, ux, uz, speed, dt) {
       && straightWalkable(layout, e.x, e.z, p.x, p.z)
       && flowDist(layout, run.nav, e.x, e.z) <= Math.sqrt(dx * dx + dz * dz) * DETOUR_RATIO + DETOUR_PAD;
     if (straight) {
+      const sx = e.x;
+      const sz = e.z;
       if (!moveDir(run, e, ux, uz, speed, dt)) return;
-      // 직진이 막혔다(절벽 가장자리 등). 같은 틱에 흐름장 쪽으로 다시 간다.
+      // 직진이 막혔다(절벽 가장자리 등). 옆으로 미끄러진 만큼을 되돌리고 흐름장 쪽으로 한 번만 간다.
+      e.x = sx;
+      e.z = sz;
     }
     if (flowDir(layout, run.nav, e.x, e.z, FD)) {
       ux = FD.x;
