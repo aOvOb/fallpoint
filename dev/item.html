@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>장비 칸과 상세 시트 확인</title>
+<style>
+  html, body { margin: 0; min-height: 100%; background: #14161b; color: #eee; font: 14px/1.4 system-ui, sans-serif; }
+  #app { position: relative; padding: 10px; }
+  #grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  #sheet { position: fixed; inset: 0; pointer-events: none; }
+  #log { margin-top: 10px; color: #8f8; font: 13px/1.4 monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div>칸을 누르면 상세 시트가 열린다. 첫 칸 6개는 희귀도 순서, 이어서 슬롯 6종.</div>
+  <div id="grid"></div>
+  <div id="log"></div>
+</div>
+<div id="sheet"></div>
+<script type="module">
+import { createRng } from '../src/rng.js';
+import { createItem } from '../src/items.js';
+import { createDefaultSave } from '../src/save.js';
+import { SLOTS } from '../src/data.js';
+import { renderItemCell, openItemSheet, affixText, itemTitle, itemSubtitle, uniqueText, setText } from '../src/ui_item.js';
+
+const errors = [];
+let frames = 0;
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+window.__fp = {
+  report() { return { frames, simTime: 0, calls: 0, depth: 0, geometries: 0, errors: errors.slice() }; },
+};
+function check(name, cond) { if (!cond) errors.push('selfcheck 실패: ' + name); }
+
+const rng = createRng(11);
+const save = createDefaultSave();
+const grid = document.getElementById('grid');
+const logEl = document.getElementById('log');
+const log = (s) => { logEl.textContent += s + '\n'; };
+
+const items = [];
+for (let r = 0; r < 6; r++) {
+  const it = createItem(rng, { slot: 'weapon', weaponType: null, rarity: r, ilvl: 18, uniqueId: null, setId: null });
+  it.enh = r;
+  items.push(it);
+}
+for (let s = 0; s < SLOTS.length; s++) {
+  items.push(createItem(rng, { slot: SLOTS[s], weaponType: null, rarity: 2, ilvl: 12, uniqueId: null, setId: null }));
+}
+items[1].locked = true;
+items[2].locked = true;
+for (let i = 0; i < items.length; i++) save.stash.push(items[i]);
+const eqId = save.equipped.weapon;
+
+for (let i = 0; i < items.length; i++) {
+  const it = items[i];
+  grid.appendChild(renderItemCell(it, {
+    equipped: i === 3,
+    upgrade: i % 2 === 0,
+    onClick: (x) => {
+      openItemSheet(x, {
+        save, mode: 'stash',
+        onEquip: (y) => log('장착 ' + itemTitle(y)),
+        onSalvage: (y) => log('분해 ' + itemTitle(y)),
+        onLock: (y) => { y.locked = !y.locked; log('잠금 ' + y.locked); },
+      });
+    },
+  }));
+}
+
+function selfCheck() {
+  const cells = grid.querySelectorAll('.fpi-cell');
+  check('칸 수', cells.length === items.length);
+  for (let i = 0; i < cells.length; i++) {
+    const r = cells[i].getBoundingClientRect();
+    check('칸 크기 44 이상 ' + i, r.width >= 44 && r.height >= 44);
+  }
+  const borders = new Set();
+  for (let i = 0; i < 6; i++) borders.add(getComputedStyle(cells[i]).borderTopColor + getComputedStyle(cells[i]).borderTopStyle + getComputedStyle(cells[i]).borderTopWidth);
+  check('희귀도 6종 테두리 구분', borders.size === 6);
+  const icons = new Set();
+  for (let i = 6; i < 12; i++) icons.add(cells[i].querySelector('svg').innerHTML);
+  check('슬롯 아이콘 6종 구분', icons.size === 6);
+  check('이모지 없음', !/\p{Extended_Pictographic}/u.test(grid.textContent));
+
+  check('affixText 비율', affixText({ id: 'A3', value: 8.2 }) === '공격 속도 +8.2%');
+  check('affixText 정수', affixText({ id: 'A1', value: 4 }) === '공격력 +4');
+  check('itemTitle', itemTitle(items[4]).endsWith(' +4'));
+  check('itemSubtitle', itemSubtitle(items[4]).startsWith('전설 ') && itemSubtitle(items[4]).endsWith('ilvl 18'));
+  check('uniqueText', uniqueText(items[4]).startsWith('고유: ') && uniqueText(items[0]) === '');
+  check('setText', setText(items[5]).startsWith('세트: ') && setText(items[0]) === '');
+
+  cells[0].click();
+  const sheet = document.querySelector('.fpi-sheet');
+  check('시트 열림', !!sheet);
+  if (sheet) {
+    check('장착 시 변화 구역', sheet.textContent.indexOf('장착 시 변화') >= 0);
+    const btns = sheet.querySelectorAll('button');
+    for (let i = 0; i < btns.length; i++) {
+      const r = btns[i].getBoundingClientRect();
+      check('시트 단추 44 이상', r.height >= 44 && r.width >= 44);
+    }
+    sheet.querySelector('.fpi-lockbtn').click();
+    check('잠금 표시 갱신', sheet.querySelector('.fpi-lockbtn').textContent === '잠금 중');
+    check('잠금 중 분해 꺼짐', sheet.querySelectorAll('.fpi-btn')[1].disabled === true);
+    sheet.querySelector('.fpi-main').click();
+    check('장착 뒤 시트 닫힘', !document.querySelector('.fpi-sheet'));
+  }
+  check('장착 중 id', !!eqId);
+}
+try { selfCheck(); } catch (e) { errors.push('selfcheck 예외: ' + e.message); }
+
+const openIdx = new URLSearchParams(location.search).get('open');
+if (openIdx !== null) grid.querySelectorAll('.fpi-cell')[Number(openIdx)].click();
+
+function tick() { frames += 1; requestAnimationFrame(tick); }
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
