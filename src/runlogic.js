@@ -10,6 +10,7 @@ import { SLOTS, THREAT_LABELS, RARITY_RANK } from './data.js';
 import { createRunState, pushFx } from './state.js';
 import { computeStats, xpToNext, skillCooldown } from './stats.js';
 import { salvageYield, rollClearReward } from './items.js';
+import { equippedItems } from './inventory.js';
 
 // 기획 6.1, 13.3. 상한 없음
 export function threatValue(threatTimeSec, depth) {
@@ -176,7 +177,8 @@ export function grantXp(run, amount) {
   if (p.level >= LEVEL_CAP) p.xp = 0;
   if (gained > 0) {
     refreshPlayerStats(run);
-    p.hp = Math.min(p.stats.maxHp, p.hp + LEVEL_UP_HEAL * p.stats.maxHp * gained);
+    // 쓰러진 상태(hp 0 이하)에서는 회복하지 않는다
+    if (p.hp > 0) p.hp = Math.min(p.stats.maxHp, p.hp + LEVEL_UP_HEAL * p.stats.maxHp * gained);
     pushFx(run, FX.LEVEL_UP, p.x, p.y, p.z, p.level, gained, 0, null);
   }
   return gained;
@@ -205,26 +207,72 @@ function placeItems(save, items) {
   return over;
 }
 
-// 깊이 완료 정산. 골드와 확보 상태를 저장에 반영하고 방식 객체의 기록 갱신을 부른다.
-export function settleDepthComplete(save, run, rng) {
-  save.gold += STAGE_CLEAR_GOLD * run.tier;
-  moveLoot(save, run);
-  for (let i = 0; i < run.bagStage.length; i++) run.bagSecured.push(run.bagStage[i]);
-  run.bagStage.length = 0;
-  const report = run.mode.onDepthComplete(save, run, rng);
+function writePendingRun(save, run) {
   save.pendingRun = {
     mode: run.mode.id, tier: run.tier, depth: run.depth, timeSec: run.runTime,
     securedItems: run.bagSecured.slice(), gold: run.flux,
   };
+}
+
+function secureBag(run) {
+  for (let i = 0; i < run.bagStage.length; i++) run.bagSecured.push(run.bagStage[i]);
+  run.bagStage.length = 0;
+}
+
+// 깊이 완료 정산. 골드와 확보 상태를 저장에 반영하고 방식 객체의 기록 갱신을 부른다.
+export function settleDepthComplete(save, run, rng) {
+  save.gold += STAGE_CLEAR_GOLD * run.tier;
+  moveLoot(save, run);
+  secureBag(run);
+  const report = run.mode.onDepthComplete(save, run, rng);
+  writePendingRun(save, run);
   run.lastReport = report;
   return report;
 }
 
+// 완료 뒤 장비 확보(기획 2.2의 6~7번). 결과 화면에 들어갈 때 settleDepthComplete 뒤에 한 번 부른다.
+// 바닥에 남은 드롭(보스 장비 포함)을 addToBag 규칙으로 가방에 담고, 가방 전부를 확보 상태로 옮기고,
+// 그 사이 쌓인 자원을 저장에 반영하고, pendingRun을 다시 쓴다. 골드와 기록 정산은 하지 않는다.
+// 반환은 이 호출에서 가방에 남은 장비 수.
+export function secureStage(save, run) {
+  let kept = 0;
+  const drops = run.drops;
+  for (let i = 0; i < drops.length; i++) {
+    const d = drops[i];
+    if (!d.active) continue;
+    const item = d.item;
+    d.active = false;
+    d.item = null;
+    if (!item) continue;
+    if (addToBag(run, item).kept) kept++;
+  }
+  secureBag(run);
+  moveLoot(save, run);
+  writePendingRun(save, run);
+  return kept;
+}
+
+// 결과 화면에서 장착을 바꾼 뒤 부른다. run.equipped, 능력치, pendingRun을 저장에 맞춘다.
+// effects.js를 import하면 순환이라(effects -> combat -> runlogic) 효과 목록은 여기서 다시 만들지 않는다.
+// 호출한 쪽(main)이 이 함수 다음에 buildEffects(run.player.stats, run.effects)를 부르고 save를 쓴다.
+export function refreshRun(run, save) {
+  const eq = equippedItems(save);
+  for (let i = 0; i < SLOTS.length; i++) run.equipped[SLOTS[i]] = eq[SLOTS[i]];
+  refreshPlayerStats(run);
+  if (save.pendingRun) save.pendingRun.securedItems = run.bagSecured.slice();
+}
+
+// 이미 정산한 원정을 다시 정산하지 않도록 첫 결과를 기억한다
+const settled = new WeakMap();
+
 // how: 'clear' | 'return' | 'abandon' | 'death'
+// 같은 run에 두 번째로 부르면 저장을 바꾸지 않고 첫 결과를 그대로 돌려준다(완주 즉시 정산 뒤 귀환 방어).
 // summary.depth는 완료한 깊이다. clear와 return은 결과 화면에서 부르므로 run.depth, abandon과 death는 run.depth - 1.
 // summary.gold는 이 호출이 저장에 더한 골드(자원 골드, 섬광 환전, 완주 골드)다. 깊이 완료 골드는 포함하지 않는다.
 // summary.unlockedTier는 이번에 새로 열린 등급, 없으면 null. summary.infiniteHint는 심층 낙하 안내를 띄울지 여부.
 export function settleRunEnd(save, run, how, rng) {
+  const done = settled.get(run);
+  if (done) return done;
   const mode = run.mode;
   const tier = run.tier;
   let kind = how;
@@ -240,7 +288,7 @@ export function settleRunEnd(save, run, how, rng) {
 
   let items = run.bagSecured.slice();
   let lostItems = [];
-  if (kind === 'clear') items = items.concat(run.bagStage);
+  if (ended) items = items.concat(run.bagStage);
   else if (!ended) lostItems = run.bagStage.slice();
   let toOverflow = placeItems(save, items);
 
@@ -272,7 +320,7 @@ export function settleRunEnd(save, run, how, rng) {
   }
 
   save.pendingRun = null;
-  return {
+  const summary = {
     how: kind, modeId: mode.id, tier,
     depth: ended ? run.depth : run.depth - 1,
     timeSec: run.runTime, kills: run.totalKills,
@@ -280,6 +328,8 @@ export function settleRunEnd(save, run, how, rng) {
     recordUpdated: run.lastReport ? run.lastReport.recordUpdated : false,
     toOverflow, infiniteHint,
   };
+  settled.set(run, summary);
+  return summary;
 }
 
 // 부팅 때 pendingRun이 있으면 귀환으로 처리한다(abandon과 같은 환전). 기록은 다시 계산하지 않는다.

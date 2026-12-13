@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { createRng } from '../src/rng.js';
 import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
+import { equipFromBag } from '../src/inventory.js';
 import { BAG_SIZE, STASH_SIZE, LEVEL_CAP } from '../src/constants.js';
 import {
   threatValue, threatLabel, targetEnemyCount, eliteChance, tierHpMult, tierDmgMult, tierQ,
   enemyHpScale, enemyDmgScale, beginRun, refreshPlayerStats, addToBag, grantXp,
-  settleDepthComplete, settleRunEnd, recoverPendingRun,
+  settleDepthComplete, settleRunEnd, recoverPendingRun, secureStage, refreshRun,
 } from '../src/runlogic.js';
 
 const near = (a, b, e = 0.005) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
@@ -314,5 +315,106 @@ test('recoverPendingRun: 없으면 null, 있으면 귀환 처리하고 기록은
   assert.equal(save.pendingRun, null);
   assert.equal(JSON.stringify(save.infinite), before);
   assert.equal(s.recordUpdated, false);
+  assert.equal(recoverPendingRun(save), null);
+});
+
+function dropAt(run, i, it) {
+  run.drops[i].active = true;
+  run.drops[i].item = it;
+}
+
+test('grantXp: 체력 0이면 레벨업 회복 없음', () => {
+  const { run } = newRun();
+  run.player.hp = 0;
+  assert.equal(grantXp(run, 60), 1);
+  assert.equal(run.player.hp, 0);
+});
+
+test('secureStage: 완료 뒤 바닥 드롭을 확보하고 귀환 뒤 보관함에 있음', () => {
+  const mode = fakeMode();
+  const { save, run } = newRun(mode, 1);
+  run.depth = 1;
+  run.bagStage.push(item('s1', 2, 5));
+  settleDepthComplete(save, run, createRng(1));
+  assert.equal(save.pendingRun.securedItems.length, 1);
+  dropAt(run, 0, item('late1', 3, 6));
+  dropAt(run, 3, item('boss1', 4, 9));
+  run.loot.scrap = 4;
+  const kept = secureStage(save, run);
+  assert.equal(kept, 2);
+  assert.equal(run.drops[0].active, false);
+  assert.equal(run.drops[3].item, null);
+  assert.equal(run.bagStage.length, 0);
+  assert.deepEqual(run.bagSecured.map((i) => i.id), ['s1', 'late1', 'boss1']);
+  assert.equal(save.materials.scrap, 4);
+  assert.equal(run.loot.scrap, 0);
+  assert.deepEqual(save.pendingRun.securedItems.map((i) => i.id), ['s1', 'late1', 'boss1']);
+  const g = save.gold;
+  const s = settleRunEnd(save, run, 'return', createRng(2));
+  assert.equal(s.how, 'return');
+  assert.equal(save.gold, g + run.flux);
+  for (const id of ['s1', 'late1', 'boss1']) assert.ok(save.stash.some((i) => i.id === id), id);
+});
+
+test('secureStage: 자동 분해는 재료로, 가방이 가득이면 기획 9.5 규칙', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  run.autoSalvage = 'common';
+  dropAt(run, 0, item('c', 0, 3));
+  assert.equal(secureStage(save, run), 0);
+  assert.equal(run.bagSecured.length, 0);
+  assert.ok(save.materials.scrap > 0);
+  run.autoSalvage = 'off';
+  for (let i = 0; i < BAG_SIZE; i++) run.bagSecured.push(item('b' + i, 2, 5));
+  dropAt(run, 1, item('top', 5, 20));
+  secureStage(save, run);
+  assert.equal(run.bagSecured.length, BAG_SIZE);
+  assert.ok(run.bagSecured.some((i) => i.id === 'top'));
+});
+
+test('settleRunEnd 귀환: 남은 bagStage도 장비에 합친다', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  run.depth = 1;
+  run.bagSecured.push(item('a', 2, 3));
+  run.bagStage.push(item('b', 2, 3));
+  const s = settleRunEnd(save, run, 'return', createRng(3));
+  assert.equal(s.items.length, 2);
+  assert.ok(save.stash.some((i) => i.id === 'b'));
+});
+
+test('refreshRun: 결과 화면 장착 뒤 무기가 바뀌고 복구에서 장비가 중복되거나 사라지지 않음', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  run.depth = 2;
+  const w = item('w2', 3, 10, { slot: 'weapon', weaponType: 'cannon' });
+  run.bagStage.push(w);
+  settleDepthComplete(save, run, createRng(1));
+  assert.equal(run.player.stats.weaponType, 'rifle');
+  assert.equal(equipFromBag(save, run.bagSecured, 0).ok, true);
+  refreshRun(run, save);
+  assert.equal(run.equipped.weapon.id, 'w2');
+  assert.equal(run.player.stats.weaponType, 'cannon');
+  assert.deepEqual(save.pendingRun.securedItems.map((i) => i.id), ['start-weapon']);
+  const ids = (list) => list.map((i) => i.id);
+  const recovered = JSON.parse(JSON.stringify(save));
+  const s = recoverPendingRun(recovered);
+  assert.equal(s.how, 'return');
+  const all = ids(recovered.stash).concat(ids(recovered.overflow));
+  assert.equal(new Set(all).size, all.length);
+  assert.ok(all.includes('w2'));
+  assert.ok(all.includes('start-weapon'));
+  assert.equal(all.filter((id) => id === 'w2').length, 1);
+});
+
+test('settleRunEnd: 완주 정산 뒤 귀환이 와도 두 번 지급하지 않음', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  run.depth = 2;
+  run.bagSecured.push(item('a', 2, 3));
+  run.flux = 100;
+  const first = settleRunEnd(save, run, 'clear', createRng(3));
+  assert.equal(first.how, 'clear');
+  const snap = JSON.stringify(save);
+  const second = settleRunEnd(save, run, 'return', createRng(3));
+  assert.equal(second, first);
+  assert.equal(JSON.stringify(save), snap);
+  assert.equal(save.stash.filter((i) => i.id === 'a').length, 1);
   assert.equal(recoverPendingRun(save), null);
 });

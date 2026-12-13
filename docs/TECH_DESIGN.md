@@ -714,12 +714,14 @@ beginRun(save, mode, tier, seed, input) -> RunState      // mode는 RunMode 객�
     // createRunState, equipped 복사, autoSalvage 복사, 레벨 1, refreshPlayerStats. 효과 목록은 sim이 채움
 refreshPlayerStats(run) -> void                      // computeStats, cdMax, shatterMax, hp 비율 유지
 addToBag(run, item) -> { kept, salvaged }            // 자동 분해 설정, 가득이면 기획 9.5 규칙. 재료는 run.loot
-grantXp(run, amount) -> 오른 레벨 수                  // 레벨업 회복, refreshPlayerStats, fx LEVEL_UP
+grantXp(run, amount) -> 오른 레벨 수                  // 레벨업 회복(hp가 0 이하면 회복 없음), refreshPlayerStats, fx LEVEL_UP
 settleDepthComplete(save, run, rng) -> DepthReport
     // save.gold += 150T, run.loot를 save로 옮기고 0으로, bagStage를 bagSecured로,
     // run.mode.onDepthComplete(save, run, rng), pendingRun 갱신({ mode, tier, depth, timeSec, securedItems, gold: flux })
     // 결과를 run.lastReport에도 넣는다
-settleRunEnd(save, run, how, rng) -> RunSummary      // how: 'clear'|'return'|'abandon'|'death'
+secureStage(save, run) -> 가방에 남은 장비 수          // 완료 뒤 장비 확보. 아래 설명
+refreshRun(run, save) -> void                        // 결과 화면 장착 반영. 아래 설명
+settleRunEnd(save, run, how, rng) -> RunSummary      // how: 'clear'|'return'|'abandon'|'death'. 같은 run에 두 번째 호출은 첫 결과를 그대로 반환
 recoverPendingRun(save) -> RunSummary | null         // 부팅 때 귀환으로 처리
 RunSummary = { how, modeId, tier, depth, timeSec, kills, items, lostItems, gold, fluxConverted,
                rewardItem, unlockedTier, recordUpdated, toOverflow }
@@ -731,6 +733,10 @@ RunSummary = { how, modeId, tier, depth, timeSec, kills, items, lostItems, gold,
 - return: 확보 장비 전부(결과 화면에서만 고를 수 있으므로 `bagStage`는 비어 있다), 섬광 1:1.
 - abandon(일시정지의 원정 포기): 확보 장비만, 섬광은 `pendingRun.gold`(마지막 확보 시점)만 환전. 브라우저 닫힘과 같은 처리. 기획에 정의가 없어 정했다(확인 필요).
 - death: 확보 장비만, 섬광 0, `stats.deaths++`.
+- `secureStage`(기획 2.2의 6~7번): 깊이 완료 뒤 바닥에 남은 드롭(`run.drops` 중 active, 보스 장비 포함)을 `addToBag` 규칙으로 가방에 넣고 드롭을 비운다. 이어서 `bagStage`를 `bagSecured`로 옮기고, 그 사이 쌓인 `run.loot`를 저장에 반영하고, `pendingRun`(`securedItems`, `gold = flux`)을 다시 쓴다. 골드, 기록, 기록 보상(`settleDepthComplete`)은 COMPLETE 순간에 이미 끝났으므로 하지 않는다. 방어로 `settleRunEnd`의 return도 `bagStage`를 장비에 합친다.
+- `refreshRun`: 결과 화면에서 `equipFromBag`으로 장착을 바꾼 뒤 부른다. `equippedItems(save)`로 `run.equipped`를 다시 채우고 `refreshPlayerStats`를 부르고 `pendingRun.securedItems = bagSecured.slice()`로 맞춘다. `equipFromBag`이 빠진 옛 장비를 `bagSecured`에 넣으므로, 이렇게 맞춰야 복구 때 장비가 중복되거나 사라지지 않는다. `effects.js`는 `combat`을 거쳐 `runlogic`을 import하므로 runlogic이 `buildEffects`를 부를 수 없다. main이 `refreshRun` 다음에 `buildEffects(run.player.stats, run.effects)`를 부른다.
+- 중복 정산 방어: `settleRunEnd`는 run마다 첫 결과를 기억하고, 같은 run에 다시 부르면 저장을 바꾸지 않고 그 결과를 돌려준다. 마지막 깊이 완료 때 main이 결과 화면 진입에서 `secureStage` 다음에 바로 `settleRunEnd('clear')`를 불러도, 뒤따르는 귀환 호출이 섬광과 장비를 두 번 지급하지 않는다. `recoverPendingRun`은 정산 뒤 `pendingRun`이 null이라 아무것도 하지 않는다.
+- main 호출 순서(깊이 완료): `settleDepthComplete` -> (결과 화면 진입) `secureStage` -> 마지막 깊이면 `settleRunEnd('clear')` -> 저장. 결과 화면에서 장착을 바꿀 때마다 `equipFromBag` -> `refreshRun` -> `buildEffects` -> 저장. 마지막 깊이에서 이미 정산했다면 가방 장비는 이미 `stash`에 있으므로 `equip(save, id)`를 쓴다. 비마지막 깊이의 귀환은 `settleRunEnd('return')`.
 - 심층 낙하 출격은 `main.js`가 `stats.infiniteRuns++`, 일반 원정은 `stats.runs++`.
 - 기록과 기록 보상은 `settleDepthComplete`에서 이미 저장했으므로 종료 정산과 복구에서 다시 계산하지 않는다(기획 11.6).
 
