@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>world 확인</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #label { position: fixed; left: 8px; top: 8px; color: #fff; font: 14px monospace; pointer-events: none; text-shadow: 0 0 3px #000; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="label"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+import { createEngine } from '../src/engine.js';
+import { STAGES } from '../src/data.js';
+import { buildStageLayout, heightAt } from '../src/terrain.js';
+import { createStageScene, createHubScene } from '../src/world.js';
+
+// ?stage=0,1,2 스테이지, ?stage=hub 거점. ?yaw=도 ?pitch=도 ?still=1 이면 카메라를 고정한다.
+const params = new URLSearchParams(location.search);
+const stageParam = params.get('stage') || '0';
+const isHub = stageParam === 'hub';
+const stageIndex = isHub ? 0 : Math.max(0, Math.min(STAGES.length - 1, Number(stageParam) | 0));
+const stageDef = STAGES[stageIndex];
+const still = params.get('still') === '1';
+const startYaw = Number(params.get('yaw') || 0) * Math.PI / 180;
+const camPitch = Number(params.get('pitch') || 25) * Math.PI / 180;
+
+const errors = [];
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+
+const engine = createEngine(document.getElementById('gl'));
+const label = document.getElementById('label');
+const layout = isHub ? null : buildStageLayout(stageDef);
+
+function make() {
+  return isHub ? createHubScene() : createStageScene(stageDef, layout);
+}
+
+// 장면 만들기와 버리기를 10번 반복하고 geometries가 늘지 않는지 본다.
+const draw = () => engine.renderer.render(engine.scene, engine.camera);
+const pose = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
+function placeCamera(yaw) {
+  const cx = 0;
+  const cz = 0;
+  const ty = (isHub ? 7 : heightAt(layout, cx, cz) + 1.5);
+  const dist = isHub ? 34 : 14;
+  pose.tx = cx; pose.ty = ty; pose.tz = cz;
+  pose.x = cx + Math.sin(yaw) * Math.cos(camPitch) * dist;
+  pose.y = ty + Math.sin(camPitch) * dist + (isHub ? 4 : 2);
+  pose.z = cz + Math.cos(yaw) * Math.cos(camPitch) * dist;
+  engine.applyCameraPose(pose);
+}
+
+let current = make();
+engine.setScene(current.scene);
+placeCamera(startYaw);
+draw();
+const geoFirst = engine.info().geometries;
+const probe = [];
+for (let i = 0; i < 10; i++) {
+  const next = make();
+  engine.setScene(next.scene);
+  draw();
+  current.dispose();
+  current = next;
+  probe.push(engine.info().geometries);
+}
+const geoAfterLoop = engine.info().geometries;
+
+let frames = 0;
+let t = 0;
+let ready = false;
+engine.start((dt) => {
+  frames += 1;
+  t += dt;
+  if (current.update) current.update(dt);
+  placeCamera(still ? startYaw : startYaw + t * 0.25);
+  ready = true;
+  label.textContent = (isHub ? '거점' : stageDef.name) + ' geo ' + geoAfterLoop;
+});
+
+window.__fp = {
+  report() {
+    const i = engine.info();
+    return {
+      frames, simTime: 0, calls: i.calls, depth: 0, geometries: i.geometries, textures: i.textures,
+      triangles: i.triangles, stage: isHub ? 'hub' : stageDef.id, ready,
+      geoFirst, geoAfterLoop, geoEqual: geoFirst === geoAfterLoop, geoProbe: probe.slice(),
+      errors: errors.slice(),
+    };
+  },
+};
+</script>
+</body>
+</html>
