@@ -195,14 +195,19 @@ function buildTerrainGeo(stageDef, layout) {
   const half = (n * cell) / 2;
   const h = layout.heights;
   const rng = createRng(stageDef.seed + 17);
-  const position = new Float32Array(stride * stride * 3);
-  const color = new Float32Array(stride * stride * 3);
+  // 아치(기둥 2개와 가로대)는 지형 정점 뒤에 이어 붙여 그린다. 그리기 호출을 늘리지 않는다.
+  const arches = layout.arches === undefined ? [] : layout.arches;
+  const baseV = stride * stride;
+  const archV = arches.length * 3 * 8;
+  const position = new Float32Array((baseV + archV) * 3);
+  const color = new Float32Array((baseV + archV) * 3);
   const mood = MOODS[stageDef.id] || MOOD_FALLBACK;
   colA.set(mood.ground[0]);
   colB.set(mood.ground[1]);
   const fogCol = new THREE.Color(mood.horizon);
   const dust = new THREE.Color(mood.dust);
   const ring = new THREE.Color(0x4df0d8);
+  const cliffCol = new THREE.Color(mood.ground[1]).multiplyScalar(0.42);
   const maxH = stageDef.maxHeight || 1;
   for (let iz = 0; iz <= n; iz++) {
     for (let ix = 0; ix <= n; ix++) {
@@ -213,18 +218,32 @@ function buildTerrainGeo(stageDef, layout) {
       position[i * 3] = x;
       position[i * 3 + 1] = y;
       position[i * 3 + 2] = z;
-      // 경사가 가파르면 어두운 색, 평평하면 밝은 색, 거기에 정점마다 흩뿌린 잡음
-      let steep = 0;
-      if (ix > 0) steep = Math.max(steep, Math.abs(h[i] - h[i - 1]));
-      if (ix < n) steep = Math.max(steep, Math.abs(h[i] - h[i + 1]));
-      if (iz > 0) steep = Math.max(steep, Math.abs(h[i] - h[i - stride]));
-      if (iz < n) steep = Math.max(steep, Math.abs(h[i] - h[i + stride]));
-      const s = clamp(steep / cell / 0.55, 0, 1);
+      // 이웃과의 높이 차로 오르막 경사와 내리막 경사를 따로 잰다
+      let rise = 0;
+      let drop = 0;
+      if (ix > 0) { const d = h[i - 1] - y; if (d > rise) rise = d; else if (-d > drop) drop = -d; }
+      if (ix < n) { const d = h[i + 1] - y; if (d > rise) rise = d; else if (-d > drop) drop = -d; }
+      if (iz > 0) { const d = h[i - stride] - y; if (d > rise) rise = d; else if (-d > drop) drop = -d; }
+      if (iz < n) { const d = h[i + stride] - y; if (d > rise) rise = d; else if (-d > drop) drop = -d; }
+      const slopeUp = rise / cell;
+      const slopeDown = drop / cell;
+      const s = clamp(Math.max(slopeUp, slopeDown) / 0.55, 0, 1);
+      // 절벽 면: 걷는 경사(0.7)를 넘으면 어둡게, 1.2에서 가장 어둡게
+      const cliff = clamp((Math.max(slopeUp, slopeDown) - 0.7) / 0.5, 0, 1);
+      const rim = slopeDown >= 0.7 && slopeUp < 0.7;   // 고원 윗면 가장자리
+      const foot = slopeUp >= 0.7 && slopeDown < 0.7;  // 절벽 밑
+      const zone = layout.zone === undefined ? 0 : layout.zone[i];
       const patch = Math.sin(x * 0.11 + 1.3) * Math.sin(z * 0.09 - 0.7) * 0.5 + 0.5; // 큰 얼룩
-      const t = clamp(s * 0.85 + rng.next() * 0.18 + patch * 0.56 - 0.22 + (1 - y / maxH) * 0.14, 0, 1);
+      const t = clamp(Math.min(s, 0.5) * 0.85 + rng.next() * 0.18 + patch * 0.56 - 0.22 + (1 - y / maxH) * 0.14, 0, 1);
       tmpCol.copy(colA).lerp(colB, t);
       const seam = Math.sin(y * 1.7 + x * 0.13 + Math.sin(z * 0.11)) * 0.5 + 0.5;
       tmpCol.lerp(dust, seam * seam * 0.27 * (1 - s * 0.6));
+      // 단이 높을수록 밝다. 절벽 면은 어둡고, 고원 가장자리는 한 줄 밝게 떠서 단이 읽힌다
+      tmpCol.multiplyScalar(0.8 + 0.5 * clamp(y / maxH, 0, 1));
+      if (cliff > 0) tmpCol.lerp(cliffCol, cliff * (rim ? 0.3 : foot ? 0.9 : 1));
+      if (rim) tmpCol.multiplyScalar(1.2);
+      if (zone === 3) { tmpCol.lerp(dust, 0.4); tmpCol.multiplyScalar(1.15); }   // 경사로: 지면보다 밝은 띠
+      else if (zone === 4 && rim) tmpCol.lerp(ring, 0.5);                          // 징검 단 윗면 테두리: 가는 발광 선
       const edge = Math.abs(x) > PLAY_HALF || Math.abs(z) > PLAY_HALF;
       if (edge) tmpCol.multiplyScalar(0.7);
       if (layout.craterRadius > 0 && !edge) {
@@ -240,7 +259,7 @@ function buildTerrainGeo(stageDef, layout) {
       color[i * 3 + 2] = tmpCol.b;
     }
   }
-  const index = new Uint16Array(n * n * 6);
+  const index = new Uint16Array(n * n * 6 + arches.length * 3 * 36);
   let o = 0;
   for (let iz = 0; iz < n; iz++) {
     for (let ix = 0; ix < n; ix++) {
@@ -257,12 +276,88 @@ function buildTerrainGeo(stageDef, layout) {
       }
     }
   }
+  // 아치: 기둥 폭 1.6 m(충돌 반지름 0.8), 가로대는 밑면 높이 5.5 m. 가로대 높이는 점프 정점의 머리 높이보다 높다.
+  const stone = new THREE.Color(mood.dust).multiplyScalar(0.75);
+  const lintel = new THREE.Color(mood.dust).multiplyScalar(1.1);
+  let v = baseV;
+  for (let k = 0; k < arches.length; k++) {
+    const a = arches[k];
+    const dx = Math.cos(a.ang);
+    const dz = Math.sin(a.ang);
+    const px = -dz;
+    const pz = dx;
+    const gy = heightAt(layout, a.x, a.z);
+    const clear = 5.5;
+    for (let side = -1; side <= 1; side += 2) {
+      const bx = a.x + px * a.span * side;
+      const bz = a.z + pz * a.span * side;
+      const by = heightAt(layout, bx, bz) - 0.6;
+      const top = gy + clear + 1;
+      v = addBox(position, color, index, v, o, bx, (by + top) / 2, bz, dx, dz, 0.8, (top - by) / 2, 0.8, stone);
+      o += 36;
+    }
+    v = addBox(position, color, index, v, o, a.x, gy + clear + 0.5, a.z, dx, dz, a.span + 0.8, 0.5, 0.8, lintel);
+    o += 36;
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.computeVertexNormals();
   return geo;
+}
+
+// 상자 하나를 정점 8개와 삼각형 12개로 이어 붙인다. 폭은 방향(dx, dz)에 수직, 깊이는 방향 쪽이다.
+// 면이 바깥을 보도록 삼각형마다 감는 방향을 확인한다. 다음 정점 번호를 돌려준다.
+const BOX_FACES = [
+  [0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3],
+];
+function addBox(position, color, index, v0, o0, cx, cy, cz, dx, dz, hw, hh, hd, col) {
+  const px = -dz;
+  const pz = dx;
+  for (let c = 0; c < 8; c++) {
+    const sx = (c & 1) ? 1 : -1;
+    const sy = (c & 2) ? 1 : -1;
+    const sz = (c & 4) ? 1 : -1;
+    const i = (v0 + c) * 3;
+    position[i] = cx + px * hw * sx + dx * hd * sz;
+    position[i + 1] = cy + hh * sy;
+    position[i + 2] = cz + pz * hw * sx + dz * hd * sz;
+    color[i] = col.r; color[i + 1] = col.g; color[i + 2] = col.b;
+  }
+  let o = o0;
+  for (let f = 0; f < 6; f++) {
+    const q = BOX_FACES[f];
+    const a = (v0 + q[0]) * 3;
+    const b = (v0 + q[1]) * 3;
+    const c = (v0 + q[2]) * 3;
+    // 면 법선(삼각형 a, b, c)이 상자 중심에서 면 중심으로 향하는 쪽인지 본다
+    const ux = position[b] - position[a];
+    const uy = position[b + 1] - position[a + 1];
+    const uz = position[b + 2] - position[a + 2];
+    const wx = position[c] - position[a];
+    const wy = position[c + 1] - position[a + 1];
+    const wz = position[c + 2] - position[a + 2];
+    const nx = uy * wz - uz * wy;
+    const ny = uz * wx - ux * wz;
+    const nz = ux * wy - uy * wx;
+    const mx = position[a] - cx;
+    const my = position[a + 1] - cy;
+    const mz = position[a + 2] - cz;
+    const out = nx * mx + ny * my + nz * mz >= 0;
+    const i0 = v0 + q[0];
+    const i1 = v0 + q[1];
+    const i2 = v0 + q[2];
+    const i3 = v0 + q[3];
+    if (out) {
+      index[o++] = i0; index[o++] = i1; index[o++] = i2;
+      index[o++] = i0; index[o++] = i2; index[o++] = i3;
+    } else {
+      index[o++] = i0; index[o++] = i2; index[o++] = i1;
+      index[o++] = i0; index[o++] = i3; index[o++] = i2;
+    }
+  }
+  return v0 + 8;
 }
 
 function buildWallGeo(mood) {
