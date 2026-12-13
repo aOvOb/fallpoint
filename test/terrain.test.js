@@ -26,7 +26,7 @@ test('배치 규격과 높이 범위', () => {
     for (let iz = 0; iz <= 64; iz++) {
       for (let ix = 0; ix <= 64; ix++) {
         const h = L.heights[iz * 65 + ix];
-        assert.ok(h >= 0 && h <= Math.max(STAGES[i].maxHeight, 12), `h=${h}`);
+        assert.ok(h >= 0 && h <= Math.max(STAGES[i].maxHeight + 6, 12), `h=${h}`);
         if (Math.abs(-80 + ix * 2.5) <= PLAY_HALF && Math.abs(-80 + iz * 2.5) <= PLAY_HALF) {
           assert.ok(h <= STAGES[i].maxHeight + 1e-6);
           if (h > max) max = h;
@@ -37,11 +37,14 @@ test('배치 규격과 높이 범위', () => {
   }
 });
 
-test('가장자리는 높이 12의 벽', () => {
-  for (const L of layouts) {
-    assert.equal(heightAt(L, 78, 0), 12);
-    assert.equal(heightAt(L, 0, -80), 12);
-    assert.equal(heightAt(L, -200, 200), 12);
+test('가장자리 벽은 max(12, maxHeight + 6)', () => {
+  for (let i = 0; i < STAGES.length; i++) {
+    const L = layouts[i];
+    const wall = Math.max(12, STAGES[i].maxHeight + 6);
+    assert.equal(heightAt(L, 78, 0), wall);
+    assert.equal(heightAt(L, 0, -80), wall);
+    assert.equal(heightAt(L, -200, 200), wall);
+    assert.ok(wall > STAGES[i].maxHeight);
   }
 });
 
@@ -130,4 +133,13 @@ test('segmentBlocked: 지형과 원기둥', () => {
   assert.equal(segmentBlocked(flat, 0, -1, 0, 5, -1, 0), true);
   assert.equal(segmentBlocked(flat, 0, 1, 0, 20, 1, 0), true);
   assert.equal(segmentBlocked(flat, 0, 1, 5, 20, 1, 5), false);
+});
+
+test('비컨 보정: 시작 지점이 60 m 밖 비컨을 가진다, 모든 시드에서', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const def = { ...STAGES[0], seed, fixedBeacon: false };
+    const L = buildStageLayout(def);
+    assert.equal(L.beacons.length, 6);
+    for (const s of L.starts) assert.ok(L.beacons.some((b) => dist(s, b) >= 60), `seed ${seed}`);
+  }
 });

@@ -7,7 +7,8 @@ const RES = 64;
 const CELL = 2.5;
 const ORIGIN = -(RES * CELL) / 2; // -80
 const STRIDE = RES + 1;
-const WALL_HEIGHT = 12;
+const WALL_MIN = 12;
+const WALL_EXTRA = 6; // 벽은 지형 최고 높이보다 이만큼 더 높다
 const TERRACE_STEP = 3.5;
 const CRATER_RADIUS = 40;
 const CRATER_BLEND = 8;
@@ -71,13 +72,14 @@ function buildHeights(def, rng) {
   }
   const span = hi - lo || 1;
   const max = def.maxHeight;
+  const wall = Math.max(WALL_MIN, max + WALL_EXTRA);
   for (let iz = 0; iz <= RES; iz++) {
     for (let ix = 0; ix <= RES; ix++) {
       const i = iz * STRIDE + ix;
       const x = ORIGIN + ix * CELL;
       const z = ORIGIN + iz * CELL;
       if (Math.abs(x) > PLAY_HALF || Math.abs(z) > PLAY_HALF) {
-        heights[i] = WALL_HEIGHT;
+        heights[i] = wall;
         continue;
       }
       const t = (raw[i] - lo) / span; // 0..1
@@ -158,17 +160,31 @@ function buildBeacons(def, starts, rng, center) {
     const r = rng.range(48, 58);
     out.push({ x: Math.cos(ang) * r, z: Math.sin(ang) * r });
   }
-  // 모든 시작 지점에서 60 m 이상 떨어진 비컨이 하나 이상 있어야 한다. 없으면 가장 먼 비컨을 반대편으로 옮긴다.
+  // 모든 시작 지점에서 60 m 이상 떨어진 비컨이 하나 이상 있어야 한다.
+  // 없으면 그 시작 지점에서 가장 가까운 비컨을 반대편으로 옮긴다.
+  const far2 = BEACON_FAR * BEACON_FAR;
   for (let s = 0; s < starts.length; s++) {
+    const st = starts[s];
     let ok = false;
+    let near = 0;
+    let nearD = Infinity;
     for (let b = 0; b < out.length; b++) {
-      if (dist2XZ(starts[s].x, starts[s].z, out[b].x, out[b].z) >= BEACON_FAR * BEACON_FAR) ok = true;
+      const d = dist2XZ(st.x, st.z, out[b].x, out[b].z);
+      if (d >= far2) ok = true;
+      if (d < nearD) { nearD = d; near = b; }
     }
     if (!ok) {
-      const st = starts[s];
       const len = Math.hypot(st.x, st.z) || 1;
-      out[s] = { x: (-st.x / len) * 55, z: (-st.z / len) * 55 };
+      out[near] = { x: (-st.x / len) * 55, z: (-st.z / len) * 55 };
     }
+  }
+  // 옮긴 뒤에도 모든 시작 지점이 조건을 만족하는지 다시 검사한다.
+  for (let s = 0; s < starts.length; s++) {
+    let ok = false;
+    for (let b = 0; b < out.length && !ok; b++) {
+      if (dist2XZ(starts[s].x, starts[s].z, out[b].x, out[b].z) >= far2) ok = true;
+    }
+    if (!ok) throw new Error('비컨 배치 실패: 시작 지점 ' + s + '에서 ' + BEACON_FAR + ' m 밖 비컨이 없다');
   }
   return out;
 }
