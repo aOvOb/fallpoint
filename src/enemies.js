@@ -331,7 +331,9 @@ function stepShell(run, e, def, dt, d, ux, uz) {
     }
   } else if (e.ai === SHELL_CHARGE) {
     // 벽(오르막 가파른 면)에 닿으면 돌진을 끝낸다
+    dropOk = true; // 돌진 중에는 가장자리에서 멈추지 않고 떨어진다(지형 설계 3.2)
     const hitWall = stepBody(run, e, dt);
+    dropOk = false;
     e.aiT -= dt;
     if (hitWall) e.aiT = 0;
     if (e.burstLeft === 0) {
