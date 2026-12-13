@@ -17,6 +17,7 @@ const OB_CAP = 8;
 const OB_PAD = 2;               // 단추 둘레 여백(px)
 const DMG_LIFE = 800;           // 피해 숫자 수명(ms)
 const DMG_RISE = 46;            // 피해 숫자가 떠오르는 높이(px)
+const READY_MS = 900;           // 대기가 끝났을 때 단추가 반짝이는 시간
 const TAG_MS = 2000;
 const TAG_MS_TOP = 3000;        // 전설과 세트
 const TOAST_MS = 1600;
@@ -77,7 +78,8 @@ const CSS = `
 .fp-hud.fp-land .fp-hud-lvup{top:28%}
 .fp-hud.fp-land .fp-hud-tags{top:42%}
 .fp-in-btn.fp-unaff{opacity:.55;color:#ff9a9a}
-.fp-cd{position:absolute;inset:0;border-radius:inherit;pointer-events:none;display:flex;align-items:center;justify-content:center;font:700 18px/1 system-ui,sans-serif;background:conic-gradient(transparent 0 var(--fp-p,0deg),rgba(0,0,0,.62) var(--fp-p,0deg) 360deg)}
+.fp-cd{position:absolute;inset:0;z-index:2;border-radius:inherit;pointer-events:none;display:flex;align-items:center;justify-content:center;font:800 26px/1 system-ui,sans-serif;text-shadow:0 0 4px #000,0 1px 3px #000;background:conic-gradient(transparent 0 var(--fp-p,0deg),rgba(0,0,0,.72) var(--fp-p,0deg) 360deg)}
+.fp-chg{position:absolute;left:-4px;top:-4px;z-index:3;min-width:22px;height:22px;box-sizing:border-box;padding:0 5px;border-radius:11px;background:#ffb347;color:#1a1206;border:2px solid #fff;font:800 13px/18px system-ui,sans-serif;text-align:center;text-shadow:none;pointer-events:none}
 `;
 
 // 비컨 안내 글. 값이 바뀔 때만 쓰므로 한 번 만들어 둔다.
@@ -280,13 +282,21 @@ export function createHud(root, inputCtl, engine) {
   const cdOverlay = new Array(CD_BUTTONS.length);
   const cdLast = new Array(CD_BUTTONS.length);
   const cdCount = new Array(CD_BUTTONS.length);
+  const cdBtn = new Array(CD_BUTTONS.length);
+  const cdReadyEnd = new Array(CD_BUTTONS.length);
   for (let i = 0; i < CD_BUTTONS.length; i++) {
     const ov = el('div', 'fp-cd', '');
     ov.hidden = true;
     const btn = inputCtl && inputCtl.buttons ? inputCtl.buttons[CD_BUTTONS[i][0]] : null;
     if (btn) btn.appendChild(ov);
-    cdOverlay[i] = ov; cdLast[i] = -1; cdCount[i] = -1;
+    cdOverlay[i] = ov; cdLast[i] = -1; cdCount[i] = -1; cdBtn[i] = btn; cdReadyEnd[i] = 0;
   }
+  // 파쇄탄 충전 수(L7 이중 약실처럼 최대 충전이 2 이상일 때만 보인다)
+  const chgBadge = el('div', 'fp-chg', '');
+  chgBadge.hidden = true;
+  if (cdBtn[0]) cdBtn[0].appendChild(chgBadge);
+  let lastChg = -1;
+  let lastChgMax = -1;
 
   root.appendChild(wrap);
 
@@ -374,6 +384,18 @@ export function createHud(root, inputCtl, engine) {
       cdCount[i] = secs;
       cdOverlay[i].textContent = secs > 0 ? String(secs) : '';
     }
+  }
+  function writeChg(n, max) {
+    chgBadge.hidden = max <= 1;
+    chgBadge.textContent = String(n);
+  }
+  function setCool(i, on) {
+    if (cdBtn[i]) cdBtn[i].classList.toggle('fp-cool', on);
+  }
+  function setReady(i, on) {
+    if (!cdBtn[i]) return;
+    if (on) { cdBtn[i].classList.remove('fp-ready'); void cdBtn[i].offsetWidth; } // 애니메이션을 처음부터 다시 돌린다
+    cdBtn[i].classList.toggle('fp-ready', on);
   }
   function writePrompt(label, cost) {
     inputCtl.buttons.interact.firstChild.textContent = promptText(label, cost);
@@ -638,20 +660,28 @@ export function createHud(root, inputCtl, engine) {
     }
   }
 
-  function updateCooldowns(p) {
+  function updateCooldowns(p, now) {
+    if (p.shatterCharges !== lastChg || p.shatterMax !== lastChgMax) { lastChg = p.shatterCharges; lastChgMax = p.shatterMax; writeChg(lastChg, lastChgMax); }
     for (let i = 0; i < CD_BUTTONS.length; i++) {
       const key = CD_BUTTONS[i][1];
-      const cd = p.cd[key];
+      let cd = p.cd[key];
       const mx = p.cdMax[key];
+      if (i === 0 && p.shatterCharges > 0) cd = 0; // 충전이 남아 있으면 쓸 수 있다
+      if (cdReadyEnd[i] !== 0 && now >= cdReadyEnd[i]) { cdReadyEnd[i] = 0; setReady(i, false); }
       if (cd <= 0 || mx <= 0) {
-        if (cdLast[i] !== -1) { cdLast[i] = -1; cdCount[i] = -1; cdOverlay[i].hidden = true; }
+        if (cdLast[i] !== -1) {
+          cdLast[i] = -1; cdCount[i] = -1; cdOverlay[i].hidden = true;
+          setCool(i, false);
+          cdReadyEnd[i] = now + READY_MS;
+          setReady(i, true);
+        }
         continue;
       }
       let frac = 1 - cd / mx;
       if (frac < 0) frac = 0;
       const deg = Math.round(frac * 100) * 3.6;
       const secs = Math.ceil(cd);
-      if (cdLast[i] === -1) cdOverlay[i].hidden = false;
+      if (cdLast[i] === -1) { cdOverlay[i].hidden = false; setCool(i, true); cdReadyEnd[i] = 0; setReady(i, false); }
       if (cdLast[i] !== deg || cdCount[i] !== secs) { cdLast[i] = deg; writeCd(i, deg, secs); }
     }
   }
@@ -740,7 +770,7 @@ export function createHud(root, inputCtl, engine) {
       }
     }
 
-    updateCooldowns(p);
+    updateCooldowns(p, now);
     updateMarkers(run);
     updateDamageNumbers(now);
 

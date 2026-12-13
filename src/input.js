@@ -20,6 +20,17 @@ const CSS = `
 .fp-in-knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.55);pointer-events:none}
 .fp-in-btn{position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(30,34,44,.55);color:#fff;font:600 13px/1 system-ui,sans-serif;pointer-events:auto;touch-action:none;padding:0;z-index:2}
 .fp-in-btn.fp-down{background:rgba(255,200,90,.6)}
+.fp-in-btn.fp-skill{flex-direction:column;gap:2px}
+.fp-ic{display:block;width:calc(var(--fp-k,1)*26px);height:calc(var(--fp-k,1)*26px);pointer-events:none}
+.fp-in-a .fp-ic{width:calc(var(--fp-k,1)*32px);height:calc(var(--fp-k,1)*32px)}
+.fp-ic svg{display:block;width:100%;height:100%}
+.fp-nm{font:700 10px/1 system-ui,sans-serif;white-space:nowrap;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.9)}
+.fp-key{display:none;position:absolute;left:50%;top:-11px;transform:translateX(-50%);z-index:3;min-width:16px;padding:2px 4px;box-sizing:border-box;border-radius:6px;background:rgba(0,0,0,.75);border:1px solid rgba(255,255,255,.6);font:700 10px/1.1 system-ui,sans-serif;text-align:center;pointer-events:none}
+@media (hover:hover) and (pointer:fine){.fp-in .fp-key{display:block}}
+.fp-in-btn.fp-cool{border-color:rgba(255,255,255,.25)}
+.fp-in-btn.fp-ready{border-color:#ffe08a;animation:fp-ready .45s ease-out 2}
+@keyframes fp-ready{0%{box-shadow:0 0 0 0 rgba(255,224,138,.95)}100%{box-shadow:0 0 0 16px rgba(255,224,138,0)}}
+@media (prefers-reduced-motion:reduce){.fp-in-btn.fp-ready{animation:none;box-shadow:0 0 0 4px rgba(255,224,138,.8)}}
 .fp-in-a{width:${K(76)};height:${K(76)};right:${R(16)};bottom:${B(24)}}
 .fp-in-b{width:${K(64)};height:${K(64)};right:${R(22)};bottom:${B(112)}}
 .fp-in-dash{width:${K(64)};height:${K(64)};right:${R(92)};bottom:${B(106)}}
@@ -29,7 +40,20 @@ const CSS = `
 .fp-in-pause{width:48px;height:48px;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top))}
 `;
 
-const LABELS = { skillA: 'A', skillB: 'B', dash: '대시', jump: '점프', interact: '상호작용', pause: 'II' };
+// 스킬과 이동 단추의 아이콘(인라인 SVG), 이름, 데스크톱 키 표시
+const ICON_ATTR = 'viewBox="0 0 24 24" aria-hidden="true"';
+const ICONS = {
+  // 폭발하는 탄: 불꽃 별 위에 탄 알맹이
+  skillA: '<svg ' + ICON_ATTR + '><path d="M12 1l2 5.5L19.5 4 17 9.5 23 12l-6 2.5 2.5 5.5-5.5-2.5L12 23l-2-5.5L4.5 20 7 14.5 1 12l6-2.5L4.5 4 10 6.5z" fill="#ff8a3d"/><circle cx="12" cy="12" r="4.6" fill="#ffe08a"/><circle cx="12" cy="12" r="2" fill="#fff"/></svg>',
+  // 내려꽂히는 빛기둥: 기둥, 끝 화살촉, 바닥 고리
+  skillB: '<svg ' + ICON_ATTR + '><rect x="9.2" y="0.5" width="5.6" height="14" rx="1.5" fill="#8fe8ff"/><rect x="11" y="0.5" width="2" height="14" fill="#fff"/><path d="M5.5 13.5L12 20.5l6.5-7z" fill="#8fe8ff"/><ellipse cx="12" cy="21.8" rx="9.5" ry="1.8" fill="none" stroke="#8fe8ff" stroke-width="1.4"/></svg>',
+  dash: '<svg ' + ICON_ATTR + '><path d="M3.5 5l8 7-8 7M12.5 5l8 7-8 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  jump: '<svg ' + ICON_ATTR + '><path d="M12 21V5M5 11.5L12 4.5l7 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+const NAMES = { skillA: '파쇄탄', skillB: '궤도 낙하', dash: '대시', jump: '점프' };
+const KEYS = { skillA: 'Q', skillB: 'E', dash: 'Shift', jump: 'Space' };
+
+const LABELS = { interact: '상호작용', pause: 'II' };
 const CLASSES = { skillA: 'fp-in-a', skillB: 'fp-in-b', dash: 'fp-in-dash', jump: 'fp-in-jump', interact: 'fp-in-interact', pause: 'fp-in-pause' };
 const BUTTON_NAMES = ['skillA', 'skillB', 'dash', 'jump', 'interact', 'pause'];
 
@@ -50,7 +74,15 @@ export function createInput(root, input, canvas) {
   const buttons = {};
   for (let i = 0; i < BUTTON_NAMES.length; i++) {
     const name = BUTTON_NAMES[i];
-    const b = el('button', 'fp-in-btn ' + CLASSES[name], LABELS[name]);
+    const b = el('button', 'fp-in-btn ' + CLASSES[name] + (ICONS[name] ? ' fp-skill' : ''), ICONS[name] ? '' : LABELS[name]);
+    if (ICONS[name]) {
+      const ic = el('span', 'fp-ic');
+      ic.innerHTML = ICONS[name]; // 위 상수의 고정 SVG만 넣는다
+      b.appendChild(ic);
+      b.appendChild(el('span', 'fp-nm', NAMES[name]));
+      b.appendChild(el('span', 'fp-key', KEYS[name]));
+      b.setAttribute('aria-label', NAMES[name]);
+    }
     b.type = 'button';
     b.dataset.tap = name;
     buttons[name] = b;
