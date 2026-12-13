@@ -102,7 +102,7 @@ const infinite = Object.freeze({
   unlocksTier: false,
   canEnter(save, tier) { return tier >= 1 && tier <= save.clearedTier; },
   stageIndexFor(depth) { return INF_STAGE_CYCLE[(depth - 1) % INF_STAGE_CYCLE.length]; },
-  terrainVariantFor(depth) { return Math.floor((depth - 1) / 3); },
+  terrainVariantFor(depth) { return Math.floor((depth - 1) / INF_STAGE_CYCLE.length); },
   isFinalDepth() { return false; },
   depthQBonus: infDepthQ,
   eliteCap() { return INF_ELITE_CAP; },
