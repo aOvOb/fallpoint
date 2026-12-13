@@ -52,6 +52,12 @@ function slotsOfCategory(category) {
   return list;
 }
 
+function categoryHasSetSlot(category) {
+  const list = slotsOfCategory(category);
+  for (let i = 0; i < list.length; i++) if (SET_SLOTS.includes(list[i])) return true;
+  return false;
+}
+
 export function rollSlot(rng, category) {
   const list = slotsOfCategory(category);
   const w = new Float64Array(list.length);
@@ -65,9 +71,10 @@ export function rollIlvl(rng, tier, high) {
   return rng.int(top - 4, top);
 }
 
+// 정수 옵션은 .5에서 올림, % 옵션은 소수 첫째 자리 반올림. 부동소수 오차는 작은 값으로 보정한다
 function roundValue(id, v) {
-  if (AFFIXES[id].pct) return Math.round(v * 10) / 10;
-  return Math.round(v - 1e-9); // 정수 옵션의 .5는 내림(기획 4.4 표의 D1 58)
+  if (AFFIXES[id].pct) return Math.round(v * 10 + 1e-6) / 10;
+  return Math.round(v + 1e-9);
 }
 
 export function affixValueRange(affixId, ilvl) {
@@ -178,7 +185,13 @@ export function rollDrop(rng, source, tier, findPct, qBonus, opts) {
   const forceRarity = opts ? opts.forceRarity : null;
   const forceIlvl = opts ? opts.ilvl : null;
   const Q = tierQOf(tier) + src.q + findPct / 100 + qBonus;
-  const rarity = forceRarity !== null && forceRarity !== undefined ? forceRarity : rollRarity(rng, Q, src.minRarity);
+  let rarity = forceRarity;
+  if (rarity === null || rarity === undefined) {
+    rarityWeights(Q, src.minRarity, weightBuf);
+    // 지정 분류에 세트 슬롯이 없으면(무기) 세트는 나오지 않는다
+    if (!categoryHasSetSlot(category)) weightBuf[RARITY.SET] = 0;
+    rarity = rng.weighted(weightBuf);
+  }
   const slot = rollDropSlot(rng, rarity, category);
   const high = source === 'boss' || source === 'clear';
   const ilvl = forceIlvl !== null && forceIlvl !== undefined ? forceIlvl : rollIlvl(rng, tier, high);

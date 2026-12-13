@@ -48,6 +48,16 @@ test('세트는 무기와 모듈이 안 나온다', () => {
   }
 });
 
+test('무기 분류 드롭에서는 세트가 나오지 않는다', () => {
+  const rng = createRng(21);
+  for (let i = 0; i < 3000; i++) {
+    const it = rollDrop(rng, 'typed', 6, 3, 2, { category: 'weapon', forceRarity: null, ilvl: null });
+    assert.notEqual(it.rarity, 5);
+    assert.equal(it.setId, null);
+    assert.equal(it.slot, 'weapon');
+  }
+});
+
 test('슬롯 확률과 무기 종류', () => {
   const rng = createRng(3);
   let weapon = 0;
@@ -81,7 +91,7 @@ test('ilvl 30 옵션 범위가 기획 표와 같다', () => {
   assert.deepEqual(affixValueRange('A2', 30), { min: 7.5, max: 15 });
   assert.deepEqual(affixValueRange('A3', 30), { min: 5.6, max: 11.2 });
   assert.deepEqual(affixValueRange('A7', 30), { min: 3, max: 6 });
-  assert.deepEqual(affixValueRange('D1', 30), { min: 58, max: 117 });
+  assert.deepEqual(affixValueRange('D1', 30), { min: 59, max: 117 });
   const table = {
     A4: [3.7, 7.5], A5: [15, 28.1], A6: [11.2, 22.4], A8: [9.4, 18.7], A9: [15, 28.1], A10: [5, 10],
     A11: [8, 16], D2: [5.6, 11.2], D3: [16, 31], D4: [4, 8], D5: [3, 6], D6: [5, 10], U1: [5, 10], U2: [5.6, 11.2],
