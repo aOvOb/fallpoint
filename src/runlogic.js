@@ -189,6 +189,19 @@ export function grantXp(run, amount) {
   return gained;
 }
 
+// 이미 저장에 옮겼지만 정산 요약의 골드에 더해야 하는 값(깊이 완료나 확보 때 0으로 되돌린다)
+const bankedGold = new WeakMap();
+
+// 잔해 골드와 자동 분해 재료는 얻는 즉시 저장 객체에 옮긴다(기획 9.5: 사망해도 남는다).
+// 옮겼으면 참. 호출한 쪽이 저장 파일에 쓴다. 정산 때 moveLoot는 남은 값만 옮기므로 중복 지급은 없다.
+export function flushLoot(save, run) {
+  const loot = run.loot;
+  if (loot.gold === 0 && loot.scrap === 0 && loot.dust === 0 && loot.shard === 0 && loot.glow === 0) return false;
+  bankedGold.set(run, (bankedGold.get(run) || 0) + loot.gold);
+  moveLoot(save, run);
+  return true;
+}
+
 function moveLoot(save, run) {
   const loot = run.loot;
   const m = save.materials;
@@ -229,6 +242,7 @@ function secureBag(run) {
 export function settleDepthComplete(save, run, rng) {
   save.gold += STAGE_CLEAR_GOLD * run.tier;
   moveLoot(save, run);
+  bankedGold.delete(run);
   secureBag(run);
   const report = run.mode.onDepthComplete(save, run, rng);
   writePendingRun(save, run, run.mode.isFinalDepth(run.depth));
@@ -254,6 +268,7 @@ export function secureStage(save, run) {
   }
   secureBag(run);
   moveLoot(save, run);
+  bankedGold.delete(run);
   writePendingRun(save, run, !!(save.pendingRun && save.pendingRun.final));
   return kept;
 }
@@ -309,7 +324,8 @@ export function settleRunEnd(save, run, how, rng) {
   if (kind === 'clear' && !mode.isFinalDepth(run.depth)) kind = 'return';
   const ended = kind === 'clear' || kind === 'return';
 
-  let gold = moveLoot(save, run);
+  let gold = moveLoot(save, run) + (bankedGold.get(run) || 0);
+  bankedGold.delete(run);
   let fluxConverted = 0;
   if (ended) fluxConverted = run.flux;
   else if (kind === 'abandon') fluxConverted = save.pendingRun ? save.pendingRun.gold : 0;

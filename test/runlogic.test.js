@@ -8,7 +8,7 @@ import { BAG_SIZE, STASH_SIZE, LEVEL_CAP } from '../src/constants.js';
 import {
   threatValue, threatLabel, targetEnemyCount, eliteChance, tierHpMult, tierDmgMult, tierQ,
   enemyHpScale, enemyDmgScale, beginRun, refreshPlayerStats, addToBag, grantXp,
-  settleDepthComplete, settleRunEnd, recoverPendingRun, secureStage, refreshRun,
+  settleDepthComplete, settleRunEnd, recoverPendingRun, secureStage, refreshRun, flushLoot,
 } from '../src/runlogic.js';
 
 const near = (a, b, e = 0.005) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
@@ -462,4 +462,34 @@ test('recoverPendingRun: final이 아니거나 mode를 못 받으면 귀환 처�
   b.pendingRun = { mode: 'fakeA', tier: 1, depth: 2, timeSec: 1, gold: 5, final: true, securedItems: [] };
   assert.equal(recoverPendingRun(b, createRng(1), null).how, 'return');
   assert.equal(b.unlockedTier, 1);
+});
+
+test('flushLoot: 즉시 저장에 옮기고 사망 정산에서 중복 지급하지 않으며 요약 골드에 포함', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  assert.equal(flushLoot(save, run), false);
+  run.loot.gold = 30; run.loot.scrap = 4;
+  assert.equal(flushLoot(save, run), true);
+  assert.equal(save.gold, 30);
+  assert.equal(save.materials.scrap, 4);
+  assert.equal(run.loot.gold, 0);
+  run.loot.gold = 5;
+  flushLoot(save, run);
+  run.depth = 1;
+  const s = settleRunEnd(save, run, 'death', createRng(1));
+  assert.equal(save.gold, 35);
+  assert.equal(save.materials.scrap, 4);
+  assert.equal(s.gold, 35);
+});
+
+test('flushLoot: 탭을 닫아도(정산 없이) 얻은 값이 저장에 남고 깊이 완료 정산에서 다시 더하지 않음', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  run.loot.gold = 12; run.loot.dust = 2;
+  flushLoot(save, run);
+  const snap = JSON.stringify({ g: save.gold, m: save.materials });
+  assert.equal(save.gold, 12);
+  run.depth = 1;
+  settleDepthComplete(save, run, createRng(1));
+  assert.equal(save.gold, 12 + 150);
+  assert.equal(save.materials.dust, 2);
+  assert.ok(snap.length > 0);
 });

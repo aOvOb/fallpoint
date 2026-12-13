@@ -6,7 +6,7 @@ import { createInputState, clearFx } from './state.js';
 import { createStorage, loadSave, writeSave, createDefaultSave } from './save.js';
 import { MODES } from './modes.js';
 import { canSortie, equipFromBag } from './inventory.js';
-import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun } from './runlogic.js';
+import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun, flushLoot } from './runlogic.js';
 import { cameraPose } from './camera.js';
 import { newRun, nextDepth, stepSim, refreshRun } from './sim.js';
 import { autopilotStep } from './autopilot.js';
@@ -21,6 +21,7 @@ import { initAudio, setVolume, consumeFx as audioConsumeFx } from './audio.js';
 
 const S = Object.freeze({ TITLE: 0, HUB: 1, RUN: 2, PAUSE: 3, RESULT: 4, RUN_END: 5 });
 const STATE_NAMES = ['title', 'hub', 'run', 'pause', 'result', 'run_end'];
+const LOOT_SAVE_MS = 1000; // 잔해 골드와 분해 재료를 저장 파일에 쓰는 최소 간격
 const AUTO_RESULT_WAIT = 0.3;
 const AUTO_RESTART_WAIT = 1;
 const HUB_POSE = { x: 0, y: 11, z: 38, tx: 0, ty: 0, tz: 0 };
@@ -117,6 +118,8 @@ let hintChest = false;
 let hintBeacon = false;
 let lockWasOn = false;
 let lastVolume = -1;
+let lootDirty = false;
+let lootSavedAt = 0;
 
 function applySettings(force) {
   const st = save.settings;
@@ -308,6 +311,13 @@ function resumeRun() {
   setControls(true);
 }
 
+function persistLoot() {
+  if (!lootDirty) return;
+  lootDirty = false;
+  lootSavedAt = performance.now();
+  app.persist();
+}
+
 // ---- 프레임 ----
 function runFrame(dt) {
   if (input.pause || input.bag) {
@@ -338,7 +348,11 @@ function runFrame(dt) {
   if (run.saveDirty) {
     app.persist();
     run.saveDirty = false;
+    lootDirty = false;
   }
+  // 잔해 골드와 자동 분해 재료는 얻는 즉시 저장 객체로 옮기고, 파일에는 간격을 두고 쓴다(기획 9.5)
+  if (flushLoot(save, run)) lootDirty = true;
+  if (lootDirty && performance.now() - lootSavedAt >= LOOT_SAVE_MS) persistLoot();
 
   const p = run.player;
   cameraPose(run.camera, run.layout, p.x, p.y, p.z, run.camera.pose);
@@ -423,9 +437,10 @@ function boot() {
     window.addEventListener('pointerdown', wake, true);
     window.addEventListener('keydown', wake, true);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) pauseRun();
+      if (document.hidden) { pauseRun(); persistLoot(); }
       else initAudio();
     });
+    window.addEventListener('pagehide', persistLoot);
     document.addEventListener('pointerlockchange', () => {
       const on = !!document.pointerLockElement;
       if (lockWasOn && !on && state === S.RUN) pauseRun();
