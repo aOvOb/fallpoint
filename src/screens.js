@@ -335,7 +335,11 @@ export function createScreens(root, app) {
     const equipFrom = (item) => {
       const idx = run.bagSecured.indexOf(item);
       if (idx < 0) return;
-      if (cb.onEquip) cb.onEquip(idx);
+      const r = cb.onEquip ? cb.onEquip(idx) : null;
+      if (r && r.ok === false) {
+        toast(n, r.reason || '장착할 수 없습니다.');
+        return;
+      }
       toast(n, itemName(item) + ' 장착');
       paint();
     };

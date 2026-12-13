@@ -130,7 +130,7 @@ const STEPS = [
     const run = settle(makeRun('normal', 1));
     let equipped = -1; let cont = 0; let ret = 0;
     screens.showStageResult(run, {
-      onEquip(i) { equipped = i; equipFromBag(app.save, run.bagSecured, i); refreshPlayerStats(run); },
+      onEquip(i) { equipped = i; const r = equipFromBag(app.save, run.bagSecured, i); refreshPlayerStats(run); return r; },
       onContinue() { cont++; }, onReturn() { ret++; },
     });
     check('일반 결과 제목', has('스테이지 완료') && !has('깊이 1 완료'));
@@ -148,6 +148,15 @@ const STEPS = [
     check('onEquip 호출', equipped >= 0);
     check('장착 뒤 가방 길이 유지 또는 감소', run.bagSecured.length <= before);
     check('장착 안내', has('장착'));
+    // 장착 실패(보관함 가득 등)면 이유를 띄우고 장착 안내는 띄우지 않는다
+    screens.hideAll();
+    const run2 = settle(makeRun('normal', 1));
+    screens.showStageResult(run2, { onEquip() { return { ok: false, reason: '보관함이 가득 찼습니다.' }; }, onContinue: noop, onReturn: noop });
+    document.querySelector('.fps-list .fps-row').click();
+    document.querySelector('#sheet .fpi-btn.fpi-main').click();
+    check('장착 실패 안내', has('보관함이 가득 찼습니다.') && !has(' 장착'));
+    screens.hideAll();
+    screens.showStageResult(run, { onEquip: noop, onContinue() { cont++; }, onReturn() { ret++; } });
     clickText('계속');
     check('계속 콜백', cont === 1);
     clickText('귀환');
@@ -248,8 +257,10 @@ const STEPS = [
     clickText('원정 포기');
     check('포기는 확인 창을 띄움', document.querySelectorAll('.fp-dialog').length === 1 && abandoned === 0);
     clickText('취소');
+  }],
+  ['pausedone', () => {
     // 깊이 완료 단계의 일시정지는 포기 대신 결과로
-    screens.hideAll();
+    const run = settle(makeRun('normal', 3));
     let toResult = 0;
     screens.showPause(run, { onResume: noop, onResult() { toResult++; }, onSettings: noop });
     check('완료 단계는 결과로 단추', has('결과로') && !has('원정 포기'));
