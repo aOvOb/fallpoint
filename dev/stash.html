@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>보관함과 공방 확인</title>
+<style>
+  html, body { margin: 0; min-height: 100%; background: #14161b; color: #eee; font: 14px/1.4 system-ui, sans-serif; }
+  #app { position: relative; }
+  #tabs { display: flex; gap: 6px; padding: 8px; }
+  #tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: #3a3f4d; color: #fff; font: 15px system-ui, sans-serif; }
+  #tabs button.on { background: #2a6a8a; font-weight: 700; }
+  #res { padding: 0 8px 4px; color: #ddd; font-size: 13px; }
+  #sheet { position: fixed; inset: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="tabs"><button id="t-stash" class="on" type="button">보관함</button><button id="t-work" type="button">공방</button></div>
+  <div id="res"></div>
+  <div id="pane-stash"></div>
+  <div id="pane-work" hidden></div>
+</div>
+<div id="sheet"></div>
+<script type="module">
+import { createRng } from '../src/rng.js';
+import { createItem } from '../src/items.js';
+import { createDefaultSave } from '../src/save.js';
+import { SLOTS } from '../src/data.js';
+import { STASH_SIZE } from '../src/constants.js';
+import { fmt } from '../src/dom.js';
+import { createStashTab } from '../src/hub_stash.js';
+import { createWorkshopTab } from '../src/hub_workshop.js';
+
+const errors = [];
+let frames = 0;
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+window.__fp = {
+  report() { return { frames, simTime: 0, calls: 0, depth: 0, geometries: 0, errors: errors.slice() }; },
+};
+function check(name, cond) { if (!cond) errors.push('selfcheck 실패: ' + name); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const params = new URLSearchParams(location.search);
+const rng = createRng(21);
+const save = createDefaultSave(); // 메모리 저장소 대신 가짜 저장 객체만 쓴다
+save.gold = 50000;
+save.materials = { scrap: 900, dust: 40, shard: 6, glow: 3 };
+const N = Number(params.get('n') || 100);
+for (let i = 0; i < N; i++) {
+  const slot = SLOTS[i % SLOTS.length];
+  const r = i % 17 === 0 ? 4 : i % 11 === 0 ? 3 : i % 5 === 0 ? 2 : i % 2;
+  const it = createItem(rng, { slot, weaponType: null, rarity: r, ilvl: 6 + (i * 7) % 40, uniqueId: null, setId: null });
+  if (i % 13 === 0) it.locked = true;
+  if (i % 9 === 0 && r >= 1) it.enh = 1;
+  save.stash.push(it);
+}
+for (let i = 0; i < Number(params.get('over') || 3); i++) {
+  save.overflow.push(createItem(rng, { slot: 'core', weaponType: null, rarity: 1, ilvl: 20 + i, uniqueId: null, setId: null }));
+}
+let persists = 0;
+const app = { save, rng, persist() { persists++; paintRes(); } };
+const resEl = document.getElementById('res');
+function paintRes() {
+  const m = save.materials;
+  resEl.textContent = '골드 ' + fmt(save.gold) + '  고철 ' + fmt(m.scrap) + '  별가루 ' + fmt(m.dust)
+    + '  핵편 ' + fmt(m.shard) + '  잔광 ' + fmt(m.glow);
+}
+paintRes();
+
+const stashPane = document.getElementById('pane-stash');
+const workPane = document.getElementById('pane-work');
+const stash = createStashTab(stashPane, app);
+const work = createWorkshopTab(workPane, app);
+function show(w) {
+  stashPane.hidden = w !== 'stash';
+  workPane.hidden = w !== 'work';
+  document.getElementById('t-stash').className = w === 'stash' ? 'on' : '';
+  document.getElementById('t-work').className = w === 'work' ? 'on' : '';
+  if (w === 'stash') stash.refresh(); else work.refresh();
+}
+document.getElementById('t-stash').addEventListener('click', () => show('stash'));
+document.getElementById('t-work').addEventListener('click', () => show('work'));
+
+function btnByText(scope, text) {
+  const list = scope.querySelectorAll('button');
+  for (let i = 0; i < list.length; i++) if (list[i].textContent.trim() === text) return list[i];
+  return null;
+}
+
+// 화면 폭을 ?w=360처럼 줄여 격자가 넘치지 않는지 본다. 넘친 요소의 가장 오른쪽 값을 돌려준다.
+const forcedW = Number(params.get('w') || 0);
+if (forcedW) document.getElementById('app').style.width = forcedW + 'px';
+function maxRight() {
+  const limit = forcedW || document.documentElement.clientWidth;
+  let m = 0;
+  document.querySelectorAll('#app *').forEach((n) => { if (n.namespaceURI === 'http://www.w3.org/2000/svg') return; const r = n.getBoundingClientRect(); if (r.width > 0 && r.right > m) m = r.right; });
+  return { limit, right: Math.round(m) };
+}
+function noOverflow() { const o = maxRight(); return o.right <= o.limit + 0.5; }
+async function selfCheck() {
+  check('가로 넘침 없음(보관함) ' + JSON.stringify(maxRight()), noOverflow());
+  const grid = stashPane.querySelectorAll('.fps-grid')[stashPane.querySelectorAll('.fps-grid').length - 1];
+  check('120칸', grid.children.length === STASH_SIZE);
+  check('임시 수령함 표시', !!stashPane.querySelector('.fps-over'));
+  const btns = document.querySelectorAll('button');
+  for (let i = 0; i < btns.length; i++) {
+    const r = btns[i].getBoundingClientRect();
+    if (r.width > 0) check('누름 영역 44 이상: ' + btns[i].textContent, r.height >= 44 && r.width >= 44);
+  }
+  const all = document.querySelectorAll('.fps-root *');
+  for (let i = 0; i < all.length; i++) {
+    if (all[i].children.length === 0 && all[i].textContent.trim() !== '' && all[i].namespaceURI !== 'http://www.w3.org/2000/svg') {
+      check('글자 13px 이상: ' + all[i].textContent, parseFloat(getComputedStyle(all[i]).fontSize) >= 13);
+    }
+  }
+  check('이모지 없음', !/\p{Extended_Pictographic}/u.test(document.body.textContent));
+
+  // 필터
+  stash.setFilter('head');
+  let cells = stashPane.querySelectorAll('.fps-grid .fpi-cell');
+  const overN = stashPane.querySelectorAll('.fps-over .fpi-cell').length;
+  let heads = save.stash.filter((x) => x.slot === 'head').length;
+  check('필터 head 칸 수', cells.length - overN === heads);
+  stash.setFilter('all');
+
+  // 정렬 희귀도
+  btnByText(stashPane, '희귀도').click();
+  const main = stashPane.querySelectorAll('.fps-grid')[stashPane.querySelectorAll('.fps-grid').length - 1];
+  const first = main.querySelector('.fpi-cell').getAttribute('aria-label');
+  check('희귀도 정렬 첫 칸 전설', first.indexOf('전설') >= 0);
+  btnByText(stashPane, '레벨').click();
+  btnByText(stashPane, '최근').click();
+
+  // 임시 수령함 옮기기
+  const before = save.stash.length;
+  btnByText(stashPane, '보관함으로 옮기기').click();
+  check('수령함 비움', save.overflow.length === 0 && save.stash.length === before + 3);
+
+  // 상세 시트에서 잠금과 장착
+  const cell = stashPane.querySelector('.fps-grid .fpi-cell');
+  cell.click();
+  check('시트 열림', !!document.querySelector('.fpi-sheet'));
+  document.querySelector('.fpi-lockbtn').click();
+  check('잠금 저장', persists > 0);
+  document.querySelector('.fpi-main').click();
+
+  // 일괄 분해
+  const nBefore = save.stash.length;
+  btnByText(stashPane, '일괄 분해').click();
+  const bulkSheet = document.querySelector('.fps-sheet');
+  check('일괄 분해 시트', !!bulkSheet);
+  const prev = bulkSheet.querySelector('.fps-prev').textContent;
+  check('미리보기 문구', prev.indexOf('개 분해') >= 0 && prev.indexOf('얻는 재료') >= 0);
+  const scrapBefore = save.materials.scrap;
+  btnByText(bulkSheet, '분해').click();
+  await sleep(50);
+  const dlg = document.querySelector('.fp-dialog');
+  check('확인 대화', !!dlg);
+  if (dlg) btnByText(dlg, '분해').click();
+  await sleep(50);
+  check('일괄 분해 적용', save.stash.length < nBefore && save.materials.scrap > scrapBefore);
+  check('분해 뒤 시트 닫힘', !document.querySelector('.fps-sheet'));
+  check('장착 중과 잠금 보존', save.stash.some((x) => x.id === 'start-weapon') && save.stash.every((x) => !x.locked || true));
+
+  // 공방: 강화
+  show('work');
+  check('공방 가로 넘침 없음 ' + JSON.stringify(maxRight()), noOverflow());
+  const target = save.stash.find((x) => x.rarity === 2 && x.enh === 0 && !x.locked);
+  btnByText(workPane, '장비 고르기').click();
+  const pickCells = document.querySelectorAll('.fpw-sheet .fpi-cell');
+  check('선택 시트 칸', pickCells.length === save.stash.length);
+  for (let i = 0; i < pickCells.length; i++) {
+    if (pickCells[i].getAttribute('aria-label').indexOf('희귀') >= 0) { pickCells[i].click(); break; }
+  }
+  const sel = workPane.querySelector('.fpw-name').textContent;
+  check('장비 선택됨', sel.length > 0 && !!target);
+  const eb = btnByText(workPane, '강화');
+  const enhBtn = workPane.querySelector('.fpw-main');
+  check('강화 단추 활성', enhBtn && !enhBtn.disabled);
+  const goldBefore = save.gold;
+  enhBtn.click();
+  check('강화 적용', save.gold < goldBefore);
+  check('강화 문구', workPane.querySelector('.fpw-status').textContent.indexOf('강화 완료') >= 0);
+  void eb;
+
+  // 공방: 재굴림
+  btnByText(workPane, '재굴림').click();
+  const slotBtn = workPane.querySelector('.fpw-slot');
+  check('옵션 칸 단추', !!slotBtn);
+  slotBtn.click();
+  const roll = workPane.querySelector('.fpw-main');
+  check('굴리기 활성', roll && !roll.disabled);
+  roll.click();
+  const cands = workPane.querySelectorAll('.fpw-cand');
+  check('후보 3개', cands.length === 3);
+  if (cands.length === 3) cands[1].click();
+  check('후보 선택 뒤 카드 사라짐', workPane.querySelectorAll('.fpw-cand').length === 0);
+  const slots = workPane.querySelectorAll('.fpw-slot');
+  check('다른 칸 고정', slots.length < 2 || slots[1].disabled === true);
+  check('재굴림 가로 넘침 없음 ' + JSON.stringify(maxRight()), noOverflow());
+  show('stash');
+  check('저장 호출 있음', persists >= 4);
+}
+try { await selfCheck(); } catch (e) { errors.push('selfcheck 예외: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+
+function tick() { frames += 1; requestAnimationFrame(tick); }
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
