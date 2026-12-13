@@ -10,7 +10,6 @@ import { SLOTS, THREAT_LABELS, RARITY_RANK } from './data.js';
 import { createRunState, pushFx } from './state.js';
 import { computeStats, xpToNext, skillCooldown } from './stats.js';
 import { salvageYield, rollClearReward } from './items.js';
-import { equippedItems } from './inventory.js';
 
 // 기획 6.1, 13.3. 상한 없음
 export function threatValue(threatTimeSec, depth) {
@@ -72,9 +71,9 @@ export function refreshPlayerStats(run) {
   p.hp = Math.min(s.maxHp, ratio * s.maxHp);
 }
 
-// mode는 RunMode 객체. save.equipped의 id를 save.stash에서 찾아 Item 참조로 복사한다.
-export function beginRun(save, mode, tier, seed, input) {
-  const run = createRunState({ tier, seed, input, mode });
+// save.equipped의 id를 save.stash에서 찾아 run.equipped에 Item 참조로 복사한다.
+// inventory.js와 같은 층이라 import할 수 없어 여기서 직접 찾는다.
+function copyEquipped(save, run) {
   for (let i = 0; i < SLOTS.length; i++) {
     const id = save.equipped[SLOTS[i]];
     let found = null;
@@ -85,6 +84,12 @@ export function beginRun(save, mode, tier, seed, input) {
     }
     run.equipped[SLOTS[i]] = found;
   }
+}
+
+// mode는 RunMode 객체. save.equipped의 id를 save.stash에서 찾아 Item 참조로 복사한다.
+export function beginRun(save, mode, tier, seed, input) {
+  const run = createRunState({ tier, seed, input, mode });
+  copyEquipped(save, run);
   run.autoSalvage = save.settings.autoSalvage;
   const p = run.player;
   p.level = 1;
@@ -256,8 +261,7 @@ export function secureStage(save, run) {
 // effects.js를 import하면 순환이라(effects -> combat -> runlogic) 효과 목록은 여기서 다시 만들지 않는다.
 // 호출한 쪽(main)이 이 함수 다음에 buildEffects(run.player.stats, run.effects)를 부르고 save를 쓴다.
 export function refreshRun(run, save) {
-  const eq = equippedItems(save);
-  for (let i = 0; i < SLOTS.length; i++) run.equipped[SLOTS[i]] = eq[SLOTS[i]];
+  copyEquipped(save, run);
   refreshPlayerStats(run);
   if (save.pendingRun) save.pendingRun.securedItems = run.bagSecured.slice();
 }
