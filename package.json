@@ -1,0 +1,11 @@
+{
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "lint": "node tools/lint.mjs",
+    "smoke": "node tools/smoke.mjs --url \"/index.html?autoplay=1&god=1&seed=7\" --seconds 20 --min-sim 10",
+    "smoke:mem": "node tools/smoke.mjs --url \"/index.html?autoplay=1&mode=infinite&god=1&fast=1&seed=5\" --seconds 60 --min-depth 6 --max-geo-growth 0",
+    "serve": "node tools/serve.mjs --port 8123"
+  }
+}
