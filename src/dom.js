@@ -96,7 +96,7 @@ export function openSheet(contentEl, opts) {
     if (layer.parentNode) layer.parentNode.removeChild(layer);
     if (onClose) onClose();
   };
-  layer.addEventListener('pointerdown', (e) => {
+  layer.addEventListener('click', (e) => {
     if (e.target === layer) close();
   });
   layerParent().appendChild(layer);
