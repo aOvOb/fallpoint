@@ -264,6 +264,8 @@ export function startStage(run, n) {
   p.onGround = true;
   p.dashT = 0;
   p.coyoteT = 0; p.sliding = false;
+  p.flightT = 0; p.flightDur = 0; p.flightPad = -1; p.padIdx = -1; p.fallTop = p.y;
+  run.padCd.fill(0);
   p.burnT = 0; p.burnDps = 0;
   p.slowT = 0; p.slowPct = 0;
   p.target = null;

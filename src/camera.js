@@ -1,5 +1,5 @@
 // 카메라 시점 계산. 순수 모듈. 설계 4.12, 수직 설계 5장.
-import { CAMERA_DIST, CAMERA_PITCH_MIN_DEG, CAMERA_PITCH_MAX_DEG } from './constants.js';
+import { CAMERA_DIST, CAMERA_PITCH_MIN_DEG, CAMERA_PITCH_MAX_DEG, LAND_DIP_TIME } from './constants.js';
 import { DEG, clamp } from './mathx.js';
 import { heightAt } from './terrain.js';
 
@@ -28,6 +28,8 @@ const EDGE_DROP = 7;              // 이만큼 낮으면 가장자리
 const EDGE_DOWN = 8 * DEG;
 const MANUAL_PAUSE = 2;           // 세로로 시점을 끈 뒤 자동 보정을 멈추는 시간(s)
 const TILT_MARGIN = 12 * DEG;     // 세로 반시야각에서 빼는 여유(플레이어가 화면 밖으로 나가지 않게)
+const DIST_RATE = 10;             // 카메라 거리가 목표 거리로 가는 속도(m/s). 부양구 비행 중 12 m로 벌어진다
+const DIP_DEPTH = 0.7;            // 14 m 이상 낙하 착지 때 카메라가 눌리는 깊이(m)
 
 // 오른쪽으로 끌면 오른쪽을 본다(yaw 감소). 아래로 끌면 아래를 본다(카메라가 올라가 pitch 증가).
 export function applyLook(cam, input) {
@@ -77,12 +79,21 @@ export function cameraPose(cam, layout, px, py, pz, out, dt) {
   const pp = cam.pitch > 0 ? cam.pitch : 0;
   const cp = Math.cos(pp);
   const sp = Math.sin(pp);
+  // 카메라 거리: cam.wantDist(없으면 기본)로 천천히 간다. 비행 중에는 player가 12 m를 준다.
+  const wantD = cam.wantDist > 0 ? cam.wantDist : CAMERA_DIST;
+  let dist = cam.dist > 0 ? cam.dist : wantD;
+  if (dt === undefined) dist = wantD;
+  else {
+    const dd = DIST_RATE * dt;
+    dist = wantD > dist + dd ? dist + dd : wantD < dist - dd ? dist - dd : wantD;
+  }
+  cam.dist = dist;
   const tx = px;
   const ty = py + TARGET_HEIGHT;
   const tz = pz;
   // 지면에 묻히는 첫 표본 바로 앞 표본까지 거리를 줄인다(표본 간격 1/PROBES). 줄인 비율은 초당 RESTORE_SPEED m로 되돌린다.
-  const fullBack = CAMERA_DIST * cp;
-  const fullUp = CAMERA_DIST * sp + CAMERA_LIFT;
+  const fullBack = dist * cp;
+  const fullUp = dist * sp + CAMERA_LIFT;
   let limit = 1;
   for (let i = PROBES; i >= 1; i--) {
     const f = i / PROBES;
@@ -93,7 +104,7 @@ export function cameraPose(cam, layout, px, py, pz, out, dt) {
   if (limit < REACH_MIN) limit = REACH_MIN;
   let reach = cam.reach > 0 ? cam.reach : 1;
   if (limit < reach) reach = limit;
-  else reach = dt === undefined ? limit : Math.min(limit, reach + (RESTORE_SPEED * dt) / CAMERA_DIST);
+  else reach = dt === undefined ? limit : Math.min(limit, reach + (RESTORE_SPEED * dt) / dist);
   cam.reach = reach;
   const back = fullBack * reach;
   const x = tx + sy * back;
@@ -101,6 +112,11 @@ export function cameraPose(cam, layout, px, py, pz, out, dt) {
   let y = ty + fullUp * reach;
   const minY = heightAt(layout, x, z) + GROUND_MARGIN;
   if (y < minY) y = minY;
+  // 낙하 착지 눌림: 0.15초 동안 카메라가 내려갔다 돌아온다
+  if (cam.dipT > 0) {
+    y -= DIP_DEPTH * Math.sin((Math.PI * (LAND_DIP_TIME - cam.dipT)) / LAND_DIP_TIME);
+    if (dt !== undefined) cam.dipT = cam.dipT > dt ? cam.dipT - dt : 0;
+  }
 
   // 자동 기울임: 세로로 시점을 끈 직후에는 멈춘다
   if (cam.manualT > 0) {

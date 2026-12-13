@@ -714,6 +714,15 @@ export function createFxView(scene) {
           addRing(x, y, z, 1.8, 0.3, 0.45, PURPLE);
           burst(x, y + 0.2, z, 8, 1.5, 4, 0.6, 0.12, PURPLE, -1);
           break;
+        case FX.LAND:
+          // a가 0이면 부양구 착지, 아니면 낙하 높이(m). 14 m 이상 낙하는 먼지가 더 크다.
+          addRing(x, y + 0.1, z, 0.6, f.a > 0 ? 4.5 : 3, 0.4, WHITE);
+          burst(x, y + 0.2, z, f.a > 0 ? 14 : 8, f.a > 0 ? 5 : 3, 2, 0.6, 0.16, WHITE, 8);
+          break;
+        case FX.PAD_LAUNCH:
+          addRing(x, y + 0.1, z, 1, 4, 0.35, CYAN);
+          burst(x, y + 0.3, z, 10, 3, 6, 0.6, 0.14, CYAN, 4);
+          break;
         case FX.HEAL:
           addRing(x, y, z, 0.4, 1.8, 0.4, GREEN);
           burst(x, y + 0.3, z, 8, 1.2, 4, 0.8, 0.12, GREEN, -1);

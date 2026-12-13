@@ -79,6 +79,9 @@ const CSS = `
 .fp-hud.fp-land .fp-hud-lvup{top:28%}
 .fp-hud.fp-land .fp-hud-tags{top:42%}
 .fp-in-btn.fp-unaff{opacity:.55;color:#ff9a9a}
+.fp-in-btn.fp-pad{border-color:#7df9ff;background:rgba(40,120,140,.7);animation:fp-pad .8s ease-in-out infinite}
+@keyframes fp-pad{0%,100%{box-shadow:0 0 0 2px rgba(125,249,255,.55),0 0 8px 2px rgba(125,249,255,.5)}50%{box-shadow:0 0 0 6px rgba(125,249,255,.25),0 0 18px 6px rgba(125,249,255,.85)}}
+@media (prefers-reduced-motion:reduce){.fp-in-btn.fp-pad{animation:none;box-shadow:0 0 0 4px rgba(125,249,255,.8)}}
 .fp-cd{position:absolute;inset:0;z-index:2;border-radius:inherit;pointer-events:none;display:flex;align-items:center;justify-content:center;font:800 26px/1 system-ui,sans-serif;text-shadow:0 0 4px #000,0 1px 3px #000;background:conic-gradient(transparent 0 var(--fp-p,0deg),rgba(0,0,0,.72) var(--fp-p,0deg) 360deg)}
 .fp-chg{position:absolute;left:-4px;top:-4px;z-index:3;min-width:22px;height:22px;box-sizing:border-box;padding:0 5px;border-radius:11px;background:#ffb347;color:#1a1206;border:2px solid #fff;font:800 13px/18px system-ui,sans-serif;text-align:center;text-shadow:none;pointer-events:none}
 `;
@@ -325,6 +328,7 @@ export function createHud(root, inputCtl, engine) {
   let lastPromptLabel = null;
   let lastPromptCost = -1;
   let lastAffordable = true;
+  let padGlow = false;            // 점프 단추가 부양구 강조 중인가
   let hintEnd = 0;
   let toastEnd = 0;
   let lvupEnd = 0;
@@ -783,6 +787,13 @@ export function createHud(root, inputCtl, engine) {
         lastAffordable = pr.affordable;
         inputCtl.buttons.interact.classList.toggle('fp-unaff', !pr.affordable);
       }
+    }
+
+    // 부양구 위에 서면 점프 단추가 빛난다(점프하면 솟는다)
+    const onPad = p.padIdx >= 0 && p.hp > 0;
+    if (onPad !== padGlow) {
+      padGlow = onPad;
+      if (inputCtl.buttons.jump) inputCtl.buttons.jump.classList.toggle('fp-pad', onPad);
     }
 
     updateCooldowns(p, now);

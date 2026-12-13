@@ -5,11 +5,13 @@ import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
 import { getMode } from '../src/modes.js';
-import { SIM_DT, SLOPE_WALK_MAX, COYOTE_TIME } from '../src/constants.js';
-import { heightAt, steepAt } from '../src/terrain.js';
+import { SIM_DT, SLOPE_WALK_MAX, COYOTE_TIME, FX, PAD_CAMERA_DIST, CAMERA_DIST, LAND_DIP_TIME } from '../src/constants.js';
+import { heightAt, steepAt, makePad, padFlightAt } from '../src/terrain.js';
+import { damagePlayer } from '../src/combat.js';
 import { stepPlayer } from '../src/player.js';
 
 const DT = SIM_DT;
+const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
 const N = 128;
 const CELL = 1.25;
 const STRIDE = N + 1;
@@ -191,4 +193,135 @@ test('틈: 폭 5 m는 점프로, 폭 10 m는 점프 중 점멸로 건넌다', ()
 test('틈: 폭 17.5 m는 이동 속도 +40%에 점멸을 써도 못 건넌다', () => {
   const p = cross(17.5, { dash: true, speedPct: 40 });
   assert.ok(p.x < 17.5 || p.y < 3, `x=${p.x} y=${p.y}`);
+});
+
+// ---------- 부양구 비행(수직 설계 2장) ----------
+
+// 높이 hi의 판이 x >= 0에서 시작하는 배치에 부양구 하나를 얹는다. 부양구는 (-6, 0), 착지점은 (4.5, 0).
+function padWorld(hi) {
+  const L = wall(hi);
+  L.pads = [makePad(-6, 0, 0, 4.5, 0, hi)];
+  return L;
+}
+
+test('부양구: 비행 시간은 0.9 + 0.04 x 높이이고 정점은 도착 높이 + 2.5 m', () => {
+  for (const [hi, time] of [[7, 1.18], [14, 1.46], [28, 2.02]]) {
+    const pad = padWorld(hi).pads[0];
+    near(pad.time, time, 1e-9);
+    let top = -Infinity;
+    const o = { x: 0, y: 0, z: 0 };
+    for (let t = 0; t <= pad.time; t += 0.001) top = Math.max(top, padFlightAt(pad, t, o).y);
+    assert.ok(Math.abs(top - (hi + 2.5)) < 0.02, `${hi} m 정점 ${top}`);
+    padFlightAt(pad, pad.time, o);
+    near(o.y, hi, 1e-6);
+    near(o.x, 4.5, 1e-9);
+  }
+});
+
+test('부양구: 위에서 점프하면 비행하고 시간이 지나면 착지점에 선다', () => {
+  const L = padWorld(7);
+  const run = newRun(L, -6, 0);
+  const p = run.player;
+  stepPlayer(run, DT);
+  assert.equal(p.padIdx, 0, '부양구 위');
+  run.input.jump = true;
+  stepPlayer(run, DT);
+  assert.ok(p.flightDur > 0 && !p.onGround, '비행 시작');
+  let top = 0;
+  const n = Math.round(1.18 / DT);
+  for (let i = 0; i < n + 3; i++) {
+    stepPlayer(run, DT);
+    if (p.y > top) top = p.y;
+  }
+  assert.equal(p.flightDur, 0, '비행 끝');
+  assert.ok(p.onGround);
+  near(p.x, 4.5, 1e-6);
+  near(p.y, 7, 1e-6);
+  assert.ok(top > 9.3 && top < 9.7, `정점 ${top}`);
+});
+
+test('부양구: 부양구 밖에서는 점프가 보통 점프이고 반경 2 m 밖이면 padIdx가 -1이다', () => {
+  const L = padWorld(7);
+  const run = newRun(L, -3, 0);
+  stepPlayer(run, DT);
+  assert.equal(run.player.padIdx, -1);
+  run.input.jump = true;
+  stepPlayer(run, DT);
+  assert.equal(run.player.flightDur, 0);
+  assert.ok(run.player.vy > 5, '보통 점프');
+});
+
+test('부양구: 비행 중 이동, 점프, 점멸 입력은 무시하고 카메라 거리가 12 m로 향한다', () => {
+  const L = padWorld(7);
+  const a = newRun(L, -6, 0);
+  const b = newRun(L, -6, 0);
+  for (const run of [a, b]) { stepPlayer(run, DT); run.input.jump = true; stepPlayer(run, DT); }
+  for (let i = 0; i < 40; i++) {
+    b.input.moveX = -1; b.input.moveY = 1; b.input.jump = true; b.input.dash = true;
+    stepPlayer(a, DT);
+    stepPlayer(b, DT);
+    near(a.player.x, b.player.x, 1e-9);
+    near(a.player.y, b.player.y, 1e-9);
+    near(a.player.z, b.player.z, 1e-9);
+  }
+  assert.equal(b.player.dashT, 0, '점멸이 시작되지 않았다');
+  assert.equal(b.camera.wantDist, PAD_CAMERA_DIST);
+  for (let i = 0; i < 80; i++) stepPlayer(b, DT);
+  assert.equal(b.camera.wantDist, CAMERA_DIST, '착지하면 기본 거리로');
+});
+
+test('부양구: 비행 중에는 무적이 없다', () => {
+  const L = padWorld(7);
+  const run = newRun(L, -6, 0);
+  stepPlayer(run, DT);
+  run.input.jump = true;
+  stepPlayer(run, DT);
+  assert.equal(run.player.invulnT, 0);
+  const hp = run.player.hp;
+  damagePlayer(run, 10, null, null);
+  assert.ok(run.player.hp < hp, '비행 중에도 피해를 받는다');
+});
+
+test('낙하 피해 없음: 28 m 높이에서 걸어 나가 떨어져도 체력이 그대로이고 먼지와 카메라 눌림이 생긴다', () => {
+  const L = synth((x) => (x >= 0 ? 28 : 0));
+  const run = newRun(L, 6, 0);
+  run.player.y = 28;
+  push(run, -1);
+  let dust = 0;
+  for (let i = 0; i < 360; i++) {
+    stepPlayer(run, DT);
+    for (let k = 0; k < run.fx.count; k++) if (run.fx.list[k].type === FX.LAND) dust++;
+    run.fx.count = 0;
+  }
+  assert.ok(run.player.onGround && Math.abs(run.player.y) < 1e-6, `y=${run.player.y}`);
+  assert.equal(run.player.hp, 200);
+  assert.equal(dust, 1, '착지 먼지 1회');
+  near(run.camera.dipT, LAND_DIP_TIME, 1e-9);
+});
+
+test('낙하 먼지: 7 m 낙하는 먼지도 눌림도 없다', () => {
+  const L = wall(7);
+  const run = newRun(L, 6, 0);
+  run.player.y = 7;
+  push(run, -1);
+  for (let i = 0; i < 240; i++) stepPlayer(run, DT);
+  assert.ok(run.player.onGround && Math.abs(run.player.y) < 1e-6);
+  assert.equal(run.camera.dipT, 0);
+});
+
+test('할당: 비행과 부양구 판정 프레임이 실행 중 힙을 늘리지 않는다', () => {
+  const L = padWorld(7);
+  const run = newRun(L, -6, 0);
+  const cycle = () => {
+    const p = run.player;
+    p.x = -6; p.z = 0; p.y = 0; p.onGround = true; p.flightDur = 0;
+    stepPlayer(run, DT);
+    run.input.jump = true;
+    for (let i = 0; i < 90; i++) { stepPlayer(run, DT); run.fx.count = 0; }
+  };
+  for (let i = 0; i < 50; i++) cycle();
+  const before = process.memoryUsage().heapUsed;
+  for (let i = 0; i < 400; i++) cycle();
+  const grown = process.memoryUsage().heapUsed - before;
+  assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
 });

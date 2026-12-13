@@ -465,6 +465,62 @@ function addGroundScatter(scene, tk, stageDef, layout, mood) {
   scene.add(scatter);
 }
 
+// ---------- 부양구 ----------
+
+const PAD_COLOR = 0x7df9ff;
+const PAD_BASE_R = 2.0;
+
+// 부양구 받침, 상승 기류 기둥, 착지 고리를 각각 InstancedMesh 1개로 그린다(수직 설계 4장, 호출 3개).
+// 기둥은 정점 색을 아래에서 위로 어둡게 해 더하기 혼합으로 사라지게 한다. 착지 고리는 착지점 지면에 눕는다.
+function addPads(scene, tk, layout) {
+  const pads = layout.pads;
+  if (pads === undefined || pads.length === 0) return;
+  const baseGeo = tk.geo(bake([
+    { geo: new THREE.CylinderGeometry(PAD_BASE_R, PAD_BASE_R + 0.25, 0.5, 20), y: 0.15, color: 0x3d5361 },
+    { geo: new THREE.CylinderGeometry(PAD_BASE_R * 0.72, PAD_BASE_R * 0.72, 0.06, 20), y: 0.43, color: PAD_COLOR },
+    { geo: new THREE.CylinderGeometry(0.3, 0.3, 0.08, 10), y: 0.45, color: 0xffffff },
+  ], 1, 1));
+  const baseMat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const bases = tk.mesh(new THREE.InstancedMesh(baseGeo, baseMat, pads.length));
+  const colGeo = tk.geo(bake([
+    { geo: new THREE.CylinderGeometry(1.3, 1.7, 1, 16, 1, true), y: 0.5, color: PAD_COLOR },
+  ], 0, 0.8));
+  const colMat = tk.mat(new THREE.MeshBasicMaterial({
+    vertexColors: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false,
+  }));
+  const cols = tk.mesh(new THREE.InstancedMesh(colGeo, colMat, pads.length));
+  const ringGeo = tk.geo(bake([
+    { geo: new THREE.RingGeometry(1.6, 2.4, 28), rx: -Math.PI / 2, color: 0x9dff8a },
+    { geo: new THREE.RingGeometry(0.2, 0.55, 12), rx: -Math.PI / 2, color: 0x9dff8a },
+  ], 1, 1));
+  const ringMat = tk.mat(new THREE.MeshBasicMaterial({
+    vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  }));
+  const rings = tk.mesh(new THREE.InstancedMesh(ringGeo, ringMat, pads.length));
+  for (let i = 0; i < pads.length; i++) {
+    const p = pads[i];
+    tmpObj.rotation.set(0, 0, 0);
+    tmpObj.position.set(p.x, p.y, p.z);
+    tmpObj.scale.set(1, 1, 1);
+    tmpObj.updateMatrix();
+    bases.setMatrixAt(i, tmpObj.matrix);
+    // 기둥 높이는 오를 높이의 절반쯤(5~10 m)이라 멀리서도 부양구가 보인다
+    tmpObj.scale.set(1, clamp(p.h * 0.55, 5, 10), 1);
+    tmpObj.updateMatrix();
+    cols.setMatrixAt(i, tmpObj.matrix);
+    tmpObj.position.set(p.lx, heightAt(layout, p.lx, p.lz) + 0.12, p.lz);
+    tmpObj.scale.set(1, 1, 1);
+    tmpObj.updateMatrix();
+    rings.setMatrixAt(i, tmpObj.matrix);
+  }
+  const all = [bases, cols, rings];
+  for (let i = 0; i < all.length; i++) {
+    all[i].frustumCulled = false;
+    all[i].instanceMatrix.needsUpdate = true;
+    scene.add(all[i]);
+  }
+}
+
 // ---------- 하늘 ----------
 
 function starsGeo(count, seed, color) {
@@ -687,6 +743,7 @@ export function createStageScene(stageDef, layout) {
   }
   walls.instanceMatrix.needsUpdate = true;
   scene.add(walls);
+  addPads(scene, tk, layout);
 
   // 소품: kind마다 InstancedMesh 1개
   const defs = new Map();

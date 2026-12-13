@@ -4,13 +4,14 @@
 import {
   BASE_MOVE_SPEED, JUMP_HEIGHT, GRAVITY, AIM_CONE_DEG, AIM_FALLBACK_RANGE_MULT, AIM_RETARGET_INTERVAL,
   PLAYER_RADIUS, MUZZLE_HEIGHT, ENEMY_CAP, COYOTE_TIME, BURN_TICK, ZONE_TICK, KIND, FX, DMG_STYLE, OWNER, STRIKE, ZONE,
+  CAMERA_DIST, PAD_CAMERA_DIST, PAD_RADIUS, LAND_DIP_FALL, LAND_DIP_TIME,
 } from './constants.js';
 import { WEAPONS, SKILLS, LEGENDARIES } from './data.js';
 import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
 import { acquire } from './pool.js';
 import { pushFx } from './state.js';
 import { applyLook } from './camera.js';
-import { heightAt, resolveCollision, moveBody, slideBody, steepAt } from './terrain.js';
+import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padIndexAt, padFlightFrom } from './terrain.js';
 import { attackInterval } from './stats.js';
 import {
   emit, raycastEnemies, lineOfSight, playerHit, explode, flatDamage, damagePlayer, healPlayer, spawnStrike, spawnZone,
@@ -32,6 +33,7 @@ const MB = { x: 0, z: 0, blocked: false, fall: false }; // moveBody 출력
 const SL = { x: 0, z: 0, ox: 0, oz: 0 }; // slideBody 출력과 미끄러지기 시작한 자리
 const SLIDE_STUCK_FRAC = 0.6;     // 미끄러진 거리가 기대치의 이 비율보다 작으면 막혔다고 본다
 const AIM = { x: 0, y: 0, z: 0 }; // 스킬 조준점
+const FL = { x: 0, y: 0, z: 0 };  // padFlightFrom 출력
 
 // @hot
 function groundAt(run, x, z) {
@@ -140,22 +142,13 @@ function useOrbital(run) {
   emitSkill(run, 'orbital', target, SKILLS.orbital.procCoef, ax, ay, az);
 }
 
-// 순서: 상태 시간 감소, 시점, 이동과 점멸, 점프와 중력, 충돌, 재생과 화상, 조준, 발사, 스킬 입력.
-export function stepPlayer(run, dt) {
+// 이동, 점멸, 점프(부양구 위면 비행), 중력, 충돌, 지면 붙이기.
+function stepMovement(run, dt) {
   const p = run.player;
   const input = run.input;
   const st = p.stats;
   const cam = run.camera;
-
-  tickTimers(p, dt);
-  applyLook(cam, input);
-
-  if (p.hp <= 0) {
-    p.vx = 0; p.vz = 0;
-    input.jump = false; input.dash = false; input.skillA = false; input.skillB = false;
-    return;
-  }
-
+  cam.wantDist = CAMERA_DIST;
   // 이동은 카메라 기준. 카메라 앞은 yaw 0에서 -z.
   const sy = Math.sin(cam.yaw);
   const cy = Math.cos(cam.yaw);
@@ -192,8 +185,14 @@ export function stepPlayer(run, dt) {
   p.sliding = false;
   if (layout && p.onGround && p.dashT <= 0 && steepAt(layout, p.x, p.z)) p.sliding = true;
 
+  // 지금 서 있는 부양구(HUD의 점프 단추 강조도 이 값을 읽는다)
+  p.padIdx = layout && p.onGround && !p.sliding && p.dashT <= 0 ? padIndexAt(layout, p.x, p.y, p.z, PAD_RADIUS) : -1;
   if (input.jump) {
     input.jump = false;
+    if (p.padIdx >= 0) {
+      startFlight(run, p.padIdx);
+      return;
+    }
     if ((p.onGround || p.coyoteT > 0) && !p.sliding) {
       p.vy = JUMP_SPEED; p.onGround = false; p.coyoteT = 0;
     }
@@ -201,6 +200,7 @@ export function stepPlayer(run, dt) {
   if (!p.onGround) {
     p.vy -= GRAVITY * dt;
     p.y += p.vy * dt;
+    if (p.y > p.fallTop) p.fallTop = p.y;
   }
 
   if (p.sliding) {
@@ -243,12 +243,83 @@ export function stepPlayer(run, dt) {
   if (p.onGround) {
     p.y = gy;
     p.vy = 0;
+    p.fallTop = gy;
   } else if (p.y <= gy) {
+    // 낙하 피해는 없다. 14 m 이상 떨어져 닿으면 먼지와 카메라 눌림만 준다(수직 설계 2장)
+    if (p.fallTop - gy >= LAND_DIP_FALL) {
+      pushFx(run, FX.LAND, p.x, gy, p.z, p.fallTop - gy, 0, 0, null);
+      cam.dipT = LAND_DIP_TIME;
+    }
     p.y = gy;
     p.vy = 0;
+    p.fallTop = gy;
     p.onGround = true;
     // 가파른 면에 내려앉으면 다음 프레임부터 미끄러진다
   }
+}
+
+// 부양구 비행 시작(수직 설계 2장). 현재 위치에서 착지점까지 고정 포물선을 탄다.
+function startFlight(run, idx) {
+  const p = run.player;
+  const pad = run.layout.pads[idx];
+  p.flightPad = idx;
+  p.flightT = 0;
+  p.flightDur = pad.time;
+  p.flightX0 = p.x; p.flightY0 = p.y; p.flightZ0 = p.z;
+  p.onGround = false;
+  p.vx = 0; p.vy = 0; p.vz = 0;
+  p.coyoteT = 0;
+  p.padIdx = -1;
+  pushFx(run, FX.PAD_LAUNCH, pad.x, pad.y, pad.z, pad.h, 0, 0, null);
+}
+
+// 비행 한 프레임. 이동, 점프, 점멸 입력은 버리고 위치를 포물선으로 정한다. moveBody와 소품 충돌을 거치지 않는다.
+// 무적은 없다. 사격과 스킬은 stepPlayer가 이어서 처리한다.
+function stepFlight(run, dt) {
+  const p = run.player;
+  const input = run.input;
+  input.jump = false;
+  input.dash = false;
+  const pad = run.layout.pads[p.flightPad];
+  p.flightT += dt;
+  run.camera.wantDist = PAD_CAMERA_DIST;
+  if (p.flightT >= p.flightDur) {
+    p.x = pad.lx;
+    p.z = pad.lz;
+    p.y = groundAt(run, p.x, p.z);
+    p.vx = 0; p.vy = 0; p.vz = 0;
+    p.onGround = true;
+    p.flightDur = 0;
+    p.flightPad = -1;
+    p.fallTop = p.y;
+    run.camera.wantDist = CAMERA_DIST;
+    pushFx(run, FX.LAND, p.x, p.y, p.z, 0, 0, 0, null);
+    return;
+  }
+  padFlightFrom(pad, p.flightX0, p.flightY0, p.flightZ0, p.flightT, FL);
+  p.x = FL.x; p.y = FL.y; p.z = FL.z;
+  p.vy = pad.g * (pad.ts - p.flightT);
+  p.vx = 0; p.vz = 0;
+}
+
+// 순서: 상태 시간 감소, 시점, 이동과 점멸, 점프와 중력, 충돌, 재생과 화상, 조준, 발사, 스킬 입력.
+export function stepPlayer(run, dt) {
+  const p = run.player;
+  const input = run.input;
+  const st = p.stats;
+  const cam = run.camera;
+
+  tickTimers(p, dt);
+  applyLook(cam, input);
+
+  if (p.hp <= 0) {
+    p.vx = 0; p.vz = 0;
+    input.jump = false; input.dash = false; input.skillA = false; input.skillB = false;
+    return;
+  }
+
+  if (p.flightDur > 0) stepFlight(run, dt);
+  else stepMovement(run, dt);
 
   // 재생, 화상
   const regen = st.maxHp * st.regenPct + st.regenFlat;
@@ -277,7 +348,8 @@ export function stepPlayer(run, dt) {
   let target = p.target;
   if (target !== null) {
     const reach = weapon.range + target.radius;
-    if (!target.alive || target.despawnT > 0 || dist2XZ(target.x, target.z, p.x, p.z) > reach * reach) target = null;
+    const ty = target.y + target.height * 0.5 - (p.y + MUZZLE_HEIGHT);
+    if (!target.alive || target.despawnT > 0 || dist2XZ(target.x, target.z, p.x, p.z) + ty * ty > reach * reach) target = null;
   }
   if (target === null || p.retargetT <= 0) {
     target = selectTarget(run);
@@ -322,9 +394,11 @@ export function selectTarget(run) {
     if (!e.alive || e.despawnT > 0) continue;
     const dx = e.x - p.x;
     const dz = e.z - p.z;
+    const dy = e.y + e.height * 0.5 - eyeY;
     const d2 = dx * dx + dz * dz;
+    const r3 = d2 + dy * dy;           // 사거리는 3차원 거리로 잰다(수직 설계 3장). 원뿔 판정은 수평 방향만 본다.
     const reach = range + e.radius;
-    if (d2 > reach * reach) continue;
+    if (r3 > reach * reach) continue;
     const d = Math.sqrt(d2);
     const c = d < 1e-4 ? 1 : (dx * fx + dz * fz) / d;
     if (c >= AIM_HALF_COS) {
@@ -334,9 +408,9 @@ export function selectTarget(run) {
       }
     } else {
       const fr = fbRange + e.radius;
-      if (d2 <= fr * fr && d2 < nearD2 && lineOfSight(run, p.x, eyeY, p.z, e.x, e.y + e.height * 0.5, e.z)) {
+      if (r3 <= fr * fr && r3 < nearD2 && lineOfSight(run, p.x, eyeY, p.z, e.x, e.y + e.height * 0.5, e.z)) {
         near = e;
-        nearD2 = d2;
+        nearD2 = r3;
       }
     }
   }
