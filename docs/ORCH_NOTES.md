@@ -20,3 +20,6 @@
 - smoke:sweep은 다른 coder가 돌리는 스모크 Chrome까지 끈다. 병렬 웨이브 중에는 각자 sweep 대신 자기 스모크 종료만 확인하게 하고, sweep은 관문에서만.
 - screens 규약(T28 main): 완주 화면 "거점으로"와 일반 "귀환"은 둘 다 `onReturn`을 부른다. main이 `mode.isFinalDepth`로 `settleRunEnd`에 'clear' 또는 'return'을 준다. `onEquip(bagIndex)`는 `bagSecured` 기준 인덱스이고 main이 `equipFromBag` 뒤 `refreshPlayerStats`를 한다. 설정 변경은 save.settings에만 쓰이므로 main이 입력 감도와 오디오 볼륨에 반영한다. sim은 `stageTime`, `stageKills`를 채워야 한다.
 - effects 규약(T28 main, sim): 시작과 장착 변경 때 `buildEffects(run.player.stats, run.effects)`. 시작 때 한 번 `setFireWeapon(fireWeapon)`(안 하면 L9 무동작). 처리기가 `run.scratch.effect`와 combat 버퍼를 쓴다.
+- player 규약(T25~T28): 한 프레임 순서는 stepPlayer, stepPlayerShots, 적 처리, stepStrikes, stepZones. stepPlayer는 카메라 pose를 갱신하지 않으므로 main이 cameraPose를 호출한다. 보스나 stage가 ENEMY_AREA 타격을 만들 때 s.variant(0~3)를 정하면 정예 변형 효과가 붙는다. 플레이어에게 주는 피해는 모두 damagePlayer를 거친다.
+- enemies 규약: stepEnemies는 보스를 건드리지 않는다(bosses.js 담당). stepSpawner 첫 호출에서 spawn.timer<=0이면 바로 무리 생성, 스테이지 시작 때 spawn.timer는 stage.js가 정한다. stage.js는 spawnEnemy 반환 적에 sealRef를 직접 붙인다. 적 탄 variant 0 없음, 1 작열, 2 서리, 3 차폐.
+- 정리 거리: effects.js L10이 spawnStrike에 radius*aoe를 넘기지만 player가 무시한다. 리뷰 때 effects에서 *aoe 제거.
