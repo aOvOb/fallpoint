@@ -102,18 +102,41 @@ test('startStage: 심층 낙하 깊이 4는 첫 스테이지 배치에 정거장
   assert.equal(run.stageDef.boss, 'ormun');
 });
 
-test('startStage: 배치는 stageIndex별로 캐시한다', () => {
+test('startStage: 배치는 (stageIndex, 지형 변주)별로 캐시하고 변주 1 이상은 최근 3장만 남긴다', () => {
+  // 비교는 assert.ok로 한다(배치 객체가 커서 assert.equal 실패 출력이 매우 느리다)
   const run = newRun('infinite');
-  const first = run.layout;
+  const first = run.layout;                          // 깊이 1: 스테이지 0, 변주 0
   startStage(run, 2);
-  const second = run.layout;
-  assert.notEqual(first, second);
+  const second = run.layout;                         // 깊이 2: 스테이지 1, 변주 0
+  assert.ok(first !== second);
+  startStage(run, 4);                                // 깊이 4: 스테이지 0, 변주 1
+  const v1 = run.layout;
+  assert.equal(v1.variant, 1);
+  assert.ok(v1 !== first, '변주 1은 변주 0과 다른 배치');
   startStage(run, 4);
-  assert.equal(run.layout, first);
+  assert.ok(run.layout === v1, '같은 열쇠는 캐시');
   startStage(run, 5);
-  assert.equal(run.layout, second);
+  startStage(run, 6);                                // 변주 1 배치 3장
+  startStage(run, 7);                                // 깊이 7: 변주 2. 가장 오래된 변주 1 배치(스테이지 0)가 밀려난다
+  assert.equal(run.layout.variant, 2);
+  startStage(run, 4);
+  assert.ok(run.layout !== v1, '밀려난 배치는 새로 만든다');
+  assert.deepEqual(Array.from(run.layout.heights), Array.from(v1.heights), '새로 만들어도 같은 결과');
+  startStage(run, 1);
+  assert.ok(run.layout === first, '변주 0은 남는다');
+  startStage(run, 2);
+  assert.ok(run.layout === second);
   const other = newRun('normal');
-  assert.equal(other.layout, first);
+  assert.ok(other.layout === first);
+});
+
+test('terrainVariantFor: 일반 원정은 0, 심층 낙하는 floor((n - 1) / 3)', () => {
+  const normal = getMode('normal');
+  const inf = getMode('infinite');
+  for (let n = 1; n <= 12; n++) {
+    assert.equal(normal.terrainVariantFor(n), 0);
+    assert.equal(inf.terrainVariantFor(n), Math.floor((n - 1) / 3));
+  }
 });
 
 test('startStage: 상자 개수, 위치, 지정 보급함 분류', () => {
@@ -140,6 +163,11 @@ test('startStage: 상자 개수, 위치, 지정 보급함 분류', () => {
     const it = run.interactables[i];
     let idx = -1;
     for (let k = 0; k < spots.length; k++) if (spots[k].x === it.x && spots[k].z === it.z) idx = k;
+    if (it.kind === 'sealed') {
+      // 봉인함은 봉인 터 전용 후보에서 나온다
+      assert.ok(run.layout.sealSpots.some((s) => s.x === it.x && s.z === it.z), '봉인 터 위에 있다');
+      continue;
+    }
     assert.ok(idx >= 0, '후보 지점 위에 있다');
     assert.ok(!seen.has(idx), '같은 지점을 두 번 쓰지 않는다');
     seen.add(idx);
@@ -614,4 +642,20 @@ test('초기 ARMING 상태에서도 spawn.timer는 stage가 건드리지 않는�
   const t = run.spawn.timer;
   steps(run, 1);
   assert.equal(run.spawn.timer, t);
+});
+
+test('상자 자리 배분: 지정 보급함은 선반, 수리 기둥은 평지, 대형은 고지와 저지, 잔해는 저지와 절벽 밑', () => {
+  for (let d = 1; d <= 3; d++) {
+    const run = newRun('normal');
+    startStage(run, d);
+    const spots = run.layout.spots;
+    const tagOf = (it) => spots.find((s) => s.x === it.x && s.z === it.z).tag;
+    const count = (kind, tag) => chestsOf(run, kind).filter((it) => tagOf(it) === tag).length;
+    // 자리가 모자라면 남은 후보에서 뽑으므로 후보가 충분한 종류만 엄격히 본다
+    const have = (tag) => spots.filter((s) => s.tag === tag).length;
+    assert.ok(count('typed', 'ledge') >= Math.min(2, have('ledge')), `깊이 ${d} 지정 보급함 선반`);
+    assert.ok(count('repair', 'open') >= Math.min(2, have('open')), `깊이 ${d} 수리 기둥 평지`);
+    assert.ok(count('large', 'high') >= 1 && count('large', 'low') >= 1, `깊이 ${d} 대형 고지와 저지`);
+    assert.ok(count('debris', 'low') >= Math.min(2, have('low')), `깊이 ${d} 잔해 저지`);
+  }
 });

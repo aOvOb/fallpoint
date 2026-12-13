@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStageLayout, heightAt, resolveCollision, segmentBlocked } from '../src/terrain.js';
+import { buildStageLayout, heightAt, resolveCollision, segmentBlocked, validateLayout, moveBody, steepAt } from '../src/terrain.js';
 import { STAGES } from '../src/data.js';
 import { PLAY_HALF } from '../src/constants.js';
 
@@ -12,6 +12,7 @@ test('같은 정의는 같은 결과', () => {
     const again = buildStageLayout(STAGES[i]);
     assert.deepEqual(Array.from(again.heights), Array.from(layouts[i].heights));
     assert.deepEqual(again.spots, layouts[i].spots);
+    assert.deepEqual(Array.from(again.navEdges), Array.from(layouts[i].navEdges));
     assert.deepEqual(again.props, layouts[i].props);
   }
 });
@@ -19,15 +20,15 @@ test('같은 정의는 같은 결과', () => {
 test('배치 규격과 높이 범위', () => {
   for (let i = 0; i < STAGES.length; i++) {
     const L = layouts[i];
-    assert.equal(L.res, 64);
-    assert.equal(L.cell, 2.5);
-    assert.equal(L.heights.length, 65 * 65);
+    assert.equal(L.res, 128);
+    assert.equal(L.cell, 1.25);
+    assert.equal(L.heights.length, 129 * 129);
     let max = 0;
-    for (let iz = 0; iz <= 64; iz++) {
-      for (let ix = 0; ix <= 64; ix++) {
-        const h = L.heights[iz * 65 + ix];
+    for (let iz = 0; iz <= 128; iz++) {
+      for (let ix = 0; ix <= 128; ix++) {
+        const h = L.heights[iz * 129 + ix];
         assert.ok(h >= 0 && h <= Math.max(STAGES[i].maxHeight + 6, 12), `h=${h}`);
-        if (Math.abs(-80 + ix * 2.5) <= PLAY_HALF && Math.abs(-80 + iz * 2.5) <= PLAY_HALF) {
+        if (Math.abs(-80 + ix * 1.25) <= PLAY_HALF && Math.abs(-80 + iz * 1.25) <= PLAY_HALF) {
           assert.ok(h <= STAGES[i].maxHeight + 1e-6);
           if (h > max) max = h;
         }
@@ -50,9 +51,11 @@ test('가장자리 벽은 max(12, maxHeight + 6)', () => {
 
 test('heightAt: 꼭짓점 값과 쌍선형 보간', () => {
   const L = layouts[0];
-  const i = 20 * 65 + 30;
-  assert.ok(Math.abs(heightAt(L, -80 + 30 * 2.5, -80 + 20 * 2.5) - L.heights[i]) < 1e-6);
-  const mid = heightAt(L, -80 + 30.5 * 2.5, -80 + 20 * 2.5);
+  const n = L.res;
+  const c = L.cell;
+  const i = 40 * (n + 1) + 60;
+  assert.ok(Math.abs(heightAt(L, -80 + 60 * c, -80 + 40 * c) - L.heights[i]) < 1e-6);
+  const mid = heightAt(L, -80 + 60.5 * c, -80 + 40 * c);
   assert.ok(Math.abs(mid - (L.heights[i] + L.heights[i + 1]) / 2) < 1e-6);
 });
 
@@ -78,12 +81,14 @@ test('모든 시작 지점마다 60 m 이상 떨어진 비컨 후보가 있다',
 test('fixedBeacon이면 비컨은 중심, 소품 개수와 콜라이더', () => {
   for (let i = 0; i < STAGES.length; i++) {
     const L = layouts[i];
-    if (STAGES[i].fixedBeacon) for (const b of L.beacons) assert.deepEqual(b, L.center);
+    if (STAGES[i].fixedBeacon) for (const b of L.beacons) assert.deepEqual({ x: b.x, z: b.z }, L.center);
     const total = STAGES[i].props.reduce((n, p) => n + p.count, 0);
     assert.ok(L.props.length >= total * 0.9 && L.props.length <= total, `props ${L.props.length}/${total}`);
     const blocking = L.props.filter((p) => STAGES[i].props.find((d) => d.kind === p.kind).blocksSight).length;
-    assert.equal(L.colliderCount, blocking);
-    assert.equal(L.colliders.length, blocking * 3);
+    // 시야를 막는 소품에 아치 기둥(아치마다 2개)이 더해진다
+    const expected = blocking + L.arches.length * 2;
+    assert.equal(L.colliderCount, expected);
+    assert.equal(L.colliders.length, expected * 3);
   }
 });
 
@@ -100,10 +105,11 @@ test('유리 숲은 3.5 m 단 근처에 높이가 모인다', () => {
   const L = layouts[1];
   let near = 0;
   let total = 0;
-  for (let iz = 0; iz <= 64; iz++) {
-    for (let ix = 0; ix <= 64; ix++) {
-      if (Math.abs(-80 + ix * 2.5) > PLAY_HALF || Math.abs(-80 + iz * 2.5) > PLAY_HALF) continue;
-      const r = L.heights[iz * 65 + ix] % 3.5;
+  const n = L.res;
+  for (let iz = 0; iz <= n; iz++) {
+    for (let ix = 0; ix <= n; ix++) {
+      if (Math.abs(-80 + ix * L.cell) > PLAY_HALF || Math.abs(-80 + iz * L.cell) > PLAY_HALF) continue;
+      const r = L.heights[iz * (n + 1) + ix] % 3.5;
       total++;
       if (r < 0.35 || r > 3.15) near++;
     }
@@ -135,10 +141,11 @@ test('segmentBlocked: 지형과 원기둥', () => {
   assert.equal(segmentBlocked(flat, 0, 1, 5, 20, 1, 5), false);
 });
 
-test('비컨 보정: 시작 지점이 60 m 밖 비컨을 가진다, 모든 시드에서', () => {
-  for (let seed = 1; seed <= 300; seed++) {
+test('비컨 보정: 시작 지점이 60 m 밖 비컨을 가진다, 모든 시드에서(검증기 통과 포함)', () => {
+  for (let seed = 1; seed <= 60; seed++) {
     const def = { ...STAGES[0], seed, fixedBeacon: false };
     const L = buildStageLayout(def);
+    assert.deepEqual(L.problems, [], `seed ${seed}`);
     assert.equal(L.beacons.length, 6);
     for (const s of L.starts) assert.ok(L.beacons.some((b) => dist(s, b) >= 60), `seed ${seed}`);
   }

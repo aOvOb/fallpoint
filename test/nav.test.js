@@ -1,0 +1,182 @@
+// 지형 생성 검증기(변주 0~11), 길찾기 도달 시간, 끼임, 결정론, 흐름장 할당. 지형 설계 8.2.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createInputState, clearFx } from '../src/state.js';
+import { createDefaultSave } from '../src/save.js';
+import { beginRun } from '../src/runlogic.js';
+import { getMode } from '../src/modes.js';
+import { createRng } from '../src/rng.js';
+import { STAGES, ENEMIES } from '../src/data.js';
+import { SIM_DT, ENEMY_CAP } from '../src/constants.js';
+import { buildStageLayout, validateLayout } from '../src/terrain.js';
+import {
+  createFlow, updateFlow, resetFlow, flowDist, navCellCenter, NAV_CELL_COUNT,
+} from '../src/nav.js';
+import { spawnEnemy, stepEnemies } from '../src/enemies.js';
+import { startStage } from '../src/stage.js';
+import { newRun, stepSim } from '../src/sim.js';
+import { autopilotStep } from '../src/autopilot.js';
+
+test('검증기: 스테이지 3종 x 변주 0~11이 모두 변주 그대로 검증을 통과한다', () => {
+  for (let s = 0; s < STAGES.length; s++) {
+    for (let v = 0; v <= 11; v++) {
+      const L = buildStageLayout(STAGES[s], v);
+      assert.equal(L.variant, v, `${STAGES[s].id} 변주 ${v}가 변주 0 배치로 돌아갔다`);
+      assert.deepEqual(L.problems, [], `${STAGES[s].id} 변주 ${v}`);
+      assert.deepEqual(validateLayout(L), [], `${STAGES[s].id} 변주 ${v} 다시 검증`);
+    }
+  }
+});
+
+test('결정론: 같은 정의와 같은 변주는 같은 heights, navEdges, spots를 만든다', () => {
+  for (let s = 0; s < STAGES.length; s++) {
+    for (const v of [0, 1, 2, 5, 11]) {
+      const a = buildStageLayout(STAGES[s], v);
+      const b = buildStageLayout(STAGES[s], v);
+      assert.deepEqual(Array.from(a.heights), Array.from(b.heights));
+      assert.deepEqual(Array.from(a.navEdges), Array.from(b.navEdges));
+      assert.deepEqual(a.spots, b.spots);
+    }
+  }
+});
+
+test('변주는 배치를 바꾼다(변주 0과 1은 높이가 다르다)', () => {
+  for (let s = 0; s < STAGES.length; s++) {
+    const a = buildStageLayout(STAGES[s], 0);
+    const b = buildStageLayout(STAGES[s], 1);
+    let diff = 0;
+    for (let i = 0; i < a.heights.length; i++) if (a.heights[i] !== b.heights[i]) diff++;
+    assert.ok(diff > 200, `${STAGES[s].id} 달라진 정점 ${diff}`);
+  }
+});
+
+function newRunAt(layout, px, pz) {
+  const run = beginRun(createDefaultSave(), getMode('normal'), 1, 11, createInputState());
+  run.debug.god = true;
+  run.layout = layout;
+  const p = run.player;
+  p.stats.maxHp = 1000; p.hp = 1000;
+  p.x = px; p.z = pz;
+  p.y = layout.heights[Math.floor((pz + 80) / layout.cell) * (layout.res + 1) + Math.floor((px + 80) / layout.cell)];
+  resetFlow(run.nav);
+  updateFlow(layout, run.nav, px, pz, 0);
+  return run;
+}
+
+// 걷는 칸 쌍을 뽑는다. 플레이어 칸에서 걷는 거리가 [lo, hi] m인 시작 칸.
+function pickPairs(layout, count, lo, hi, seed) {
+  const rng = createRng(seed);
+  const pairs = [];
+  const flow = createFlow();
+  const c = { x: 0, z: 0 };
+  for (let tries = 0; tries < 4000 && pairs.length < count; tries++) {
+    const b = rng.int(0, NAV_CELL_COUNT - 1);
+    if (layout.navWalk[b] === 0) continue;
+    navCellCenter(b, c);
+    const bx = c.x;
+    const bz = c.z;
+    if (Math.abs(bx) > 60 || Math.abs(bz) > 60) continue;
+    resetFlow(flow);
+    updateFlow(layout, flow, bx, bz, 0);
+    for (let k = 0; k < 6; k++) {
+      const a = rng.int(0, NAV_CELL_COUNT - 1);
+      if (layout.navWalk[a] === 0) continue;
+      navCellCenter(a, c);
+      if (Math.abs(c.x) > 60 || Math.abs(c.z) > 60) continue;
+      const d = flowDist(layout, flow, c.x, c.z);
+      if (d >= lo && d <= hi) { pairs.push({ ax: c.x, az: c.z, bx, bz, d }); break; }
+    }
+  }
+  return pairs;
+}
+
+function reachTime(layout, type, pair, limit) {
+  const run = newRunAt(layout, pair.bx, pair.bz);
+  const e = spawnEnemy(run, type, pair.ax, pair.az, null);
+  assert.ok(e !== null);
+  const def = ENEMIES[type];
+  const need = type === 'spitter' ? def.keepMax + 1 : type === 'seed' ? def.trigger + 1 : def.range + 1.5;
+  let t = 0;
+  while (t < limit) {
+    run.input.moveX = 0;
+    updateFlow(layout, run.nav, pair.bx, pair.bz, SIM_DT);
+    stepEnemies(run, SIM_DT);
+    t += SIM_DT;
+    // 씨앗폭은 다가가 터지면 사라진다
+    if (!e.alive) return t;
+    const dx = e.x - pair.bx;
+    const dz = e.z - pair.bz;
+    if (Math.sqrt(dx * dx + dz * dz) <= need) return t;
+    // 플레이어는 가만히 서 있고 적 공격으로 죽지 않는다(god)
+    run.player.hp = run.player.stats.maxHp;
+  }
+  return Infinity;
+}
+
+test('길찾기: 깨진이가 걷는 거리 / 속도 x 1.5 시간 안에 닿는다(스테이지마다 걷는 칸 쌍)', () => {
+  for (let s = 0; s < STAGES.length; s++) {
+    const L = buildStageLayout(STAGES[s], 0);
+    const pairs = pickPairs(L, 40, 25, 110, 100 + s);
+    assert.ok(pairs.length >= 30, `${STAGES[s].id} 쌍 ${pairs.length}개`);
+    let worst = 0;
+    for (const pr of pairs) {
+      const limit = (pr.d / ENEMIES.crack.speed) * 1.5 + 2;
+      const t = reachTime(L, 'crack', pr, limit);
+      assert.ok(t < limit, `${STAGES[s].id} 걷는 거리 ${pr.d.toFixed(0)} m: ${t.toFixed(1)} s (상한 ${limit.toFixed(1)} s) ${JSON.stringify(pr)}`);
+      if (t / limit > worst) worst = t / limit;
+    }
+  }
+});
+
+test('길찾기: 돌등, 씨앗폭, 침꾼도 같은 규칙으로 닿는다', () => {
+  for (let s = 0; s < STAGES.length; s++) {
+    const L = buildStageLayout(STAGES[s], 0);
+    const pairs = pickPairs(L, 8, 25, 100, 200 + s);
+    for (const type of ['shell', 'seed', 'spitter']) {
+      for (const pr of pairs) {
+        // 돌등은 느리고 돌진 연출이 있어 상한에 여유를 더 둔다
+        const limit = (pr.d / ENEMIES[type].speed) * 1.5 + 6;
+        const t = reachTime(L, type, pr, limit);
+        assert.ok(t < limit, `${STAGES[s].id} ${type} 걷는 거리 ${pr.d.toFixed(0)} m: ${t.toFixed(1)} s (상한 ${limit.toFixed(1)} s)`);
+      }
+    }
+  }
+});
+
+test('끼임: 무적 봇으로 스테이지마다 5분을 돌려도 4초 넘게 못 움직인 지상 적이 없다', () => {
+  for (let s = 0; s < STAGES.length; s++) {
+    const input = createInputState();
+    const run = newRun(createDefaultSave(), 'normal', 1, 5 + s, input);
+    run.debug.god = true;
+    startStage(run, s + 1);
+    assert.equal(run.stageIndex, s);
+    let worst = 0;
+    for (let i = 0; i < 300 * 60; i++) {
+      autopilotStep(run, input, SIM_DT);
+      stepSim(run, SIM_DT);
+      clearFx(run);
+      if (run.pendingSettle) break;
+      for (let k = 0; k < ENEMY_CAP; k++) {
+        const e = run.enemies[k];
+        if (e.alive && e.stuckN > worst) worst = e.stuckN;
+      }
+    }
+    assert.ok(worst < 2, `${STAGES[s].id}: stuckN 최댓값 ${worst}`);
+  }
+});
+
+test('할당: 흐름장 갱신이 반복되어도 힙이 늘지 않는다', () => {
+  const L = buildStageLayout(STAGES[1], 0);
+  const flow = createFlow();
+  const rng = createRng(3);
+  const pts = [];
+  for (let i = 0; i < 64; i++) pts.push([rng.range(-60, 60), rng.range(-60, 60)]);
+  for (let i = 0; i < 200; i++) { resetFlow(flow); updateFlow(L, flow, pts[i % 64][0], pts[i % 64][1], 1); }
+  const before = process.memoryUsage().heapUsed;
+  for (let i = 0; i < 2000; i++) {
+    resetFlow(flow);
+    updateFlow(L, flow, pts[i % 64][0], pts[i % 64][1], 1);
+  }
+  const grown = process.memoryUsage().heapUsed - before;
+  assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
+});

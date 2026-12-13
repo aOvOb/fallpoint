@@ -50,3 +50,28 @@ test('pitch 상하한 -20도, 60도', () => {
   applyLook(cam, { lookDX: 0, lookDY: -100000, sensitivity: 1 });
   near(cam.pitch, -20 * Math.PI / 180);
 });
+
+// 플레이어 뒤(+z) z >= 5부터 8 m 높이 절벽이 있는 배치
+function cliffBehind() {
+  const n = 128;
+  const heights = new Float32Array((n + 1) * (n + 1));
+  for (let iz = 0; iz <= n; iz++) {
+    for (let ix = 0; ix <= n; ix++) heights[iz * (n + 1) + ix] = -80 + iz * 1.25 >= 5 ? 8 : 0;
+  }
+  return { res: n, cell: 1.25, heights };
+}
+
+test('절벽 뒤: 카메라가 벽에 묻히지 않게 거리가 줄고, 벽에서 벗어나면 dt에 따라 되돌아온다', () => {
+  const L = cliffBehind();
+  const cam = { yaw: 0, pitch: 0, reach: 1 };
+  const p = cameraPose(cam, L, 0, 0, 0, newPose(), 1 / 60);
+  assert.ok(cam.reach < 1 && cam.reach >= 0.3 - 1e-9, `reach=${cam.reach}`);
+  assert.ok(p.z < 5, `z=${p.z}`);
+  assert.ok(p.y >= 0.5 - 1e-9);
+  // 벽에서 멀어지면 한 틱에 전부 되돌아오지 않고 서서히 늘어난다
+  const r0 = cam.reach;
+  cameraPose(cam, L, 0, 0, -30, newPose(), 1 / 60);
+  assert.ok(cam.reach > r0 && cam.reach < 1, `reach=${cam.reach}`);
+  for (let i = 0; i < 120; i++) cameraPose(cam, L, 0, 0, -30, newPose(), 1 / 60);
+  near(cam.reach, 1);
+});
