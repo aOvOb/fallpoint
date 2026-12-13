@@ -109,7 +109,8 @@
 
 ```
 main
-screens, hub, hub_stash, hub_workshop, hud, ui_item, view, view_fx, world, audio, input, engine
+screens, hub, hub_stash, hub_workshop, hud, view, view_fx, world, audio, input, engine
+ui_item
 dom
 sim, autopilot
 stage
