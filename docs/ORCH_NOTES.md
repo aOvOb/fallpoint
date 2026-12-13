@@ -23,3 +23,6 @@
 - player 규약(T25~T28): 한 프레임 순서는 stepPlayer, stepPlayerShots, 적 처리, stepStrikes, stepZones. stepPlayer는 카메라 pose를 갱신하지 않으므로 main이 cameraPose를 호출한다. 보스나 stage가 ENEMY_AREA 타격을 만들 때 s.variant(0~3)를 정하면 정예 변형 효과가 붙는다. 플레이어에게 주는 피해는 모두 damagePlayer를 거친다.
 - enemies 규약: stepEnemies는 보스를 건드리지 않는다(bosses.js 담당). stepSpawner 첫 호출에서 spawn.timer<=0이면 바로 무리 생성, 스테이지 시작 때 spawn.timer는 stage.js가 정한다. stage.js는 spawnEnemy 반환 적에 sealRef를 직접 붙인다. 적 탄 variant 0 없음, 1 작열, 2 서리, 3 차폐.
 - 정리 거리: effects.js L10이 spawnStrike에 radius*aoe를 넘기지만 player가 무시한다. 리뷰 때 effects에서 *aoe 제거.
+- bosses 규약(T26 stage): startStage에서 run.bossEnhanced를 채운 뒤 spawnBoss. run.threat는 보스 등장 순간 값이 fixedC로 고정된다. 에이론은 분화구 중앙 좌표로 spawnBoss. 보스 사망 시 combat.killEnemy가 beacon.bossDead를 세운다. fadeAllEnemies는 보스를 지우지 않는다.
+- 프레임 순서(T27 sim, 보스 포함): stepPlayer, stepPlayerShots, stepEnemies, stepBoss, stepEnemyShots, stepStrikes, stepZones, stepEnemyStatus.
+- 확인 필요: 보스 광선 판정은 플레이어 발밑 지면 기준인데 view는 보스 아래 지면 +0.5에 그린다(언덕에서 보이는 위치와 판정이 어긋날 수 있음). 에이론 소환과 탄막 예고는 boss.tele로만 노출되니 view.js가 읽는지 확인.
