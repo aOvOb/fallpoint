@@ -91,6 +91,11 @@ export function createEngine(canvas) {
     renderer.render(scene, camera);
   }
 
+  // WebGL 컨텍스트를 잃으면 복원을 허용하고, 진단 errors(main.js의 error 수집)에 남긴다.
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    window.dispatchEvent(new ErrorEvent('error', { message: 'webglcontextlost' }));
+  });
   window.addEventListener('resize', engine.resize);
   window.addEventListener('orientationchange', engine.resize);
   engine.resize();
