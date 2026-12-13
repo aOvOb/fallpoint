@@ -163,7 +163,7 @@ export const STAGES = deepFreeze([
     sky: '#0B1626', ground: ['#27364A', '#1A2433'], fog: { color: '#0F2238', near: 25, far: 90 },
     weights: { crack: 25, spitter: 20, shell: 20, eye: 20, seed: 15 }, boss: 'eiron', beaconRadius: 40, fixedBeacon: true,
     props: [
-      { kind: 'platform', count: 24, radius: 3,   height: 1.5, color: '#3A4A60', blocksSight: false },
+      { kind: 'platform', count: 24, radius: 3,   height: 0.3, color: '#3A4A60', blocksSight: false },
       { kind: 'glowLine', count: 30, radius: 0.2, height: 0.1, color: '#4DF0D8', blocksSight: false },
     ] },
 ]);
