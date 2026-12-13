@@ -442,10 +442,12 @@ export function createFxView(scene) {
       }
       // 끝나기 직전에 깜박인다
       const blink = p > 0.8 ? 0.6 + 0.4 * Math.sin(t * 40) : 0.7;
-      setM(mStrike, n, s.x, s.y + 0.2, s.z, s.radius, 1, s.radius, 0);
+      // 플레이어 타격의 radius는 aoePct 적용 전 값이라 그릴 때 곱한다.
+      const rad = s.owner === OWNER.PLAYER ? s.radius * (1 + run.player.stats.aoePct / 100) : s.radius;
+      setM(mStrike, n, s.x, s.y + 0.2, s.z, rad, 1, rad, 0);
       setC(mStrike, n, hex, blink * 0.8);
       n++;
-      const r = s.radius * (0.1 + 0.9 * p);
+      const r = rad * (0.1 + 0.9 * p);
       setM(mStrike, n, s.x, s.y + 0.22, s.z, r, 1, r, 0);
       setC(mStrike, n, hex, 0.35 + 0.65 * p);
       n++;
