@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>view 확인</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #label { position: fixed; left: 8px; top: 8px; color: #fff; font: 13px monospace; pointer-events: none; text-shadow: 0 0 3px #000; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="label"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+// 가짜 run 상태: 적 40(정예 3종 포함), 보스 1, 주인공. 적은 원 운동.
+// 쿼리: ?row=1 이면 종류별로 가까이 한 줄로 세운다(모양 확인용). ?weapon=rifle|shotgun|rail, ?boss=eiron(row일 때)
+import { createEngine } from '../src/engine.js';
+import { createRunView } from '../src/view.js';
+import { createRunState, createInputState } from '../src/state.js';
+import { buildStageLayout } from '../src/terrain.js';
+import { cameraPose } from '../src/camera.js';
+import { ENEMIES, ENEMY_TYPES, ELITE_TYPES, STAGES } from '../src/data.js';
+import { ENEMY_CAP } from '../src/constants.js';
+
+const errors = [];
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+
+const params = new URLSearchParams(location.search);
+const row = params.get('row') === '1';
+const weaponParam = params.get('weapon') || 'rifle';
+
+const engine = createEngine(document.getElementById('gl'));
+const label = document.getElementById('label');
+
+const stage = STAGES[0];
+const layout = buildStageLayout(stage);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(stage.sky);
+scene.fog = new THREE.Fog(stage.fog.color, stage.fog.near, stage.fog.far);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x665544, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+sun.position.set(30, 60, 20);
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: stage.ground[0] }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+engine.setScene(scene);
+
+// 지형 높이를 쓰지 않고 평평한 바닥에 세우기 위해 높이 0 레이아웃을 쓴다.
+const flat = { res: layout.res, cell: layout.cell, heights: new Float32Array(layout.heights.length) };
+
+const run = createRunState({ tier: 1, seed: 1, input: createInputState(), mode: null });
+run.layout = flat;
+run.player.stats.weaponType = weaponParam;
+const player = run.player;
+run.beacon.x = 200;
+run.beacon.z = 200;
+
+let alive = 0;
+for (let i = 0; i < ENEMY_CAP; i++) {
+  const e = run.enemies[i];
+  const type = ENEMY_TYPES[i % ENEMY_TYPES.length];
+  const def = ENEMIES[type];
+  e.alive = true;
+  e.serial = 1;
+  e.type = type;
+  e.radius = def.radius;
+  e.height = def.height;
+  e.hp = e.maxHp = def.hp;
+  e.scale = 1;
+  if (i < 3) { e.isElite = true; e.variant = ELITE_TYPES[i]; e.scale = 1.3; e.shield = i === 2 ? 50 : 0; }
+  alive++;
+}
+run.aliveCount = alive;
+
+const boss = run.boss;
+boss.alive = true;
+boss.serial = 1;
+boss.isBoss = true;
+boss.type = 'ormun';
+boss.radius = 4;
+boss.height = 8;
+boss.scale = 1;
+
+const view = createRunView(scene);
+
+const cam = { yaw: 0, pitch: 0.35 };
+const pose = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 };
+
+let frames = 0;
+let t = 0;
+let prevX = 0;
+let prevZ = 0;
+
+function placeRing(dt) {
+  const n = ENEMY_CAP;
+  for (let i = 0; i < n; i++) {
+    const e = run.enemies[i];
+    const ring = 9 + (i % 4) * 4;
+    const dir = i % 2 ? 1 : -1;
+    const ang = (i / n) * Math.PI * 2 + t * 0.4 * dir * (8 / ring);
+    const nx = Math.cos(ang) * ring;
+    const nz = Math.sin(ang) * ring;
+    e.vx = (nx - e.x) / Math.max(dt, 1e-3);
+    e.vz = (nz - e.z) / Math.max(dt, 1e-3);
+    if (dt === 0) { e.vx = 0; e.vz = 0; }
+    e.x = nx;
+    e.z = nz;
+    e.yaw = Math.atan2(-e.vx, -e.vz);
+    const flying = e.type === 'eye';
+    e.y = flying ? 8 : 0;
+    // 예고 순환: 돌등 붉은 떨림, 씨앗폭 도화선, 뜬눈 조준선
+    const ph = (t * 0.5 + i * 0.13) % 1;
+    e.tele = 0;
+    e.teleKind = 0;
+    if (e.type === 'shell' && ph < 0.5) { e.tele = ph * 2; e.teleKind = 1; }
+    if (e.type === 'seed' && ph < 0.5) { e.tele = ph * 2; e.teleKind = 3; }
+    if (e.type === 'eye' && ph < 0.5) {
+      e.tele = ph * 2; e.teleKind = 2;
+      e.aimX = player.x; e.aimY = 1.4; e.aimZ = player.z;
+    }
+    e.hitFlashT = (ph > 0.9) ? 0.1 : 0;
+    e.stunT = 0;
+    e.burnT = 0;
+  }
+}
+
+function placeRow() {
+  // 앞줄: 일반 5종, 뒷줄: 정예 3종(침꾼, 돌등, 뜬눈에 작열, 서리, 차폐)
+  for (let i = 0; i < ENEMY_CAP; i++) {
+    const e = run.enemies[i];
+    if (i >= 8) { e.alive = false; continue; }
+    const elite = i >= 5;
+    e.alive = true;
+    e.type = elite ? ENEMY_TYPES[i - 4] : ENEMY_TYPES[i];
+    e.isElite = elite;
+    e.variant = elite ? ELITE_TYPES[i - 5] : null;
+    e.scale = elite ? 1.3 : 1;
+    e.shield = i === 7 ? 50 : 0;
+    e.x = elite ? -3 + (i - 5) * 3.6 : -3 + i * 2.4;
+    e.z = elite ? -11 : -6;
+    e.y = e.type === 'eye' ? 3 : 0;
+    e.yaw = Math.PI;
+    e.vx = 0; e.vz = 0;
+    e.tele = 0; e.teleKind = 0;
+  }
+}
+
+if (row) {
+  placeRow();
+  boss.type = params.get('boss') === 'eiron' ? 'eiron' : 'ormun';
+  boss.x = 0; boss.z = -28; boss.y = boss.type === 'eiron' ? 10 : 6;
+  boss.yaw = Math.PI;
+}
+
+engine.start((dt) => {
+  t += dt;
+  frames += 1;
+  if (!row) {
+    placeRing(dt);
+    // 주인공은 천천히 원을 돌며 달린다
+    const pa = t * 0.3;
+    player.x = Math.cos(pa) * 3;
+    player.z = Math.sin(pa) * 3;
+    player.vx = (player.x - prevX) / Math.max(dt, 1e-3);
+    player.vz = (player.z - prevZ) / Math.max(dt, 1e-3);
+    if (dt === 0) { player.vx = 0; player.vz = 0; }
+    prevX = player.x; prevZ = player.z;
+    player.yaw = Math.atan2(-player.vx, -player.vz);
+    player.onGround = (t % 3) < 2.4;
+    player.y = player.onGround ? 0 : 1.2;
+    player.dashT = (t % 6) > 5.5 ? 0.1 : 0;
+    player.hurtFlashT = (t % 4) > 3.8 ? 0.1 : 0;
+    // 보스: 8초마다 오르문과 에이론 교대, 광선 예고와 발사 순환
+    const bi = Math.floor(t / 8) % 2;
+    boss.type = bi === 0 ? 'ormun' : 'eiron';
+    boss.x = 0; boss.z = -30; boss.y = bi === 0 ? 6 : 10;
+    boss.yaw = 0;
+    boss.orbAngle = t * 1.2;
+    boss.phase2 = (t % 16) > 12;
+    boss.hitFlashT = (t % 2) > 1.9 ? 0.1 : 0;
+    const bt = t % 8;
+    for (let i = 0; i < 2; i++) {
+      const b = boss.beams[i];
+      b.warn = bt > 1 && bt < 2;
+      b.active = bt >= 2 && bt < 7;
+      b.angle = (bi === 0 ? 1 : -1) * (i ? -1 : 1) * (bt - 2) * 1.2 + (i ? Math.PI : 0) + Math.PI / 2;
+    }
+    boss.beams[1].active = boss.beams[1].active && bi === 0 && boss.phase2;
+    boss.beams[1].warn = false;
+    cam.yaw = Math.sin(t * 0.2) * 0.6;
+    cam.pitch = 0.45;
+    cameraPose(cam, flat, player.x, player.y, player.z, pose);
+  } else {
+    player.x = -6; player.z = -6; player.yaw = Math.PI - 0.5; player.vx = 0; player.vz = 0;
+    cam.yaw = 0; cam.pitch = 0.2;
+    cameraPose(cam, flat, 0, 0, -6, pose);
+  }
+  engine.applyCameraPose(pose);
+  view.sync(run, dt);
+  view.consumeFx(run);
+  const info = engine.info();
+  label.textContent = engine.orientation + ' calls ' + info.calls + ' tris ' + info.triangles
+    + ' geo ' + info.geometries + (row ? ' row' : '');
+});
+
+window.__fp = {
+  report() {
+    const i = engine.info();
+    return { frames, simTime: 0, calls: i.calls, depth: 0, geometries: i.geometries, errors: errors.slice() };
+  },
+};
+</script>
+</body>
+</html>
