@@ -1,0 +1,98 @@
+// 렌더러, 카메라, 프레임 루프. 브라우저 모듈. 전역 THREE(r128)를 쓴다. 설계 4.21.
+import { FOV_PORTRAIT, FOV_LANDSCAPE } from './constants.js';
+
+const MAX_DPR = 1.5;
+const MAX_DT_REAL = 0.1;
+
+export function createEngine(canvas) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const camera = new THREE.PerspectiveCamera(FOV_PORTRAIT, 1, 0.1, 400);
+  let scene = new THREE.Scene();
+  const resizeFns = [];
+  const tmp = new THREE.Vector3();
+  const upVec = new THREE.Vector3();
+  let cssW = 1;
+  let cssH = 1;
+  let running = false;
+  let rafId = 0;
+  let lastT = -1;
+  let onFrameFn = null;
+
+  const engine = {
+    renderer,
+    camera,
+    get scene() { return scene; },
+    orientation: 'portrait',
+    halfFovH: 0.8,
+    setScene(s) { scene = s; },
+    start(onFrame) {
+      onFrameFn = onFrame;
+      if (running) return;
+      running = true;
+      lastT = -1;
+      rafId = requestAnimationFrame(loop);
+    },
+    stop() {
+      running = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+    },
+    resize() {
+      cssW = Math.max(1, window.innerWidth);
+      cssH = Math.max(1, window.innerHeight);
+      const portrait = cssH >= cssW;
+      engine.orientation = portrait ? 'portrait' : 'landscape';
+      const fov = portrait ? FOV_PORTRAIT : FOV_LANDSCAPE;
+      const aspect = cssW / cssH;
+      camera.fov = fov;
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+      engine.halfFovH = Math.atan(Math.tan(fov * Math.PI / 360) * aspect);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+      renderer.setSize(cssW, cssH, false);
+      for (let i = 0; i < resizeFns.length; i++) resizeFns[i]();
+    },
+    applyCameraPose(pose) {
+      camera.position.set(pose.x, pose.y, pose.z);
+      camera.up.set(0, 1, 0);
+      upVec.set(pose.tx, pose.ty, pose.tz);
+      camera.lookAt(upVec);
+      camera.updateMatrixWorld(true);
+    },
+    // 월드 좌표를 CSS 픽셀로. 카메라 뒤쪽이면 behind가 true.
+    project(x, y, z, out) {
+      tmp.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+      out.behind = tmp.z > 0;
+      tmp.applyMatrix4(camera.projectionMatrix);
+      out.sx = (tmp.x * 0.5 + 0.5) * cssW;
+      out.sy = (1 - (tmp.y * 0.5 + 0.5)) * cssH;
+      return out;
+    },
+    info() {
+      const i = renderer.info;
+      return {
+        calls: i.render.calls,
+        triangles: i.render.triangles,
+        geometries: i.memory.geometries,
+        textures: i.memory.textures,
+      };
+    },
+    onResize(fn) { resizeFns.push(fn); },
+  };
+
+  function loop(ts) {
+    if (!running) return;
+    rafId = requestAnimationFrame(loop);
+    const t = ts * 0.001;
+    let dt = lastT < 0 ? 0 : t - lastT;
+    lastT = t;
+    if (dt > MAX_DT_REAL) dt = MAX_DT_REAL;
+    if (onFrameFn) onFrameFn(dt);
+    renderer.render(scene, camera);
+  }
+
+  window.addEventListener('resize', engine.resize);
+  window.addEventListener('orientationchange', engine.resize);
+  engine.resize();
+  return engine;
+}

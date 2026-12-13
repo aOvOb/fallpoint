@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>engine 확인</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #label { position: fixed; left: 8px; top: 8px; color: #fff; font: 14px monospace; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="label"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+import { createEngine } from '../src/engine.js';
+import { applyLook, cameraPose } from '../src/camera.js';
+
+const errors = [];
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+
+const engine = createEngine(document.getElementById('gl'));
+const label = document.getElementById('label');
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x203040);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+sun.position.set(5, 10, 3);
+scene.add(sun);
+const box = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshLambertMaterial({ color: 0xe0a040 }));
+box.position.set(0, 1, 0);
+scene.add(box);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshLambertMaterial({ color: 0x405040 }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+engine.setScene(scene);
+
+const layout = { res: 64, cell: 2.5, heights: new Float32Array(65 * 65) };
+const cam = { yaw: 0, pitch: 0.3 };
+const input = { lookDX: 0, lookDY: 0, sensitivity: 1 };
+const pose = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 };
+const screen = { sx: 0, sy: 0, behind: false };
+
+let frames = 0;
+let t = 0;
+engine.start((dt) => {
+  t += dt;
+  frames += 1;
+  box.rotation.y += dt;
+  box.rotation.x += dt * 0.5;
+  input.lookDX = 120 * dt;                         // 궤도: 일정 속도로 yaw 회전
+  input.lookDY = Math.cos(t) * 30 * dt;            // pitch 오르내림
+  applyLook(cam, input);
+  cameraPose(cam, layout, 0, 0, 0, pose);
+  engine.applyCameraPose(pose);
+  engine.project(0, 1, 0, screen);
+  label.textContent = engine.orientation + ' yaw ' + cam.yaw.toFixed(2) + ' pitch ' + cam.pitch.toFixed(2)
+    + ' box ' + screen.sx.toFixed(0) + ',' + screen.sy.toFixed(0);
+});
+
+window.__fp = {
+  report() {
+    const i = engine.info();
+    return { frames, simTime: 0, calls: i.calls, depth: 0, geometries: i.geometries, errors: errors.slice() };
+  },
+};
+</script>
+</body>
+</html>
