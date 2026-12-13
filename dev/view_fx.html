@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>view_fx 확인</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #label { position: fixed; left: 8px; top: 8px; color: #fff; font: 12px/1.4 monospace; white-space: pre; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="label"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+import { createEngine } from '../src/engine.js';
+import { createRunState, createInputState, pushFx, clearFx } from '../src/state.js';
+import { createFxView } from '../src/view_fx.js';
+import { FX, OWNER, STRIKE, ZONE, BEACON, ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DROP_CAP, BEAM_CAP } from '../src/constants.js';
+
+const errors = [];
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+function check(name, cond) { if (!cond) errors.push('selfcheck 실패: ' + name); }
+
+const engine = createEngine(document.getElementById('gl'));
+const label = document.getElementById('label');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x203040);
+scene.fog = new THREE.Fog(0x203040, 40, 140);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 0.9));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: 0x405040 }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+engine.setScene(scene);
+
+const run = createRunState({ tier: 1, seed: 1, input: createInputState(), mode: null });
+const view = createFxView(scene);
+
+// 모든 풀을 가득 채운다
+const es = run.enemyShots;
+for (let i = 0; i < ENEMY_SHOT_CAP; i++) { es[i].active = true; es[i].radius = 0.3; es[i].variant = i % 4; es[i].y = 1.2; }
+const ps = run.playerShots;
+for (let i = 0; i < PLAYER_SHOT_CAP; i++) { ps[i].active = true; ps[i].radius = 0.5; ps[i].y = 1.5; }
+const st = run.strikes;
+for (let i = 0; i < STRIKE_CAP; i++) {
+  st[i].active = true; st[i].owner = i % 3 === 0 ? OWNER.PLAYER : OWNER.ENEMY;
+  st[i].kind = i % 3 === 0 ? STRIKE.ORBITAL : STRIKE.ENEMY_AREA; st[i].variant = i % 4;
+  st[i].radius = 2 + (i % 4); st[i].total = 2; st[i].delay = (i / STRIKE_CAP) * 2;
+  st[i].x = -28 + (i % 8) * 8; st[i].z = -28 + Math.floor(i / 8) * 8 - 10; st[i].y = 0;
+}
+const zs = run.zones;
+for (let i = 0; i < ZONE_CAP; i++) {
+  zs[i].active = true; zs[i].kind = i % 2 ? ZONE.PLAYER_FIRE : ZONE.ENEMY_FIRE; zs[i].radius = 2.5; zs[i].t = 100;
+  zs[i].ax = -30 + i * 5; zs[i].az = 14; zs[i].bx = i % 3 === 0 ? zs[i].ax : zs[i].ax + 6; zs[i].bz = i % 3 === 0 ? zs[i].az : 18;
+}
+const ds = run.drops;
+for (let i = 0; i < DROP_CAP; i++) {
+  ds[i].active = true; ds[i].item = { rarity: i % 6 }; ds[i].age = 0;
+  ds[i].x = -30 + (i % 16) * 4; ds[i].z = 24 + Math.floor(i / 16) * 4; ds[i].y = 0;
+}
+const kinds = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 4, 4, 4, 4, 5, 5];
+const cats = [null, null, null, null, null, null, null, null, null, null, 'weapon', 'armor', null, null, null, null, null, null, null];
+const ic = run.interactables;
+for (let i = 0; i < ic.length; i++) {
+  ic[i].active = true; ic[i].kind = kinds[i]; ic[i].category = cats[i];
+  ic[i].sealAlive = true; ic[i].used = i === 3;
+  ic[i].x = -26 + (i % 10) * 5.5; ic[i].z = -40 + Math.floor(i / 10) * 5; ic[i].y = 0;
+}
+run.beacon.x = 0; run.beacon.z = 0; run.beacon.y = 0; run.beacon.state = BEACON.ACTIVE; run.beacon.charge = 0.5;
+run.player.x = 5; run.player.z = 5;
+
+const camPose = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
+const evTypes = [FX.HIT, FX.CRIT, FX.EXPLODE, FX.ENEMY_DIE, FX.PLAYER_HURT, FX.ITEM_DROP, FX.ITEM_PICKUP, FX.FLUX,
+  FX.LEVEL_UP, FX.CHEST_OPEN, FX.BEACON_ON, FX.BEACON_DONE, FX.BOSS_SPAWN, FX.DASH, FX.SHATTER, FX.ORBITAL,
+  FX.FIRE, FX.ENEMY_SHOT, FX.SPAWN, FX.HEAL];
+const wtypes = ['rifle', 'shotgun', 'rail'];
+let frames = 0;
+let t = 0;
+let evAcc = 0;
+let evIdx = 0;
+let maxParticles = 0;
+let maxBeams = 0;
+let maxCalls = 0;
+
+engine.start((dt) => {
+  t += dt;
+  frames += 1;
+  const a = t * 0.3;
+  camPose.x = Math.sin(a) * 50; camPose.z = Math.cos(a) * 50; camPose.y = 32;
+  engine.applyCameraPose(camPose);
+  // 탄환은 원을 그리며 돈다
+  for (let i = 0; i < ENEMY_SHOT_CAP; i++) {
+    const r = 8 + i * 0.4; const ang = t * 1.2 + i;
+    es[i].x = Math.cos(ang) * r; es[i].z = Math.sin(ang) * r;
+  }
+  for (let i = 0; i < PLAYER_SHOT_CAP; i++) {
+    ps[i].x = Math.cos(t * 2 + i) * 5; ps[i].z = Math.sin(t * 2 + i) * 5;
+  }
+  for (let i = 0; i < STRIKE_CAP; i++) { st[i].delay -= dt; if (st[i].delay <= 0) st[i].delay += 2; }
+  for (let i = 0; i < DROP_CAP; i++) ds[i].age += dt;
+  // 사건을 빠르게 쏟아 입자 풀을 채운다
+  evAcc += dt;
+  while (evAcc > 0.04) {
+    evAcc -= 0.04;
+    const ty = evTypes[evIdx % evTypes.length];
+    const x = Math.cos(evIdx * 2.4) * 20; const z = Math.sin(evIdx * 2.4) * 20;
+    pushFx(run, ty, x, 1, z, ty === FX.EXPLODE ? 5 : (ty === FX.ENEMY_DIE ? 1.5 : evIdx % 6), 1, 0, null);
+    evIdx++;
+  }
+  for (let i = 0; i < 6; i++) {
+    const ang = t * 3 + i;
+    pushFx(run, i % 3 === 2 ? FX.LIGHTNING : FX.BEAM, 0, 1.4, 0, Math.cos(ang) * 20, 1.2, Math.sin(ang) * 20, wtypes[i % 3]);
+  }
+  view.sync(run, dt);
+  view.consumeFx(run);
+  clearFx(run);
+  const s = view.stats();
+  if (s.particles > maxParticles) maxParticles = s.particles;
+  if (s.beams > maxBeams) maxBeams = s.beams;
+  const info = engine.info();
+  if (info.calls > maxCalls) maxCalls = info.calls;
+  label.textContent = 'calls ' + info.calls + ' geo ' + info.geometries + '\nparticles ' + s.particles + ' beams ' + s.beams
+    + ' rings ' + s.rings + '\nshots ' + s.enemyShots + '/' + s.playerShots + ' strikes ' + s.strikes
+    + ' zones ' + s.zoneDiscs + ' pillars ' + s.pillars + ' chests ' + s.chests;
+});
+
+window.__fp = {
+  report() {
+    const i = engine.info();
+    const s = view.stats();
+    if (t > 3) {
+      check('입자 풀 사용', maxParticles >= 100);
+      check('빛줄기 사용', maxBeams >= 3);
+      check('적 탄환 가득', s.enemyShots === ENEMY_SHOT_CAP);
+      check('예고 원 가득', s.strikes === STRIKE_CAP * 2);
+      check('드롭 가득', s.pillars === DROP_CAP);
+      check('상자 가득', s.chests === ic.length);
+      check('빛줄기 상한', maxBeams <= BEAM_CAP);
+    }
+    return { frames, simTime: t, calls: i.calls, depth: 0, geometries: i.geometries, errors: errors.slice(), maxParticles, maxBeams, maxCalls };
+  },
+};
+</script>
+</body>
+</html>

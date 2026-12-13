@@ -1,0 +1,753 @@
+// 원정 효과 그리기: 탄환, 지연 타격 예고 원, 지대, 드롭 빛기둥, 상자, 비컨, 빛줄기, 입자. 설계 4.23.
+// 브라우저 모듈. 전역 THREE(r128)를 쓴다. 모든 풀은 InstancedMesh로, 행렬과 색은 배열에 직접 쓴다.
+// 그리기 호출 목표 16 이하: 적 탄환, 아군 탄환, 예고 고리, 지대 원, 지대 띠, 드롭 기둥, 드롭 보석,
+// 상자 몸체, 상자 띠, 비컨 기둥, 비컨 고리, 충격 고리, 섬광, 입자, 빛줄기.
+import {
+  ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DROP_CAP, PARTICLE_CAP, BEAM_CAP,
+  BEAM_VIS_TIME, FX, OWNER, ZONE, BEACON,
+} from './constants.js';
+import { RARITIES } from './data.js';
+import { heightAt } from './terrain.js';
+
+const CHEST_CAP = 24;
+const RING_CAP = 24;
+const FLASH_CAP = 16;
+const TRAIL_LIMIT = 130;     // 입자가 이 수를 넘으면 탄 꼬리를 더 만들지 않는다
+const LIGHTNING_TIME = 0.18;
+const PILLAR_H = 14;
+const BEACON_H = 60;
+
+const CYAN = 0x7DF9FF;
+const RED = 0xFF4D5E;
+const FLASH = 0xFFE66D;
+const GREEN = 0x9DFF8A;
+const ORANGE = 0xFF9A2E;
+const WHITE = 0xF2F4F7;
+const PURPLE = 0xB06CFF;
+
+const SHOT_HEX = [0xFF4D5E, 0xFF8A2B, 0x8FD8FF, 0xFFD84D];
+const RARITY_HEX = RARITIES.map((r) => parseInt(r.color.slice(1), 16));
+
+// 상자 종류 인덱스: 0 소형, 1 대형, 2 지정, 3 봉인, 4 잔해, 5 수리 기둥(data.js CHEST_KINDS 순서)
+const CHEST_W = new Float32Array([1.1, 1.6, 1.1, 1.3, 1.4, 0.7]);
+const CHEST_H = new Float32Array([0.8, 1.1, 0.8, 1.5, 0.5, 2.2]);
+const CHEST_D = new Float32Array([0.8, 1.1, 0.8, 1.3, 1.2, 0.7]);
+const CHEST_BAND = [0xFFE66D, 0xFF9A2E, 0x7DE2D1, 0xFF4D5E, 0x8A8F94, 0x9DFF8A];
+const CHEST_NAMES = ['small', 'large', 'typed', 'sealed', 'debris', 'repair'];
+const CHEST_BODY = 0x3A4452;
+const CHEST_BODY_USED = 0x1E232A;
+
+let res = null;   // 모듈 범위 공용 지오메트리와 재질. 첫 createFxView에서 만들고 dispose에서 해제한다.
+
+function flat(geo) {
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+function buildResources() {
+  const sphere = new THREE.IcosahedronGeometry(1, 0);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const ring = flat(new THREE.RingGeometry(0.9, 1, 32));
+  const beaconRing = flat(new THREE.RingGeometry(0.985, 1, 64));
+  const disc = flat(new THREE.CircleGeometry(1, 16));
+  const pillar = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+  pillar.translate(0, 0.5, 0);
+  const gem = new THREE.OctahedronGeometry(1, 0);
+  const solid = new THREE.MeshBasicMaterial({});
+  const glow = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const ground = new THREE.MeshBasicMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const beaconGround = new THREE.MeshBasicMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false,
+  });
+  const beam = new THREE.MeshBasicMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  });
+  const line = new THREE.LineBasicMaterial({
+    vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  return { sphere, box, ring, beaconRing, disc, pillar, gem, solid, glow, ground, beaconGround, beam, line };
+}
+
+function makeInst(geo, mat, cap, parent) {
+  const m = new THREE.InstancedMesh(geo, mat, cap);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const ca = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+  ca.setUsage(THREE.DynamicDrawUsage);
+  m.instanceColor = ca;
+  m.frustumCulled = false;
+  m.count = 0;
+  m.visible = false;
+  parent.add(m);
+  return m;
+}
+
+// @hot
+// i번째 인스턴스를 위치, 축별 크기, y축 회전으로 쓴다.
+function setM(m, i, x, y, z, sx, sy, sz, ry) {
+  const a = m.instanceMatrix.array;
+  const o = i * 16;
+  const c = Math.cos(ry);
+  const s = Math.sin(ry);
+  a[o] = c * sx; a[o + 1] = 0; a[o + 2] = -s * sx; a[o + 3] = 0;
+  a[o + 4] = 0; a[o + 5] = sy; a[o + 6] = 0; a[o + 7] = 0;
+  a[o + 8] = s * sz; a[o + 9] = 0; a[o + 10] = c * sz; a[o + 11] = 0;
+  a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
+}
+
+function setC(m, i, hex, k) {
+  const a = m.instanceColor.array;
+  const o = i * 3;
+  a[o] = ((hex >> 16) & 255) * k / 255;
+  a[o + 1] = ((hex >> 8) & 255) * k / 255;
+  a[o + 2] = (hex & 255) * k / 255;
+}
+
+function finish(m, n) {
+  m.count = n;
+  m.visible = n > 0;
+  if (n > 0) {
+    m.instanceMatrix.needsUpdate = true;
+    m.instanceColor.needsUpdate = true;
+  }
+}
+
+function chestKind(k) {
+  if (typeof k === 'number') return k < 0 ? 0 : (k > 5 ? 5 : k | 0);
+  for (let i = 0; i < 6; i++) if (CHEST_NAMES[i] === k) return i;
+  return 0;
+}
+
+function weaponKind(ref) {
+  if (ref === 'shotgun') return 1;
+  if (ref === 'rail') return 2;
+  return 0;
+}
+// @endhot
+
+export function createFxView(scene) {
+  if (!res) res = buildResources();
+  const R = res;
+  const root = new THREE.Group();
+  scene.add(root);
+  let parentScene = scene;
+
+  const mEnemyShot = makeInst(R.sphere, R.solid, ENEMY_SHOT_CAP, root);
+  const mPlayerShot = makeInst(R.sphere, R.solid, PLAYER_SHOT_CAP, root);
+  const mStrike = makeInst(R.ring, R.ground, STRIKE_CAP * 2, root);
+  const mZoneDisc = makeInst(R.disc, R.ground, ZONE_CAP * 2, root);
+  const mZoneBar = makeInst(R.box, R.ground, ZONE_CAP, root);
+  const mPillar = makeInst(R.pillar, R.beam, DROP_CAP, root);
+  const mGem = makeInst(R.gem, R.solid, DROP_CAP + 1, root);
+  const mChest = makeInst(R.box, R.solid, CHEST_CAP, root);
+  const mBand = makeInst(R.box, R.solid, CHEST_CAP, root);
+  const mBeacon = makeInst(R.pillar, R.beam, 2, root);
+  const mBeaconRing = makeInst(R.beaconRing, R.beaconGround, 1, root);
+  const mShock = makeInst(R.ring, R.ground, RING_CAP, root);
+  const mFlash = makeInst(R.sphere, R.glow, FLASH_CAP, root);
+  const mPart = makeInst(R.box, R.glow, PARTICLE_CAP, root);
+
+  // 빛줄기: 칸마다 선분 3개까지(번개는 꺾인 3선분, 레일은 나란한 3선분)
+  const beamGeo = new THREE.BufferGeometry();
+  const beamPos = new Float32Array(BEAM_CAP * 3 * 2 * 3);
+  const beamCol = new Float32Array(BEAM_CAP * 3 * 2 * 3);
+  const posAttr = new THREE.BufferAttribute(beamPos, 3);
+  const colAttr = new THREE.BufferAttribute(beamCol, 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  colAttr.setUsage(THREE.DynamicDrawUsage);
+  beamGeo.setAttribute('position', posAttr);
+  beamGeo.setAttribute('color', colAttr);
+  beamGeo.setDrawRange(0, 0);
+  const lines = new THREE.LineSegments(beamGeo, R.line);
+  lines.frustumCulled = false;
+  lines.visible = false;
+  root.add(lines);
+
+  // 입자 상태
+  const pX = new Float32Array(PARTICLE_CAP);
+  const pY = new Float32Array(PARTICLE_CAP);
+  const pZ = new Float32Array(PARTICLE_CAP);
+  const pVX = new Float32Array(PARTICLE_CAP);
+  const pVY = new Float32Array(PARTICLE_CAP);
+  const pVZ = new Float32Array(PARTICLE_CAP);
+  const pLife = new Float32Array(PARTICLE_CAP);
+  const pMax = new Float32Array(PARTICLE_CAP);
+  const pSize = new Float32Array(PARTICLE_CAP);
+  const pGrav = new Float32Array(PARTICLE_CAP);
+  const pHex = new Int32Array(PARTICLE_CAP);
+  let pN = 0;
+
+  // 충격 고리 상태
+  const rX = new Float32Array(RING_CAP);
+  const rY = new Float32Array(RING_CAP);
+  const rZ = new Float32Array(RING_CAP);
+  const rR0 = new Float32Array(RING_CAP);
+  const rR1 = new Float32Array(RING_CAP);
+  const rLife = new Float32Array(RING_CAP);
+  const rMax = new Float32Array(RING_CAP);
+  const rHex = new Int32Array(RING_CAP);
+  let rN = 0;
+
+  // 섬광 구 상태
+  const fX = new Float32Array(FLASH_CAP);
+  const fY = new Float32Array(FLASH_CAP);
+  const fZ = new Float32Array(FLASH_CAP);
+  const fR0 = new Float32Array(FLASH_CAP);
+  const fR1 = new Float32Array(FLASH_CAP);
+  const fLife = new Float32Array(FLASH_CAP);
+  const fMax = new Float32Array(FLASH_CAP);
+  const fHex = new Int32Array(FLASH_CAP);
+  let fN = 0;
+
+  // 빛줄기 칸: x0 y0 z0 x1 y1 z1 life kind
+  const bm = new Float32Array(BEAM_CAP * 8);
+  let bN = 0;
+
+  let t = 0;
+  let trailT = 0;
+
+  // @hot
+  function emit(x, y, z, vx, vy, vz, life, size, hex, grav) {
+    if (pN >= PARTICLE_CAP) return;
+    const i = pN++;
+    pX[i] = x; pY[i] = y; pZ[i] = z;
+    pVX[i] = vx; pVY[i] = vy; pVZ[i] = vz;
+    pLife[i] = life; pMax[i] = life; pSize[i] = size; pHex[i] = hex; pGrav[i] = grav;
+  }
+
+  // 사방으로 터지는 입자. up은 위쪽 속도 가산.
+  function burst(x, y, z, n, speed, up, life, size, hex, grav) {
+    for (let k = 0; k < n; k++) {
+      const th = Math.random() * 6.2832;
+      const u = Math.random() * 2 - 1;
+      const s = Math.sqrt(1 - u * u);
+      const sp = speed * (0.5 + Math.random() * 0.5);
+      emit(x, y, z, Math.cos(th) * s * sp, u * sp + up, Math.sin(th) * s * sp,
+        life * (0.7 + Math.random() * 0.3), size, hex, grav);
+    }
+  }
+
+  function addRing(x, y, z, r0, r1, life, hex) {
+    if (rN >= RING_CAP) return;
+    const i = rN++;
+    rX[i] = x; rY[i] = y + 0.2; rZ[i] = z; rR0[i] = r0; rR1[i] = r1;
+    rLife[i] = life; rMax[i] = life; rHex[i] = hex;
+  }
+
+  function addFlash(x, y, z, r0, r1, life, hex) {
+    if (fN >= FLASH_CAP) return;
+    const i = fN++;
+    fX[i] = x; fY[i] = y; fZ[i] = z; fR0[i] = r0; fR1[i] = r1;
+    fLife[i] = life; fMax[i] = life; fHex[i] = hex;
+  }
+
+  function addBeam(x0, y0, z0, x1, y1, z1, kind) {
+    let i = bN;
+    if (bN >= BEAM_CAP) i = 0;   // 가득 차면 가장 앞 칸을 덮어쓴다
+    else bN++;
+    const o = i * 8;
+    bm[o] = x0; bm[o + 1] = y0; bm[o + 2] = z0;
+    bm[o + 3] = x1; bm[o + 4] = y1; bm[o + 5] = z1;
+    bm[o + 6] = kind === 3 ? LIGHTNING_TIME : BEAM_VIS_TIME;
+    bm[o + 7] = kind;
+  }
+
+  function putSeg(v, x0, y0, z0, x1, y1, z1, hex, k0, k1) {
+    const o = v * 6;
+    beamPos[o] = x0; beamPos[o + 1] = y0; beamPos[o + 2] = z0;
+    beamPos[o + 3] = x1; beamPos[o + 4] = y1; beamPos[o + 5] = z1;
+    const r = ((hex >> 16) & 255) / 255;
+    const g = ((hex >> 8) & 255) / 255;
+    const b = (hex & 255) / 255;
+    beamCol[o] = r * k0; beamCol[o + 1] = g * k0; beamCol[o + 2] = b * k0;
+    beamCol[o + 3] = r * k1; beamCol[o + 4] = g * k1; beamCol[o + 5] = b * k1;
+  }
+
+  function stepBeams(dt) {
+    let segs = 0;
+    let i = 0;
+    while (i < bN) {
+      const o = i * 8;
+      bm[o + 6] -= dt;
+      if (bm[o + 6] <= 0) {
+        // 마지막 칸을 가져와 메운다
+        bN--;
+        if (i < bN) {
+          const q = bN * 8;
+          for (let k = 0; k < 8; k++) bm[o + k] = bm[q + k];
+        }
+        continue;
+      }
+      const kind = bm[o + 7];
+      const x0 = bm[o]; const y0 = bm[o + 1]; const z0 = bm[o + 2];
+      const x1 = bm[o + 3]; const y1 = bm[o + 4]; const z1 = bm[o + 5];
+      if (kind === 3) {
+        const f = bm[o + 6] / LIGHTNING_TIME;
+        const ax = x0 + (x1 - x0) * 0.33 + (Math.random() - 0.5) * 1.2;
+        const ay = y0 + (y1 - y0) * 0.33 + (Math.random() - 0.5) * 1.2;
+        const az = z0 + (z1 - z0) * 0.33 + (Math.random() - 0.5) * 1.2;
+        const bx = x0 + (x1 - x0) * 0.66 + (Math.random() - 0.5) * 1.2;
+        const by = y0 + (y1 - y0) * 0.66 + (Math.random() - 0.5) * 1.2;
+        const bz = z0 + (z1 - z0) * 0.66 + (Math.random() - 0.5) * 1.2;
+        putSeg(segs++, x0, y0, z0, ax, ay, az, CYAN, f, f);
+        putSeg(segs++, ax, ay, az, bx, by, bz, WHITE, f, f);
+        putSeg(segs++, bx, by, bz, x1, y1, z1, CYAN, f, f);
+      } else {
+        const f = bm[o + 6] / BEAM_VIS_TIME;
+        let hex = CYAN;
+        if (kind === 1) hex = FLASH;
+        else if (kind === 2) hex = WHITE;
+        putSeg(segs++, x0, y0, z0, x1, y1, z1, hex, f * 0.3, f);
+        if (kind === 2) {
+          putSeg(segs++, x0, y0 + 0.05, z0, x1, y1 + 0.05, z1, CYAN, f * 0.2, f * 0.7);
+          putSeg(segs++, x0, y0 - 0.05, z0, x1, y1 - 0.05, z1, CYAN, f * 0.2, f * 0.7);
+        }
+      }
+      i++;
+    }
+    beamGeo.setDrawRange(0, segs * 2);
+    lines.visible = segs > 0;
+    if (segs > 0) {
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
+    }
+  }
+
+  function stepParticles(dt) {
+    const drag = 1 - Math.min(0.9, 2.5 * dt);
+    let i = 0;
+    while (i < pN) {
+      pLife[i] -= dt;
+      if (pLife[i] <= 0) {
+        pN--;
+        const q = pN;
+        if (i < q) {
+          pX[i] = pX[q]; pY[i] = pY[q]; pZ[i] = pZ[q];
+          pVX[i] = pVX[q]; pVY[i] = pVY[q]; pVZ[i] = pVZ[q];
+          pLife[i] = pLife[q]; pMax[i] = pMax[q]; pSize[i] = pSize[q];
+          pHex[i] = pHex[q]; pGrav[i] = pGrav[q];
+        }
+        continue;
+      }
+      pVY[i] -= pGrav[i] * dt;
+      pVX[i] *= drag; pVZ[i] *= drag;
+      pX[i] += pVX[i] * dt; pY[i] += pVY[i] * dt; pZ[i] += pVZ[i] * dt;
+      const k = pLife[i] / pMax[i];
+      const s = pSize[i] * (0.3 + 0.7 * k);
+      setM(mPart, i, pX[i], pY[i], pZ[i], s, s, s, pX[i] * 3);
+      setC(mPart, i, pHex[i], 0.3 + 0.7 * k);
+      i++;
+    }
+    finish(mPart, pN);
+  }
+
+  function stepRings(dt) {
+    let i = 0;
+    while (i < rN) {
+      rLife[i] -= dt;
+      if (rLife[i] <= 0) {
+        rN--;
+        const q = rN;
+        if (i < q) {
+          rX[i] = rX[q]; rY[i] = rY[q]; rZ[i] = rZ[q]; rR0[i] = rR0[q]; rR1[i] = rR1[q];
+          rLife[i] = rLife[q]; rMax[i] = rMax[q]; rHex[i] = rHex[q];
+        }
+        continue;
+      }
+      const p = 1 - rLife[i] / rMax[i];
+      const e = 1 - (1 - p) * (1 - p);   // 처음에 빠르게 퍼지고 끝에서 느려진다
+      const r = rR0[i] + (rR1[i] - rR0[i]) * e;
+      setM(mShock, i, rX[i], rY[i], rZ[i], r, 1, r, 0);
+      setC(mShock, i, rHex[i], 1 - p);
+      i++;
+    }
+    finish(mShock, rN);
+  }
+
+  function stepFlashes(dt) {
+    let i = 0;
+    while (i < fN) {
+      fLife[i] -= dt;
+      if (fLife[i] <= 0) {
+        fN--;
+        const q = fN;
+        if (i < q) {
+          fX[i] = fX[q]; fY[i] = fY[q]; fZ[i] = fZ[q]; fR0[i] = fR0[q]; fR1[i] = fR1[q];
+          fLife[i] = fLife[q]; fMax[i] = fMax[q]; fHex[i] = fHex[q];
+        }
+        continue;
+      }
+      const p = 1 - fLife[i] / fMax[i];
+      const r = fR0[i] + (fR1[i] - fR0[i]) * p;
+      setM(mFlash, i, fX[i], fY[i], fZ[i], r, r, r, p * 6);
+      setC(mFlash, i, fHex[i], (1 - p) * 0.9);
+      i++;
+    }
+    finish(mFlash, fN);
+  }
+
+  function syncShots(run) {
+    const es = run.enemyShots;
+    let n = 0;
+    for (let i = 0; i < es.length; i++) {
+      const s = es[i];
+      if (!s.active) continue;
+      const r = (s.radius > 0.15 ? s.radius : 0.15) * (1 + 0.15 * Math.sin(t * 20 + i));
+      const v = s.variant | 0;
+      setM(mEnemyShot, n, s.x, s.y, s.z, r, r, r, t * 4 + i);
+      setC(mEnemyShot, n, SHOT_HEX[v < 0 ? 0 : (v > 3 ? 3 : v)], 1);
+      n++;
+    }
+    finish(mEnemyShot, n);
+    const ps = run.playerShots;
+    n = 0;
+    for (let i = 0; i < ps.length; i++) {
+      const s = ps[i];
+      if (!s.active) continue;
+      const r = (s.radius > 0.3 ? s.radius : 0.3) * (1 + 0.1 * Math.sin(t * 24 + i));
+      setM(mPlayerShot, n, s.x, s.y, s.z, r, r, r, t * 6 + i);
+      setC(mPlayerShot, n, i % 2 === 0 ? CYAN : WHITE, 1);
+      n++;
+    }
+    finish(mPlayerShot, n);
+    // 탄 꼬리: 입자가 많이 차 있으면 만들지 않는다
+    trailT -= 1 / 60;
+    if (trailT <= 0) {
+      trailT = 0.06;
+      for (let i = 0; i < es.length; i++) {
+        const s = es[i];
+        if (s.active && pN < TRAIL_LIMIT) emit(s.x, s.y, s.z, 0, 0, 0, 0.2, 0.16, RED, 0);
+      }
+      for (let i = 0; i < ps.length; i++) {
+        const s = ps[i];
+        if (s.active && pN < TRAIL_LIMIT) emit(s.x, s.y, s.z, 0, 0, 0, 0.25, 0.22, CYAN, 0);
+      }
+    }
+  }
+
+  function syncStrikes(run) {
+    const ss = run.strikes;
+    let n = 0;
+    for (let i = 0; i < ss.length; i++) {
+      const s = ss[i];
+      if (!s.active) continue;
+      let p = s.total > 0 ? 1 - s.delay / s.total : 1;
+      p = p < 0 ? 0 : (p > 1 ? 1 : p);
+      let hex = CYAN;
+      if (s.owner === OWNER.ENEMY) {
+        const v = s.variant | 0;
+        hex = v > 0 && v < 4 ? SHOT_HEX[v] : RED;
+      }
+      // 끝나기 직전에 깜박인다
+      const blink = p > 0.8 ? 0.6 + 0.4 * Math.sin(t * 40) : 0.7;
+      setM(mStrike, n, s.x, s.y + 0.2, s.z, s.radius, 1, s.radius, 0);
+      setC(mStrike, n, hex, blink * 0.8);
+      n++;
+      const r = s.radius * (0.1 + 0.9 * p);
+      setM(mStrike, n, s.x, s.y + 0.22, s.z, r, 1, r, 0);
+      setC(mStrike, n, hex, 0.35 + 0.65 * p);
+      n++;
+    }
+    finish(mStrike, n);
+  }
+
+  function syncZones(run) {
+    const zs = run.zones;
+    let nd = 0;
+    let nb = 0;
+    for (let i = 0; i < zs.length; i++) {
+      const z = zs[i];
+      if (!z.active) continue;
+      const hex = z.kind === ZONE.PLAYER_FIRE ? ORANGE : RED;
+      let k = 0.4 + 0.2 * Math.sin(t * 12 + i * 1.7);
+      if (z.t < 0.5) k *= z.t / 0.5 > 0 ? z.t / 0.5 : 0;   // 꺼지기 전에 흐려진다
+      const lay = run.layout;
+      const ya = (lay ? heightAt(lay, z.ax, z.az) : 0) + 0.12;
+      setM(mZoneDisc, nd, z.ax, ya, z.az, z.radius, 1, z.radius, 0);
+      setC(mZoneDisc, nd, hex, k);
+      nd++;
+      const dx = z.bx - z.ax;
+      const dz = z.bz - z.az;
+      const len = Math.sqrt(dx * dx + dz * dz);
+      if (len > 0.01) {
+        const yb = (lay ? heightAt(lay, z.bx, z.bz) : 0) + 0.12;
+        setM(mZoneDisc, nd, z.bx, yb, z.bz, z.radius, 1, z.radius, 0);
+        setC(mZoneDisc, nd, hex, k);
+        nd++;
+        setM(mZoneBar, nb, (z.ax + z.bx) * 0.5, (ya + yb) * 0.5, (z.az + z.bz) * 0.5, len, 0.02, z.radius * 2, Math.atan2(-dz, dx));
+        setC(mZoneBar, nb, hex, k);
+        nb++;
+      }
+      // 불씨
+      if (pN < TRAIL_LIMIT && Math.random() < 0.15) {
+        const f = Math.random();
+        emit(z.ax + dx * f + (Math.random() - 0.5) * z.radius, ya, z.az + dz * f + (Math.random() - 0.5) * z.radius,
+          0, 2.5, 0, 0.6, 0.14, hex, 0);
+      }
+    }
+    finish(mZoneDisc, nd);
+    finish(mZoneBar, nb);
+  }
+
+  function syncDrops(run) {
+    const ds = run.drops;
+    let n = 0;
+    for (let i = 0; i < ds.length; i++) {
+      const d = ds[i];
+      if (!d.active) continue;
+      const rar = d.item && d.item.rarity !== undefined ? d.item.rarity : 0;
+      const hex = RARITY_HEX[rar < 0 ? 0 : (rar > 5 ? 5 : rar)];
+      const grow = d.age * 3 + 0.2 > 1 ? 1 : d.age * 3 + 0.2;
+      const w = 0.32 + 0.06 * Math.sin(t * 5 + i);
+      setM(mPillar, n, d.x, d.y, d.z, w, PILLAR_H * grow, w, 0);
+      setC(mPillar, n, hex, 0.5 + 0.15 * Math.sin(t * 3 + i * 2));
+      const g = 0.34 + (rar >= 3 ? 0.1 : 0);
+      setM(mGem, n, d.x, d.y + 1.1 + 0.18 * Math.sin(t * 3 + i), d.z, g, g * 1.4, g, t * 2.2 + i);
+      setC(mGem, n, hex, 1);
+      n++;
+      if (rar >= 2 && pN < TRAIL_LIMIT && Math.random() < 0.08) {
+        emit(d.x + (Math.random() - 0.5) * 0.8, d.y + 0.2, d.z + (Math.random() - 0.5) * 0.8, 0, 2.2, 0, 0.9, 0.12, hex, 0);
+      }
+    }
+    finish(mPillar, n);
+    return n;
+  }
+
+  function syncChests(run) {
+    const is = run.interactables;
+    let n = 0;
+    for (let i = 0; i < is.length && n < CHEST_CAP; i++) {
+      const c = is[i];
+      if (!c.active) continue;
+      const k = chestKind(c.kind);
+      const w = CHEST_W[k];
+      const h = CHEST_H[k];
+      const d = CHEST_D[k];
+      setM(mChest, n, c.x, c.y + h * 0.5, c.z, w, h, d, 0);
+      setC(mChest, n, c.used ? CHEST_BODY_USED : CHEST_BODY, 1);
+      let hex = CHEST_BAND[k];
+      if (k === 2) {
+        if (c.category === 'weapon') hex = 0xFFB347;
+        else if (c.category === 'armor') hex = 0x4AA3FF;
+        else if (c.category === 'trinket') hex = PURPLE;
+      }
+      let b = 1;
+      if (c.used) b = 0.2;
+      else if (k === 3 && c.sealAlive) b = 0.6 + 0.4 * Math.sin(t * 6);
+      else if (k === 3) b = 1;
+      else b = 0.85 + 0.15 * Math.sin(t * 3 + i);
+      const bh = h * 0.22 > 0.18 ? h * 0.22 : 0.18;
+      setM(mBand, n, c.x, c.y + h * 0.62, c.z, w * 1.06, bh, d * 1.06, 0);
+      setC(mBand, n, hex, b);
+      n++;
+    }
+    finish(mChest, n);
+    finish(mBand, n);
+  }
+
+  function syncBeacon(run) {
+    const bc = run.beacon;
+    const st = bc.state;
+    let k = 0.5 + 0.1 * Math.sin(t * 2);
+    let wide = 1.6;
+    if (st === BEACON.ARMING) {
+      k = 0.7 + 0.3 * Math.sin(t * 16);
+      wide = 2.2;
+    } else if (st === BEACON.ACTIVE) {
+      k = 0.6 + 0.4 * bc.charge;
+    } else if (st === BEACON.DONE) {
+      k = 0.9;
+      wide = 2.0;
+    }
+    setM(mBeacon, 0, bc.x, bc.y, bc.z, 0.5, BEACON_H, 0.5, t);
+    setC(mBeacon, 0, GREEN, k);
+    setM(mBeacon, 1, bc.x, bc.y, bc.z, wide, BEACON_H, wide, 0);
+    setC(mBeacon, 1, GREEN, k * 0.22);
+    finish(mBeacon, 2);
+    // 반경 고리: 충전 중에만. 플레이어가 안에 있으면 밝다.
+    if (st === BEACON.ARMING || st === BEACON.ACTIVE) {
+      const dx = run.player.x - bc.x;
+      const dz = run.player.z - bc.z;
+      const inside = dx * dx + dz * dz <= bc.radius * bc.radius;
+      setM(mBeaconRing, 0, bc.x, bc.y + 0.3, bc.z, bc.radius, 1, bc.radius, 0);
+      setC(mBeaconRing, 0, GREEN, inside ? 0.6 + 0.2 * Math.sin(t * 4) : 0.3);
+      finish(mBeaconRing, 1);
+    } else {
+      finish(mBeaconRing, 0);
+    }
+    // 보석 인스턴스의 마지막 칸은 비컨 핵이다. 드롭 수 다음 칸에 붙이지 않고 고정 칸을 쓴다.
+    setM(mGem, DROP_CAP, bc.x, bc.y + 2.6 + 0.3 * Math.sin(t * 2), bc.z, 0.9, 1.3, 0.9, t * 1.5);
+    setC(mGem, DROP_CAP, GREEN, 1);
+  }
+
+  function sync(run, dt) {
+    t += dt;
+    syncShots(run);
+    syncStrikes(run);
+    syncZones(run);
+    const nd = syncDrops(run);
+    syncChests(run);
+    syncBeacon(run);
+    // 보석 인스턴스: 드롭 0..nd-1, 비컨 핵은 고정 칸 DROP_CAP. count를 DROP_CAP+1로 올려 둘 다 그린다.
+    // 드롭 칸 nd..DROP_CAP-1은 크기 0으로 지운다.
+    for (let i = nd; i < DROP_CAP; i++) setM(mGem, i, 0, -100, 0, 0, 0, 0, 0);
+    finish(mGem, DROP_CAP + 1);
+    stepBeams(dt);
+    stepRings(dt);
+    stepFlashes(dt);
+    stepParticles(dt);
+  }
+
+  function consumeFx(run) {
+    const list = run.fx.list;
+    const cnt = run.fx.count;
+    for (let i = 0; i < cnt; i++) {
+      const f = list[i];
+      const x = f.x; const y = f.y; const z = f.z;
+      switch (f.type) {
+        case FX.BEAM:
+          addBeam(x, y, z, f.a, f.b, f.c, weaponKind(f.ref));
+          break;
+        case FX.LIGHTNING:
+          addBeam(x, y, z, f.a, f.b, f.c, 3);
+          addFlash(f.a, f.b, f.c, 0.3, 1.0, 0.15, CYAN);
+          break;
+        case FX.FIRE:
+          addFlash(x, y, z, 0.2, 0.55, 0.07, FLASH);
+          burst(x, y, z, 3, 3, 0, 0.15, 0.08, FLASH, 0);
+          break;
+        case FX.HIT:
+          addFlash(x, y, z, 0.15, 0.45, 0.07, FLASH);
+          burst(x, y, z, 6, 5, 1, 0.3, 0.1, FLASH, 9);
+          break;
+        case FX.CRIT:
+          addFlash(x, y, z, 0.3, 1.0, 0.12, WHITE);
+          addRing(x, y - 0.2, z, 0.2, 1.6, 0.22, ORANGE);
+          burst(x, y, z, 12, 7, 2, 0.4, 0.14, ORANGE, 9);
+          break;
+        case FX.EXPLODE:
+          addFlash(x, y, z, f.a * 0.2, f.a * 0.8, 0.22, f.b > 0.5 ? RED : FLASH);
+          addRing(x, y - 0.5, z, f.a * 0.3, f.a, 0.32, f.b > 0.5 ? RED : CYAN);
+          burst(x, y, z, 14, f.a * 2.2, 2, 0.55, 0.18, f.b > 0.5 ? ORANGE : CYAN, 7);
+          break;
+        case FX.ENEMY_DIE:
+          addFlash(x, y + 0.6, z, 0.3, f.a * 0.7 + 0.3, 0.2, WHITE);
+          addRing(x, y, z, 0.3, 1.2 + f.a, 0.3, FLASH);
+          burst(x, y + 0.6, z, 14, 5 + f.a, 3, 0.6, 0.16, 0xFFB347, 10);
+          break;
+        case FX.PLAYER_HURT:
+          addRing(x, y, z, 0.4, 2.2, 0.25, RED);
+          burst(x, y + 1, z, 8, 4, 1, 0.4, 0.12, RED, 6);
+          break;
+        case FX.ITEM_DROP:
+          addFlash(x, y + 1, z, 0.3, 1.6, 0.3, RARITY_HEX[f.a > 5 ? 5 : (f.a < 0 ? 0 : f.a | 0)]);
+          addRing(x, y, z, 0.5, 3.2, 0.5, RARITY_HEX[f.a > 5 ? 5 : (f.a < 0 ? 0 : f.a | 0)]);
+          burst(x, y + 0.5, z, 14, 4, 6, 0.8, 0.14, RARITY_HEX[f.a > 5 ? 5 : (f.a < 0 ? 0 : f.a | 0)], 8);
+          break;
+        case FX.ITEM_PICKUP:
+          addRing(x, y, z, 3, 0.3, 0.3, RARITY_HEX[f.a > 5 ? 5 : (f.a < 0 ? 0 : f.a | 0)]);
+          burst(x, y + 0.8, z, 10, 2, 5, 0.7, 0.12, RARITY_HEX[f.a > 5 ? 5 : (f.a < 0 ? 0 : f.a | 0)], -2);
+          break;
+        case FX.FLUX:
+          burst(x, y + 0.8, z, 3, 1.5, 3, 0.5, 0.1, FLASH, -1);
+          break;
+        case FX.LEVEL_UP:
+          addRing(x, y, z, 0.5, 5, 0.6, FLASH);
+          addRing(x, y + 1, z, 0.3, 3, 0.8, WHITE);
+          burst(x, y + 0.3, z, 20, 2, 7, 1.0, 0.14, FLASH, -1);
+          break;
+        case FX.CHEST_OPEN:
+          addFlash(x, y + 0.8, z, 0.4, 1.5, 0.2, FLASH);
+          addRing(x, y, z, 0.5, 2.6, 0.4, FLASH);
+          burst(x, y + 0.8, z, 16, 4, 5, 0.7, 0.14, ORANGE, 7);
+          break;
+        case FX.BEACON_ON:
+          addRing(x, y, z, 1, 12, 0.8, GREEN);
+          burst(x, y + 0.5, z, 20, 3, 8, 1.0, 0.16, GREEN, 0);
+          break;
+        case FX.BEACON_DONE:
+          addRing(x, y, z, 2, 40, 1.0, GREEN);
+          addRing(x, y, z, 1, 20, 0.7, WHITE);
+          addFlash(x, y + 3, z, 1, 6, 0.5, GREEN);
+          burst(x, y + 1, z, 30, 6, 8, 1.2, 0.18, GREEN, 3);
+          break;
+        case FX.BOSS_SPAWN:
+          addRing(x, y, z, 2, 22, 0.8, RED);
+          addRing(x, y, z, 1, 10, 0.5, ORANGE);
+          addFlash(x, y + 2, z, 1, 7, 0.4, RED);
+          burst(x, y + 1, z, 24, 8, 6, 0.9, 0.2, RED, 4);
+          break;
+        case FX.DASH:
+          addRing(x, y, z, 0.5, 2.6, 0.25, CYAN);
+          burst(x, y + 0.8, z, 6, 3, 0, 0.3, 0.1, CYAN, 0);
+          break;
+        case FX.SHATTER:
+          addFlash(x, y + 1, z, 0.5, 2, 0.18, CYAN);
+          addRing(x, y, z, 1, 7, 0.35, CYAN);
+          burst(x, y + 0.5, z, 10, 6, 3, 0.5, 0.14, CYAN, 8);
+          break;
+        case FX.ORBITAL:
+          addFlash(x, y + 1, z, 1, 5, 0.3, FLASH);
+          addRing(x, y, z, 2, 9, 0.45, FLASH);
+          burst(x, y + 0.5, z, 16, 8, 4, 0.6, 0.18, ORANGE, 8);
+          break;
+        case FX.ENEMY_SHOT:
+          addFlash(x, y, z, 0.15, 0.5, 0.1, RED);
+          burst(x, y, z, 3, 2, 0, 0.2, 0.09, RED, 0);
+          break;
+        case FX.SPAWN:
+          addRing(x, y, z, 1.8, 0.3, 0.45, PURPLE);
+          burst(x, y + 0.2, z, 8, 1.5, 4, 0.6, 0.12, PURPLE, -1);
+          break;
+        case FX.HEAL:
+          addRing(x, y, z, 0.4, 1.8, 0.4, GREEN);
+          burst(x, y + 0.3, z, 8, 1.2, 4, 0.8, 0.12, GREEN, -1);
+          break;
+        default:
+          break;
+      }
+    }
+  }
+  // @endhot
+
+  function attach(newScene) {
+    if (parentScene) parentScene.remove(root);
+    parentScene = newScene;
+    newScene.add(root);
+  }
+
+  function disposeMesh(m) {
+    root.remove(m);
+    if (m.dispose) m.dispose();
+  }
+
+  function dispose() {
+    if (parentScene) parentScene.remove(root);
+    parentScene = null;
+    const all = [mEnemyShot, mPlayerShot, mStrike, mZoneDisc, mZoneBar, mPillar, mGem, mChest, mBand,
+      mBeacon, mBeaconRing, mShock, mFlash, mPart];
+    for (let i = 0; i < all.length; i++) disposeMesh(all[i]);
+    root.remove(lines);
+    beamGeo.dispose();
+    if (res) {
+      const g = ['sphere', 'box', 'ring', 'beaconRing', 'disc', 'pillar', 'gem'];
+      for (let i = 0; i < g.length; i++) res[g[i]].dispose();
+      const m = ['solid', 'glow', 'ground', 'beaconGround', 'beam', 'line'];
+      for (let i = 0; i < m.length; i++) res[m[i]].dispose();
+      res = null;
+    }
+  }
+
+  // 시험 페이지용 현황. 다른 모듈은 쓰지 않는다.
+  function stats() {
+    return {
+      particles: pN, rings: rN, flashes: fN, beams: bN,
+      enemyShots: mEnemyShot.count, playerShots: mPlayerShot.count, strikes: mStrike.count,
+      zoneDiscs: mZoneDisc.count, pillars: mPillar.count, chests: mChest.count,
+    };
+  }
+
+  return { sync, consumeFx, attach, dispose, stats };
+}
