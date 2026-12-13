@@ -321,6 +321,7 @@ export function damagePlayer(run, amount, source, variant) {
 
 export function healPlayer(run, amount) {
   const p = run.player;
+  if (p.hp <= 0) return;
   const before = p.hp;
   const max = p.stats.maxHp;
   p.hp = before + amount > max ? max : before + amount;
@@ -390,7 +391,7 @@ function stepOne(run, e, dt) {
   if (e.burnT > 0) {
     e.burnT -= dt;
     e.burnTickT -= dt;
-    if (e.burnTickT <= 0) {
+    if (e.burnTickT <= 0 && e.despawnT <= 0) {
       e.burnTickT += BURN_TICK;
       dealDamage(run, e, e.burnDps * BURN_TICK, DMG_STYLE.PROC);
       if (e.hp <= 0) { killEnemy(run, e, 0); return; }

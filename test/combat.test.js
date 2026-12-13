@@ -421,3 +421,20 @@ test('spawnZone: 가득이면 남은 시간이 가장 짧은 지대를 덮어쓴
   assert.equal(z.t, 3);
   assert.equal(z.dps, 7);
 });
+
+test('healPlayer: 체력 0이면 회복하지 않는다', () => {
+  const run = newRun();
+  run.player.hp = 0;
+  healPlayer(run, 50);
+  assert.equal(run.player.hp, 0);
+  assert.equal(fxOf(run, FX.HEAL).length, 0);
+});
+
+test('화상 틱: 사라지는 중인 적은 건너뛴다', () => {
+  const run = newRun();
+  const e = put(run, 0, { hp: 10 });
+  applyBurn(run, e, 4, 2);
+  e.despawnT = 1;
+  for (let i = 0; i < 90; i++) stepEnemyStatus(run, 1 / 60);
+  assert.equal(e.hp, 10);
+});
