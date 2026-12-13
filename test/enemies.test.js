@@ -5,8 +5,8 @@ import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
 import { buildStageLayout } from '../src/terrain.js';
 import { STAGES, ENEMIES, ELITES, ELITE_TYPES } from '../src/data.js';
-import { ENEMY_CAP, ELITE_SCALE, COMPLETE_FADE_TIME, PHASE, FX, SPAWN_TICK, LEASH_DIST } from '../src/constants.js';
-import { killEnemy } from '../src/combat.js';
+import { ENEMY_CAP, ELITE_SCALE, OWNER, STRIKE, ZONE, COMPLETE_FADE_TIME, PHASE, FX, SPAWN_TICK, LEASH_DIST } from '../src/constants.js';
+import { killEnemy, spawnStrike, spawnZone } from '../src/combat.js';
 import {
   spawnEnemy, forceSpawn, stepEnemies, stepEnemyShots, fadeAllEnemies,
 } from '../src/enemies.js';
@@ -597,4 +597,41 @@ test('스포너: 사라지는 중인 적은 옮기지 않는다', () => {
   far.despawnT = 2;
   stepSpawner(run, DT);
   assert.equal(far.x, 71);
+});
+
+test('removeEnemy는 봉인함 수를 줄이지 않고 연결만 끊는다', () => {
+  const run = newRun();
+  const box = { sealAlive: 2 };
+  const e = spawnEnemy(run, 'crack', 20, 0, null);
+  e.sealRef = box;
+  e.despawnT = 0.01;
+  steps(run, 0.1);
+  assert.equal(e.alive, false);
+  assert.equal(box.sealAlive, 2);
+  assert.equal(e.sealRef, null);
+});
+
+test('forceSpawn은 봉인함에 묶인 적을 밀어내지 않는다', () => {
+  const run = newRun();
+  for (let i = 0; i < ENEMY_CAP; i++) {
+    const e = spawnEnemy(run, 'crack', i + 5, 0, null);
+    if (i === ENEMY_CAP - 1) e.sealRef = { sealAlive: 1 };
+  }
+  const f = forceSpawn(run, 'eye', 2, 2, null);
+  assert.equal(f.index, ENEMY_CAP - 2);
+  assert.equal(run.enemies[ENEMY_CAP - 1].alive, true);
+  for (const e of run.enemies) e.sealRef = { sealAlive: 1 };
+  assert.equal(forceSpawn(run, 'eye', 2, 2, null), null);
+});
+
+test('fadeAllEnemies는 적이 만든 낙하와 장판도 끈다', () => {
+  const run = newRun();
+  spawnEnemy(run, 'crack', 20, 0, null);
+  spawnStrike(run, OWNER.ENEMY, STRIKE.ENEMY_AREA, 5, 5, 2, 1, 0, 3, 0, 0);
+  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, 6, 6, 2, 1, 1, 0, 0, 0);
+  spawnZone(run, OWNER.ENEMY, ZONE.ENEMY_FIRE, 5, 5, 5, 5, 2, 3, 1);
+  fadeAllEnemies(run);
+  assert.equal(run.strikes.filter((s) => s.active && s.owner === OWNER.ENEMY).length, 0);
+  assert.equal(run.strikes.filter((s) => s.active && s.owner === OWNER.PLAYER).length, 1);
+  assert.equal(run.zones.some((z) => z.active), false);
 });

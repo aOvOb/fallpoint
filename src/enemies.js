@@ -1,7 +1,7 @@
 // 적 생성과 행동, 적 탄환. 순수 모듈. 설계 3.7, 4.16, 기획 6.1, 7.1, 7.2.
 // 피해는 combat.js의 damagePlayer로 처리한다. 보스는 bosses.js가 맡고 여기서는 건드리지 않는다.
 import {
-  ENEMY_CAP, ELITE_SCALE, COMPLETE_FADE_TIME, PLAYER_RADIUS, PLAY_HALF, FX,
+  ENEMY_CAP, ELITE_SCALE, COMPLETE_FADE_TIME, PLAYER_RADIUS, PLAY_HALF, FX, OWNER,
 } from './constants.js';
 import { ENEMIES, ELITES, ELITE_TYPES } from './data.js';
 import { pushFx } from './state.js';
@@ -115,17 +115,14 @@ function removeShieldElite(run, e) {
   }
 }
 
-// 보상 없이 지운다(사라짐, 자폭, 강제 생성으로 밀려남). 봉인함 수는 줄인다.
+// 보상 없이 지운다(사라짐, 자폭, 강제 생성으로 밀려남). 봉인함 수는 combat.killEnemy만 줄이므로 연결만 끊는다.
 function removeEnemy(run, e) {
   if (!e.alive) return;
   e.alive = false;
   run.aliveCount--;
   if (run.player.target === e) run.player.target = null;
   if (e.isElite && e.variant === 'shield') removeShieldElite(run, e);
-  if (e.sealRef !== null) {
-    if (e.sealRef.sealAlive > 0) e.sealRef.sealAlive--;
-    e.sealRef = null;
-  }
+  e.sealRef = null;
 }
 
 export function spawnEnemy(run, type, x, z, variant) {
@@ -139,7 +136,7 @@ export function spawnEnemy(run, type, x, z, variant) {
   return null;
 }
 
-// 빈 칸이 없으면 플레이어에게서 가장 먼 일반 적을 지우고 쓴다. 일반 적이 없으면 가장 먼 정예를 쓴다.
+// 빈 칸이 없으면 플레이어에게서 가장 먼 일반 적을 지우고 쓴다. 일반 적이 없으면 가장 먼 정예를 쓴다. 봉인함에 묶인 적은 밀어내지 않는다.
 export function forceSpawn(run, type, x, z, variant) {
   const e = spawnEnemy(run, type, x, z, variant);
   if (e !== null) return e;
@@ -150,19 +147,26 @@ export function forceSpawn(run, type, x, z, variant) {
   for (let pass = 0; pass < 2 && far === null; pass++) {
     for (let i = 0; i < ENEMY_CAP; i++) {
       const c = enemies[i];
-      if (!c.alive || (pass === 0 && c.isElite)) continue;
+      if (!c.alive || c.sealRef !== null || (pass === 0 && c.isElite)) continue;
       const dx = c.x - p.x;
       const dz = c.z - p.z;
       const d = dx * dx + dz * dz;
       if (d > farD) { farD = d; far = c; }
     }
   }
+  if (far === null) return null;
   removeEnemy(run, far);
   initEnemy(run, far, type, x, z, variant);
   return far;
 }
 
-// 깊이 완료 때 모든 적을 서서히 지운다. 날아가는 적 탄도 끈다.
+function releaseEnemyOwned(pool) {
+  for (let i = 0; i < pool.length; i++) {
+    if (pool[i].active && pool[i].owner === OWNER.ENEMY) pool[i].active = false;
+  }
+}
+
+// 깊이 완료 때 모든 적을 서서히 지운다. 날아가는 적 탄과 적이 만든 낙하, 장판도 끈다.
 export function fadeAllEnemies(run) {
   const enemies = run.enemies;
   for (let i = 0; i < ENEMY_CAP; i++) {
@@ -170,6 +174,8 @@ export function fadeAllEnemies(run) {
     if (e.alive && e.despawnT <= 0) e.despawnT = COMPLETE_FADE_TIME;
   }
   releaseAll(run.enemyShots);
+  releaseEnemyOwned(run.strikes);
+  releaseEnemyOwned(run.zones);
 }
 
 // @hot
