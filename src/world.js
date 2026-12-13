@@ -204,6 +204,8 @@ function buildTerrainGeo(stageDef, layout) {
   const position = new Float32Array((baseV * 2 + archV) * 3);
   const color = new Float32Array(position.length);
   const cliffVertex = new Uint16Array(baseV);
+  // 절벽 정점은 1. 지층 띠 셰이더가 절벽 면에만 줄무늬를 넣는다.
+  const strata = new Float32Array(baseV * 2 + archV);
   const mood = MOODS[stageDef.id] || MOOD_FALLBACK;
   colA.set(mood.ground[0]);
   colB.set(mood.ground[1]);
@@ -296,6 +298,7 @@ function buildTerrainGeo(stageDef, layout) {
       const src = index[j];
       if (!cliffVertex[src]) {
         cliffVertex[src] = v++;
+        strata[cliffVertex[src]] = 1;
         const from = src * 3;
         const to = cliffVertex[src] * 3;
         const x = position[from];
@@ -338,6 +341,7 @@ function buildTerrainGeo(stageDef, layout) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(position.subarray(0, v * 3), 3));
   geo.setAttribute('color', new THREE.BufferAttribute(color.subarray(0, v * 3), 3));
+  geo.setAttribute('strata', new THREE.BufferAttribute(strata.subarray(0, v), 1));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   return geo;
 }
@@ -622,14 +626,41 @@ export function createStageScene(stageDef, layout) {
 
   // 지형
   const terrainMat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true }));
-  // 낮은 지면은 안개를 조금 먼저 받는다. 높이 보정은 정점에서 계산한다.
+  // 낮은 지면은 안개를 조금 먼저 받고, 14~35 m 높이는 안개를 덜 받아(최대 0.55배) 높은 층이 멀리서도 읽힌다.
+  // 절벽 면에는 세계 높이 3.5 m마다 가는 어두운 선과 층마다 번갈아 밝기가 다른 띠를 넣는다.
   terrainMat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', `
-      #include <fog_vertex>
-      #ifdef USE_FOG
-        fogDepth *= 1.0 + 0.25 * (1.0 - smoothstep(0.0, 12.0, transformed.y));
-      #endif
-    `);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `
+        #include <common>
+        attribute float strata;
+        varying float vStrata;
+        varying float vWorldY;
+      `)
+      .replace('#include <fog_vertex>', `
+        #include <fog_vertex>
+        vStrata = strata;
+        vWorldY = transformed.y;
+        #ifdef USE_FOG
+          fogDepth *= (1.0 + 0.25 * (1.0 - smoothstep(0.0, 12.0, transformed.y)))
+            * (1.0 - 0.45 * smoothstep(14.0, 35.0, transformed.y));
+        #endif
+      `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `
+        #include <common>
+        varying float vStrata;
+        varying float vWorldY;
+      `)
+      .replace('#include <color_fragment>', `
+        #include <color_fragment>
+        if (vStrata > 0.5) {
+          float layer = vWorldY / 3.5;
+          float fl = floor(layer + 0.5);
+          float line = 1.0 - smoothstep(0.0, 0.07, abs(layer - fl));
+          float tint = mod(floor(layer), 2.0) * 0.12;
+          diffuseColor.rgb *= (0.9 + tint) * (1.0 - 0.38 * line);
+        }
+      `);
   };
   const terrain = new THREE.Mesh(tk.geo(buildTerrainGeo(stageDef, layout)), terrainMat);
   terrain.frustumCulled = false;
@@ -639,8 +670,9 @@ export function createStageScene(stageDef, layout) {
   // 가장자리는 침식된 절벽 네 면을 한 번에 그린다.
   const wallGeo = tk.geo(buildWallGeo(mood));
   const wallMat = tk.mat(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-  const wallH = mood.wallTop - WALL_BOTTOM;
-  const wallY = (mood.wallTop + WALL_BOTTOM) / 2;
+  const wallTop = layout.wallHeight === undefined ? mood.wallTop : layout.wallHeight;
+  const wallH = wallTop - WALL_BOTTOM;
+  const wallY = (wallTop + WALL_BOTTOM) / 2;
   const wallC = PLAY_HALF + WALL_THICK / 2;
   const wallLen = (PLAY_HALF + WALL_THICK) * 2;
   const walls = tk.mesh(new THREE.InstancedMesh(wallGeo, wallMat, 4));

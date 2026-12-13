@@ -165,7 +165,7 @@ export const STAGES = deepFreeze([
       beacons: [[-52, -14], [4, -56], [-10, 33], [-30, 52], [-14, -10], [-30, 12]],
       seals: [[-4, 52], [-50, -20], [60, 20]],
     },
-    sky: '#E8A46B', ground: ['#7A6F66', '#5C534C'], fog: { color: '#D9A27A', near: 40, far: 140 },
+    sky: '#E8A46B', ground: ['#7A6F66', '#5C534C'], fog: { color: '#D9A27A', near: 40, far: 170 },
     weights: { crack: 50, spitter: 30, shell: 0, eye: 0, seed: 20 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
     props: [
       { kind: 'ringShard', count: 14, radius: 2.5, height: 5, color: '#8A7F76', blocksSight: true, on: 'field' },
@@ -186,7 +186,7 @@ export const STAGES = deepFreeze([
       beacons: [[0, -60, 60], [1, -4, 24], [1, -42, -5], [2, 15, 15], [2, -20, -26], [3, 24, -60]],
       seals: [[-30, -50], [60, 40]],
     },
-    sky: '#3B2A5C', ground: ['#2F5D62', '#1F3D4A'], fog: { color: '#4A3A78', near: 30, far: 110 },
+    sky: '#3B2A5C', ground: ['#2F5D62', '#1F3D4A'], fog: { color: '#4A3A78', near: 30, far: 140 },
     weights: { crack: 35, spitter: 20, shell: 15, eye: 20, seed: 10 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
     props: [
       { kind: 'crystalA', count: 30, radius: 1.2, height: 9, color: '#7DE2D1', blocksSight: true },
@@ -201,7 +201,7 @@ export const STAGES = deepFreeze([
       starts: [[-45, -45], [45, -45], [45, 45], [-45, 45]],
       seals: [[-62, -30], [30, 64], [62, 30]],
     },
-    sky: '#0B1626', ground: ['#27364A', '#1A2433'], fog: { color: '#0F2238', near: 25, far: 90 },
+    sky: '#0B1626', ground: ['#27364A', '#1A2433'], fog: { color: '#0F2238', near: 25, far: 120 },
     weights: { crack: 25, spitter: 20, shell: 20, eye: 20, seed: 15 }, boss: 'eiron', beaconRadius: 40, fixedBeacon: true,
     props: [
       { kind: 'platform', count: 24, radius: 3,   height: 0.3, color: '#3A4A60', blocksSight: false, on: 'top' },
