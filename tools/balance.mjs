@@ -231,7 +231,7 @@ function setup(modeId, tier, seed, opts) {
     hpTrack: 0, burnT0: 0, burnDps0: 0, slowT0: 0, slowPct0: 0,
     depths: [], cur: newDepthRec(), equipChanges: 0, lastPhase: PHASE.EXPLORE,
     startStats: { atk: run.player.stats.atk, maxHp: run.player.stats.maxHp, dr: run.player.stats.dr },
-    onDamaged: null,
+    onDamaged: null, orbTotal: 0, orbHit: 0,
   };
   ctx.onDamaged = (r, ev) => {
     const p = r.player;
@@ -282,6 +282,19 @@ function tick(ctx) {
     else if (r.type === FX.DMG_NUM && r.b === DMG_STYLE.PLAYER) nums += r.a;
   }
   clearFx(run);
+  // 에이론 궤도 포격: 이 단계에 끝난 타격 중 끝날 때 플레이어를 덮은 것을 센다(보스가 죽어 지워진 것은 제외)
+  if (run.boss.alive && run.boss.type === 'eiron') {
+    for (let i = 0; i < strikes.length; i++) {
+      if (!ctx.strikeWas[i] || strikes[i].active) continue;
+      const s = strikes[i];
+      if (Math.abs(s.radius - BOMB_R) >= 0.01) continue;
+      ctx.orbTotal++;
+      const reach = s.radius + PLAYER_RADIUS + 0.01;
+      const dx = p.x - s.x;
+      const dz = p.z - s.z;
+      if (dx * dx + dz * dz <= reach * reach) ctx.orbHit++;
+    }
+  }
   // 화상은 damagePlayer를 거치지 않는다. 플레이어 피해 숫자 합에서 직접 피해를 뺀 값이 화상이다
   const burn = nums - hurt;
   if (burn > 1e-9) {
@@ -359,7 +372,15 @@ function playRun(modeId, tier, seed, opts) {
     }
   }
   const depthsDone = ctx.depths.filter((d) => d.done).length;
+  // 사망과 시간 초과 위치. 보스가 살아 있으면 보스전, 아니면 비컨 충전 중인지로 가른다
+  let endAt = null;
+  if (outcome === '사망' || outcome === '시간 초과') {
+    const pl = run.player;
+    const phase = run.boss.alive ? '보스전' : (ctx.lastPhase === PHASE.CHARGING ? '충전' : '탐색');
+    endAt = { depth: run.depth, phase, x: pl.x, z: pl.z };
+  }
   return {
+    orbTotal: ctx.orbTotal, orbHit: ctx.orbHit, endAt,
     seed, outcome, depthsDone, runTime: run.runTime, kills: run.totalKills, level: run.player.level,
     drops: ctx.drops, rarity: ctx.rarity, picked: ctx.picked, rewardRarity,
     dmg: ctx.dmg, dmgTotal: ctx.dmgTotal, dmgElite: ctx.dmgElite, dmgAvoidable: ctx.dmgAvoidable, dodged: ctx.dodged,
@@ -492,6 +513,23 @@ function printNormal(configs) {
     topSources(c.runs, 5), topKillers(c.runs, 3),
   ]);
   table(['등급', '장비', '조작', '분당 받은 피해', '예고 있는 공격 비중', '정예 비중', '피해 출처 상위 5', '막타 상위 3'], rows4);
+
+  console.log('### 1.6 궤도 포격, 사망 위치, 시간 초과 위치\n');
+  const rows5 = configs.map((c) => {
+    const orbT = c.runs.reduce((a, r) => a + r.orbTotal, 0);
+    const orbH = c.runs.reduce((a, r) => a + r.orbHit, 0);
+    const cnt = {};
+    for (const r of c.runs) {
+      if (r.outcome !== '사망') continue;
+      const k = `깊이 ${r.endAt.depth} ${r.endAt.phase}`;
+      cnt[k] = (cnt[k] || 0) + 1;
+    }
+    const deadText = Object.keys(cnt).sort().map((k) => `${k} ${cnt[k]}`).join(', ') || '없음';
+    const toText = c.runs.filter((r) => r.outcome === '시간 초과')
+      .map((r) => `시드 ${r.seed} 깊이 ${r.endAt.depth} ${r.endAt.phase} (${r.endAt.x.toFixed(0)}, ${r.endAt.z.toFixed(0)})`).join('; ') || '없음';
+    return [`${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name, orbT ? `${pct(orbH / orbT)} (${orbH}/${orbT})` : '없음', deadText, toText];
+  });
+  table(['등급', '장비', '조작', '궤도 포격 적중률(적중/낙하)', '사망 깊이와 국면(판 수)', '시간 초과 위치(시드, 깊이, 국면, x z)'], rows5);
 }
 
 function printGod(configs) {
