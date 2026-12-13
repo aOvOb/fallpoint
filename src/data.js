@@ -144,27 +144,63 @@ export const BOSSES = deepFreeze({
 // 색, 안개는 기획 1.4 표. props의 개수와 크기는 기획에 없어 임시로 정했다(확인 필요).
 // 소품 kind: 그리기 모듈이 도형을 고른다. blocksSight가 참이면 자동 조준 시야를 막는다.
 export const STAGES = deepFreeze([
-  { id: 'plains',  name: '재의 평원',       seed: 1101, terrain: 'hills',    maxHeight: 6,
+  { id: 'plains',  name: '재의 평원',       seed: 1101, maxHeight: 12,
+    terrain: {
+      kind: 'plains', ground: 3.5, undul: 1.0,
+      // 고원은 안쪽에서 바깥으로 순서대로 쌓는다. ramps, steps는 가장자리 방위(도, +x에서 +z 쪽으로)
+      plateaus: [
+        { x: -14, z: -10, rx: 17, rz: 12, top: 3.5, low: 0, ramps: [45, 180, 300], steps: [270] },
+        { x: 40,  z: -6,  rx: 19, rz: 19, top: 3.5, low: 0, ramps: [180, 90, 0, 270], steps: [], fixed: true },
+        { x: 40,  z: -6,  rx: 6,  rz: 6,  top: 7,   low: 3.5, ramps: [270], steps: [90], fixed: true },
+        { x: 10,  z: 44,  rx: 12, rz: 9,  top: 3.5, low: 0, ramps: [270, 90], steps: [0] },
+      ],
+      hills: [{ x: -50, z: -52, r: 13, h: 2.5 }, { x: 52, z: 52, r: 14, h: 3 }, { x: -52, z: 50, r: 12, h: 2 }],
+      channel: { width: 10, depth: 2, pts: [[-68, 4], [-44, 12], [-20, 18], [4, 14], [20, 6]] },
+      arches: [{ plateau: 0, ramp: 0 }],
+      starts: [[-35, -35], [35, -35], [35, 35], [-35, 35]],
+      beacons: [[-46, -8], [22, -32], [24, 52], [-30, 42], [-14, -10], [-20, 18]],
+      seals: [[-4, 52], [-50, -20], [60, 20]],
+    },
     sky: '#E8A46B', ground: ['#7A6F66', '#5C534C'], fog: { color: '#D9A27A', near: 40, far: 140 },
     weights: { crack: 50, spitter: 30, shell: 0, eye: 0, seed: 20 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
     props: [
-      { kind: 'ringShard', count: 14, radius: 2.5, height: 5, color: '#8A7F76', blocksSight: true },
+      { kind: 'ringShard', count: 14, radius: 2.5, height: 5, color: '#8A7F76', blocksSight: true, on: 'field' },
       { kind: 'deadTree',  count: 40, radius: 0.5, height: 5, color: '#4A403A', blocksSight: false },
     ] },
-  { id: 'forest',  name: '유리 숲',         seed: 2203, terrain: 'terraces', maxHeight: 14,
+  { id: 'forest',  name: '유리 숲',         seed: 2203, maxHeight: 15,
+    terrain: {
+      kind: 'forest', ground: 0, undul: 0.6,
+      // 단 경계(대각 좌표 s = (x - z) / 루트2)와 굽는 폭, 경계 줄마다 경사로와 징검 단 수
+      bounds: [-40, -12, 18], wiggle: 5, rampsPerLine: 3, stepsPerLine: 2,
+      canyon: { u: 14, s0: -12, w: 8, neckW: 6, basinS: 3, basinR: 8 },
+      island: { x: 8, z: -44, r: 11, gap: 8, causeW: 6, causeLen: 8 },
+      peak: { x: 46, z: -46, r: 9, top: 14 },
+      arches: 2,
+      starts: [[-35, 35], [35, 35], [-35, -35], [35, -35]],
+      // 비컨 후보(단 번호, 힌트 좌표)
+      beacons: [[0, -60, 60], [1, -4, 24], [1, -10, 40], [2, 15, 15], [2, -20, -26], [3, 24, -60]],
+      seals: [[-30, -50], [60, 40]],
+    },
     sky: '#3B2A5C', ground: ['#2F5D62', '#1F3D4A'], fog: { color: '#4A3A78', near: 30, far: 110 },
     weights: { crack: 35, spitter: 20, shell: 15, eye: 20, seed: 10 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
     props: [
       { kind: 'crystalA', count: 30, radius: 1.2, height: 9, color: '#7DE2D1', blocksSight: true },
       { kind: 'crystalB', count: 20, radius: 1.2, height: 7, color: '#C08CFF', blocksSight: true },
-      { kind: 'rockStep', count: 12, radius: 3,   height: 3, color: '#3A5560', blocksSight: true },
+      { kind: 'rockStep', count: 12, radius: 3,   height: 3, color: '#3A5560', blocksSight: true, on: 'cliffFoot' },
     ] },
-  { id: 'station', name: '가라앉은 정거장', seed: 3307, terrain: 'crater',   maxHeight: 10,
+  { id: 'station', name: '가라앉은 정거장', seed: 3307, maxHeight: 13,
+    terrain: {
+      kind: 'station', ground: 4.3, undul: 1.0,
+      // 반경(m)과 높이. 바닥 r < floorR, 안쪽 절벽, 중간 테라스, 바깥 절벽, 테두리, 바깥 비탈, 들판, 관제 발판
+      floorR: 20, terraceR: 32, rimR: 42, slopeR: 56, bowl: 0.8, padR: 60, padSize: 12,
+      starts: [[-45, -45], [45, -45], [45, 45], [-45, 45]],
+      seals: [[-62, -30], [30, 64], [62, 30]],
+    },
     sky: '#0B1626', ground: ['#27364A', '#1A2433'], fog: { color: '#0F2238', near: 25, far: 90 },
     weights: { crack: 25, spitter: 20, shell: 20, eye: 20, seed: 15 }, boss: 'eiron', beaconRadius: 40, fixedBeacon: true,
     props: [
-      { kind: 'platform', count: 24, radius: 3,   height: 0.3, color: '#3A4A60', blocksSight: false },
-      { kind: 'glowLine', count: 30, radius: 0.2, height: 0.1, color: '#4DF0D8', blocksSight: false },
+      { kind: 'platform', count: 24, radius: 3,   height: 0.3, color: '#3A4A60', blocksSight: false, on: 'top' },
+      { kind: 'glowLine', count: 30, radius: 0.2, height: 0.1, color: '#4DF0D8', blocksSight: false, on: 'top' },
     ] },
 ]);
 

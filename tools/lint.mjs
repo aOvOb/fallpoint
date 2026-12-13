@@ -9,7 +9,7 @@ const SRC = resolve(fileURLToPath(new URL('../src', import.meta.url)));
 // 설계 1.2에서 "순수"로 표시된 파일
 const PURE = new Set([
   'constants', 'data', 'rng', 'mathx', 'pool', 'state', 'items', 'stats', 'save', 'modes',
-  'inventory', 'runlogic', 'terrain', 'camera', 'combat', 'effects', 'player', 'enemies',
+  'inventory', 'runlogic', 'nav', 'terrain', 'camera', 'combat', 'effects', 'player', 'enemies',
   'spawner', 'bosses', 'stage', 'sim', 'autopilot',
 ].map((n) => n + '.js'));
 
@@ -29,6 +29,7 @@ const LAYERS = [
   ['runlogic', 'inventory'],
   ['modes', 'camera'],
   ['terrain'],
+  ['nav'],
   ['stats'],
   ['save'],
   ['items'],
