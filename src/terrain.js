@@ -129,7 +129,8 @@ export function steepAt(layout, x, z) {
 // out.blocked: 막힘, out.fall: 지면에서 떨어짐(내리막 가파른 면으로 나감).
 // 지면에 붙은 몸은 오르막 가파른 면으로 못 들어가고 등고선 방향 성분만 남는다.
 // 공중의 몸은 도착 지점 지면이 발 높이 + AIR_LEDGE보다 높으면 수평으로 못 들어간다.
-export function moveBody(layout, x, z, y, nx, nz, grounded, out) {
+// noFall이 참이면 내리막 가파른 면으로도 못 나간다(떨어질 이유가 없는 적이 절벽 가장자리에서 미끄러지지 않게). 플레이어는 거짓.
+export function moveBody(layout, x, z, y, nx, nz, grounded, out, noFall) {
   // @hot
   out.x = nx;
   out.z = nz;
@@ -139,7 +140,8 @@ export function moveBody(layout, x, z, y, nx, nz, grounded, out) {
   if (grounded) {
     if (!steepAt(layout, nx, nz)) return out;
     const cur = heightAt(layout, x, z);
-    if (heightAt(layout, nx, nz) <= cur + EPS) {
+    const dropping = heightAt(layout, nx, nz) <= cur + EPS;
+    if (dropping && noFall !== true) {
       out.fall = true;
       return out;
     }
@@ -151,14 +153,17 @@ export function moveBody(layout, x, z, y, nx, nz, grounded, out) {
       const ux = GRAD.gx / mag;
       const uz = GRAD.gz / mag;
       const up = (nx - x) * ux + (nz - z) * uz;
-      if (up > 0) {
+      if (up > 0 || dropping) {
+        // 기울기 방향 성분을 빼고 등고선 방향만 남긴다
         sx = nx - up * ux;
         sz = nz - up * uz;
-        if (steepAt(layout, sx, sz) && heightAt(layout, sx, sz) > cur + EPS) { sx = x; sz = z; }
-      } else {
-        sx = nx;
-        sz = nz;
+        if (steepAt(layout, sx, sz) && (dropping || heightAt(layout, sx, sz) > cur + EPS)) { sx = x; sz = z; }
       }
+    }
+    // 등고선 방향 성분마저 막히면(모서리에 걸림) 축 하나씩 시도한다
+    if (sx === x && sz === z) {
+      if (!steepAt(layout, nx, z)) { sx = nx; sz = z; }
+      else if (!steepAt(layout, x, nz)) { sx = x; sz = nz; }
     }
     out.x = sx;
     out.z = sz;
@@ -459,7 +464,8 @@ function composePlains(T, rng, v) {
   if (v >= 2) {
     for (let i = 0; i < plateaus.length; i++) {
       const p = plateaus[i];
-      if (p.ramps.length > 1) p.ramps.length = 1;
+      // 3개 이상이면 하나 줄인다. 큰 고원은 2개 밑으로 줄이지 않는다(우회 길이 상한을 지키려고)
+      if (p.ramps.length > 2) p.ramps.length = p.ramps.length - 1;
       p.steps.length = Math.floor(p.steps.length / 2);
     }
   }
@@ -627,8 +633,8 @@ function composeForest(T, rng, v) {
     const hs = Math.abs(bounds[k]);
     const half = 101.8 - hs;           // 이 경계선 위 u의 범위(-half..half)
     const len = half * 2;
-    let n = Math.max(T.rampsPerLine, Math.ceil(len / 50));
-    if (v >= 2 && n > 2) n -= 1;
+    let n = Math.max(T.rampsPerLine, Math.ceil(len / 40));
+    if (v >= 2 && n > 3) n -= 1;
     const ramps = [];
     // 줄 길이를 n등분하고 각 구간 가운데 근처에 경사로를 둔다(경계선 끝은 지도 귀퉁이라 덜 중요하다)
     const lim = half * 0.95;
@@ -687,7 +693,31 @@ function composeForest(T, rng, v) {
   comp.nopr.push({ x: isl.x + cdx * (isl.r - 1), z: isl.z + cdz * (isl.r - 1), dx: cdx, dz: cdz, len: gap + 2, w: cw + 4, t0: 0 });
   // 작은 분화구(혼합, v 3 이상): 걷는 얕은 그릇
   let dish = null;
-  if (v >= 3) dish = { x: rng.range(-45, -15), z: rng.range(10, 40), r: 14, depth: 2.4 };
+  if (v >= 3) {
+    // 한 단 안에 통째로 들어가고 경사로, 징검 단, 협곡, 외딴 고원에서 떨어진 자리만 쓴다(단 경계에 걸치면 금지 높이 단이 생긴다)
+    const tierAt = (x, z) => {
+      const s = (x - z) / SQ2;
+      const u = (x + z) / SQ2;
+      let tier = 0;
+      for (let k = 0; k < bounds.length; k++) if (s > bounds[k] + wiggleAt(k, u)) tier = k + 1;
+      return tier;
+    };
+    const DR = 14;
+    for (let tries = 0; tries < 300 && dish === null; tries++) {
+      const x = rng.range(-55, 55);
+      const z = rng.range(-55, 55);
+      const t0 = tierAt(x, z);
+      let ok = inCorridor(comp, x, z, DR + 3) === false;
+      for (let k = 0; k < 8 && ok; k++) {
+        const ang = k * 0.7853982;
+        if (tierAt(x + Math.cos(ang) * (DR + 4), z + Math.sin(ang) * (DR + 4)) !== t0) ok = false;
+      }
+      const u = (x + z) / SQ2;
+      for (let k = 0; k < cu.length && ok; k++) if (t0 === 1 && Math.abs(u - cu[k]) < DR + 12) ok = false;
+      if (ok && Math.sqrt(dist2XZ(x, z, isl.x, isl.z)) < isl.r + gap + DR + 4) ok = false;
+      if (ok) dish = { x, z, r: DR, depth: 2.4 };
+    }
+  }
   // 아치: 1단 경사로 입구 하나, 협곡 입구 하나
   const rampLine0 = comp.ramps.slice(0, lines[0].ramps.length);
   if (rampLine0.length > 0) {
@@ -783,15 +813,17 @@ function composeStation(T, rng, v) {
   const outerStep = angs(rot2);
   const floorLow = 0.4;
   for (let i = 0; i < 4; i++) {
-    const keepRamp = v < 2 || i % 2 === 0;
+    // v 2 이상은 경사로를 4개에서 3개로 줄인다(안쪽과 바깥에서 서로 다른 하나씩)
+    const keepIn = v < 2 || i !== 1;
+    const keepOut = v < 2 || i !== 3;
     let a = innerAngs[i] * DEG;
     dir.x = Math.cos(a);
     dir.z = Math.sin(a);
-    if (keepRamp) rampFrom(comp, dir.x * fl, dir.z * fl, -dir.x, -dir.z, terrace, floorLow);
+    if (keepIn) rampFrom(comp, dir.x * fl, dir.z * fl, -dir.x, -dir.z, terrace, floorLow);
     a = outerAngs[i] * DEG;
     dir.x = Math.cos(a);
     dir.z = Math.sin(a);
-    if (keepRamp) rampFrom(comp, dir.x * tr, dir.z * tr, -dir.x, -dir.z, rim, terrace);
+    if (keepOut) rampFrom(comp, dir.x * tr, dir.z * tr, -dir.x, -dir.z, rim, terrace);
     if (v >= 2 && i % 2 === 1) continue;
     a = innerStep[i] * DEG;
     dir.x = Math.cos(a);
@@ -818,9 +850,9 @@ function composeStation(T, rng, v) {
     rampFrom(comp, px + tx * hs, pz + tz * hs, tx, tz, pad, terrace);
   }
   comp.topH = pad;
-  // 균열(v 1 이상): 테라스에 폭 4 틈 4곳
+  // 균열(v 1): 테라스에 폭 6 틈 4곳. v 2 이상은 경사로가 줄어 호가 갇히므로 틈을 닫는다.
   const gaps = [];
-  if (v >= 1) {
+  if (v === 1) {
     const g0 = rot + 22.5;
     for (let i = 0; i < 4; i++) gaps.push((g0 + i * 90) * DEG);
   }
@@ -838,7 +870,7 @@ function composeStation(T, rng, v) {
       const gz = Math.sin(gaps[i]);
       const t = x * gx + z * gz;
       const w = -x * gz + z * gx;
-      if (t > fl - 1 && t < tr + 1 && w >= -2 && w <= 2 && o.h > floorLow + 0.2 && r < rr - 1) { o.h = floorLow + (r < fl ? 0 : 0); o.zone = ZN_LOW; }
+      if (t > fl - 1 && t < tr + 1 && w >= -3 && w <= 3 && o.h > floorLow + 0.2 && r < rr - 1) { o.h = floorLow + (r < fl ? 0 : 0); o.zone = ZN_LOW; }
     }
     for (let i = 0; i < pads.length; i++) {
       const p = pads[i];
@@ -1048,7 +1080,9 @@ function buildProps(L, comp, def, rng, keepOut) {
     const pd = def.props[p];
     const on = pd.on || 'any';
     for (let n = 0; n < pd.count; n++) {
-      for (let tries = 0; tries < 80; tries++) {
+      // 자리 조건이 까다로운 소품(절벽 밑, 단 윗면)은 더 많이 시도한다
+      const maxTries = on === 'cliffFoot' || on === 'top' ? 600 : 80;
+      for (let tries = 0; tries < maxTries; tries++) {
         const scale = rng.range(0.85, 1.2);
         const radius = pd.radius * scale;
         const x = rng.range(-lim, lim);
@@ -1219,7 +1253,7 @@ function quantize(h) {
   return Math.round(h * QUANT) / QUANT;
 }
 
-function bakeHeights(comp, rng, undulAmp) {
+function bakeHeights(comp, rng, undulAmp, defMax) {
   const und = makeUndul(rng, undulAmp);
   const heights = new Float32Array(STRIDE * STRIDE);
   const zone = new Uint8Array(STRIDE * STRIDE);
@@ -1239,7 +1273,8 @@ function bakeHeights(comp, rng, undulAmp) {
       if (h > maxH) maxH = h;
     }
   }
-  const wall = Math.max(WALL_MIN, maxH + WALL_EXTRA);
+  // 벽은 스테이지 정의의 최대 높이(없으면 실제 최고점)보다 6 m 높다
+  const wall = Math.max(WALL_MIN, Math.max(defMax, maxH) + WALL_EXTRA);
   for (let k = 0; k < wallIdx.length; k++) heights[wallIdx[k]] = wall;
   return { heights, zone, maxH };
 }
@@ -1248,7 +1283,7 @@ function tryBuild(def, seed, variant) {
   const T = def.terrain;
   const rng = createRng(seed);
   const comp = COMPOSERS[T.kind](T, rng, variant);
-  const baked = bakeHeights(comp, rng, T.undul);
+  const baked = bakeHeights(comp, rng, T.undul, def.maxHeight || 0);
   const L = {
     res: RES, cell: CELL, heights: baked.heights, zone: baked.zone, maxHeight: baked.maxH,
     steep: buildSteep(baked.heights),
@@ -1413,17 +1448,22 @@ export function validateLayout(L) {
   let notFwd = 0;
   const nfAt = [];
   let notBack = 0;
+  const nbAt = [];
   for (let c = 0; c < NAV_CELL_COUNT; c++) {
     if (walk[c] === 0 || jump[c] !== 0) continue;
     if (fwd[c] === 0) {
       notFwd++;
       if (notFwd <= 6) { navCellCenter(c, TMP); nfAt.push([TMP.x, TMP.z]); }
     }
-    if (flow.dist[c] >= 65535) notBack++;
+    if (flow.dist[c] >= 65535) {
+      notBack++;
+      if (notBack <= 6) { navCellCenter(c, TMP); nbAt.push([TMP.x, TMP.z]); }
+    }
   }
   L.stats.notFwd = notFwd;
   L.stats.notFwdAt = nfAt;
   L.stats.notBack = notBack;
+  L.stats.notBackAt = nbAt;
   if (notFwd > 0) bad.push('걸어서 닿지 못하는 걷는 칸 ' + notFwd + '개');
   if (notBack > 0) bad.push('걸어서 나오지 못하는 걷는 칸 ' + notBack + '개');
 

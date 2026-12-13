@@ -295,13 +295,22 @@ export function flowDir(layout, flow, x, z, out) {
   const cz = Math.floor(c / N);
   let best = -1;
   let bestV = INF * 2;
+  let bestK = 0;
   for (let k = 0; k < 8; k++) {
     if ((bits & (1 << k)) === 0) continue;
     const b = (cz + DZ[k]) * N + cx + DX[k];
     const v = dist[b] + COST[k];
-    if (v < bestV) { bestV = v; best = b; }
+    if (v < bestV) { bestV = v; best = b; bestK = k; }
   }
   if (best < 0 || dist[best] >= here) return false;
+  // 대각선 이동이 걷지 못하는 칸의 모서리를 스치면, 걷는 쪽 직각 이웃 칸을 먼저 거친다
+  if (DX[bestK] !== 0 && DZ[bestK] !== 0) {
+    const ax = cz * N + cx + DX[bestK];
+    const az = (cz + DZ[bestK]) * N + cx;
+    const walk = layout.navWalk;
+    if (walk[ax] === 0 && walk[az] !== 0) best = az;
+    else if (walk[az] === 0 && walk[ax] !== 0) best = ax;
+  }
   let dx = cellX(best) - x;
   let dz = cellZ(best) - z;
   // 이미 다음 칸 중심 가까이에 있으면 그 칸에서 한 칸 더 앞을 본다
