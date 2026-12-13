@@ -2,14 +2,14 @@
 // 적과 8~12 m를 두고 옆걸음하며 사냥하고, 상자를 열고, 비컨을 작동시키고, 충전 구역에 머물고, 결과로 들어간다.
 // 난수를 쓰지 않는다(시간 기반 옆걸음). 상태는 모듈 안 작은 객체 하나이고 run이 바뀌면 스스로 초기화한다.
 import {
-  ENEMY_CAP, INTERACT_RADIUS, PICKUP_RADIUS, PHASE, BEACON, BEACON_RADIUS,
+  ENEMY_CAP, INTERACT_RADIUS, PICKUP_RADIUS, PHASE, BEACON, BEACON_RADIUS, PLAY_HALF, PLAYER_RADIUS, OWNER,
 } from './constants.js';
 import { WEAPONS } from './data.js';
 
 const KITE_NEAR = 8;              // 이보다 가까우면 물러난다
 const KITE_FAR = 12;              // 이보다 멀면 다가간다
 const STRAFE_PERIOD = 2.5;        // 옆걸음 방향을 바꾸는 주기(초)
-const BEACON_WAIT = 90;           // 이 시간이 지나면 상자가 남아도 비컨으로 간다(초). debug.fastClear면 바로 간다
+const BEACON_WAIT = 240;          // 이 시간이 지나면 상자가 남아도 비컨으로 간다(초). 그 전에는 상자를 다 열면 간다. debug.fastClear면 바로 간다
 const LOW_HP = 0.4;               // 이 비율 아래면 점멸
 const DASH_ENEMY_DIST = 10;       // 점멸은 적이 이 안에 있을 때만
 const HUNT_RANGE = 45;            // 시점을 맞출 적의 최대 거리
@@ -23,11 +23,29 @@ const STUCK_DIST = 1.2;           // 이 주기 동안 이만큼도 못 움직�
 const DETOUR_TIME = 1.4;          // 막혔을 때 옆으로 도는 시간(초)
 const STUCK_MAX = 4;              // 연속 막힘 횟수 상한(돌아가는 시간이 이 배수까지 늘어난다)
 const TWO_PI = Math.PI * 2;
+// 거리 두기: 졸개에게서 멀어지는 방향을 이동에 섞는다
+const KITE_MELEE_R = 9;           // 근접형 적(깨진이, 돌등, 씨앗폭)을 의식하는 거리
+const KITE_OTHER_R = 3;           // 그 밖의 적을 의식하는 거리
+const KITE_MIN_W = 0.15;          // 위협 합이 이보다 작으면 원래 이동 그대로
+const KITE_GOAL_MIX = 0.5;        // 원래 가려던 방향을 섞는 비율
+const KITE_LOOK_R = 7;            // 이 안에 근접형 적이 있으면 그 적을 본다
+const KITE_CLOSE_R = 5;           // 이 안의 근접형 적은 원거리 적보다 먼저 본다
+const KITE_DASH_COUNT = 3;        // 3 m 안에 이만큼 붙으면 점멸
+const KITE_STAY = 0.8;            // 충전 중 비컨 반경의 이 비율 안에 머문다
+const KITE_EDGE = PLAY_HALF - 6;  // 지도 가장자리에서 안쪽으로 미는 경계
+// 예고 공격 피하기
+const BEAM_WIDTH = 0.6;           // bosses.js 광선 판정과 같은 값(각도 차 <= 폭 / 거리)
+const BEAM_JUMP_NEAR = 0.3;       // 광선 앞 가장자리가 이 시간 안에 닿으면 점프
+const BEAM_JUMP_LEN = 35;         // 이보다 먼 곳은 광선이 닿지 않는다
+const STRIKE_MARGIN = 1.2;        // 지연 타격 원에서 이만큼 더 벗어난다
+const CHARGE_SPEED2 = 100;        // 이 제곱 속도를 넘는 돌등은 돌진 중
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
 const S = { run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false };
 
 const V = { x: 0, z: 0 };         // 이동 방향 결과(세계 좌표)
+const K = { ax: 0, az: 0, w: 0, close: 0, look: null };  // scanThreats 결과
+const H = { move: false, x: 0, z: 0, jump: false };      // scanHazards 결과
 
 function wrap(a) {
   while (a > Math.PI) a -= TWO_PI;
@@ -118,6 +136,109 @@ function lookAt(run, input, fx, fz) {
   const diff = wrap(want - run.camera.yaw);
   const sens = input.sensitivity > 0.01 ? input.sensitivity : 1;
   input.lookDX = (-diff * LOOK_GAIN) / (LOOK_PX_RAD * sens);
+}
+
+// 가장 가까운 적들에게서 멀어지는 방향을 K에 쓴다. 위협 합은 K.w, 3 m 안 적 수는 K.close.
+// 시점으로 볼 대상 K.look도 함께 고른다: 바로 붙은 근접 적, 뜬눈, 침꾼, 조금 떨어진 근접 적 순서.
+// 보스를 잡는 중(bossFight)에는 바로 붙은 근접 적만 먼저 보고 나머지는 보스를 본다.
+function scanThreats(run, p, range, bossFight) {
+  let near = null;
+  let nearD = KITE_LOOK_R;
+  let eye = null;
+  let eyeD = range - 1;
+  let spit = null;
+  let spitD = eyeD;
+  K.ax = 0; K.az = 0; K.w = 0; K.close = 0;
+  for (let i = 0; i < ENEMY_CAP; i++) {
+    const e = run.enemies[i];
+    if (!e.alive || e.despawnT > 0) continue;
+    const melee = e.type === 'crack' || e.type === 'shell' || e.type === 'seed';
+    const R = melee ? KITE_MELEE_R : KITE_OTHER_R;
+    const dx = e.x - p.x;
+    const dz = e.z - p.z;
+    const d = Math.sqrt(dx * dx + dz * dz);
+    if (e.type === 'eye' && d < eyeD) { eyeD = d; eye = e; }
+    else if (e.type === 'spitter' && d < spitD) { spitD = d; spit = e; }
+    if (d >= R || d < 1e-4) continue;
+    const k = (R - d) / R;
+    K.ax -= (dx / d) * k;
+    K.az -= (dz / d) * k;
+    K.w += k;
+    if (d < 3) K.close++;
+    if (melee && d < nearD) { nearD = d; near = e; }
+  }
+  if (near !== null && nearD < KITE_CLOSE_R) K.look = near;
+  else if (bossFight) K.look = null;
+  else if (eye !== null) K.look = eye;
+  else if (spit !== null) K.look = spit;
+  else K.look = near;
+}
+
+// 예고 공격을 피하는 이동을 H에 쓴다. H.move가 true면 wx, wz를 이것으로 바꾼다. 광선이 닿기 직전이면 H.jump.
+function scanHazards(run, p) {
+  H.move = false;
+  H.jump = false;
+  H.x = 0;
+  H.z = 0;
+  // 지연 타격(궤도 포격, 파편 낙하, 서리 폭발): 원 밖으로 나간다
+  const strikes = run.strikes;
+  for (let i = 0; i < strikes.length; i++) {
+    const s = strikes[i];
+    if (!s.active || s.owner !== OWNER.ENEMY) continue;
+    const dx = p.x - s.x;
+    const dz = p.z - s.z;
+    const reach = s.radius + PLAYER_RADIUS + STRIKE_MARGIN;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= reach * reach) continue;
+    const d = Math.sqrt(d2);
+    H.move = true;
+    if (d < 1e-4) { H.x += 1; continue; }
+    H.x += dx / d;
+    H.z += dz / d;
+  }
+  // 돌등 돌진: 예고 중이거나 돌진 중이면 돌진 선에서 옆으로 비킨다
+  for (let i = 0; i < ENEMY_CAP; i++) {
+    const e = run.enemies[i];
+    if (!e.alive || e.despawnT > 0 || e.type !== 'shell') continue;
+    const charging = e.vx * e.vx + e.vz * e.vz > CHARGE_SPEED2;
+    if (!charging && e.teleKind !== 1) continue;
+    let ux = p.x - e.x;
+    let uz = p.z - e.z;
+    if (charging) { ux = e.vx; uz = e.vz; }
+    const d = Math.sqrt(ux * ux + uz * uz);
+    if (d < 1e-4) continue;
+    ux /= d;
+    uz /= d;
+    // 돌진 선에서 멀면 비키지 않는다
+    const rx = p.x - e.x;
+    const rz = p.z - e.z;
+    const along = rx * ux + rz * uz;
+    const side = rx * -uz + rz * ux;
+    if (along < -2 || along > 26 || side > 4 || side < -4) continue;
+    const sgn = side >= 0 ? 1 : -1;
+    H.x += -uz * sgn * 2;
+    H.z += ux * sgn * 2;
+    H.move = true;
+  }
+  // 보스 회전 광선: 앞 가장자리가 곧 닿으면 점프한다(광선은 발이 지면 + 1 m 아래만 맞춘다)
+  const boss = run.boss;
+  if (boss.alive && p.onGround) {
+    const bx = p.x - boss.x;
+    const bz = p.z - boss.z;
+    const d = Math.sqrt(bx * bx + bz * bz);
+    if (d < BEAM_JUMP_LEN) {
+      const bearing = Math.atan2(bz, bx);
+      const half = BEAM_WIDTH / (d > 0.6 ? d : 0.6);
+      for (let i = 0; i < boss.beams.length; i++) {
+        const b = boss.beams[i];
+        if (!b.active || b.speed === 0) continue;
+        const sp = b.speed > 0 ? b.speed : -b.speed;
+        const ahead = (wrap(bearing - b.angle) * (b.speed > 0 ? 1 : -1)) / sp;
+        const h = half / sp;
+        if (ahead - h < BEAM_JUMP_NEAR && ahead + h > 0.05) H.jump = true;
+      }
+    }
+  }
 }
 
 function resetState(run) {
@@ -243,6 +364,31 @@ export function autopilotStep(run, input, dt) {
     }
   }
 
+  // 거리 두기: 원래 이동을 절반만 남기고 가까운 적에게서 멀어지는 방향을 더한다. 충전 중에는 비컨 쪽으로 당긴다.
+  scanThreats(run, p, weapon.range, chase && run.boss.alive);
+  if (K.w >= KITE_MIN_W && phase !== PHASE.COMPLETE) {
+    const l0 = Math.sqrt(wx * wx + wz * wz);
+    if (l0 > 1) { wx /= l0; wz /= l0; }
+    wx = wx * KITE_GOAL_MIX + K.ax;
+    wz = wz * KITE_GOAL_MIX + K.az;
+    if (stay) {
+      const bx = bc.x - p.x;
+      const bz = bc.z - p.z;
+      const bd = Math.sqrt(bx * bx + bz * bz);
+      const lim = bc.radius * KITE_STAY;
+      if (bd > lim * 0.75 && bd > 1e-4) {
+        const pull = Math.min(3, (bd - lim * 0.75) / (lim * 0.25)) * 1.5;
+        wx += (bx / bd) * pull;
+        wz += (bz / bd) * pull;
+      }
+    }
+    if (p.x > KITE_EDGE) wx -= 1.5; else if (p.x < -KITE_EDGE) wx += 1.5;
+    if (p.z > KITE_EDGE) wz -= 1.5; else if (p.z < -KITE_EDGE) wz += 1.5;
+    const l = Math.sqrt(wx * wx + wz * wz);
+    if (l > 1e-4) { wx /= l; wz /= l; }
+    if (K.close >= KITE_DASH_COUNT && p.cd.dash <= 0) input.dash = true;
+  }
+
   // 막힘 처리: 주기마다 움직인 거리를 본다. 못 움직였으면 잠깐 옆으로 돌고, 거듭 막히면 방향을 바꾸고 더 오래 돈다.
   S.chkT += dt;
   if (S.chkT >= STUCK_CHECK && S.detourT <= 0) {
@@ -268,8 +414,18 @@ export function autopilotStep(run, input, dt) {
     wz = nz + wz * 0.3;
   }
 
+  // 예고 공격 피하기는 다른 이동보다 앞선다
+  scanHazards(run, p);
+  if (H.move) {
+    const hl = Math.sqrt(H.x * H.x + H.z * H.z);
+    if (hl > 1e-4) { wx = H.x / hl; wz = H.z / hl; }
+  }
+  if (H.jump) input.jump = true;
+
   // 시점: 사냥할 적이 있으면 적을, 아니면 목표를 본다
-  if (enemy !== null && ed < HUNT_RANGE && (p.target !== null || !hasGoal || ed < weapon.range)) {
+  if (K.look !== null) {
+    lookAt(run, input, K.look.x, K.look.z);
+  } else if (enemy !== null && ed < HUNT_RANGE && (p.target !== null || !hasGoal || ed < weapon.range)) {
     lookAt(run, input, enemy.x, enemy.z);
   } else if (hasGoal) {
     lookAt(run, input, goalX, goalZ);

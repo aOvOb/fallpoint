@@ -107,6 +107,16 @@ test('1. normal 등급1 시드7 120초: 예외 없음, 좌표 정상, 적 40 이
     + `drops=${stats.drops} rarity(일반/고급/희귀/영웅/전설/세트)=${rarityText(stats.rarity)} level=${run.player.level}`);
 });
 
+test('1b. normal 등급1 시드7 god 없음: 봇이 깊이 1을 죽지 않고 10분 안에 넘는다(stageResult)', (t) => {
+  const ctx = setup('normal', 1, 7);
+  const { run } = ctx;
+  runDepth(ctx, 900);
+  assert.equal(run.outcome, 'stageResult', `깊이 1 실패: ${describe(run)}`);
+  assert.equal(run.phase, PHASE.COMPLETE);
+  assert.ok(run.stageTime < 600, `stageTime ${run.stageTime}`);
+  t.diagnostic(`깊이 1 ${run.stageTime.toFixed(0)}초 kills=${run.totalKills} level=${run.player.level} hp=${run.player.hp.toFixed(0)}`);
+});
+
 test('2. normal 등급1 시드11 god: 깊이 1~3 모두 stageResult, 마지막 뒤 isRunFinished, 완주 정산', (t) => {
   const ctx = setup('normal', 1, 11, { god: true });
   const { run, save, rng, stats } = ctx;

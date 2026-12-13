@@ -1,0 +1,599 @@
+// 밸런스 실측 도구. 브라우저 없이 node에서 자동 플레이 봇으로 원정을 끝까지 돌려 표로 출력한다.
+// 사용법:
+//   node tools/balance.mjs                    전체 측정(시드 20개)
+//   node tools/balance.mjs --seeds 40         시드 수 변경
+//   node tools/balance.mjs --only normal      normal, god, inf 중 하나만
+//   node tools/balance.mjs --tiers 1,2        측정할 등급
+//   node tools/balance.mjs --profiles base,novice,skilled   조작 모사 단계 목록(아래 설명)
+//   node tools/balance.mjs --src <폴더>       다른 src 폴더로 측정(상수를 바꾼 사본 검증용)
+//   node tools/balance.mjs --inf-depth 15     심층 낙하 깊이 상한
+//   node tools/balance.mjs --gears plus,max   일반 원정에서 측정할 장비 구성(기본: 등급 1은 start,fit / 그 밖은 start,entry,plus,fit)
+//
+// 조작 모사 단계. src/autopilot.js가 사람에 가깝게 움직이므로(거리 두기, 뜬눈과 침꾼 우선 조준, 상자를 다 열고 비컨,
+// 예고 공격 피하기) 기본 단계는 봇 자체 동작만으로 잰다. src는 고치지 않는다.
+//
+// 확률 보정(선택): 봇이 피하지 못한 예고 공격과 근접 피해를 정해진 확률로 되돌려 피한 것으로 친다.
+// onDamaged 사건 처리기에서 체력과 상태 이상을 되돌린다.
+//   예고 공격: 침꾼 탄, 돌등 돌진, 씨앗폭 폭발, 보스 패턴, 서리 폭발, 작열 불길
+//   근접 공격: 깨진이 근접, 돌등 근접(거리를 벌리면 안 맞는다)
+//   뜬눈 사격은 즉시 명중이라 되돌리지 않는다
+//
+//   base    확률 보정 없음                    봇 자체 동작(기본)
+//   novice  예고 0.3, 근접 0                  처음 하는 사람
+//   skilled 예고 0.7, 근접 0.25               익숙한 사람
+//
+// 결과 화면 자동 장착: 사람은 스테이지 사이에 장비를 갈아 끼운다(기획 2.1 결정 5). 이 도구는 결과 화면에서
+// 슬롯마다 기본 능력치가 가장 높은 장비를 장착한다. 무기는 연사총끼리만 바꾼다. --no-equip 으로 끈다.
+import { pathToFileURL } from 'node:url';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+function argOf(name, def) {
+  const i = args.indexOf(name);
+  return i >= 0 && i + 1 < args.length ? args[i + 1] : def;
+}
+const SEEDS = parseInt(argOf('--seeds', '20'), 10);
+const ONLY = argOf('--only', '');
+const TIER_LIST = argOf('--tiers', '1,2,3').split(',').map((s) => parseInt(s, 10));
+const PROFILE_DEFS = {
+  base: { name: '기본', tele: 0, melee: 0 },
+  novice: { name: '초보', tele: 0.3, melee: 0 },
+  skilled: { name: '숙련', tele: 0.7, melee: 0.25 },
+};
+const DODGES = argOf('--profiles', 'base,novice,skilled').split(',').map((s) => PROFILE_DEFS[s.trim()]).filter(Boolean);
+const INF_DEPTH_CAP = parseInt(argOf('--inf-depth', '15'), 10);
+const AUTO_EQUIP = !args.includes('--no-equip');
+const GEARS = argOf('--gears', '');
+const SRC_DIR = resolve(argOf('--src', resolve(HERE, '..', 'src')));
+const SRC_URL = pathToFileURL(SRC_DIR).href + '/';
+const load = (name) => import(SRC_URL + name);
+
+const C = await load('constants.js');
+const D = await load('data.js');
+const { createInputState, clearFx } = await load('state.js');
+const { createDefaultSave } = await load('save.js');
+const { createRng } = await load('rng.js');
+const { settleDepthComplete, secureStage, settleRunEnd, refreshRun } = await load('runlogic.js');
+const { newRun, stepSim, nextDepth } = await load('sim.js');
+const { autopilotStep } = await load('autopilot.js');
+const { buildEffects } = await load('effects.js');
+const { createItem, baseStatValue } = await load('items.js');
+const { equipFromBag } = await load('inventory.js');
+
+const { PHASE, BEACON, FX, SIM_DT, OWNER, DMG_STYLE, PLAYER_RADIUS, ENEMY_CAP } = C;
+const DEPTH_TIME_CAP = 900;        // 깊이 하나의 모의 시간 상한(초). 넘으면 "시간 초과"로 센다
+const RARITY_ORDER = [0, 1, 2, 3, 4, 5]; // 일반, 고급, 희귀, 영웅, 전설, 세트
+
+// ---------- 통계 ----------
+function mean(a) { return a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN; }
+function quantile(a, q) {
+  if (!a.length) return NaN;
+  const s = a.slice().sort((x, y) => x - y);
+  const pos = (s.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return s[lo] + (s[hi] - s[lo]) * (pos - lo);
+}
+const median = (a) => quantile(a, 0.5);
+function f(x, d = 0) { return Number.isFinite(x) ? x.toFixed(d) : '없음'; }
+function pct(x) { return Number.isFinite(x) ? (x * 100).toFixed(0) + '%' : '없음'; }
+function mmss(sec) {
+  if (!Number.isFinite(sec)) return '없음';
+  const t = Math.round(sec);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+}
+function table(head, rows) {
+  const out = [];
+  out.push('| ' + head.join(' | ') + ' |');
+  out.push('|' + head.map(() => '---').join('|') + '|');
+  for (const r of rows) out.push('| ' + r.join(' | ') + ' |');
+  console.log(out.join('\n') + '\n');
+}
+
+// ---------- 장비 구성 ----------
+// kind: 'start' 시작 장비
+//       'entry' 한 등급 아래 최고 ilvl 희귀 6부위(그 등급에 처음 들어갈 때의 최소 준비)
+//       'plus'  한 등급 아래 최고 ilvl 영웅 6부위를 +4 강화(아래 등급에서 충분히 준비한 경우)
+//       'fit'   그 등급 중간 ilvl 희귀 6부위(그 등급에서 주운 장비)
+//       'max'   그 등급 최고 ilvl 전설 6부위를 +8 강화(그 등급에서 파밍을 마친 경우. 무기는 천둥새김)
+function gearIlvl(kind, tier) {
+  if (kind === 'entry' || kind === 'plus') return Math.max(1, 5 * (tier - 1));
+  if (kind === 'fit') return 5 * tier - 2;
+  if (kind === 'max') return 5 * tier;
+  return 1;
+}
+function gearLabel(kind, tier) {
+  if (kind === 'start') return '시작 장비';
+  if (kind === 'entry') return `진입 장비(희귀 ilvl ${gearIlvl(kind, tier)})`;
+  if (kind === 'plus') return `강화 진입 장비(영웅 +4 ilvl ${gearIlvl(kind, tier)})`;
+  if (kind === 'max') return `완성 장비(전설 +8 ilvl ${gearIlvl(kind, tier)})`;
+  return `적정 장비(희귀 ilvl ${gearIlvl(kind, tier)})`;
+}
+function applyGear(save, kind, tier, seed) {
+  if (kind === 'start') return;
+  const rng = createRng(seed * 7919 + 101);
+  const ilvl = gearIlvl(kind, tier);
+  save.stash.length = 0;
+  for (const slot of D.SLOTS) {
+    const rarity = kind === 'max' ? D.RARITY.LEGENDARY : (kind === 'plus' ? D.RARITY.EPIC : D.RARITY.RARE);
+    const uniqueId = kind === 'max' && slot === 'weapon' ? 'L1' : null;
+    const item = createItem(rng, { slot, weaponType: slot === 'weapon' ? 'rifle' : null, rarity, ilvl, uniqueId, setId: null });
+    if (kind === 'plus') item.enh = 4;
+    if (kind === 'max') item.enh = 8;
+    save.stash.push(item);
+    save.equipped[slot] = item.id;
+  }
+}
+
+// 결과 화면 자동 장착. 슬롯마다 가방에서 기본 능력치가 가장 높은 장비를 고르고, 지금 것보다 높으면 장착한다.
+function autoEquip(ctx) {
+  const { save, run } = ctx;
+  let changed = false;
+  for (const slot of D.SLOTS) {
+    for (;;) {
+      const cur = run.equipped[slot];
+      const curVal = cur ? baseStatValue(cur) : -1;
+      let best = -1;
+      let bestVal = curVal;
+      const bag = run.bagSecured;
+      for (let i = 0; i < bag.length; i++) {
+        const it = bag[i];
+        if (it.slot !== slot) continue;
+        if (slot === 'weapon' && it.weaponType !== 'rifle') continue;
+        const v = baseStatValue(it);
+        if (v > bestVal + 1e-9) { bestVal = v; best = i; }
+      }
+      if (best < 0) break;
+      if (!equipFromBag(save, run.bagSecured, best).ok) break;
+      refreshRun(run, save);
+      changed = true;
+    }
+  }
+  if (changed) {
+    buildEffects(run.player.stats, run.effects);
+    run.effects.onDamaged.push(ctx.onDamaged);
+    ctx.equipChanges++;
+  }
+}
+
+// ---------- 피해 출처 분류 ----------
+const SHARD_R = D.BOSSES.ormun.shardRadius;
+const BOMB_R = D.BOSSES.eiron.bombRadius;
+const FROST_R = D.ELITES.frost.deathRadius;
+
+function classify(ctx, ev) {
+  const run = ctx.run;
+  const p = run.player;
+  const e = ev.target;
+  if (e !== null) {
+    if (e.isBoss) return { label: e.type === 'ormun' ? '오르문 회전 광선' : '에이론 회전 광선', avoid: true, elite: false };
+    const name = D.ENEMIES[e.type].name;
+    if (e.type === 'shell') {
+      const raw = ev.damage / Math.max(1e-6, 1 - p.stats.dr);
+      if (raw / e.dmg > 1.2) return { label: '돌등 돌진', avoid: true, elite: e.isElite };
+      return { label: '돌등 근접', avoid: false, melee: true, elite: e.isElite };
+    }
+    if (e.type === 'seed') return { label: '씨앗폭 폭발', avoid: true, elite: e.isElite };
+    if (e.type === 'eye') return { label: '뜬눈 사격', avoid: false, elite: e.isElite };
+    return { label: `${name} 근접`, avoid: false, melee: true, elite: e.isElite };
+  }
+  // 지연 타격: 이 단계 시작 때 살아 있다가 지금 꺼진 적 타격 중 플레이어를 덮는 것
+  const strikes = run.strikes;
+  for (let i = 0; i < strikes.length; i++) {
+    if (!ctx.strikeWas[i] || strikes[i].active) continue;
+    const s = strikes[i];
+    const reach = s.radius + PLAYER_RADIUS + 0.01;
+    const dx = p.x - s.x;
+    const dz = p.z - s.z;
+    if (dx * dx + dz * dz > reach * reach) continue;
+    if (Math.abs(s.radius - FROST_R) < 0.01) return { label: '서리 사망 폭발', avoid: true, elite: true };
+    if (Math.abs(s.radius - BOMB_R) < 0.01 && run.boss.type === 'eiron') return { label: '에이론 궤도 포격', avoid: true, elite: false };
+    if (Math.abs(s.radius - SHARD_R) < 0.01) return { label: '오르문 파편 낙하', avoid: true, elite: false };
+    return { label: '지연 타격(기타)', avoid: true, elite: false };
+  }
+  // 적 탄: 닿아 있는 살아 있는 탄. 속도로 침꾼 탄과 에이론 탄막을 가른다
+  const shots = run.enemyShots;
+  for (let i = 0; i < shots.length; i++) {
+    const s = shots[i];
+    if (!s.active) continue;
+    const dx = s.x - p.x;
+    const dz = s.z - p.z;
+    const r = s.radius + PLAYER_RADIUS + 0.05;
+    if (dx * dx + dz * dz > r * r) continue;
+    const sp = Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz);
+    if (sp < (D.ENEMIES.spitter.shotSpeed + D.BOSSES.eiron.orbSpeed) / 2) return { label: '에이론 탄막', avoid: true, elite: false };
+    return { label: '침꾼 탄', avoid: true, elite: s.variant > 0 };
+  }
+  return { label: '작열 사망 불길', avoid: true, elite: true };
+}
+
+// ---------- 한 판 ----------
+function newDepthRec() {
+  return {
+    tBeacon: NaN, tBossSpawn: NaN, tBossDead: NaN, tComplete: NaN, tResult: NaN,
+    level: 0, kills: 0, fluxEarned: 0, opened: 0, openedPaid: 0, cBoss: NaN, cEnd: NaN, done: false,
+  };
+}
+
+function setup(modeId, tier, seed, opts) {
+  const save = createDefaultSave();
+  applyGear(save, opts.gear, tier, seed);
+  const input = createInputState();
+  const run = newRun(save, modeId, tier, seed, input);
+  if (opts.god) run.debug.god = true;
+  const ctx = {
+    save, input, run, rng: createRng(seed * 31 + 7), dodgeRng: createRng(seed * 977 + 13), dodge: opts.dodge || PROFILE_DEFS.base,
+    drops: 0, rarity: [0, 0, 0, 0, 0, 0], picked: 0,
+    dmg: {}, dmgTotal: 0, dmgElite: 0, dmgAvoidable: 0, dodged: 0, lastSrc: '없음', burn: 0,
+    strikeWas: new Array(run.strikes.length).fill(false),
+    hpTrack: 0, burnT0: 0, burnDps0: 0, slowT0: 0, slowPct0: 0,
+    depths: [], cur: newDepthRec(), equipChanges: 0, lastPhase: PHASE.EXPLORE,
+    startStats: { atk: run.player.stats.atk, maxHp: run.player.stats.maxHp, dr: run.player.stats.dr },
+    onDamaged: null,
+  };
+  ctx.onDamaged = (r, ev) => {
+    const p = r.player;
+    const src = classify(ctx, ev);
+    const chance = src.avoid ? ctx.dodge.tele : (src.melee ? ctx.dodge.melee : 0);
+    if (chance > 0 && ctx.dodgeRng.next() < chance) {
+      // 피한 것으로 친다: 체력과 상태 이상을 이 단계 시작 값으로 되돌린다
+      const before = p.hp > 0 ? p.hp + ev.damage : ctx.hpTrack;
+      p.hp = Math.min(p.stats.maxHp, before);
+      p.burnT = ctx.burnT0; p.burnDps = ctx.burnDps0; p.slowT = ctx.slowT0; p.slowPct = ctx.slowPct0;
+      ctx.dodged += ev.damage;
+      return;
+    }
+    ctx.dmg[src.label] = (ctx.dmg[src.label] || 0) + ev.damage;
+    ctx.dmgTotal += ev.damage;
+    if (src.elite) ctx.dmgElite += ev.damage;
+    if (src.avoid) ctx.dmgAvoidable += ev.damage;
+    ctx.lastSrc = src.label;
+    ctx.hpTrack = p.hp;
+  };
+  run.effects.onDamaged.push(ctx.onDamaged);
+  return ctx;
+}
+
+// main의 RUN 프레임과 같은 순서로 한 단계(test/sim.test.js의 tick과 같다). 기록을 함께 한다.
+function tick(ctx) {
+  const { run, input, save, rng } = ctx;
+  const p = run.player;
+  const strikes = run.strikes;
+  for (let i = 0; i < strikes.length; i++) ctx.strikeWas[i] = strikes[i].active && strikes[i].owner === OWNER.ENEMY;
+  ctx.hpTrack = p.hp;
+  ctx.burnT0 = p.burnT; ctx.burnDps0 = p.burnDps; ctx.slowT0 = p.slowT; ctx.slowPct0 = p.slowPct;
+
+  autopilotStep(run, input, SIM_DT);
+  stepSim(run, SIM_DT);
+  if (run.phase !== PHASE.DEAD) ctx.lastPhase = run.phase;
+
+  const cur = ctx.cur;
+  const fx = run.fx;
+  let hurt = 0;
+  let nums = 0;
+  for (let i = 0; i < fx.count; i++) {
+    const r = fx.list[i];
+    if (r.type === FX.ITEM_DROP) { ctx.drops++; ctx.rarity[r.a]++; }
+    else if (r.type === FX.ITEM_PICKUP) ctx.picked++;
+    else if (r.type === FX.FLUX) cur.fluxEarned += r.a;
+    else if (r.type === FX.PLAYER_HURT) hurt += r.a;
+    else if (r.type === FX.DMG_NUM && r.b === DMG_STYLE.PLAYER) nums += r.a;
+  }
+  clearFx(run);
+  // 화상은 damagePlayer를 거치지 않는다. 플레이어 피해 숫자 합에서 직접 피해를 뺀 값이 화상이다
+  const burn = nums - hurt;
+  if (burn > 1e-9) {
+    ctx.burn += burn;
+    ctx.dmg['작열 화상'] = (ctx.dmg['작열 화상'] || 0) + burn;
+    ctx.dmgTotal += burn;
+    ctx.dmgElite += burn;
+    if (p.hp <= 0) ctx.lastSrc = '작열 화상';
+  }
+
+  const bc = run.beacon;
+  if (Number.isNaN(cur.tBeacon) && bc.state !== BEACON.IDLE) cur.tBeacon = run.stageTime;
+  if (Number.isNaN(cur.tBossSpawn) && bc.bossSpawned) { cur.tBossSpawn = run.stageTime; cur.cBoss = run.threat; }
+  if (Number.isNaN(cur.tBossDead) && bc.bossDead) cur.tBossDead = run.stageTime;
+  if (Number.isNaN(cur.tComplete) && run.phase === PHASE.COMPLETE) {
+    cur.tComplete = run.stageTime;
+    cur.level = p.level;
+    cur.cEnd = run.threat;
+  }
+  if (run.pendingSettle) {
+    settleDepthComplete(save, run, rng);
+    run.pendingSettle = false;
+  }
+}
+
+function closeDepth(ctx, done) {
+  const { run, cur } = ctx;
+  cur.done = done;
+  cur.tResult = run.stageTime;
+  cur.kills = run.stageKills;
+  if (!done) cur.level = run.player.level;
+  const list = run.interactables;
+  for (let i = 0; i < list.length; i++) {
+    if (!list[i].active || !list[i].used) continue;
+    cur.opened++;
+    if (list[i].cost > 0) cur.openedPaid++;
+  }
+  ctx.depths.push(cur);
+  ctx.cur = newDepthRec();
+}
+
+// 한 판을 끝까지. opts = { gear, dodge, god, maxDepth }
+function playRun(modeId, tier, seed, opts) {
+  const ctx = setup(modeId, tier, seed, opts);
+  const { run, save, rng } = ctx;
+  const limit = DEPTH_TIME_CAP / SIM_DT;
+  let outcome = '';
+  let rewardRarity = -1;
+  for (;;) {
+    let n = 0;
+    while (run.outcome === null && n < limit) { tick(ctx); n++; }
+    if (run.outcome === 'stageResult') {
+      const kept = secureStage(save, run);
+      ctx.picked += kept;
+      closeDepth(ctx, true);
+      const final = run.mode.isFinalDepth(run.depth);
+      const capped = opts.maxDepth && run.depth >= opts.maxDepth;
+      if (final || capped) {
+        const summary = settleRunEnd(save, run, final ? 'clear' : 'return', rng);
+        if (summary.rewardItem) rewardRarity = summary.rewardItem.rarity;
+        outcome = final ? '완주' : '상한 도달';
+        break;
+      }
+      if (AUTO_EQUIP) autoEquip(ctx);
+      nextDepth(run);
+    } else if (run.outcome === 'dead') {
+      closeDepth(ctx, false);
+      settleRunEnd(save, run, 'death', rng);
+      outcome = '사망';
+      break;
+    } else {
+      closeDepth(ctx, false);
+      outcome = '시간 초과';
+      break;
+    }
+  }
+  const depthsDone = ctx.depths.filter((d) => d.done).length;
+  return {
+    seed, outcome, depthsDone, runTime: run.runTime, kills: run.totalKills, level: run.player.level,
+    drops: ctx.drops, rarity: ctx.rarity, picked: ctx.picked, rewardRarity,
+    dmg: ctx.dmg, dmgTotal: ctx.dmgTotal, dmgElite: ctx.dmgElite, dmgAvoidable: ctx.dmgAvoidable, dodged: ctx.dodged,
+    lastSrc: ctx.lastSrc, deathInCharge: outcome === '사망' && ctx.lastPhase === PHASE.CHARGING, depths: ctx.depths, gold: save.gold, threat: run.threat, startStats: ctx.startStats,
+    endStats: { atk: run.player.stats.atk, maxHp: run.player.stats.maxHp, dr: run.player.stats.dr }, equipChanges: ctx.equipChanges,
+  };
+}
+
+function playMany(modeId, tier, opts) {
+  const runs = [];
+  for (let s = 1; s <= SEEDS; s++) runs.push(playRun(modeId, tier, s, opts));
+  return runs;
+}
+
+// ---------- 집계 ----------
+function topSources(runs, n) {
+  const sum = {};
+  let total = 0;
+  for (const r of runs) {
+    for (const k of Object.keys(r.dmg)) { sum[k] = (sum[k] || 0) + r.dmg[k]; total += r.dmg[k]; }
+  }
+  const list = Object.keys(sum).sort((a, b) => sum[b] - sum[a]).slice(0, n);
+  return list.map((k) => `${k} ${pct(sum[k] / total)}`).join(', ') || '없음';
+}
+function topKillers(runs, n) {
+  const cnt = {};
+  let total = 0;
+  for (const r of runs) {
+    if (r.outcome !== '사망') continue;
+    cnt[r.lastSrc] = (cnt[r.lastSrc] || 0) + 1;
+    total++;
+  }
+  const list = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, n);
+  return list.map((k) => `${k} ${cnt[k]}회`).join(', ') || '없음';
+}
+function depthVals(runs, d, key, onlyDone) {
+  const out = [];
+  for (const r of runs) {
+    const rec = r.depths[d - 1];
+    if (!rec || (onlyDone && !rec.done)) continue;
+    const v = typeof key === 'function' ? key(rec) : rec[key];
+    if (Number.isFinite(v)) out.push(v);
+  }
+  return out;
+}
+function passRate(runs, d) {
+  return runs.filter((r) => r.depthsDone >= d).length / runs.length;
+}
+function rarityMean(runs) {
+  return RARITY_ORDER.map((i) => f(mean(runs.map((r) => r.rarity[i])), 1)).join('/');
+}
+
+function configName(c) {
+  return `등급 ${c.tier} ${gearLabel(c.gear, c.tier)}, ${c.dodge.name}`;
+}
+
+// ---------- 출력 ----------
+function printNormal(configs) {
+  console.log('## 1. 일반 원정\n');
+  console.log(`시드 1~${SEEDS}, 결과 화면 자동 장착 ${AUTO_EQUIP ? '켬' : '끔'}. 시간은 모의 시간(분:초)이고 중앙값이다.\n`);
+
+  console.log('### 1.1 시작 능력치(레벨 1, 시드 평균)\n');
+  const seen = new Set();
+  const rows0 = [];
+  for (const c of configs) {
+    const key = `${c.tier}/${c.gear}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const st = c.runs.map((r) => r.startStats);
+    rows0.push([`${c.tier}`, gearLabel(c.gear, c.tier), f(mean(st.map((s) => s.atk)), 0), f(mean(st.map((s) => s.maxHp)), 0), pct(mean(st.map((s) => s.dr)))]);
+  }
+  table(['등급', '장비', '공격력', '최대 체력', '피해 경감'], rows0);
+
+  console.log('### 1.2 생존과 완주\n');
+  const rows1 = configs.map((c) => {
+    const dead = c.runs.filter((r) => r.outcome === '사망');
+    const clear = c.runs.filter((r) => r.outcome === '완주');
+    const timeout = c.runs.filter((r) => r.outcome === '시간 초과').length;
+    return [
+      `${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name,
+      pct(clear.length / c.runs.length), pct(passRate(c.runs, 1)), pct(passRate(c.runs, 2)),
+      mmss(median(dead.map((r) => r.runTime))), mmss(quantile(dead.map((r) => r.runTime), 0.1)) + '~' + mmss(quantile(dead.map((r) => r.runTime), 0.9)),
+      mmss(median(clear.map((r) => r.runTime))), f(mean(c.runs.map((r) => r.kills)), 0), f(mean(c.runs.map((r) => r.level)), 1),
+      dead.length ? pct(dead.filter((r) => r.deathInCharge).length / dead.length) : '없음', `${timeout}`,
+    ];
+  });
+  table(['등급', '장비', '조작', '완주율', '깊이 1 통과', '깊이 2 통과', '사망 판 생존 시간', '생존 시간 10~90%', '완주 판 총 시간', '처치 평균', '종료 레벨 평균', '비컨 충전 중 사망 비율', '시간 초과'], rows1);
+
+  console.log('### 1.3 깊이별 진행(그 깊이를 완료한 판만)\n');
+  const rows2 = [];
+  for (const c of configs) {
+    for (let d = 1; d <= 3; d++) {
+      const n = depthVals(c.runs, d, 'tComplete', true).length;
+      if (n === 0) continue;
+      rows2.push([
+        `${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name, `${d}`, `${n}`,
+        mmss(median(depthVals(c.runs, d, 'tComplete', true))),
+        mmss(median(depthVals(c.runs, d, 'tBeacon', true))),
+        f(median(depthVals(c.runs, d, (x) => x.tBossDead - x.tBossSpawn, true)), 0) + '초',
+        f(median(depthVals(c.runs, d, 'cBoss', true)), 2),
+        f(mean(depthVals(c.runs, d, 'level', true)), 1),
+        f(mean(depthVals(c.runs, d, 'kills', true)), 0),
+        f(mean(depthVals(c.runs, d, 'fluxEarned', true)), 0) + ' / ' + f(mean(depthVals(c.runs, d, 'openedPaid', true)), 1),
+      ]);
+    }
+  }
+  table(['등급', '장비', '조작', '깊이', '완료 판 수', '완료 시각', '비컨 작동 시각', '보스 처치 시간', '보스 등장 C', '완료 레벨', '처치', '섬광 획득 / 유료 상자 연 수'], rows2);
+
+  console.log('### 1.4 드롭(판당 평균)\n');
+  const rows3 = configs.map((c) => {
+    const clear = c.runs.filter((r) => r.outcome === '완주');
+    const top = (rs) => f(mean(rs.map((r) => r.rarity[4] + r.rarity[5])), 2);
+    return [
+      `${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name,
+      f(mean(c.runs.map((r) => r.drops)), 1), rarityMean(c.runs),
+      clear.length ? f(mean(clear.map((r) => r.drops)), 1) : '없음',
+      clear.length ? rarityMean(clear) : '없음',
+      clear.length ? top(clear) : '없음',
+      clear.length ? f(mean(clear.map((r) => r.gold)), 0) : '없음',
+    ];
+  });
+  table(['등급', '장비', '조작', '드롭 수(전체 판)', '일반/고급/희귀/영웅/전설/세트', '드롭 수(완주 판)', '희귀도(완주 판)', '전설+세트(완주 판, 완주 상자 제외)', '골드(완주 판)'], rows3);
+
+  console.log('### 1.5 받은 피해\n');
+  const rows4 = configs.map((c) => [
+    `${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name,
+    f(mean(c.runs.map((r) => r.dmgTotal / Math.max(1, r.runTime) * 60)), 0),
+    pct(mean(c.runs.map((r) => (r.dmgTotal > 0 ? r.dmgAvoidable / r.dmgTotal : 0)))),
+    pct(mean(c.runs.map((r) => (r.dmgTotal > 0 ? r.dmgElite / r.dmgTotal : 0)))),
+    topSources(c.runs, 5), topKillers(c.runs, 3),
+  ]);
+  table(['등급', '장비', '조작', '분당 받은 피해', '예고 있는 공격 비중', '정예 비중', '피해 출처 상위 5', '막타 상위 3'], rows4);
+}
+
+function printGod(configs) {
+  console.log('## 2. 무적(god) 진행 속도\n');
+  console.log('죽지 않는 상태로 끝까지 돌려 화력과 봇 동선만으로 걸리는 시간을 본다. 드롭 수와 레벨의 기준값이다.\n');
+  const rows = configs.map((c) => {
+    const t = (d, k) => median(depthVals(c.runs, d, k, true));
+    return [
+      `${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name,
+      `${mmss(t(1, 'tComplete'))} / ${mmss(t(2, 'tComplete'))} / ${mmss(t(3, 'tComplete'))}`,
+      mmss(median(c.runs.map((r) => r.runTime))),
+      `${f(median(depthVals(c.runs, 1, (x) => x.tBossDead - x.tBossSpawn, true)), 0)} / ${f(median(depthVals(c.runs, 2, (x) => x.tBossDead - x.tBossSpawn, true)), 0)} / ${f(median(depthVals(c.runs, 3, (x) => x.tBossDead - x.tBossSpawn, true)), 0)}`,
+      f(mean(c.runs.map((r) => r.threat)), 2),
+      f(mean(c.runs.map((r) => r.level)), 1), f(mean(c.runs.map((r) => r.kills)), 0),
+      f(mean(c.runs.map((r) => r.drops)), 1), rarityMean(c.runs),
+      f(mean(c.runs.map((r) => mean(r.depths.map((d) => d.fluxEarned)))), 0),
+      f(mean(c.runs.map((r) => mean(r.depths.map((d) => d.openedPaid)))), 1),
+      `${c.runs.filter((r) => r.outcome !== '완주').length}`,
+    ];
+  });
+  table(['등급', '장비', '조작', '깊이 1/2/3 완료 시각', '총 시간', '보스 처치 시간(초) 1/2/3', '끝 C', '끝 레벨', '처치', '드롭 수', '일반/고급/희귀/영웅/전설/세트', '깊이당 섬광', '깊이당 유료 상자', '미완주 판'], rows);
+}
+
+function printInfinite(configs) {
+  console.log('## 3. 심층 낙하(등급 1 적정 장비)\n');
+  console.log(`깊이 상한 ${INF_DEPTH_CAP}. 도달 깊이는 완료한 깊이다.\n`);
+  const rows = configs.map((c) => {
+    const reach = c.runs.map((r) => r.depthsDone);
+    const hist = {};
+    for (const v of reach) hist[v] = (hist[v] || 0) + 1;
+    const histText = Object.keys(hist).map(Number).sort((a, b) => a - b).map((k) => `깊이 ${k}: ${hist[k]}판`).join(', ');
+    const perDepth = [];
+    for (const r of c.runs) for (const d of r.depths) if (d.done) perDepth.push(d.tResult);
+    return [
+      c.dodge.name, f(mean(reach), 1), f(median(reach), 0), `${Math.min(...reach)}~${Math.max(...reach)}`,
+      pct(reach.filter((v) => v >= 4).length / reach.length), pct(reach.filter((v) => v >= 6).length / reach.length),
+      mmss(median(perDepth)), mmss(median(c.runs.map((r) => r.runTime))), f(mean(c.runs.map((r) => r.level)), 1),
+      f(mean(c.runs.map((r) => r.drops)), 0), topKillers(c.runs, 3), histText,
+    ];
+  });
+  table(['조작', '도달 깊이 평균', '중앙값', '범위', '깊이 4 이상', '깊이 6 이상', '깊이당 시간', '판 길이', '종료 레벨', '드롭 수', '막타 상위 3', '분포'], rows);
+
+  console.log('### 3.1 깊이별(완료한 판만)\n');
+  const rows2 = [];
+  for (const c of configs) {
+    const maxD = Math.max(...c.runs.map((r) => r.depthsDone));
+    for (let d = 1; d <= maxD; d++) {
+      const n = depthVals(c.runs, d, 'tComplete', true).length;
+      if (n === 0) continue;
+      rows2.push([
+        c.dodge.name, `${d}`, `${n}`, mmss(median(depthVals(c.runs, d, 'tResult', true))),
+        f(median(depthVals(c.runs, d, (x) => x.tBossDead - x.tBossSpawn, true)), 0) + '초',
+        f(median(depthVals(c.runs, d, 'cEnd', true)), 2), f(mean(depthVals(c.runs, d, 'level', true)), 1),
+      ]);
+    }
+  }
+  table(['조작', '깊이', '완료 판 수', '소요 시간', '보스 처치 시간', '완료 C', '완료 레벨'], rows2);
+}
+
+// ---------- 실행 ----------
+const t0 = Date.now();
+console.log(`# 밸런스 실측 결과\n`);
+console.log(`src: ${SRC_DIR}`);
+console.log(`시드 수 ${SEEDS}, 등급 ${TIER_LIST.join(', ')}, 조작 모사 ${DODGES.map((d) => `${d.name}(예고 ${d.tele}, 근접 ${d.melee})`).join(', ')}, 깊이 시간 상한 ${DEPTH_TIME_CAP}초\n`);
+
+if (!ONLY || ONLY === 'normal') {
+  const configs = [];
+  for (const tier of TIER_LIST) {
+    const gears = GEARS ? GEARS.split(',') : (tier === 1 ? ['start', 'fit'] : ['start', 'entry', 'plus', 'fit']);
+    for (const gear of gears) {
+      for (const dodge of DODGES) {
+        const c = { tier, gear, dodge, runs: playMany('normal', tier, { gear, dodge }) };
+        configs.push(c);
+        process.stderr.write(`완료: ${configName(c)} (${((Date.now() - t0) / 1000).toFixed(0)}초)\n`);
+      }
+    }
+  }
+  printNormal(configs);
+}
+
+if (!ONLY || ONLY === 'god') {
+  const configs = [];
+  for (const tier of TIER_LIST) {
+    for (const gear of tier === 1 ? ['start', 'fit'] : ['fit']) {
+      for (const dodge of [PROFILE_DEFS.base, PROFILE_DEFS.novice]) {
+        const c = { tier, gear, dodge, runs: playMany('normal', tier, { gear, dodge, god: true }) };
+        configs.push(c);
+        process.stderr.write(`완료: god ${configName(c)} (${((Date.now() - t0) / 1000).toFixed(0)}초)\n`);
+      }
+    }
+  }
+  printGod(configs);
+}
+
+if (!ONLY || ONLY === 'inf') {
+  const configs = [];
+  for (const dodge of DODGES) {
+    const c = { tier: 1, gear: 'fit', dodge, runs: playMany('infinite', 1, { gear: 'fit', dodge, maxDepth: INF_DEPTH_CAP }) };
+    configs.push(c);
+    process.stderr.write(`완료: 심층 낙하 ${dodge.name} (${((Date.now() - t0) / 1000).toFixed(0)}초)\n`);
+  }
+  printInfinite(configs);
+}
+
+console.log(`실행 시간 ${((Date.now() - t0) / 1000).toFixed(0)}초`);
