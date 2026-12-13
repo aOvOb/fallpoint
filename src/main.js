@@ -1,18 +1,455 @@
-// 임시 진입점. 뼈대 확인용이며 실제 진입점이 들어오면 교체한다.
-const errors = [];
-let frames = 0;
+// 진입점. 화면 상태(시작, 거점, 원정, 일시정지, 결과, 원정 종료)를 잇고 프레임 루프를 돌린다. 설계 4.30.
+// URL 질의: autoplay=1, mode=normal|infinite, tier, seed, god=1, fast=1, hold=1(자동 플레이가 결과 화면에서 멈춤), screen=hub(시작 화면 건너뛰기).
+import { SIM_DT, MAX_STEPS_PER_FRAME, BEACON, PHASE } from './constants.js';
+import { createRng } from './rng.js';
+import { createInputState, clearFx } from './state.js';
+import { createStorage, loadSave, writeSave, createDefaultSave } from './save.js';
+import { MODES } from './modes.js';
+import { canSortie, equipFromBag } from './inventory.js';
+import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun } from './runlogic.js';
+import { cameraPose } from './camera.js';
+import { newRun, nextDepth, stepSim, refreshRun } from './sim.js';
+import { autopilotStep } from './autopilot.js';
+import { createEngine } from './engine.js';
+import { createStageScene, createHubScene } from './world.js';
+import { createRunView } from './view.js';
+import { createInput } from './input.js';
+import { createHud } from './hud.js';
+import { createHub } from './hub.js';
+import { createScreens } from './screens.js';
+import { initAudio, setVolume, consumeFx as audioConsumeFx } from './audio.js';
 
+const S = Object.freeze({ TITLE: 0, HUB: 1, RUN: 2, PAUSE: 3, RESULT: 4, RUN_END: 5 });
+const STATE_NAMES = ['title', 'hub', 'run', 'pause', 'result', 'run_end'];
+const AUTO_RESULT_WAIT = 0.3;
+const AUTO_RESTART_WAIT = 1;
+const HUB_POSE = { x: 0, y: 11, z: 38, tx: 0, ty: 0, tz: 0 };
+
+const params = new URLSearchParams(location.search);
+const autoplay = params.get('autoplay') === '1';
+const holdResult = params.get('hold') === '1';
+const startAtHub = params.get('screen') === 'hub';
+const paramMode = params.get('mode') === 'infinite' ? 'infinite' : 'normal';
+const paramTier = Math.max(1, Math.min(6, Math.floor(Number(params.get('tier')) || 1)));
+const paramSeed = params.has('seed') && Number.isFinite(Number(params.get('seed'))) ? Math.floor(Number(params.get('seed'))) : null;
+const debugGod = params.get('god') === '1';
+const debugFast = params.get('fast') === '1';
+
+// ---- 진단 ----
+const errors = [];
 window.addEventListener('error', (e) => { errors.push(String(e.message)); });
 window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
 
-function tick() {
-  frames += 1;
-  requestAnimationFrame(tick);
-}
-requestAnimationFrame(tick);
+let state = S.TITLE;
+let frames = 0;
+let simTotal = 0;
+let fpsCount = 0;
+let fpsStart = performance.now();
+let fps = 0;
+let lastDepth = 0;
+let engine = null;
+let run = null;
+let webgl = false;
 
 window.__fp = {
+  app: null,
   report() {
-    return { frames, simTime: 0, calls: 0, depth: 0, geometries: 0, errors: errors.slice() };
+    const i = engine ? engine.info() : { calls: 0, geometries: 0, textures: 0 };
+    const p = run ? run.player : null;
+    return {
+      frames, simTime: Math.round(simTotal * 100) / 100, fps,
+      calls: i.calls, geometries: i.geometries, textures: i.textures,
+      alive: run ? run.aliveCount : 0, kills: run ? run.totalKills : 0,
+      depth: run ? run.depth : lastDepth, phase: run ? run.phase : -1, outcome: run ? run.outcome : null,
+      hp: p ? Math.round(p.hp) : 0, state: STATE_NAMES[state], webgl, errors: errors.slice(),
+    };
   },
 };
+
+// ---- 저장 ----
+function createMemoryStorage() {
+  const mem = new Map();
+  return {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => { mem.set(k, String(v)); return true; },
+    removeItem: (k) => { mem.delete(k); },
+  };
+}
+
+const storage = autoplay ? createMemoryStorage() : createStorage();
+const loaded = autoplay ? { save: createDefaultSave(), status: 'new' } : loadSave(storage);
+const save = loaded.save;
+if (autoplay) {
+  save.unlockedTier = Math.max(save.unlockedTier, paramTier);
+  save.clearedTier = Math.max(save.clearedTier, paramTier);
+}
+const recovered = autoplay ? null : recoverPendingRun(save);
+if (recovered) writeSave(storage, save);
+
+const seedBase = paramSeed !== null ? paramSeed : (Math.random() * 2147483647) | 0;
+const app = {
+  save, storage,
+  rng: createRng(seedBase + 1000),
+  persist() { writeSave(storage, save); },
+  startRun(modeId, tier) { startRun(modeId, tier, null); },
+  openSettings() { screens.showSettings(app, () => applySettings(true)); },
+};
+window.__fp.app = app;
+
+// ---- 화면 요소 ----
+const canvas = document.getElementById('gl');
+const input = createInputState();
+let inputCtl = null;
+let hud = null;
+let hub = null;
+let screens = null;
+let hubScene = null;
+let blankScene = null;
+let sceneKind = 'none'; // 'hub' | 'world' | 'none'
+let worldScene = null;
+let view = null;
+let acc = 0;
+let autoWait = 0;
+let autoSeedStep = 0;
+let lastRunMode = paramMode;
+let lastRunTier = paramTier;
+let hintChest = false;
+let hintBeacon = false;
+let lockWasOn = false;
+let lastVolume = -1;
+
+function applySettings(force) {
+  const st = save.settings;
+  input.sensitivity = st.lookSensitivity;
+  if (force || st.sfxVolume !== lastVolume) {
+    lastVolume = st.sfxVolume;
+    setVolume(st.sfxVolume);
+  }
+}
+
+// 숨겨진 객체(보스, 예고 원 등)의 지오메트리는 처음 보일 때 GPU에 올라가 깊이 도중 geometries가 늘어난다.
+// 원정 시작 때 한 번 모두 보이게 해서 그려 두고, 원래 보임 상태로 되돌린다(메모리 증가 오탐 방지).
+function warmUpScene(scene) {
+  const saved = [];
+  scene.traverse((o) => { saved.push(o, o.visible); o.visible = true; });
+  engine.applyCameraPose(HUB_POSE);
+  engine.renderer.render(scene, engine.camera);
+  for (let i = 0; i < saved.length; i += 2) saved[i].visible = saved[i + 1];
+}
+
+function showHubScene() {
+  if (autoplay) {
+    if (!blankScene) blankScene = new THREE.Scene();
+    engine.setScene(blankScene);
+    sceneKind = 'none';
+    return;
+  }
+  if (!hubScene) hubScene = createHubScene();
+  engine.setScene(hubScene.scene);
+  engine.applyCameraPose(HUB_POSE);
+  sceneKind = 'hub';
+}
+
+function toHub() {
+  state = S.HUB;
+  hud.setVisible(false);
+  inputCtl.setEnabled(false);
+  screens.hideAll();
+  showHubScene();
+  hub.show();
+}
+
+function setControls(on) {
+  inputCtl.setEnabled(on);
+  if (on && autoplay) input.enabled = false; // 자동 플레이는 사람 입력을 막는다
+  hud.setVisible(on);
+}
+
+// ---- 원정 시작과 끝 ----
+function startRun(modeId, tier, seedOverride) {
+  if (!canSortie(save)) {
+    screens.showNotice('넘친 장비가 있습니다.\n보관함에서 정리해야 출격할 수 있습니다.');
+    return;
+  }
+  const mode = MODES[modeId];
+  if (!mode || !mode.canEnter(save, tier)) return;
+  if (modeId === 'infinite') save.stats.infiniteRuns += 1;
+  else save.stats.runs += 1;
+  save.selectedTier = tier;
+  save.selectedMode = modeId;
+  app.persist();
+  lastRunMode = modeId;
+  lastRunTier = tier;
+
+  hub.hide();
+  screens.hideAll();
+  const seed = seedOverride !== null ? seedOverride : (paramSeed !== null ? paramSeed : (Math.random() * 2147483647) | 0);
+  run = newRun(save, modeId, tier, seed, input);
+  run.debug.god = debugGod;
+  run.debug.fastClear = debugFast;
+  worldScene = createStageScene(run.stageDef, run.layout);
+  view = createRunView(worldScene.scene);
+  warmUpScene(worldScene.scene);
+  engine.setScene(worldScene.scene);
+  sceneKind = 'world';
+  lastDepth = run.depth;
+  acc = 0;
+  hintChest = false;
+  hintBeacon = false;
+  state = S.RUN;
+  applySettings(false);
+  setControls(true);
+  if (!save.tutorial.controls) {
+    save.tutorial.controls = true;
+    app.persist();
+    hud.showHint('controls');
+  }
+}
+
+// 원정이 끝나면 RunView와 world 장면을 모두 해제하고 종료 화면을 띄운다.
+function endRun(summary) {
+  state = S.RUN_END;
+  setControls(false);
+  screens.hideAll();
+  if (view) { view.dispose(); view = null; }
+  if (worldScene) { worldScene.dispose(); worldScene = null; }
+  run = null;
+  autoWait = 0;
+  showHubScene();
+  screens.showRunEnd(summary, () => toHub());
+}
+
+function finishReturn() {
+  const how = run.mode.isFinalDepth(run.depth) ? 'clear' : 'return';
+  const summary = settleRunEnd(save, run, how, app.rng);
+  app.persist();
+  endRun(summary);
+}
+
+function continueRun() {
+  screens.hideAll();
+  nextDepth(run);
+  const next = createStageScene(run.stageDef, run.layout);
+  view.attach(next.scene);
+  engine.setScene(next.scene);
+  worldScene.dispose();
+  worldScene = next;
+  lastDepth = run.depth;
+  clearFx(run);
+  acc = 0;
+  hintChest = false;
+  hintBeacon = false;
+  state = S.RUN;
+  setControls(true);
+}
+
+function enterStageResult() {
+  secureStage(save, run);
+  if (run.mode.isFinalDepth(run.depth)) {
+    // 마지막 깊이: 결과 화면 없이 바로 정산하고 원정 종료 화면으로 간다(완주 보상은 이 시점에 저장).
+    const summary = settleRunEnd(save, run, 'clear', app.rng);
+    app.persist();
+    endRun(summary);
+    return;
+  }
+  app.persist();
+  state = S.RESULT;
+  autoWait = 0;
+  setControls(false);
+  screens.showStageResult(run, {
+    onEquip(bagIndex) {
+      equipFromBag(save, run.bagSecured, bagIndex);
+      refreshRun(run, save); // sim.refreshRun이 장착 복사, 능력치, buildEffects까지 한다
+      app.persist();
+    },
+    onContinue: continueRun,
+    onReturn: finishReturn,
+  });
+}
+
+function enterDeath() {
+  const summary = settleRunEnd(save, run, 'death', app.rng);
+  app.persist();
+  endRun(summary);
+}
+
+function pauseRun() {
+  if (state !== S.RUN || !run || run.outcome || run.phase === PHASE.DEAD) return;
+  state = S.PAUSE;
+  setControls(false);
+  screens.showPause(run, {
+    onResume: resumeRun,
+    onSettings: () => screens.showSettings(app, () => applySettings(true)),
+    onAbandon: () => {
+      const summary = settleRunEnd(save, run, 'abandon', app.rng);
+      app.persist();
+      endRun(summary);
+    },
+  });
+}
+
+function resumeRun() {
+  if (state !== S.PAUSE) return;
+  screens.hideAll();
+  run.autoSalvage = save.settings.autoSalvage;
+  acc = 0;
+  state = S.RUN;
+  setControls(true);
+}
+
+// ---- 프레임 ----
+function runFrame(dt) {
+  if (input.pause || input.bag) {
+    input.pause = false;
+    input.bag = false;
+    if (!autoplay) { pauseRun(); if (state !== S.RUN) return; }
+  }
+  run.camera.halfFovH = engine.halfFovH;
+  // 자동 플레이 + fast는 메모리 스모크용 가속: 실시간의 4배, 한 프레임 최대 24단계
+  const boost = autoplay && debugFast;
+  const maxSteps = boost ? 24 : MAX_STEPS_PER_FRAME;
+  acc += boost ? dt * 4 : dt;
+  let steps = 0;
+  while (acc >= SIM_DT && steps < maxSteps) {
+    if (autoplay) autopilotStep(run, input, SIM_DT);
+    stepSim(run, SIM_DT);
+    simTotal += SIM_DT;
+    acc -= SIM_DT;
+    steps++;
+  }
+  if (steps === maxSteps) acc = 0;
+
+  if (run.pendingSettle) {
+    settleDepthComplete(save, run, app.rng);
+    app.persist();
+    run.pendingSettle = false;
+  }
+  if (run.saveDirty) {
+    app.persist();
+    run.saveDirty = false;
+  }
+
+  const p = run.player;
+  cameraPose(run.camera, run.layout, p.x, p.y, p.z, run.camera.pose);
+  engine.applyCameraPose(run.camera.pose);
+  view.sync(run, dt);
+  view.consumeFx(run);
+  hud.update(run, save);
+  hud.consumeFx(run);
+  audioConsumeFx(run);
+  clearFx(run);
+
+  if (!hintChest && !save.tutorial.chest && run.prompt.active) {
+    hintChest = true;
+    save.tutorial.chest = true;
+    app.persist();
+    hud.showHint('chest');
+  }
+  if (!hintBeacon && !save.tutorial.beacon && run.beacon.state >= BEACON.ARMING) {
+    hintBeacon = true;
+    save.tutorial.beacon = true;
+    app.persist();
+    hud.showHint('beacon');
+  }
+
+  if (run.outcome === 'stageResult') enterStageResult();
+  else if (run.outcome === 'dead') enterDeath();
+}
+
+function onFrame(dt) {
+  frames++;
+  fpsCount++;
+  const now = performance.now();
+  if (now - fpsStart >= 1000) {
+    fps = Math.round(fpsCount * 1000 / (now - fpsStart));
+    fpsCount = 0;
+    fpsStart = now;
+  }
+  applySettings(false);
+  if (run) lastDepth = run.depth;
+
+  if (state === S.RUN) runFrame(dt);
+  else if (state === S.RESULT && autoplay && !holdResult) {
+    autoWait += dt;
+    if (autoWait >= AUTO_RESULT_WAIT) continueRun();
+  } else if (state === S.RUN_END && autoplay && !holdResult) {
+    autoWait += dt;
+    if (autoWait >= AUTO_RESTART_WAIT) {
+      autoSeedStep += 1;
+      screens.hideAll();
+      state = S.HUB;
+      startRun(lastRunMode, lastRunTier, (paramSeed !== null ? paramSeed : seedBase) + autoSeedStep);
+    }
+  }
+  if (sceneKind === 'hub' && hubScene) hubScene.update(dt);
+}
+
+// ---- 부팅 ----
+function boot() {
+  engine = createEngine(canvas);
+  webgl = true;
+  const hudRoot = document.getElementById('hud');
+  const controlsRoot = document.getElementById('controls');
+  const screensRoot = document.getElementById('screens');
+  inputCtl = createInput(controlsRoot, input, canvas);
+  hud = createHud(hudRoot, inputCtl, engine);
+  screens = createScreens(screensRoot, app);
+  hub = createHub(screensRoot, app);
+  inputCtl.setEnabled(false);
+  hud.setVisible(false);
+
+  const applyLayout = () => {
+    inputCtl.setLayout(engine.orientation);
+    hud.setLayout(engine.orientation);
+  };
+  engine.onResize(applyLayout);
+  applyLayout();
+  applySettings(true);
+
+  if (!autoplay) {
+    // 사용자 입력 안에서 오디오를 만들고, 멈춘 문맥은 다시 깨운다.
+    const wake = () => initAudio();
+    window.addEventListener('pointerdown', wake, true);
+    window.addEventListener('keydown', wake, true);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pauseRun();
+      else initAudio();
+    });
+    document.addEventListener('pointerlockchange', () => {
+      const on = !!document.pointerLockElement;
+      if (lockWasOn && !on && state === S.RUN) pauseRun();
+      lockWasOn = on;
+    });
+  }
+
+  engine.start(onFrame);
+
+  if (autoplay) {
+    state = S.HUB;
+    startRun(paramMode, paramTier, null);
+    return;
+  }
+  if (startAtHub) { toHub(); return; }
+
+  const toTitle = () => {
+    state = S.TITLE;
+    showHubScene();
+    screens.showTitle(() => {
+      initAudio();
+      screens.hideTitle();
+      toHub();
+    });
+  };
+  const afterNotice = () => {
+    if (recovered) screens.showRecovered(recovered, toTitle);
+    else toTitle();
+  };
+  if (loaded.status === 'corrupt') screens.showNotice('저장 데이터를 읽지 못해 새로 시작합니다.', afterNotice);
+  else afterNotice();
+}
+
+try {
+  boot();
+} catch (e) {
+  errors.push(String(e && e.stack ? e.stack : e));
+}
