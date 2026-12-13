@@ -690,7 +690,7 @@ function drawBoss(v, run, e, t) {
   if (e.teleKind === 4 && e.tele > 0) drawSummonRing(v, run, e, isOrmun ? 6 : 8);
 }
 
-// 광선과 예고선을 5 m 조각으로 나눠 지형 높이를 따라 그린다. 조각 끝점을 이웃과 공유해 틈이 없다.
+// 광선과 예고선을 5 m 조각으로 나눠 그린다. 판정(bosses.js beamHit)과 같은 수평면, 곧 보스 밑 지면 + 1 m에 그린다. 조각 끝점을 이웃과 공유해 틈이 없다.
 function drawBeam(v, run, e, bm, def) {
   const dx = Math.cos(bm.angle);
   const dz = Math.sin(bm.angle);
@@ -698,14 +698,13 @@ function drawBeam(v, run, e, bm, def) {
   const h = bm.active ? def.beamHeight : 0.12;
   let ax = e.x;
   let az = e.z;
-  let ay = groundY(run, ax, az) + 0.5;
+  const ay = groundY(run, ax, az) + 1;
   for (let k = 1; k <= BEAM_SEGS; k++) {
     const d = k * BEAM_SEG_LEN;
     const bx = e.x + dx * d;
     const bz = e.z + dz * d;
-    const by = groundY(run, bx, bz) + 0.5;
-    addLine(v, ax, ay, az, bx, by, bz, w, h, bm.active);
-    ax = bx; az = bz; ay = by;
+    addLine(v, ax, ay, az, bx, ay, bz, w, h, bm.active);
+    ax = bx; az = bz;
   }
 }
 
