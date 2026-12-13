@@ -34,7 +34,11 @@ function clamp01(v) {
 
 // 사용자 입력 처리기 안에서 부른다. 두 번째 호출부터는 무시한다.
 export function initAudio() {
-  if (inited) return;
+  if (inited) {
+    // 탭이 가려졌다 돌아온 뒤처럼 멈춘 문맥은 사용자 입력 때 다시 깨운다.
+    if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+    return;
+  }
   inited = true;
   const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
   if (!AC) return;
