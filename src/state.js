@@ -96,7 +96,7 @@ function createDrop() {
 }
 
 function createInteractable() {
-  return { active: false, kind: 0, x: 0, y: 0, z: 0, cost: 0, category: null, used: false, sealAlive: false, label: '' };
+  return { active: false, kind: '', x: 0, y: 0, z: 0, cost: 0, category: null, used: false, sealAlive: 0, label: '' };
 }
 
 function createFxRecord() {
