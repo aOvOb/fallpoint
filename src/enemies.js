@@ -2,11 +2,12 @@
 // 피해는 combat.js의 damagePlayer로 처리한다. 보스는 bosses.js가 맡고 여기서는 건드리지 않는다.
 import {
   ENEMY_CAP, ELITE_SCALE, COMPLETE_FADE_TIME, PLAYER_RADIUS, PLAY_HALF, FX, OWNER, GRAVITY,
+  PAD_ENEMY_RADIUS, PAD_ENEMY_GAP, PAD_SHELL_STUN, PAD_MAX,
 } from './constants.js';
 import { ENEMIES, ELITES, ELITE_TYPES } from './data.js';
 import { pushFx } from './state.js';
 import { acquire, releaseAll } from './pool.js';
-import { heightAt, resolveCollision, moveBody, slideBody, steepAt } from './terrain.js';
+import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padFlightFrom } from './terrain.js';
 import { straightWalkable, flowDir, flowDist, nearestWalkable } from './nav.js';
 import { enemyHpScale, enemyDmgScale } from './runlogic.js';
 import { damagePlayer, lineOfSight } from './combat.js';
@@ -36,11 +37,12 @@ const SEED_FUSE = 1;
 
 const OUT = { x: 0, z: 0 };
 const MB = { x: 0, z: 0, blocked: false, fall: false };   // moveBody 출력
-const FD = { x: 0, z: 0 };                                 // flowDir 출력
+const FD = { x: 0, z: 0, link: -1 };                         // flowDir 출력
 const SL = { x: 0, z: 0 };                                 // slideBody 출력
+const FL = { x: 0, y: 0, z: 0 };                           // padFlightFrom 출력
 
 const FALL_START = 0.01;       // 떨어지기 시작하는 초속(fallV는 음수가 낙하)
-const EYE_FOLLOW = 6;          // 뜬눈이 지면 높이를 따라가는 속도(m/s)
+const EYE_FOLLOW = 10;         // 뜬눈이 지면 높이를 따라가는 속도(m/s)
 const LOS_REPATH = 2;          // 침꾼이 이 시간 시야가 막히면 흐름장으로 돌아간다
 const STUCK_WINDOW = 2;        // 끼임 판정 창(초)
 const STUCK_MOVE = 0.5;        // 창 동안 이만큼도 못 움직이면 끼임
@@ -81,6 +83,7 @@ function initEnemy(run, e, type, x, z, variant) {
   e.y = groundY(run, x, z) + (type === 'eye' ? def.hover : 0);
   e.vx = 0; e.vz = 0;
   e.stuckT = 0; e.stuckX = x; e.stuckZ = z; e.stuckN = 0; e.fallV = 0; e.losT = 0;
+  e.flightT = 0; e.flightPad = -1;
   e.yaw = Math.atan2(p.x - x, p.z - z);
   e.radius = def.radius * scale;
   e.height = def.height * scale;
@@ -244,6 +247,8 @@ function approach(run, e, ux, uz, speed, dt) {
       e.z = sz;
     }
     if (flowDir(layout, run.nav, e.x, e.z, FD)) {
+      // 흐름장이 부양구 연결을 고르고 부양구 중심 1 m 안이면 솟는다. 아래 목표를 쫓는 적은 연결을 고르지 않으므로 날지 않는다.
+      if (FD.link >= 0 && e.type !== 'eye' && tryLaunch(run, e, FD.link)) return;
       ux = FD.x;
       uz = FD.z;
       dropOk = true;
@@ -251,6 +256,50 @@ function approach(run, e, ux, uz, speed, dt) {
   }
   moveDir(run, e, ux, uz, speed, dt);
   dropOk = false;
+}
+
+// 부양구 idx의 중심 1 m 안이고 그 부양구가 0.5초 안에 쓰이지 않았으면 적을 솟게 한다.
+function tryLaunch(run, e, idx) {
+  const pad = run.layout.pads[idx];
+  const dx = e.x - pad.x;
+  const dz = e.z - pad.z;
+  if (dx * dx + dz * dz > PAD_ENEMY_RADIUS * PAD_ENEMY_RADIUS) return false;
+  if (run.padCd[idx] > 0) return false;
+  run.padCd[idx] = PAD_ENEMY_GAP;
+  e.flightPad = idx;
+  e.flightT = 0;
+  e.flightX0 = e.x; e.flightY0 = e.y; e.flightZ0 = e.z;
+  e.vx = 0; e.vz = 0;
+  e.fallV = 0;
+  e.tele = 0; e.teleKind = 0;
+  pushFx(run, FX.PAD_LAUNCH, pad.x, pad.y, pad.z, pad.h, 0, 0, null);
+  return true;
+}
+
+// 비행 중인 적: 포물선으로 옮기고 닿으면 선다. 돌등은 착지 뒤 경직한다.
+function stepFlight(run, e, dt) {
+  const pad = run.layout.pads[e.flightPad];
+  e.flightT += dt;
+  e.vx = 0; e.vz = 0;
+  if (e.flightT < pad.time) {
+    padFlightFrom(pad, e.flightX0, e.flightY0, e.flightZ0, e.flightT, FL);
+    e.x = FL.x; e.y = FL.y; e.z = FL.z;
+    return;
+  }
+  e.x = pad.lx;
+  e.z = pad.lz;
+  e.y = groundY(run, e.x, e.z);
+  e.flightPad = -1;
+  e.flightT = 0;
+  e.fallV = 0;
+  e.stuckT = 0; e.stuckX = e.x; e.stuckZ = e.z; e.stuckN = 0;
+  if (e.type === 'shell') {
+    // 돌등은 착지 뒤 1초 굳는다(돌진 뒤 회복 상태를 쓴다. 이 시간에는 움직이지도 돌진하지도 않는다)
+    e.ai = SHELL_RECOVER;
+    e.aiT = PAD_SHELL_STUN;
+    e.burstLeft = 0;
+  }
+  pushFx(run, FX.LAND, e.x, e.y, e.z, 0, 0, 0, null);
 }
 
 function halt(e) {
@@ -292,11 +341,14 @@ function stepSpitter(run, e, def, dt, d, ux, uz) {
   const sy = e.y + e.height * 0.8;
   const los = lineOfSight(run, e.x, sy, e.z, p.x, p.y + BODY_Y, p.z);
   if (los) e.losT = 0; else e.losT += dt;
+  // 사거리는 3차원 거리로 잰다(수직 설계 3장). 높이 차가 커서 못 쏘는 자리면 거리를 둔 채 있지 않고 다가가 부양구를 찾는다.
+  const dy = p.y + BODY_Y - sy;
+  const d3 = Math.sqrt(d * d + dy * dy);
   if (!los && e.losT > LOS_REPATH) approach(run, e, ux, uz, e.speed, dt);
   else if (d < def.keepMin) moveDir(run, e, -ux, -uz, e.speed, dt);
-  else if (d > def.keepMax) approach(run, e, ux, uz, e.speed, dt);
+  else if (d > def.keepMax || d3 > def.keepMax + 4) approach(run, e, ux, uz, e.speed, dt);
   else moveDir(run, e, -uz * e.orbitDir, ux * e.orbitDir, e.speed * 0.5, dt);
-  if (los && e.attackT <= 0 && d <= def.keepMax + 4) {
+  if (los && e.attackT <= 0 && d3 <= def.keepMax + 4) {
     if (fireShot(run, e, def.shotSpeed)) e.attackT = def.interval; else e.attackT = 0.2;
   }
 }
@@ -405,7 +457,9 @@ function stepEye(run, e, def, dt, d, ux, uz) {
       e.teleKind = 2;
       e.tele = 1 - (e.attackT > 0 ? e.attackT : 0) / def.aimTime;
     }
-    if (e.attackT <= 0) {
+    // 사거리는 3차원 거리다. 탑 위의 플레이어는 멀리서 쏘이지 않는다.
+    const edy = p.y + BODY_Y - (e.y + e.height * 0.5);
+    if (e.attackT <= 0 && d * d + edy * edy <= EYE_RANGE * EYE_RANGE) {
       e.ai = EYE_BURST;
       e.burstLeft = def.burst;
       e.aiT = 0;
@@ -459,6 +513,7 @@ function stepOne(run, e, dt) {
     if (e.despawnT <= 0) removeEnemy(run, e);
     return;
   }
+  if (e.flightPad >= 0) { stepFlight(run, e, dt); return; }
   if (e.stunT > 0) { halt(e); return; }
   if (e.attackT > 0) e.attackT -= dt;
   const dx = p.x - e.x;
@@ -516,6 +571,7 @@ function separate(run, dt) {
     for (let j = i + 1; j < ENEMY_CAP; j++) {
       const b = enemies[j];
       if (!b.alive || b.despawnT > 0) continue;
+      if (a.flightPad >= 0 || b.flightPad >= 0) continue;
       if ((a.type === 'eye') !== (b.type === 'eye')) continue;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
@@ -564,6 +620,8 @@ function settle(run, dt) {
       const want = groundY(run, e.x, e.z) + ENEMIES.eye.hover;
       const step = EYE_FOLLOW * dt;
       e.y = e.y < want - step ? e.y + step : e.y > want + step ? e.y - step : want;
+    } else if (e.flightPad >= 0) {
+      // 비행 중에는 지형 규칙을 건너뛴다(stepFlight가 위치를 정한다)
     } else if (layout) {
       if (e.fallV === 0 && steepAt(layout, e.x, e.z)) {
         // 가파른 면 위에 서 있으면 미끄러진다
@@ -591,6 +649,8 @@ function settle(run, dt) {
 
 export function stepEnemies(run, dt) {
   const enemies = run.enemies;
+  const cd = run.padCd;
+  for (let i = 0; i < PAD_MAX; i++) if (cd[i] > 0) cd[i] -= dt;
   for (let i = 0; i < ENEMY_CAP; i++) {
     if (enemies[i].alive) stepOne(run, enemies[i], dt);
   }

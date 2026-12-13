@@ -2,7 +2,7 @@
 // 적과 8~12 m를 두고 옆걸음하며 사냥하고, 상자를 열고, 비컨을 작동시키고, 충전 구역에 머물고, 결과로 들어간다.
 // 난수를 쓰지 않는다(시간 기반 옆걸음). 상태는 모듈 안 작은 객체 하나이고 run이 바뀌면 스스로 초기화한다.
 import {
-  ENEMY_CAP, INTERACT_RADIUS, PICKUP_RADIUS, PHASE, BEACON, BEACON_RADIUS, PLAY_HALF, PLAYER_RADIUS, OWNER,
+  ENEMY_CAP, INTERACT_RADIUS, PICKUP_RADIUS, PHASE, BEACON, BEACON_RADIUS, PLAY_HALF, PLAYER_RADIUS, OWNER, PAD_ENEMY_RADIUS,
 } from './constants.js';
 import { WEAPONS } from './data.js';
 import { steepAt, slopeAt } from './terrain.js';
@@ -56,7 +56,7 @@ const V = { x: 0, z: 0 };         // 이동 방향 결과(세계 좌표)
 const K = { ax: 0, az: 0, w: 0, close: 0, look: null };  // scanThreats 결과
 const H = { move: false, x: 0, z: 0, jump: false };      // scanHazards 결과
 const GF = createFlow();          // 목표 지점까지 걷는 거리 지도(봇 전용, 지형 설계 6.5)
-const FD = { x: 0, z: 0 };        // flowDir 결과
+const FD = { x: 0, z: 0, link: -1 }; // flowDir 결과(link는 부양구 연결 번호, 없으면 -1)
 const GRAD = { gx: 0, gz: 0 };    // slopeAt 결과
 let usedFlow = false;             // 이번 단계에 흐름장 방향을 썼는가
 
@@ -529,6 +529,14 @@ export function autopilotStep(run, input, dt) {
     wallAdjust(run, p, wx, wz, strafeSign);
     wx = V.x;
     wz = V.z;
+  }
+
+  // 부양구: 흐름장이 연결을 고르고 부양구 중심 1 m 안이면 점프한다(적과 같은 조건). 비행 중에는 입력이 버려진다.
+  if (usedFlow && FD.link >= 0 && run.layout && p.onGround && p.flightDur <= 0 && !H.move) {
+    const pad = run.layout.pads[FD.link];
+    const px = p.x - pad.x;
+    const pz = p.z - pad.z;
+    if (px * px + pz * pz <= PAD_ENEMY_RADIUS * PAD_ENEMY_RADIUS) input.jump = true;
   }
 
   // 시점: 사냥할 적이 있으면 적을, 아니면 목표를 본다

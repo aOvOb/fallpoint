@@ -17,6 +17,19 @@ const OUT = { x: 0, z: 0 };
 const POINT = { x: 0, z: 0 };
 const WALK = { x: 0, z: 0 };
 
+// 탑 윗면(수직 설계 3장)에는 적을 만들지 않는다
+function onTower(layout, x, z) {
+  const towers = layout.towers;
+  if (towers === undefined) return false;
+  for (let i = 0; i < towers.length; i++) {
+    const t = towers[i];
+    const dx = x - t.x;
+    const dz = z - t.z;
+    if (dx * dx + dz * dz <= t.r * t.r) return true;
+  }
+  return false;
+}
+
 function groundY(run, x, z) {
   return run.layout ? heightAt(run.layout, x, z) : 0;
 }
@@ -59,6 +72,7 @@ export function findSpawnPoint(run, out) {
       fitPoint(run, tx, tz);
       if (run.layout) {
         if (!nearestWalkable(run.layout, OUT.x, OUT.z, WALK)) continue;
+        if (onTower(run.layout, WALK.x, WALK.z)) continue;
         if (flowDist(run.layout, run.nav, WALK.x, WALK.z) > NAV_SPAWN_MAX) continue;
         OUT.x = WALK.x;
         OUT.z = WALK.z;
@@ -118,6 +132,7 @@ function releashEnemies(run) {
     e.y = groundY(run, e.x, e.z) + (e.type === 'eye' ? ENEMIES.eye.hover : 0);
     e.vx = 0; e.vz = 0;
     e.stuckT = 0; e.stuckX = e.x; e.stuckZ = e.z; e.stuckN = 0; e.fallV = 0; e.losT = 0;
+    e.flightT = 0; e.flightPad = -1;
     e.ai = 0; e.aiT = 0; e.burstLeft = 0;
     e.tele = 0; e.teleKind = 0;
     pushFx(run, FX.SPAWN, e.x, e.y, e.z, 0, 0, 0, null);

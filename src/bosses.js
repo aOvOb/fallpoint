@@ -59,7 +59,7 @@ const FAST_CLEAR_HP = 0.01;
 
 const OUT = { x: 0, z: 0 };
 const WALK = { x: 0, z: 0 };
-const FOLLOW = 6;                // 보스가 지면 높이를 따라가는 속도(m/s)
+const FOLLOW = 10;               // 보스가 지면 높이를 따라가는 속도(m/s). 28 m 탑 앞에서도 늦지 않게 올린다(수직 설계 3장)
 
 function groundY(run, x, z) {
   return run.layout ? heightAt(run.layout, x, z) : 0;

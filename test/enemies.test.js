@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
-import { buildStageLayout, steepAt } from '../src/terrain.js';
+import { buildStageLayout, steepAt, heightAt } from '../src/terrain.js';
+import { resetFlow, updateFlow } from '../src/nav.js';
 import { STAGES, ENEMIES, ELITES, ELITE_TYPES } from '../src/data.js';
 import { ENEMY_CAP, ELITE_SCALE, OWNER, STRIKE, ZONE, COMPLETE_FADE_TIME, PHASE, FX, SPAWN_TICK, LEASH_DIST } from '../src/constants.js';
 import { killEnemy, spawnStrike, spawnZone } from '../src/combat.js';
@@ -667,4 +668,143 @@ test('접근: 한 틱에 속도 x dt보다 더 가지 않는다(직진이 막혀
     }
   }
   assert.ok(moved > 0);
+});
+
+// ---------- 부양구 사용(수직 설계 3장) ----------
+
+const FOREST = buildStageLayout(STAGES[1], 0);
+const TOWER = FOREST.towers[0];
+const TOWER_PAD = FOREST.pads.findIndex((pd) => (pd.lx - TOWER.x) ** 2 + (pd.lz - TOWER.z) ** 2 <= TOWER.r * TOWER.r);
+
+// 플레이어를 (px, pz)에 세우고 흐름장을 만든 판
+function padRun(px, pz, py) {
+  const run = newRun();
+  run.debug.god = true;
+  run.layout = FOREST;
+  run.player.x = px; run.player.z = pz; run.player.y = py;
+  run.player.stats.maxHp = 1e6;
+  run.player.hp = 1e6;
+  resetFlow(run.nav);
+  updateFlow(FOREST, run.nav, px, pz, 0);
+  return run;
+}
+
+function tick(run, sec, onStep) {
+  const n = Math.round(sec / DT);
+  for (let i = 0; i < n; i++) {
+    updateFlow(run.layout, run.nav, run.player.x, run.player.z, DT);
+    stepEnemies(run, DT);
+    if (onStep) onStep(i * DT);
+    run.player.hp = 1e6;
+    run.fx.count = 0;
+  }
+}
+
+test('부양구: 깨진이가 탑 부양구로 정상에 닿는다', () => {
+  const pd = FOREST.pads[TOWER_PAD];
+  const run = padRun(TOWER.x, TOWER.z, pd.ly);
+  const e = spawnEnemy(run, 'crack', pd.x - 6, pd.z, null);
+  let flew = false;
+  tick(run, 30, () => { if (e.flightPad >= 0) flew = true; });
+  assert.ok(flew, '부양구로 솟았다');
+  assert.ok(e.y > pd.ly - 0.5, `y=${e.y}`);
+  assert.ok(Math.hypot(e.x - TOWER.x, e.z - TOWER.z) < TOWER.r, '탑 윗면 위');
+});
+
+test('부양구: 아래 목표를 쫓는 적은 솟지 않는다', () => {
+  const pd = FOREST.pads[TOWER_PAD];
+  // 플레이어는 부양구 바로 옆 아래에 있고 적은 부양구 중심 위에 서 있다
+  const run = padRun(pd.x + 3, pd.z, pd.y);
+  const e = spawnEnemy(run, 'crack', pd.x, pd.z, null);
+  let flew = false;
+  tick(run, 6, () => { if (e.flightPad >= 0) flew = true; });
+  assert.equal(flew, false);
+  // 플레이어가 위에 있고 적도 위에 있어도 솟지 않는다
+  const up = padRun(pd.lx, pd.lz, pd.ly);
+  const e2 = spawnEnemy(up, 'crack', pd.lx + 2, pd.lz, null);
+  tick(up, 6, () => { if (e2.flightPad >= 0) flew = true; });
+  assert.equal(flew, false);
+});
+
+test('부양구: 하나에 0.5초 간격으로 한 마리씩 솟는다', () => {
+  const pd = FOREST.pads[TOWER_PAD];
+  const run = padRun(TOWER.x, TOWER.z, pd.ly);
+  for (let i = 0; i < 4; i++) spawnEnemy(run, 'crack', pd.x + (i - 1.5) * 0.4, pd.z, null);
+  const launches = [];
+  const n = Math.round(6 / DT);
+  for (let i = 0; i < n; i++) {
+    updateFlow(run.layout, run.nav, run.player.x, run.player.z, DT);
+    stepEnemies(run, DT);
+    for (let k = 0; k < run.fx.count; k++) if (run.fx.list[k].type === FX.PAD_LAUNCH) launches.push(i * DT);
+    run.fx.count = 0;
+    run.player.hp = 1e6;
+  }
+  assert.equal(launches.length, 4, `솟은 수 ${launches.length}`);
+  for (let i = 1; i < launches.length; i++) assert.ok(launches[i] - launches[i - 1] >= 0.5 - DT, `간격 ${launches[i] - launches[i - 1]}`);
+});
+
+test('부양구: 돌등은 착지 뒤 1초 굳고, 비행 중에는 지형 규칙을 건너뛴다', () => {
+  const pd = FOREST.pads[TOWER_PAD];
+  const run = padRun(TOWER.x, TOWER.z, pd.ly);
+  const e = spawnEnemy(run, 'shell', pd.x, pd.z, null);
+  let landedAt = -1;
+  let flying = false;
+  tick(run, 8, (t) => {
+    if (e.flightPad >= 0) {
+      flying = true;
+      assert.ok(e.y > pd.y - 0.01, `비행 중 y=${e.y}`);
+    } else if (flying && landedAt < 0) {
+      landedAt = t;
+      near(e.x, pd.lx, 1e-6);
+      near(e.z, pd.lz, 1e-6);
+      assert.equal(e.ai, 3, '회복(경직) 상태');
+      near(e.aiT, 1.0, DT * 1.5);
+    }
+  });
+  assert.ok(landedAt > 0, '착지했다');
+  assert.ok(Math.abs(landedAt - pd.time) < 0.2, `착지 시각 ${landedAt} 비행 시간 ${pd.time}`);
+});
+
+test('스폰: 탑 윗면에는 적이 생성되지 않는다', () => {
+  const run = padRun(TOWER.x - 30, TOWER.z + 10, 21);
+  const out = { x: 0, z: 0 };
+  let bad = 0;
+  const rng = run.rng;
+  for (let i = 0; i < 3000; i++) {
+    run.player.x = TOWER.x - 5 - rng.range(0, 25);
+    run.player.z = TOWER.z + rng.range(-25, 25);
+    run.player.y = heightAt(FOREST, run.player.x, run.player.z);
+    findSpawnPoint(run, out);
+    if (Math.hypot(out.x - TOWER.x, out.z - TOWER.z) <= TOWER.r) bad++;
+  }
+  assert.equal(bad, 0);
+});
+
+test('3차원 사거리: 플레이어가 28 m 위에 있으면 침꾼은 쏘지 못하고 가까워져야 한다', () => {
+  const run = newRun();
+  const e = spawnEnemy(run, 'spitter', 10, 0, null);
+  run.player.y = 28;
+  e.attackT = 0;
+  steps(run, 1);
+  assert.equal(run.enemyShots.filter((s) => s.active).length, 0, '3차원 거리 밖이면 쏘지 않는다');
+  run.player.y = 0;
+  e.attackT = 0;
+  steps(run, 0.5);
+  assert.ok(run.enemyShots.filter((s) => s.active).length >= 1, '같은 높이면 쏜다');
+});
+
+test('할당: 적 비행 프레임이 실행 중 힙을 늘리지 않는다', () => {
+  const pd = FOREST.pads[TOWER_PAD];
+  const run = padRun(TOWER.x, TOWER.z, pd.ly);
+  const e = spawnEnemy(run, 'crack', pd.x, pd.z, null);
+  const cycle = () => {
+    e.x = pd.x; e.z = pd.z; e.y = pd.y; e.flightPad = -1; e.stunT = 0;
+    run.padCd[TOWER_PAD] = 0;
+    tick(run, 2);
+  };
+  for (let i = 0; i < 30; i++) cycle();
+  const before = process.memoryUsage().heapUsed;
+  for (let i = 0; i < 200; i++) cycle();
+  const grown = process.memoryUsage().heapUsed - before;
+  assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
 });
