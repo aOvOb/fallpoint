@@ -1,0 +1,540 @@
+// 플레이어: 이동, 점프, 점멸, 자동 조준, 무기 발사, 스킬, 파쇄탄 이동, 지연 타격, 지대. 순수 모듈. 설계 3.6, 4.15, 기획 3장.
+// effects.js를 import하지 않는다(설계 1.3). 효과는 run.effects 처리기를 combat.emit으로 부르기만 한다.
+// 피해는 모두 combat.js 함수로 준다(playerHit, explode, flatDamage, damagePlayer).
+import {
+  BASE_MOVE_SPEED, JUMP_HEIGHT, GRAVITY, AIM_CONE_DEG, AIM_FALLBACK_RANGE_MULT, AIM_RETARGET_INTERVAL,
+  PLAYER_RADIUS, MUZZLE_HEIGHT, ENEMY_CAP, BURN_TICK, ZONE_TICK, KIND, FX, DMG_STYLE, OWNER, STRIKE, ZONE,
+} from './constants.js';
+import { WEAPONS, SKILLS, LEGENDARIES } from './data.js';
+import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
+import { acquire } from './pool.js';
+import { pushFx } from './state.js';
+import { applyLook } from './camera.js';
+import { heightAt, resolveCollision } from './terrain.js';
+import { attackInterval } from './stats.js';
+import {
+  emit, raycastEnemies, lineOfSight, playerHit, explode, flatDamage, damagePlayer, healPlayer, spawnStrike, spawnZone,
+} from './combat.js';
+
+const JUMP_SPEED = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
+const DASH_SPEED = SKILLS.dash.dist / SKILLS.dash.time;
+const AIM_HALF_COS = Math.cos(AIM_CONE_DEG * DEG * 0.5);   // AIM_CONE_DEG는 원뿔 전체 각
+const SKILL_FALLBACK_DIST = 20;
+const SHATTER_HIT_RADIUS = 0.35;
+const HUNGER_ATK_SPD = 4;         // L5 쌓임당 공격 속도 %
+const TWO_PI = Math.PI * 2;
+const TICK_EPS = 1e-6;            // 부동소수 오차로 마지막 틱을 놓치지 않게 한다
+// 적 탄과 타격의 variant 번호(0 없음) -> damagePlayer가 받는 변형 이름
+const VARIANT_NAME = [null, 'blaze', 'frost', 'shield'];
+
+const COL = { x: 0, z: 0 };       // resolveCollision 출력
+const AIM = { x: 0, y: 0, z: 0 }; // 스킬 조준점
+
+// @hot
+function groundAt(run, x, z) {
+  return run.layout ? heightAt(run.layout, x, z) : 0;
+}
+
+function tickTimers(p, dt) {
+  if (p.invulnT > 0) p.invulnT = p.invulnT > dt ? p.invulnT - dt : 0;
+  if (p.hurtFlashT > 0) p.hurtFlashT = p.hurtFlashT > dt ? p.hurtFlashT - dt : 0;
+  if (p.thornsT > 0) p.thornsT = p.thornsT > dt ? p.thornsT - dt : 0;
+  if (p.ashBuffT > 0) p.ashBuffT = p.ashBuffT > dt ? p.ashBuffT - dt : 0;
+  if (p.fireT > 0) p.fireT -= dt;
+  if (p.slowT > 0) {
+    p.slowT -= dt;
+    if (p.slowT <= 0) { p.slowT = 0; p.slowPct = 0; }
+  }
+  if (p.hungerT > 0) {
+    p.hungerT -= dt;
+    if (p.hungerT <= 0) { p.hungerT = 0; p.hungerStacks = 0; }
+  }
+  const cd = p.cd;
+  if (cd.dash > 0) cd.dash = cd.dash > dt ? cd.dash - dt : 0;
+  if (cd.orbital > 0) cd.orbital = cd.orbital > dt ? cd.orbital - dt : 0;
+  // 파쇄탄은 충전식이다. 충전이 가득이 아닐 때만 타이머가 돈다. 외부 효과가 cd를 0으로 깎아도 충전으로 이어진다.
+  if (p.shatterCharges < p.shatterMax) {
+    if (cd.shatter > 0) cd.shatter -= dt;
+    if (cd.shatter <= 0) {
+      p.shatterCharges++;
+      cd.shatter = p.shatterCharges < p.shatterMax ? p.cdMax.shatter : 0;
+    }
+  } else {
+    cd.shatter = 0;
+  }
+}
+
+function startDash(run, dirX, dirZ) {
+  const p = run.player;
+  p.dashT = SKILLS.dash.time;
+  p.dashDirX = dirX; p.dashDirZ = dirZ;
+  p.dashFromX = p.x; p.dashFromZ = p.z;
+  p.cd.dash = p.cdMax.dash;
+  if (p.invulnT < SKILLS.dash.invuln) p.invulnT = SKILLS.dash.invuln;
+  pushFx(run, FX.DASH, p.x, p.y, p.z, 0, 0, 0, null);
+  const ev = run.ev;
+  ev.target = null;
+  ev.x = p.x; ev.y = p.y; ev.z = p.z;
+  ev.kind = KIND.SKILL; ev.procCoef = 0; ev.isCrit = false; ev.damage = 0;
+  ev.chainDepth = 0; ev.skill = 'dash'; ev.extraShot = false;
+  ev.fromX = p.x; ev.fromZ = p.z;
+  ev.toX = p.x + dirX * SKILLS.dash.dist; ev.toZ = p.z + dirZ * SKILLS.dash.dist;
+  emit(run, 'onDash', ev);
+}
+
+function burnTick(run, amount) {
+  const p = run.player;
+  if (run.debug.god || p.invulnT > 0) return;
+  p.hp -= amount;
+  if (p.hp < 0) p.hp = 0;
+  pushFx(run, FX.DMG_NUM, p.x, p.y + 1.8, p.z, amount, DMG_STYLE.PLAYER, 0, null);
+}
+
+// 스킬 조준점을 AIM에 쓴다. 대상이 있으면 몸 중심, 없으면 카메라 정면 20 m. 대상을 돌려준다(없으면 null).
+function aimPoint(run) {
+  const p = run.player;
+  const t = p.target;
+  if (t !== null) {
+    AIM.x = t.x; AIM.y = t.y + t.height * 0.5; AIM.z = t.z;
+    return t;
+  }
+  const yaw = run.camera.yaw;
+  AIM.x = p.x - Math.sin(yaw) * SKILL_FALLBACK_DIST;
+  AIM.z = p.z - Math.cos(yaw) * SKILL_FALLBACK_DIST;
+  AIM.y = p.y + MUZZLE_HEIGHT;
+  return null;
+}
+
+function emitSkill(run, name, target, procCoef, x, y, z) {
+  const ev = run.ev;
+  ev.target = target;
+  ev.x = x; ev.y = y; ev.z = z;
+  ev.kind = KIND.SKILL; ev.procCoef = procCoef; ev.isCrit = false; ev.damage = 0;
+  ev.chainDepth = 0; ev.skill = name; ev.extraShot = false;
+  emit(run, 'onSkillUse', ev);
+}
+
+function useShatter(run) {
+  const p = run.player;
+  if (p.shatterCharges <= 0) return;
+  const target = aimPoint(run);
+  const ax = AIM.x, ay = AIM.y, az = AIM.z;
+  if (!castShatter(run, 1)) return;
+  if (p.shatterCharges >= p.shatterMax) p.cd.shatter = p.cdMax.shatter;
+  p.shatterCharges--;
+  emitSkill(run, 'shatter', target, SKILLS.shatter.procCoef, ax, ay, az);
+}
+
+function useOrbital(run) {
+  const p = run.player;
+  if (p.cd.orbital > 0) return;
+  const target = aimPoint(run);
+  const ax = AIM.x, ay = AIM.y, az = AIM.z;
+  p.cd.orbital = p.cdMax.orbital;
+  // 기본 타격을 먼저 만든다. L4 처리기가 onSkillUse에서 이 타격을 찾아 coef를 줄이고 추가 타격을 만든다.
+  castOrbital(run, ax, az, 1, 0);
+  emitSkill(run, 'orbital', target, SKILLS.orbital.procCoef, ax, ay, az);
+}
+
+// 순서: 상태 시간 감소, 시점, 이동과 점멸, 점프와 중력, 충돌, 재생과 화상, 조준, 발사, 스킬 입력.
+export function stepPlayer(run, dt) {
+  const p = run.player;
+  const input = run.input;
+  const st = p.stats;
+  const cam = run.camera;
+
+  tickTimers(p, dt);
+  applyLook(cam, input);
+
+  if (p.hp <= 0) {
+    p.vx = 0; p.vz = 0;
+    input.jump = false; input.dash = false; input.skillA = false; input.skillB = false;
+    return;
+  }
+
+  // 이동은 카메라 기준. 카메라 앞은 yaw 0에서 -z.
+  const sy = Math.sin(cam.yaw);
+  const cy = Math.cos(cam.yaw);
+  let mx = input.moveX;
+  let my = input.moveY;
+  const ml = Math.sqrt(mx * mx + my * my);
+  if (ml > 1) { mx /= ml; my /= ml; }
+  const wx = cy * mx - sy * my;     // 이동 방향(세계 좌표)
+  const wz = -sy * mx - cy * my;
+
+  if (input.dash) {
+    input.dash = false;
+    if (p.cd.dash <= 0 && p.dashT <= 0) {
+      if (ml > 0.05) startDash(run, wx / ml, wz / ml);
+      else startDash(run, -sy, -cy);
+    }
+  }
+
+  if (p.dashT > 0) {
+    // 마지막 프레임은 남은 시간만큼만 움직여 이동 거리를 정확히 맞춘다
+    const step = p.dashT < dt ? p.dashT : dt;
+    p.vx = p.dashDirX * DASH_SPEED * step / dt;
+    p.vz = p.dashDirZ * DASH_SPEED * step / dt;
+    p.dashT -= step;
+  } else {
+    let speed = BASE_MOVE_SPEED * (1 + st.moveSpdPct / 100);
+    if (p.slowT > 0) speed *= 1 - p.slowPct;
+    p.vx = wx * speed;
+    p.vz = wz * speed;
+  }
+
+  if (input.jump) {
+    input.jump = false;
+    if (p.onGround) { p.vy = JUMP_SPEED; p.onGround = false; }
+  }
+  if (!p.onGround) {
+    p.vy -= GRAVITY * dt;
+    p.y += p.vy * dt;
+  }
+
+  p.x += p.vx * dt;
+  p.z += p.vz * dt;
+  if (run.layout) {
+    resolveCollision(run.layout, p.x, p.z, PLAYER_RADIUS, COL);
+    p.x = COL.x;
+    p.z = COL.z;
+  }
+  // 지면에 붙어 있으면 경사 제한 없이 지면 높이를 따른다
+  const gy = groundAt(run, p.x, p.z);
+  if (p.onGround) {
+    p.y = gy;
+    p.vy = 0;
+  } else if (p.y <= gy) {
+    p.y = gy;
+    p.vy = 0;
+    p.onGround = true;
+  }
+
+  // 재생, 화상
+  const regen = st.maxHp * st.regenPct + st.regenFlat;
+  if (p.hp < st.maxHp && regen > 0) {
+    p.regenAcc += regen * dt;
+    if (p.regenAcc >= 1) {
+      healPlayer(run, p.regenAcc);
+      p.regenAcc = 0;
+    }
+  } else {
+    p.regenAcc = 0;
+  }
+  if (p.burnT > 0) {
+    p.burnT -= dt;
+    p.burnTickT -= dt;
+    if (p.burnTickT <= TICK_EPS) {
+      p.burnTickT += BURN_TICK;
+      burnTick(run, p.burnDps * BURN_TICK);
+    }
+    if (p.burnT <= 0) { p.burnT = 0; p.burnDps = 0; p.burnTickT = BURN_TICK; }
+  }
+
+  // 조준: 현재 대상이 살아 있고 사거리 안이면 0.2초마다만 다시 고른다
+  const weapon = WEAPONS[st.weaponType];
+  if (p.retargetT > 0) p.retargetT -= dt;
+  let target = p.target;
+  if (target !== null) {
+    const reach = weapon.range + target.radius;
+    if (!target.alive || target.despawnT > 0 || dist2XZ(target.x, target.z, p.x, p.z) > reach * reach) target = null;
+  }
+  if (target === null || p.retargetT <= 0) {
+    target = selectTarget(run);
+    p.retargetT = AIM_RETARGET_INTERVAL;
+  }
+  p.target = target;
+  if (target !== null) p.yaw = Math.atan2(p.x - target.x, p.z - target.z);
+  else p.yaw = cam.yaw;
+
+  // 발사
+  if (target !== null && p.fireT <= 0) {
+    fireWeapon(run, target, false);
+    p.fireT += attackInterval(st, p.hungerStacks * HUNGER_ATK_SPD);
+  }
+
+  // 스킬 입력
+  if (input.skillA) {
+    input.skillA = false;
+    useShatter(run);
+  }
+  if (input.skillB) {
+    input.skillB = false;
+    useOrbital(run);
+  }
+}
+
+// 기획 3.2. 사거리 안, 시야가 열린 적 중 카메라 정면 원뿔(전체 각 AIM_CONE_DEG, 수평면 기준) 안에서 화면 중심에 가장 가까운 적.
+// 원뿔 안에 없으면 사거리의 60% 안에서 가장 가까운 적. 없으면 null.
+export function selectTarget(run) {
+  const p = run.player;
+  const range = WEAPONS[p.stats.weaponType].range;
+  const fbRange = range * AIM_FALLBACK_RANGE_MULT;
+  const fx = -Math.sin(run.camera.yaw);
+  const fz = -Math.cos(run.camera.yaw);
+  const eyeY = p.y + MUZZLE_HEIGHT;
+  let best = null;
+  let bestCos = -2;
+  let near = null;
+  let nearD2 = Infinity;
+  for (let i = 0; i <= ENEMY_CAP; i++) {
+    const e = i < ENEMY_CAP ? run.enemies[i] : run.boss;
+    if (!e.alive || e.despawnT > 0) continue;
+    const dx = e.x - p.x;
+    const dz = e.z - p.z;
+    const d2 = dx * dx + dz * dz;
+    const reach = range + e.radius;
+    if (d2 > reach * reach) continue;
+    const d = Math.sqrt(d2);
+    const c = d < 1e-4 ? 1 : (dx * fx + dz * fz) / d;
+    if (c >= AIM_HALF_COS) {
+      if (c > bestCos && lineOfSight(run, p.x, eyeY, p.z, e.x, e.y + e.height * 0.5, e.z)) {
+        best = e;
+        bestCos = c;
+      }
+    } else {
+      const fr = fbRange + e.radius;
+      if (d2 <= fr * fr && d2 < nearD2 && lineOfSight(run, p.x, eyeY, p.z, e.x, e.y + e.height * 0.5, e.z)) {
+        near = e;
+        nearD2 = d2;
+      }
+    }
+  }
+  return best !== null ? best : near;
+}
+
+// onFire를 먼저 알린 뒤 무기별로 판정한다. 연사총은 대상에 바로, 산탄포는 반각 안 무작위 8발의 첫 적, 레일건은 직선 위 모두.
+export function fireWeapon(run, target, extraShot) {
+  const p = run.player;
+  const st = p.stats;
+  const weapon = WEAPONS[st.weaponType];
+  const kind = st.weaponType;
+  const ox = p.x;
+  const oy = p.y + MUZZLE_HEIGHT;
+  const oz = p.z;
+  const tx = target.x;
+  const ty = target.y + target.height * 0.5;
+  const tz = target.z;
+  let dx = tx - ox;
+  let dy = ty - oy;
+  let dz = tz - oz;
+  const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (len < 1e-4) {
+    dx = -Math.sin(p.yaw); dy = 0; dz = -Math.cos(p.yaw);
+  } else {
+    dx /= len; dy /= len; dz /= len;
+  }
+  p.fireShotCount++;
+  pushFx(run, FX.FIRE, ox, oy, oz, 0, 0, 0, kind);
+
+  const ev = run.ev;
+  ev.target = target;
+  ev.x = tx; ev.y = ty; ev.z = tz;
+  ev.kind = KIND.BASIC; ev.procCoef = weapon.procCoef; ev.isCrit = false; ev.damage = 0;
+  ev.chainDepth = 0; ev.skill = ''; ev.extraShot = extraShot;
+  emit(run, 'onFire', ev);
+
+  const buf = run.scratch.ray;
+  const dist = run.scratch.rayDist;
+  if (weapon.pierce) {
+    const n = raycastEnemies(run, ox, oy, oz, dx, dy, dz, weapon.range, buf, dist);
+    for (let i = 0; i < n; i++) playerHit(run, buf[i], weapon.coef, KIND.BASIC, weapon.procCoef, 0);
+    for (let i = 0; i < n; i++) buf[i] = null;
+    pushFx(run, FX.BEAM, ox, oy, oz, ox + dx * weapon.range, oy + dy * weapon.range, oz + dz * weapon.range, kind);
+  } else if (weapon.pellets > 1) {
+    // d에 수직인 두 축 u, v
+    let ux = 1, uy = 0, uz = 0;
+    let vx = 0, vy = 0, vz = 1;
+    const hl = Math.sqrt(dx * dx + dz * dz);
+    if (hl > 1e-3) {
+      ux = -dz / hl; uz = dx / hl;
+      vx = dy * uz; vy = dz * ux - dx * uz; vz = -dy * ux;
+    }
+    const cosH = Math.cos(weapon.spreadDeg * 0.5 * DEG);
+    const rng = run.rng;
+    for (let k = 0; k < weapon.pellets; k++) {
+      const cosT = 1 - rng.next() * (1 - cosH);
+      const sinT = Math.sqrt(1 - cosT * cosT);
+      const phi = rng.next() * TWO_PI;
+      const a = Math.cos(phi) * sinT;
+      const b = Math.sin(phi) * sinT;
+      const pdx = dx * cosT + ux * a + vx * b;
+      const pdy = dy * cosT + uy * a + vy * b;
+      const pdz = dz * cosT + uz * a + vz * b;
+      const n = raycastEnemies(run, ox, oy, oz, pdx, pdy, pdz, weapon.range, buf, dist);
+      let t = weapon.range;
+      if (n > 0) {
+        t = dist[0];
+        const hit = buf[0];
+        for (let i = 0; i < n; i++) buf[i] = null;
+        playerHit(run, hit, weapon.coef, KIND.BASIC, weapon.procCoef, 0);
+      }
+      pushFx(run, FX.BEAM, ox, oy, oz, ox + pdx * t, oy + pdy * t, oz + pdz * t, kind);
+    }
+  } else {
+    playerHit(run, target, weapon.coef, KIND.BASIC, weapon.procCoef, 0);
+    pushFx(run, FX.BEAM, ox, oy, oz, tx, ty, tz, kind);
+  }
+}
+
+// 파쇄탄 하나를 조준점 방향으로 쏜다. 충전과 대기시간은 부른 쪽이 다룬다. 탄 풀이 가득이면 false.
+export function castShatter(run, coefMult) {
+  const s = acquire(run.playerShots);
+  if (s === null) return false;
+  const p = run.player;
+  aimPoint(run);
+  const ox = p.x;
+  const oy = p.y + MUZZLE_HEIGHT;
+  const oz = p.z;
+  let dx = AIM.x - ox;
+  let dy = AIM.y - oy;
+  let dz = AIM.z - oz;
+  const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (len < 1e-4) {
+    dx = -Math.sin(run.camera.yaw); dy = 0; dz = -Math.cos(run.camera.yaw);
+  } else {
+    dx /= len; dy /= len; dz /= len;
+  }
+  s.x = ox; s.y = oy; s.z = oz;
+  s.dx = dx; s.dy = dy; s.dz = dz;
+  s.travel = 0;
+  s.maxTravel = len;
+  s.coef = SKILLS.shatter.coef * coefMult;
+  s.radius = SHATTER_HIT_RADIUS;
+  s.kind = KIND.SKILL;
+  s.procCoef = SKILLS.shatter.procCoef;
+  s.echo = false;
+  return true;
+}
+
+// (x, z)에 궤도 낙하 타격을 만든다. 대기시간과 입력은 다루지 않는다. delay가 0 이하면 기본 지연(0.8초)을 쓴다.
+export function castOrbital(run, x, z, coefMult, delay) {
+  const d = delay > 0 ? delay : SKILLS.orbital.delay;
+  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, x, z, SKILLS.orbital.radius, d,
+    SKILLS.orbital.coef * coefMult, 0, SKILLS.orbital.procCoef, SKILLS.orbital.stun);
+}
+
+// 파쇄탄 폭발. L7이면 그 자리에 불길 지대를 남긴다(반경에 aoePct 적용).
+function shatterBlast(run, x, y, z, coef, procCoef) {
+  const st = run.player.stats;
+  pushFx(run, FX.SHATTER, x, y, z, 0, 0, 0, null);
+  explode(run, x, y, z, SKILLS.shatter.radius, coef, KIND.SKILL, procCoef, 0, 0);
+  if (st.uniques.L7) {
+    const f = LEGENDARIES.L7.p;
+    spawnZone(run, OWNER.PLAYER, ZONE.PLAYER_FIRE, x, z, x, z, f.fireRadius * (1 + st.aoePct / 100), f.fireTime, st.atk * f.fireCoef);
+  }
+}
+
+// 파쇄탄 이동. 적, 지형, 목표 거리 중 먼저 닿는 곳에서 터진다.
+export function stepPlayerShots(run, dt) {
+  const shots = run.playerShots;
+  const buf = run.scratch.ray;
+  const dist = run.scratch.rayDist;
+  for (let i = 0; i < shots.length; i++) {
+    const s = shots[i];
+    if (!s.active) continue;
+    const remain = s.maxTravel - s.travel;
+    let move = SKILLS.shatter.speed * dt;
+    if (move > remain) move = remain;
+    const n = raycastEnemies(run, s.x, s.y, s.z, s.dx, s.dy, s.dz, move, buf, dist);
+    let hit = false;
+    if (n > 0) {
+      move = dist[0];
+      hit = true;
+      for (let k = 0; k < n; k++) buf[k] = null;
+    }
+    const nx = s.x + s.dx * move;
+    const ny = s.y + s.dy * move;
+    const nz = s.z + s.dz * move;
+    let blocked = false;
+    if (!hit && run.layout) {
+      blocked = ny < groundAt(run, nx, nz) || !lineOfSight(run, s.x, s.y, s.z, nx, ny, nz);
+    }
+    s.travel += move;
+    if (hit || blocked || s.travel >= s.maxTravel - 1e-6) {
+      const coef = s.coef;
+      const proc = s.procCoef;
+      s.active = false;
+      shatterBlast(run, nx, ny, nz, coef, proc);
+    } else {
+      s.x = nx; s.y = ny; s.z = nz;
+    }
+  }
+}
+
+// 지연 타격. 아군은 도착 때 폭발, 적은 도착 때 플레이어가 반경 안이면 피해.
+export function stepStrikes(run, dt) {
+  const list = run.strikes;
+  const p = run.player;
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    if (!s.active) continue;
+    s.delay -= dt;
+    if (s.delay > 0) continue;
+    const owner = s.owner;
+    const kind = s.kind;
+    const x = s.x, y = s.y, z = s.z;
+    const radius = s.radius;
+    const coef = s.coef, dmg = s.dmg, procCoef = s.procCoef, stun = s.stun;
+    const variant = s.variant;
+    s.active = false;
+    if (owner === OWNER.PLAYER) {
+      // 반경은 strike.radius를 쓰지 않고 스킬 기본값을 쓴다. explode가 aoePct를 곱하므로 중복 적용을 막는다.
+      if (kind === STRIKE.SHATTER_LAUNCH) {
+        shatterBlast(run, x, y + 0.5, z, coef, procCoef);
+      } else {
+        pushFx(run, FX.ORBITAL, x, y, z, SKILLS.orbital.radius, 0, 0, null);
+        explode(run, x, y + 0.5, z, SKILLS.orbital.radius, coef, KIND.SKILL, procCoef, stun, 0);
+      }
+    } else {
+      pushFx(run, FX.EXPLODE, x, y + 0.3, z, radius, 1, 0, null);
+      const reach = radius + PLAYER_RADIUS;
+      if (dist2XZ(p.x, p.z, x, z) <= reach * reach) damagePlayer(run, dmg, null, VARIANT_NAME[variant]);
+    }
+  }
+}
+
+function zoneTickPlayerOwned(run, ax, az, bx, bz, radius, amount) {
+  const enemies = run.enemies;
+  for (let i = 0; i <= ENEMY_CAP; i++) {
+    const e = i < ENEMY_CAP ? enemies[i] : run.boss;
+    if (!e.alive || e.despawnT > 0) continue;
+    const r = radius + e.radius;
+    if (segPointDist2(ax, az, bx, bz, e.x, e.z) <= r * r) flatDamage(run, e, amount, KIND.PROC);
+  }
+}
+
+// 지대. ZONE_TICK마다 dps x ZONE_TICK. 아군 지대는 적에게, 적 지대는 플레이어에게.
+export function stepZones(run, dt) {
+  const zones = run.zones;
+  const p = run.player;
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i];
+    if (!z.active) continue;
+    z.t -= dt;
+    z.tickT -= dt;
+    let tick = false;
+    if (z.tickT <= TICK_EPS) {
+      z.tickT += ZONE_TICK;
+      tick = true;
+    }
+    const ended = z.t <= 0;
+    if (tick) {
+      // 피해 중에 지대 풀이 바뀔 수 있어 값을 먼저 복사한다
+      const owner = z.owner;
+      const ax = z.ax, az = z.az, bx = z.bx, bz = z.bz;
+      const radius = z.radius;
+      const amount = z.dps * ZONE_TICK;
+      if (ended) z.active = false;
+      if (owner === OWNER.PLAYER) {
+        zoneTickPlayerOwned(run, ax, az, bx, bz, radius, amount);
+      } else {
+        const reach = radius + PLAYER_RADIUS;
+        if (segPointDist2(ax, az, bx, bz, p.x, p.z) <= reach * reach) damagePlayer(run, amount, null, null);
+      }
+    } else if (ended) {
+      z.active = false;
+    }
+  }
+}
+// @endhot
