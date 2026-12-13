@@ -31,13 +31,13 @@ const CSS = `
 .fp-hud-tl{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));width:min(46vw,210px)}
 .fp-hud-row{display:flex;align-items:center;gap:6px}
 .fp-hud-lv{flex:none;min-width:34px;font-size:13px}
-.fp-hud-bar{position:relative;flex:1;height:16px;border-radius:8px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);overflow:hidden}
+.fp-hud-bar{position:relative;flex:1;height:18px;border-radius:8px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);overflow:hidden}
 .fp-hud-bar.fp-thin{height:6px;border-radius:3px;margin-top:4px}
 .fp-hud-fill{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(1);background:#e5484d}
 .fp-hud-fill.fp-xp{background:#4aa3ff}
 .fp-hud-fill.fp-boss{background:#c14bff}
 .fp-hud-fill.fp-beacon{background:#2ee6c8}
-.fp-hud-hptext{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px}
+.fp-hud-hptext{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px}
 .fp-hud-tr{position:absolute;right:calc(64px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));text-align:right;font-size:13px}
 .fp-hud-flux{color:#ffe08a}
 .fp-hud-mid{position:absolute;left:50%;transform:translateX(-50%);top:calc(46px + env(safe-area-inset-top));width:min(92vw,340px);display:flex;flex-direction:column;align-items:center;gap:3px}
@@ -551,7 +551,7 @@ export function createHud(root, inputCtl, engine) {
     let cm = 0;
     if (bc.state === BEACON.ARMING) cm = 1;
     else if (bc.state === BEACON.ACTIVE) cm = 2;
-    else if (run.phase === PHASE.COMPLETE && bc.state !== BEACON.DONE) cm = 3;
+    else if (run.phase === PHASE.COMPLETE) cm = 3;
     if (cm !== lastChargeMode) {
       lastChargeMode = cm;
       chargeShown = cm !== 0;
