@@ -248,10 +248,15 @@ export function createScreens(root, app) {
     const btns = el('div', 'fps-btns fps-col');
     btns.appendChild(button('계속', 'fps-main fps-wide', () => { if (cb.onResume) cb.onResume(); }));
     btns.appendChild(button('설정', 'fps-wide', () => { if (cb.onSettings) cb.onSettings(); }));
-    btns.appendChild(button('원정 포기', 'fps-danger fps-wide', async () => {
-      const ok = await confirmDialog('원정을 포기할까요?\n이번 스테이지에서 얻은 장비는 사라집니다. 이미 확보한 장비는 가져갑니다.', '포기', '취소');
-      if (ok && cb.onAbandon) cb.onAbandon();
-    }));
+    if (cb.onResult) {
+      // 깊이를 완료한 뒤에는 포기할 것이 없다. 결과 화면으로 가서 정산을 마친다.
+      btns.appendChild(button('결과로', 'fps-main fps-wide', () => { cb.onResult(); }));
+    } else {
+      btns.appendChild(button('원정 포기', 'fps-danger fps-wide', async () => {
+        const ok = await confirmDialog('원정을 포기할까요?\n이번 스테이지에서 얻은 장비는 사라집니다. 이미 확보한 장비는 가져갑니다.', '포기', '취소');
+        if (ok && cb.onAbandon) cb.onAbandon();
+      }));
+    }
     p.appendChild(btns);
     n.appendChild(p);
     open('pause', n);
