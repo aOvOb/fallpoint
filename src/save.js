@@ -1,0 +1,293 @@
+// 저장 모듈. localStorage는 이 파일만 만진다(설계 3.2, 4.7, 기획 11.6).
+import { TIER_MAX } from './constants.js';
+import { SLOTS, WEAPON_TYPES, AFFIX_IDS, RARITIES } from './data.js';
+
+export const SAVE_KEY = 'nakhajeom.save.v1';
+
+const AUTO_SALVAGE = ['off', 'common', 'uncommon'];
+const SET_IDS = ['storm', 'ash', 'iron'];
+const UNIQUE_RE = /^L([1-9]|1[0-2])$/;
+const MODES = ['normal', 'infinite'];
+const MATERIAL_KEYS = ['scrap', 'dust', 'shard', 'glow'];
+
+// localStorage를 try/catch로 감싼다. 쓸 수 없으면 메모리 Map으로 대신한다.
+export function createStorage() {
+  let ls = null;
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage) {
+      const probe = SAVE_KEY + '.probe';
+      localStorage.setItem(probe, '1');
+      localStorage.removeItem(probe);
+      ls = localStorage;
+    }
+  } catch (e) {
+    ls = null;
+  }
+  const mem = new Map();
+  return {
+    getItem(k) {
+      if (ls) {
+        try { return ls.getItem(k); } catch (e) { /* 메모리로 대신 */ }
+      }
+      return mem.has(k) ? mem.get(k) : null;
+    },
+    setItem(k, v) {
+      if (ls) {
+        try { ls.setItem(k, v); return true; } catch (e) { /* 메모리로 대신 */ }
+      }
+      mem.set(k, String(v));
+      return false;
+    },
+    removeItem(k) {
+      mem.delete(k);
+      if (ls) {
+        try { ls.removeItem(k); } catch (e) { /* 무시 */ }
+      }
+    },
+  };
+}
+
+function makeItem(id, slot, weaponType) {
+  return {
+    id, slot, weaponType, rarity: 0, ilvl: 1, affixes: [],
+    uniqueId: null, setId: null, enh: 0, rerollIndex: null, rerollCount: 0, locked: false,
+  };
+}
+
+export function createDefaultSave() {
+  return {
+    version: 1,
+    gold: 0,
+    materials: { scrap: 0, dust: 0, shard: 0, glow: 0 },
+    unlockedTier: 1,
+    selectedTier: 1,
+    clearedTier: 0,
+    selectedMode: 'normal',
+    equipped: { weapon: 'start-weapon', head: 'start-head', body: 'start-body', legs: null, core: null, module: null },
+    stash: [
+      makeItem('start-weapon', 'weapon', 'rifle'),
+      makeItem('start-head', 'head', null),
+      makeItem('start-body', 'body', null),
+    ],
+    overflow: [],
+    pity: 0,
+    settings: { autoSalvage: 'off', lookSensitivity: 1.0, sfxVolume: 0.8 },
+    stats: { runs: 0, clears: 0, deaths: 0, bestTier: 1, infiniteRuns: 0 },
+    infinite: {},
+    pendingRun: null,
+    tutorial: { controls: false, chest: false, beacon: false },
+    hints: { autoSalvage: false, infiniteUnlocked: false },
+  };
+}
+
+function isObj(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function num(v, def, min, max, int) {
+  let n = typeof v === 'number' && Number.isFinite(v) ? v : def;
+  if (int) n = Math.floor(n);
+  if (n < min) n = min;
+  if (n > max) n = max;
+  return n;
+}
+
+function bool(v, def) {
+  return typeof v === 'boolean' ? v : def;
+}
+
+// 잘못된 장비면 null
+function validateItem(raw) {
+  if (!isObj(raw)) return null;
+  if (typeof raw.id !== 'string' || raw.id === '') return null;
+  if (typeof raw.slot !== 'string' || SLOTS.indexOf(raw.slot) < 0) return null;
+  if (typeof raw.rarity !== 'number' || !Number.isFinite(raw.rarity)) return null;
+  const rarity = num(raw.rarity, 0, 0, RARITIES.length - 1, true);
+  let weaponType = null;
+  if (raw.slot === 'weapon') {
+    weaponType = WEAPON_TYPES.indexOf(raw.weaponType) >= 0 ? raw.weaponType : 'rifle';
+  }
+  const affixes = [];
+  if (Array.isArray(raw.affixes)) {
+    for (let i = 0; i < raw.affixes.length; i++) {
+      const a = raw.affixes[i];
+      if (isObj(a) && AFFIX_IDS.indexOf(a.id) >= 0 && typeof a.value === 'number' && Number.isFinite(a.value)) {
+        affixes.push({ id: a.id, value: a.value });
+      }
+    }
+  }
+  const rerollIndex = typeof raw.rerollIndex === 'number' && Number.isFinite(raw.rerollIndex)
+    ? num(raw.rerollIndex, 0, 0, 3, true) : null;
+  return {
+    id: raw.id,
+    slot: raw.slot,
+    weaponType,
+    rarity,
+    ilvl: num(raw.ilvl, 1, 1, 30, true),
+    affixes,
+    uniqueId: typeof raw.uniqueId === 'string' && UNIQUE_RE.test(raw.uniqueId) ? raw.uniqueId : null,
+    setId: SET_IDS.indexOf(raw.setId) >= 0 ? raw.setId : null,
+    enh: num(raw.enh, 0, 0, RARITIES[rarity].maxEnh, true),
+    rerollIndex,
+    rerollCount: num(raw.rerollCount, 0, 0, 1e9, true),
+    locked: bool(raw.locked, false),
+  };
+}
+
+function validateItems(list, seen) {
+  const out = [];
+  if (!Array.isArray(list)) return out;
+  for (let i = 0; i < list.length; i++) {
+    const it = validateItem(list[i]);
+    if (it && !seen.has(it.id)) {
+      seen.add(it.id);
+      out.push(it);
+    }
+  }
+  return out;
+}
+
+function validateInfRecord(raw) {
+  const r = isObj(raw) ? raw : {};
+  const claimed = [];
+  if (Array.isArray(r.claimed)) {
+    for (let i = 0; i < r.claimed.length; i++) {
+      const d = r.claimed[i];
+      if (typeof d === 'number' && Number.isFinite(d) && d >= 1) {
+        const f = Math.floor(d);
+        if (claimed.indexOf(f) < 0) claimed.push(f);
+      }
+    }
+  }
+  return {
+    bestDepth: num(r.bestDepth, 0, 0, 1e9, true),
+    bestTimeSec: num(r.bestTimeSec, 0, 0, 1e9, true),
+    bestKills: num(r.bestKills, 0, 0, 1e9, true),
+    claimed,
+  };
+}
+
+export function validateSave(obj) {
+  const def = createDefaultSave();
+  if (!isObj(obj)) return def;
+  const s = {};
+  s.version = 1;
+  s.gold = num(obj.gold, 0, 0, Number.MAX_SAFE_INTEGER, true);
+  const m = isObj(obj.materials) ? obj.materials : {};
+  s.materials = {};
+  for (let i = 0; i < MATERIAL_KEYS.length; i++) {
+    const k = MATERIAL_KEYS[i];
+    s.materials[k] = num(m[k], 0, 0, Number.MAX_SAFE_INTEGER, true);
+  }
+  s.unlockedTier = num(obj.unlockedTier, 1, 1, TIER_MAX, true);
+  s.selectedTier = num(obj.selectedTier, 1, 1, s.unlockedTier, true);
+  s.clearedTier = num(obj.clearedTier, s.unlockedTier - 1, 0, s.unlockedTier, true);
+  s.selectedMode = MODES.indexOf(obj.selectedMode) >= 0 ? obj.selectedMode : 'normal';
+
+  const seen = new Set();
+  s.stash = validateItems(obj.stash, seen);
+  s.overflow = validateItems(obj.overflow, seen);
+
+  const eq = isObj(obj.equipped) ? obj.equipped : {};
+  s.equipped = {};
+  for (let i = 0; i < SLOTS.length; i++) {
+    const slot = SLOTS[i];
+    const id = eq[slot];
+    let found = null;
+    if (typeof id === 'string') {
+      for (let j = 0; j < s.stash.length; j++) {
+        if (s.stash[j].id === id) { found = s.stash[j]; break; }
+      }
+    }
+    s.equipped[slot] = found && found.slot === slot ? found.id : null;
+  }
+
+  s.pity = num(obj.pity, 0, 0, 1e9, true);
+  const st = isObj(obj.settings) ? obj.settings : {};
+  s.settings = {
+    autoSalvage: AUTO_SALVAGE.indexOf(st.autoSalvage) >= 0 ? st.autoSalvage : 'off',
+    lookSensitivity: num(st.lookSensitivity, 1.0, 0.2, 3, false),
+    sfxVolume: num(st.sfxVolume, 0.8, 0, 1, false),
+  };
+  const ss = isObj(obj.stats) ? obj.stats : {};
+  s.stats = {
+    runs: num(ss.runs, 0, 0, 1e9, true),
+    clears: num(ss.clears, 0, 0, 1e9, true),
+    deaths: num(ss.deaths, 0, 0, 1e9, true),
+    bestTier: num(ss.bestTier, 1, 1, TIER_MAX, true),
+    infiniteRuns: num(ss.infiniteRuns, 0, 0, 1e9, true),
+  };
+  s.infinite = {};
+  if (isObj(obj.infinite)) {
+    for (let t = 1; t <= TIER_MAX; t++) {
+      const key = String(t);
+      if (isObj(obj.infinite[key])) s.infinite[key] = validateInfRecord(obj.infinite[key]);
+    }
+  }
+  s.pendingRun = null;
+  const p = obj.pendingRun;
+  if (isObj(p)) {
+    s.pendingRun = {
+      mode: MODES.indexOf(p.mode) >= 0 ? p.mode : 'normal',
+      tier: num(p.tier, 1, 1, TIER_MAX, true),
+      depth: num(p.depth, 0, 0, 1e9, true),
+      timeSec: num(p.timeSec, 0, 0, 1e9, false),
+      securedItems: validateItems(p.securedItems, new Set()),
+      gold: num(p.gold, 0, 0, Number.MAX_SAFE_INTEGER, true),
+    };
+  }
+  const tu = isObj(obj.tutorial) ? obj.tutorial : {};
+  s.tutorial = {
+    controls: bool(tu.controls, false),
+    chest: bool(tu.chest, false),
+    beacon: bool(tu.beacon, false),
+  };
+  const hi = isObj(obj.hints) ? obj.hints : {};
+  s.hints = {
+    autoSalvage: bool(hi.autoSalvage, false),
+    infiniteUnlocked: bool(hi.infiniteUnlocked, false),
+  };
+  return s;
+}
+
+export function loadSave(storage) {
+  let raw = null;
+  try {
+    raw = storage.getItem(SAVE_KEY);
+  } catch (e) {
+    raw = null;
+  }
+  if (raw === null || raw === undefined) return { save: createDefaultSave(), status: 'new' };
+  try {
+    const parsed = JSON.parse(raw);
+    if (!isObj(parsed)) return { save: createDefaultSave(), status: 'corrupt' };
+    return { save: validateSave(parsed), status: 'ok' };
+  } catch (e) {
+    return { save: createDefaultSave(), status: 'corrupt' };
+  }
+}
+
+export function writeSave(storage, save) {
+  try {
+    return storage.setItem(SAVE_KEY, JSON.stringify(save)) === true;
+  } catch (e) {
+    return false;
+  }
+}
+
+export function resetSave(storage) {
+  const save = createDefaultSave();
+  writeSave(storage, save);
+  return save;
+}
+
+export function getInfRecord(save, tier) {
+  if (!isObj(save.infinite)) save.infinite = {};
+  const key = String(tier);
+  let r = save.infinite[key];
+  if (!r) {
+    r = { bestDepth: 0, bestTimeSec: 0, bestKills: 0, claimed: [] };
+    save.infinite[key] = r;
+  }
+  return r;
+}

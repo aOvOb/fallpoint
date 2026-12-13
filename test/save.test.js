@@ -1,0 +1,144 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  SAVE_KEY, createStorage, createDefaultSave, validateSave, loadSave, writeSave, resetSave, getInfRecord,
+} from '../src/save.js';
+
+function memStorage() {
+  const m = new Map();
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { m.set(k, v); return true; },
+    removeItem: (k) => { m.delete(k); },
+  };
+}
+
+test('기본 저장: 시작 장비 3개 장착, 키 이름', () => {
+  const s = createDefaultSave();
+  assert.equal(SAVE_KEY, 'nakhajeom.save.v1');
+  assert.deepEqual(s.stash.map((i) => i.id), ['start-weapon', 'start-head', 'start-body']);
+  assert.equal(s.equipped.weapon, 'start-weapon');
+  assert.equal(s.equipped.legs, null);
+  assert.equal(s.stash[0].weaponType, 'rifle');
+  assert.equal(s.clearedTier, 0);
+  assert.deepEqual(s.infinite, {});
+});
+
+test('loadSave: 없으면 new, 쓰고 읽으면 ok, 깨졌으면 corrupt', () => {
+  const st = memStorage();
+  assert.equal(loadSave(st).status, 'new');
+  const s = createDefaultSave();
+  s.gold = 123;
+  assert.equal(writeSave(st, s), true);
+  const r = loadSave(st);
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(r.save, s);
+  st.setItem(SAVE_KEY, '{not json');
+  assert.equal(loadSave(st).status, 'corrupt');
+  st.setItem(SAVE_KEY, '[1,2]');
+  assert.equal(loadSave(st).status, 'corrupt');
+  assert.equal(loadSave(st).save.gold, 0);
+});
+
+test('validateSave: 빠진 필드 채움, clearedTier와 infinite 기본값', () => {
+  const s = validateSave({ version: 1, unlockedTier: 3 });
+  assert.equal(s.clearedTier, 2);
+  assert.deepEqual(s.infinite, {});
+  assert.equal(s.selectedMode, 'normal');
+  assert.deepEqual(s.tutorial, { controls: false, chest: false, beacon: false });
+  assert.deepEqual(s.hints, { autoSalvage: false, infiniteUnlocked: false });
+  assert.equal(s.pendingRun, null);
+  assert.deepEqual(s.equipped, { weapon: null, head: null, body: null, legs: null, core: null, module: null });
+});
+
+test('validateSave: 범위 보정', () => {
+  const s = validateSave({
+    gold: -5, unlockedTier: 99, selectedTier: 0, clearedTier: 50,
+    settings: { autoSalvage: 'x', lookSensitivity: 'a', sfxVolume: 7 },
+    materials: { scrap: 'a', dust: 4.9 },
+    infinite: { '2': { bestDepth: -1, claimed: [4, 4, 'a', 6.5] }, '9': {} },
+  });
+  assert.equal(s.gold, 0);
+  assert.equal(s.unlockedTier, 6);
+  assert.equal(s.selectedTier, 1);
+  assert.equal(s.clearedTier, 6);
+  assert.equal(s.settings.autoSalvage, 'off');
+  assert.equal(s.settings.lookSensitivity, 1);
+  assert.equal(s.settings.sfxVolume, 1);
+  assert.equal(s.materials.scrap, 0);
+  assert.equal(s.materials.dust, 4);
+  assert.deepEqual(Object.keys(s.infinite), ['2']);
+  assert.deepEqual(s.infinite['2'], { bestDepth: 0, bestTimeSec: 0, bestKills: 0, claimed: [4, 6] });
+});
+
+test('validateSave: 잘못된 장비 제거, 장착 id 정리', () => {
+  const good = { id: 'a', slot: 'head', weaponType: null, rarity: 2, ilvl: 40, affixes: [{ id: 'A1', value: 3 }, { id: 'ZZ', value: 1 }], enh: 99 };
+  const s = validateSave({
+    stash: [good, { id: 'b', slot: 'nope', rarity: 1 }, null, { id: 'a', slot: 'body', rarity: 0 }, { id: 'c', slot: 'body', rarity: 'x' }],
+    overflow: [{ id: 'o', slot: 'weapon', rarity: 1, weaponType: 'bad' }],
+    equipped: { head: 'a', body: 'a', weapon: 'missing', legs: 5 },
+  });
+  assert.deepEqual(s.stash.map((i) => i.id), ['a']);
+  assert.equal(s.stash[0].ilvl, 30);
+  assert.equal(s.stash[0].enh, 6);
+  assert.deepEqual(s.stash[0].affixes, [{ id: 'A1', value: 3 }]);
+  assert.equal(s.overflow[0].weaponType, 'rifle');
+  assert.equal(s.equipped.head, 'a');
+  assert.equal(s.equipped.body, null);
+  assert.equal(s.equipped.weapon, null);
+  assert.equal(s.equipped.legs, null);
+});
+
+test('validateSave: pendingRun 보존과 보정', () => {
+  const s = validateSave({ pendingRun: { mode: 'infinite', tier: 2, depth: 3, timeSec: 80.5, gold: 40, securedItems: [{ id: 'x', slot: 'core', rarity: 1 }, 7] } });
+  assert.equal(s.pendingRun.mode, 'infinite');
+  assert.equal(s.pendingRun.securedItems.length, 1);
+  assert.equal(s.pendingRun.gold, 40);
+});
+
+test('getInfRecord: 없으면 만들어 넣고 같은 객체를 돌려준다', () => {
+  const s = createDefaultSave();
+  const r = getInfRecord(s, 3);
+  assert.deepEqual(r, { bestDepth: 0, bestTimeSec: 0, bestKills: 0, claimed: [] });
+  r.bestDepth = 5;
+  assert.equal(getInfRecord(s, 3).bestDepth, 5);
+  assert.ok(s.infinite['3']);
+});
+
+test('resetSave: 기본 저장을 쓰고 돌려준다', () => {
+  const st = memStorage();
+  const s = createDefaultSave();
+  s.gold = 9;
+  writeSave(st, s);
+  const r = resetSave(st);
+  assert.equal(r.gold, 0);
+  assert.equal(loadSave(st).save.gold, 0);
+});
+
+test('createStorage: localStorage가 없으면 메모리로 동작', () => {
+  const st = createStorage();
+  assert.equal(st.getItem('k'), null);
+  st.setItem('k', 'v');
+  assert.equal(st.getItem('k'), 'v');
+  st.removeItem('k');
+  assert.equal(st.getItem('k'), null);
+});
+
+test('예외를 던지는 localStorage에서도 게임이 돈다', () => {
+  const prev = globalThis.localStorage;
+  const boom = () => { throw new Error('denied'); };
+  globalThis.localStorage = { getItem: boom, setItem: boom, removeItem: boom };
+  try {
+    const st = createStorage();
+    st.setItem('k', 'v');
+    assert.equal(st.getItem('k'), 'v');
+    assert.equal(loadSave(st).status, 'new');
+    assert.equal(writeSave(st, createDefaultSave()), false);
+    assert.equal(loadSave(st).status, 'ok');
+  } finally {
+    if (prev === undefined) delete globalThis.localStorage; else globalThis.localStorage = prev;
+  }
+  const bad = { getItem: boom, setItem: boom, removeItem: boom };
+  assert.equal(loadSave(bad).status, 'new');
+  assert.equal(writeSave(bad, createDefaultSave()), false);
+});
