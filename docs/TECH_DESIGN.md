@@ -77,7 +77,8 @@
 | `modes.js` | 순수 | 원정 방식 객체 `normal`, `infinite`. 깊이별 스테이지, 끝 판정, 깊이 보정, 정예 상한, 가중치, 보스 강화, 입장 조건, 기록과 기록 보상 |
 | `inventory.js` | 순수 | 거점 조작: 장착, 분해, 일괄 분해, 잠금, 강화, 재굴림, 임시 수령함 |
 | `runlogic.js` | 순수 | 위협도, 적 목표 수, 정예 확률, 가방 규칙, 원정 시작, 깊이 완료 정산, 원정 종료 정산, 닫힘 복구 |
-| `terrain.js` | 순수 | 스테이지 높이장, 소품, 후보 지점, 높이 조회, 소품 충돌, 시야 판정 |
+| `terrain.js` | 순수 | 스테이지 높이장(128칸), 단과 경사로와 협곡, 소품, 후보 지점, 높이 조회, 가파른 면 이동 규칙, 소품 충돌, 시야 판정, 생성 검증기 |
+| `nav.js` | 순수 | 길찾기 격자(64칸), 걷는 칸과 방향 간선, 흐름장, 직진 판정 |
 | `camera.js` | 순수 | 시점 입력 적용, 카메라 위치와 정면 벡터 |
 | `combat.js` | 순수 | 피해 적용, 범위 질의, 광선 질의, 처치 처리, 플레이어 피격, 사건 발행, 지연 타격과 지대 생성 |
 | `effects.js` | 순수 | 기획 4.9 사건 처리기, 전설 L1~L10, 세트 2종 |
@@ -122,6 +123,7 @@ combat
 runlogic, inventory
 modes, camera
 terrain
+nav
 stats
 save
 items
@@ -265,11 +267,11 @@ export const BOSSES = {
            beamDmg: 35, beamLen: 35, beamHeight: 1, beamTime: 5, beamWarn: 1, summonElites: 2 },
 };
 export const STAGES = [   // 색, 안개, 소품은 기획 1.4 표. props: [{ kind, count, radius, height, color, blocksSight }]
-  { id: 'plains',  name: '재의 평원',       seed: 1101, terrain: 'hills',    maxHeight: 6,  sky, ground: [c1, c2], fog: { color, near: 40, far: 140 },
+  { id: 'plains',  name: '재의 평원',       seed: 1101, terrain: { kind: 'plains', ... }, maxHeight: 12,  sky, ground: [c1, c2], fog: { color, near: 40, far: 140 },
     weights: { crack: 50, spitter: 30, shell: 0, eye: 0, seed: 20 },   boss: 'ormun', beaconRadius: 30, fixedBeacon: false, props },
-  { id: 'forest',  name: '유리 숲',         seed: 2203, terrain: 'terraces', maxHeight: 14, ...
+  { id: 'forest',  name: '유리 숲',         seed: 2251, terrain: { kind: 'forest', ... }, maxHeight: 15, ...
     weights: { crack: 35, spitter: 20, shell: 15, eye: 20, seed: 10 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false },
-  { id: 'station', name: '가라앉은 정거장', seed: 3307, terrain: 'crater',   maxHeight: 10, ...
+  { id: 'station', name: '가라앉은 정거장', seed: 3307, terrain: { kind: 'station', ... }, maxHeight: 13, ...
     weights: { crack: 25, spitter: 20, shell: 20, eye: 20, seed: 15 }, boss: 'eiron', beaconRadius: 40, fixedBeacon: true },
 ];
 export const TIERS = [ { tier: 1, name: '미풍' }, { tier: 2, name: '소나기' }, { tier: 3, name: '폭풍' },
@@ -747,23 +749,48 @@ RunSummary = { how, modeId, tier, depth, timeSec, kills, items, lostItems, gold,
 ### 4.11 `terrain.js`
 
 ```
-buildStageLayout(stageDef) -> Layout                 // 같은 stageDef면 같은 결과. stageIndex마다 한 번 만들어 캐시해도 된다
+buildStageLayout(stageDef, variant = 0) -> Layout    // 같은 stageDef와 변주면 같은 결과. 검증에 실패하면 시드에 1을 더해 8번까지 다시 만들고, 변주 1 이상이 끝내 실패하면 변주 0으로 돌아간다
 Layout = {
-  res: 64, cell: 2.5, heights: Float32Array(65*65),
+  res: 128, cell: 1.25, heights: Float32Array(129*129),   // 1/64 m 단위로 맞춘 높이
+  zone: Uint8Array(129*129), steep: Uint8Array(128*128),  // zone: 0 들판, 1 고원 윗면, 2 낮은 바닥, 3 경사로, 4 징검 단. steep: 가파른 칸
   props: [{ kind, x, z, radius, height, rotY, scale }],
-  colliders: Float32Array(n*3), colliderCount,       // x, z, r. 시야를 막는 것만
-  starts: [{x,z}] 4개, beacons: [{x,z}] 6개, spots: [{x,z}] 40개,
-  center: { x: 0, z: 0 }, craterRadius: 0 | 40,
+  colliders: Float32Array(n*3), colliderCount,            // x, z, r. 시야를 막는 소품과 아치 기둥
+  starts: [{x,z}] 4개, beacons: [{x,z,kind}] 6개,
+  spots: [{x,z,tag,top,cliff}] 40개,                      // tag: open, high, low, ledge
+  sealSpots: [{x,z}], center: { x: 0, z: 0 }, craterRadius: 0 | 40,
+  ramps, steps, arches, variant, navWalk, navEdges, problems, stats, attempt,
 }
 heightAt(layout, x, z) -> 높이                       // 쌍선형 보간
+slopeAt(layout, x, z, out) -> |기울기|               // out.gx, out.gz
+steepAt(layout, x, z) -> bool                        // 가파른 칸(경사 1.0 초과) 안인가
+moveBody(layout, x, z, y, nx, nz, grounded, out) -> out   // 오르막 가파른 면은 막고 등고선 성분만 남김, 내리막 가파른 면으로 나가면 out.fall
+slideBody(layout, x, z, dt, out) -> bool             // 가파른 칸 위면 내리막으로 SLIDE_SPEED 미끄러짐
 resolveCollision(layout, x, z, radius, out) -> out   // 원기둥 밀어내기, PLAY_HALF 안으로 자르기
-segmentBlocked(layout, ax, ay, az, bx, by, bz) -> bool   // 지형 8표본 + 원기둥 교차
+segmentBlocked(layout, ax, ay, az, bx, by, bz) -> bool   // 지형 1.25 m 간격 표본(최대 48개) + 원기둥 교차
+validateLayout(layout) -> [사유 문자열]              // 생성기와 시험이 부른다
 ```
 
-- 높이: 시드로 정한 사인파 4개 합을 `0..maxHeight`로 맞춘다. `terraces`는 3.5 m 단위 계단에 경사를 남긴다. `crater`는 중심 반경 40 m를 우묵하게, 바깥에 발판 단. `|x|` 또는 `|z|`가 `PLAY_HALF`를 넘으면 높이 12의 벽.
-- 플레이어와 적은 경사 제한 없이 지면 높이를 따른다. 길 막힘을 없애기 위해서다.
-- 후보: 시작 4곳(귀퉁이 쪽, 중심에서 50 m 안팎, fixedBeacon 스테이지는 64 m 안팎), 비컨 6곳, 상자류 40곳(서로 6 m 이상, 원기둥과 겹치지 않음). `fixedBeacon`이면 비컨은 `center`.
-- 모든 시작 지점마다 60 m 이상 떨어진 비컨 후보가 하나 이상 있어야 한다.
+- 높이: 스테이지마다 뼈대(요소 목록)를 합성한다. 재의 평원은 고원 셋과 마른 물길, 유리 숲은 3.5 m 단 4개와 협곡, 외딴 고원, 정거장은 3단 원형 분화구다. 단 높이는 `TIER_H`(3.5 m)의 배수, 경사로는 경사 0.5, 징검 단은 1.75 m. 절벽은 1칸(1.25 m) 폭에서 바뀐다. `|x|` 또는 `|z|`가 `PLAY_HALF`를 넘으면 높이 12의 벽.
+- 몸의 이동은 `moveBody`와 `slideBody`를 플레이어와 적이 함께 쓴다(지형 설계 2.3). 가파른 면 위에 서면 점프가 안 되고 미끄러진다. 걸어서 떨어진 뒤 `COYOTE_TIME` 안에는 점프가 된다.
+- 후보: 시작 4곳, 비컨 6곳, 상자류 40곳(서로 6 m 이상, 원기둥과 겹치지 않음, 걷는 면이고 가파른 칸에서 1.5 m 이상). `fixedBeacon`이면 비컨은 `center`. 모든 시작 지점마다 60 m 이상 떨어진 비컨 후보가 하나 이상 있어야 한다.
+- 변주 번호는 `mode.terrainVariantFor(depth)`가 정한다. 일반 원정은 0, 심층 낙하는 `floor((depth - 1) / 3)`. 지형 시드는 `def.seed + 7919 * variant`.
+- 검증기: 금지 경사 구간 비율, 수직 단 높이(1.9~3.3 m 금지), 걷는 칸 연결, 시작과 비컨과 후보의 걷는 면 여부, 시작 터 평탄, 비컨 조건, 경사로 폭, 절벽 우회 길이(외딴 고원 둘레와 낮은 바닥은 뺀다).
+
+### 4.11a `nav.js`
+
+```
+buildNavWalk(layout) -> Uint8Array(4096)             // 걷는 칸(높이 격자 2x2가 모두 걷는 면이고 충돌 소품이 없음)
+buildNavEdges(layout) -> Uint8Array(4096)            // 칸마다 8방향 간선 비트. 내리막은 가파른 면이 있어도 통과
+createFlow() -> { dist: Uint16Array, queue: Uint16Array, inq: Uint8Array, cell: -1, t: 0, edges: null }
+updateFlow(layout, flow, x, z, dt) -> void           // 목표 칸이 바뀌고 NAV_REFRESH가 지났을 때만 다시 계산(거꾸로 SPFA)
+flowDist(layout, flow, x, z) -> m                    // 걷는 거리. 닿지 못하면 Infinity
+flowDir(layout, flow, x, z, out) -> bool             // 다음 칸 쪽 단위 방향
+straightWalkable(layout, ax, az, bx, bz) -> bool     // 1.25 m 간격으로 12 m까지 오르막 가파른 면이 없는가
+nearestWalkable(layout, x, z, out) -> bool           // 둘레 4칸 안의 가장 가까운 걷는 칸 중심
+```
+
+- `navEdges`가 없는 배치(손으로 만든 평면)는 평지로 보고 직진한다.
+- 흐름장은 `run.nav`(플레이어 목표)와 `autopilot.js`의 봇 전용 하나가 있다. `state.js`는 nav 아래 층이라 `run.nav`를 같은 모양으로 직접 만든다.
 
 ### 4.12 `camera.js`
 
@@ -905,6 +932,7 @@ interactableLabel(it) -> 문자열         // 고정 문구 캐시
 - 섬광이 모자라면 prompt는 보이되 `affordable = false`, 눌러도 열리지 않고 fx TOAST.
 - 봉인함: 열면 `forceSpawn`으로 정예 3마리(`sealRef` 연결), `sealAlive`가 0이 되면 그 자리에 sealed 드롭.
 - `debug.fastClear`면 충전 시간 5초.
+- 배치 캐시 열쇠는 (stageIndex, 지형 변주 번호)다. 변주 0은 세 장이 남고, 변주 1 이상은 가장 최근 세 장만 남긴다. 상자는 `spots`의 자리 종류(tag)로 배분하고 봉인함은 `sealSpots`에서 뽑는다. 보스 등장 점은 걷는 면이고 비컨과 높이 차가 3.5 m 이하가 되게 각도를 돌린다.
 
 ### 4.20 `sim.js`, `autopilot.js`
 
@@ -947,7 +975,7 @@ Engine = {
 
 ```
 createStageScene(stageDef, layout) -> { scene, dispose() }
-    // 지형 BufferGeometry(65x65 정점, 정점 색 두 가지), 벽 4개, 소품 kind마다 InstancedMesh 1개,
+    // 지형 BufferGeometry(129x129 정점, 높이와 경사에 따른 정점 색, 아치 상자를 같은 버퍼에 이어 붙임), 벽 4개, 소품 kind마다 InstancedMesh 1개,
     // Fog, background 색, HemisphereLight 1개 + DirectionalLight 1개(그림자 없음)
     // dispose()는 이 장면이 만든 지오메트리와 재질을 모두 해제한다
 createHubScene() -> { scene, update(dt), dispose() }
