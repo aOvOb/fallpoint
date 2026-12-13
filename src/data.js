@@ -18,7 +18,7 @@ export const RARITIES = deepFreeze([ // 인덱스 = rarity
   { name: '영웅', color: '#B06CFF', baseMult: 1.3, affixCount: 4, maxEnh: 8,  baseWeight: 2.0 },
   { name: '전설', color: '#FF9A2E', baseMult: 1.4, affixCount: 3, maxEnh: 10, baseWeight: 0.2 },
   { name: '세트', color: '#2EE6C8', baseMult: 1.3, affixCount: 3, maxEnh: 10, baseWeight: 0.3 },
-]); // Q 적용 식(기획 9.3)은 items.js의 rarityWeights에 직접 쓴다
+]); // 기본 가중치는 items.js의 rarityWeights가 읽는다. Q 적용 식(기획 9.3)은 그쪽에 있다
 
 export const SLOTS = deepFreeze(['weapon', 'head', 'body', 'legs', 'core', 'module']);
 export const SLOT_INFO = deepFreeze({ // 기본값 = a + b x ilvl

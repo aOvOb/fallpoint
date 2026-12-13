@@ -20,14 +20,15 @@ function tierCoef(ilvl) {
   return Math.ceil(ilvl / 5);
 }
 
-// 기획 9.3. minRarity는 null 또는 RARITY_RANK 기준 값
+// 기획 9.3. 기본 가중치는 RARITIES.baseWeight에서 읽고, Q에 따른 변화율만 여기에 둔다.
+// minRarity는 null 또는 RARITY_RANK 기준 값
 export function rarityWeights(Q, minRarity, out) {
-  out[0] = 60 / (1 + Q);
-  out[1] = 28 / (1 + 0.3 * Q);
-  out[2] = 9.5 * (1 + 0.5 * Q);
-  out[3] = 2.0 * (1 + Q);
-  out[4] = 0.2 * (1 + 1.5 * Q);
-  out[5] = 0.3 * (1 + 1.5 * Q);
+  out[0] = RARITIES[0].baseWeight / (1 + Q);
+  out[1] = RARITIES[1].baseWeight / (1 + 0.3 * Q);
+  out[2] = RARITIES[2].baseWeight * (1 + 0.5 * Q);
+  out[3] = RARITIES[3].baseWeight * (1 + Q);
+  out[4] = RARITIES[4].baseWeight * (1 + 1.5 * Q);
+  out[5] = RARITIES[5].baseWeight * (1 + 1.5 * Q);
   if (minRarity !== null && minRarity !== undefined) {
     for (let r = 0; r < 6; r++) {
       if (RARITY_RANK[r] < minRarity) out[r] = 0;
