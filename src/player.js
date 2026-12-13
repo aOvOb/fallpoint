@@ -3,14 +3,14 @@
 // 피해는 모두 combat.js 함수로 준다(playerHit, explode, flatDamage, damagePlayer).
 import {
   BASE_MOVE_SPEED, JUMP_HEIGHT, GRAVITY, AIM_CONE_DEG, AIM_FALLBACK_RANGE_MULT, AIM_RETARGET_INTERVAL,
-  PLAYER_RADIUS, MUZZLE_HEIGHT, ENEMY_CAP, BURN_TICK, ZONE_TICK, KIND, FX, DMG_STYLE, OWNER, STRIKE, ZONE,
+  PLAYER_RADIUS, MUZZLE_HEIGHT, ENEMY_CAP, COYOTE_TIME, BURN_TICK, ZONE_TICK, KIND, FX, DMG_STYLE, OWNER, STRIKE, ZONE,
 } from './constants.js';
 import { WEAPONS, SKILLS, LEGENDARIES } from './data.js';
 import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
 import { acquire } from './pool.js';
 import { pushFx } from './state.js';
 import { applyLook } from './camera.js';
-import { heightAt, resolveCollision } from './terrain.js';
+import { heightAt, resolveCollision, moveBody, slideBody, steepAt } from './terrain.js';
 import { attackInterval } from './stats.js';
 import {
   emit, raycastEnemies, lineOfSight, playerHit, explode, flatDamage, damagePlayer, healPlayer, spawnStrike, spawnZone,
@@ -28,6 +28,9 @@ const TICK_EPS = 1e-6;            // 부동소수 오차로 마지막 틱을 놓
 const VARIANT_NAME = [null, 'blaze', 'frost', 'shield'];
 
 const COL = { x: 0, z: 0 };       // resolveCollision 출력
+const MB = { x: 0, z: 0, blocked: false, fall: false }; // moveBody 출력
+const SL = { x: 0, z: 0, ox: 0, oz: 0 }; // slideBody 출력과 미끄러지기 시작한 자리
+const SLIDE_STUCK_FRAC = 0.6;     // 미끄러진 거리가 기대치의 이 비율보다 작으면 막혔다고 본다
 const AIM = { x: 0, y: 0, z: 0 }; // 스킬 조준점
 
 // @hot
@@ -38,6 +41,7 @@ function groundAt(run, x, z) {
 function tickTimers(p, dt) {
   if (p.invulnT > 0) p.invulnT = p.invulnT > dt ? p.invulnT - dt : 0;
   if (p.hurtFlashT > 0) p.hurtFlashT = p.hurtFlashT > dt ? p.hurtFlashT - dt : 0;
+  if (p.coyoteT > 0) p.coyoteT = p.coyoteT > dt ? p.coyoteT - dt : 0;
   if (p.thornsT > 0) p.thornsT = p.thornsT > dt ? p.thornsT - dt : 0;
   if (p.ashBuffT > 0) p.ashBuffT = p.ashBuffT > dt ? p.ashBuffT - dt : 0;
   if (p.fireT > 0) p.fireT -= dt;
@@ -183,23 +187,58 @@ export function stepPlayer(run, dt) {
     p.vz = wz * speed;
   }
 
+  const layout = run.layout;
+  // 가파른 면 위에 서 있으면 서지 못하고 내리막으로 미끄러진다(지형 설계 2.3의 4번). 점프도 안 된다.
+  p.sliding = false;
+  if (layout && p.onGround && p.dashT <= 0 && steepAt(layout, p.x, p.z)) p.sliding = true;
+
   if (input.jump) {
     input.jump = false;
-    if (p.onGround) { p.vy = JUMP_SPEED; p.onGround = false; }
+    if ((p.onGround || p.coyoteT > 0) && !p.sliding) {
+      p.vy = JUMP_SPEED; p.onGround = false; p.coyoteT = 0;
+    }
   }
   if (!p.onGround) {
     p.vy -= GRAVITY * dt;
     p.y += p.vy * dt;
   }
 
-  p.x += p.vx * dt;
-  p.z += p.vz * dt;
-  if (run.layout) {
-    resolveCollision(run.layout, p.x, p.z, PLAYER_RADIUS, COL);
+  if (p.sliding) {
+    SL.ox = p.x;
+    SL.oz = p.z;
+    slideBody(layout, p.x, p.z, dt, SL);
+    p.x = SL.x;
+    p.z = SL.z;
+  } else if (layout) {
+    // 같은 이동 함수를 적도 쓴다. 오르막 가파른 면은 막히고, 내리막 가파른 면으로 나가면 떨어진다.
+    // 소품에 밀려 가파른 면으로 들어가지 않게, 소품 충돌을 목표 지점에 먼저 적용한 뒤 지형 규칙을 건다.
+    resolveCollision(layout, p.x + p.vx * dt, p.z + p.vz * dt, PLAYER_RADIUS, COL);
+    moveBody(layout, p.x, p.z, p.y, COL.x, COL.z, p.onGround, MB);
+    p.x = MB.x;
+    p.z = MB.z;
+    if (MB.fall && p.onGround) { p.onGround = false; p.coyoteT = COYOTE_TIME; p.vy = 0; }
+  } else {
+    p.x += p.vx * dt;
+    p.z += p.vz * dt;
+  }
+  if (layout) {
+    resolveCollision(layout, p.x, p.z, PLAYER_RADIUS, COL);
     p.x = COL.x;
     p.z = COL.z;
+    if (p.sliding) {
+      // 내리막 쪽 소품에 막혀 제자리에 갇히면 소품 둘레를 따라 옆으로 비껴 미끄러진다
+      const sx = SL.x - SL.ox;
+      const sz = SL.z - SL.oz;
+      const sl = Math.sqrt(sx * sx + sz * sz);
+      const mx = p.x - SL.ox;
+      const mz = p.z - SL.oz;
+      if (sl > 1e-9 && mx * mx + mz * mz < sl * sl * SLIDE_STUCK_FRAC * SLIDE_STUCK_FRAC) {
+        resolveCollision(layout, p.x - (sz / sl) * sl, p.z + (sx / sl) * sl, PLAYER_RADIUS, COL);
+        p.x = COL.x;
+        p.z = COL.z;
+      }
+    }
   }
-  // 지면에 붙어 있으면 경사 제한 없이 지면 높이를 따른다
   const gy = groundAt(run, p.x, p.z);
   if (p.onGround) {
     p.y = gy;
@@ -208,6 +247,7 @@ export function stepPlayer(run, dt) {
     p.y = gy;
     p.vy = 0;
     p.onGround = true;
+    // 가파른 면에 내려앉으면 다음 프레임부터 미끄러진다
   }
 
   // 재생, 화상

@@ -7,6 +7,7 @@ import { createRng } from './rng.js';
 import { createPool, releaseAll } from './pool.js';
 
 const INTERACTABLE_COUNT = 19;
+const NAV_CELLS = 64 * 64;
 const SCRATCH_SIZE = 48;
 
 export function createInputState() {
@@ -48,6 +49,7 @@ export function createPlayer() {
     slowT: 0, slowPct: 0, burnT: 0, burnDps: 0, burnTickT: 0, regenAcc: 0,
     railStacks: 0, railShotCrit: false, hungerStacks: 0, hungerT: 0, stormHits: 0, ashBuffT: 0, thornsT: 0,
     fireShotCount: 0, hurtFlashT: 0,
+    coyoteT: 0, sliding: false,
   };
 }
 
@@ -72,6 +74,7 @@ export function createEnemy(index) {
     pattern: 0, patternT: 0, patternStep: 0, phase2: false, summoned: false, fixedC: 1, enhanced: false,
     beams: [createBeam(), createBeam()],
     orbAngle: 0,
+    stuckT: 0, stuckX: 0, stuckZ: 0, stuckN: 0, fallV: 0, losT: 0,
   };
 }
 
@@ -119,6 +122,14 @@ function createEnemyArray(n) {
   return arr;
 }
 
+// 흐름장 한 벌의 모양(nav.js의 createFlow와 같다). state는 nav 아래 층이라 직접 만든다.
+export function createFlowState() {
+  return {
+    dist: new Uint16Array(NAV_CELLS), queue: new Uint16Array(NAV_CELLS), inq: new Uint8Array(NAV_CELLS),
+    cell: -1, t: 0, edges: null,
+  };
+}
+
 export function createRunState({ tier, seed, input, mode }) {
   const enemies = createEnemyArray(ENEMY_CAP);
   const run = {
@@ -142,8 +153,9 @@ export function createRunState({ tier, seed, input, mode }) {
     equipped: { weapon: null, head: null, body: null, legs: null, core: null, module: null },
     stageKills: 0, totalKills: 0,
     player: createPlayer(),
+    nav: createFlowState(),
     camera: {
-      yaw: 0, pitch: 0.2, halfFovH: 0.8,
+      yaw: 0, pitch: 0.2, halfFovH: 0.8, reach: 1,
       pose: { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 },
     },
     enemies, aliveCount: 0,

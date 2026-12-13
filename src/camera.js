@@ -7,6 +7,10 @@ const LOOK_RAD_PER_PX = 0.005;
 const TARGET_HEIGHT = 1.6;
 const CAMERA_LIFT = 2.4;
 const GROUND_MARGIN = 0.5;
+const PROBES = 4;                 // 플레이어에서 카메라까지 선분을 훑는 표본 수(지형 설계 6.6)
+const PROBE_MARGIN = 0.3;
+const REACH_MIN = 0.3;            // 카메라 거리를 줄이는 하한(원래 거리 대비)
+const RESTORE_SPEED = 12;         // 줄인 거리를 되돌리는 속도(m/s)
 const PITCH_MIN = CAMERA_PITCH_MIN_DEG * DEG;
 const PITCH_MAX = CAMERA_PITCH_MAX_DEG * DEG;
 
@@ -21,7 +25,8 @@ export function applyLook(cam, input) {
   // @endhot
 }
 
-export function cameraPose(cam, layout, px, py, pz, out) {
+// dt는 줄인 거리를 되돌리는 데 쓴다. 주지 않으면 한 번에 되돌린다.
+export function cameraPose(cam, layout, px, py, pz, out, dt) {
   // @hot
   const sy = Math.sin(cam.yaw);
   const cy = Math.cos(cam.yaw);
@@ -30,10 +35,25 @@ export function cameraPose(cam, layout, px, py, pz, out) {
   const tx = px;
   const ty = py + TARGET_HEIGHT;
   const tz = pz;
-  const back = CAMERA_DIST * cp;
+  // 지면에 묻히는 첫 표본 앞까지 거리를 줄인다. 줄인 비율은 초당 RESTORE_SPEED m로 되돌린다.
+  const fullBack = CAMERA_DIST * cp;
+  const fullUp = CAMERA_DIST * sp + CAMERA_LIFT;
+  let limit = 1;
+  for (let i = PROBES; i >= 1; i--) {
+    const f = i / PROBES;
+    const gx = tx + sy * fullBack * f;
+    const gz = tz + cy * fullBack * f;
+    if (ty + fullUp * f < heightAt(layout, gx, gz) + PROBE_MARGIN) limit = (i - 1) / PROBES;
+  }
+  if (limit < REACH_MIN) limit = REACH_MIN;
+  let reach = cam.reach > 0 ? cam.reach : 1;
+  if (limit < reach) reach = limit;
+  else reach = dt === undefined ? limit : Math.min(limit, reach + (RESTORE_SPEED * dt) / CAMERA_DIST);
+  cam.reach = reach;
+  const back = fullBack * reach;
   const x = tx + sy * back;
   const z = tz + cy * back;
-  let y = ty + CAMERA_DIST * sp + CAMERA_LIFT;
+  let y = ty + fullUp * reach;
   const minY = heightAt(layout, x, z) + GROUND_MARGIN;
   if (y < minY) y = minY;
   let dx = tx - x;

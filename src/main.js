@@ -503,7 +503,7 @@ function runFrame(dt) {
   if (lootDirty && performance.now() - lootSavedAt >= LOOT_SAVE_MS) persistLoot();
 
   const p = run.player;
-  cameraPose(run.camera, run.layout, p.x, p.y, p.z, run.camera.pose);
+  cameraPose(run.camera, run.layout, p.x, p.y, p.z, run.camera.pose, dt);
   engine.applyCameraPose(run.camera.pose);
   view.sync(run, dt);
   view.consumeFx(run);

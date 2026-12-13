@@ -10,6 +10,7 @@ import { stepEnemies, stepEnemyShots } from './enemies.js';
 import { stepSpawner } from './spawner.js';
 import { stepBoss } from './bosses.js';
 import { startStage, stepStage } from './stage.js';
+import { updateFlow } from './nav.js';
 
 // 원정 생성. 방식 객체를 받아 beginRun, 효과 처리기 구성, 깊이 1 시작까지 한다.
 export function newRun(save, modeId, tier, seed, input) {
@@ -51,6 +52,7 @@ export function stepSim(run, dt) {
   run.threat = threatValue(run.threatTime, run.depth);
 
   stepPlayer(run, dt);
+  if (run.layout !== null) updateFlow(run.layout, run.nav, run.player.x, run.player.z, dt);
   stepPlayerShots(run, dt);
   stepSpawner(run, dt);
   stepEnemies(run, dt);
