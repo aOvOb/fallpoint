@@ -13,7 +13,7 @@ const MK_HH = 12;               // 방향 표시 높이의 절반(px)
 const MK_BASE_W = 44;           // 표시 너비 어림: 안쪽 여백, 테두리, 아이콘, 간격
 const MK_CHAR_W = 8;            // 글자 하나당 너비 어림(한글 12px 글꼴 기준)
 const OB_BUTTONS = Object.freeze(['skillA', 'skillB', 'dash', 'jump', 'interact']);
-const OB_CAP = 8;
+const OB_CAP = 10;              // 단추 5 + 안내 글 3 + 여유
 const OB_PAD = 2;               // 단추 둘레 여백(px)
 const DMG_LIFE = 800;           // 피해 숫자 수명(ms)
 const DMG_RISE = 46;            // 피해 숫자가 떠오르는 높이(px)
@@ -184,6 +184,7 @@ export function createHud(root, inputCtl, engine) {
   const toastBox = el('div', 'fp-hud-banner fp-hud-toast', '');
   const lvupBox = el('div', 'fp-hud-banner fp-hud-lvup', '');
   const tagBox = el('div', 'fp-hud-tags');
+  const banners = [hintBox, toastBox, lvupBox];
 
   wrap.appendChild(probe);
   wrap.appendChild(vig);
@@ -440,6 +441,7 @@ export function createHud(root, inputCtl, engine) {
   function writeBanner(node, text) {
     node.textContent = text;
     node.hidden = false;
+    obDirty = true;
   }
 
   // 월드 좌표를 방향 표시 좌표로. 화면 안이면 그 자리, 밖이면 안전 영역 가장자리로 민다.
@@ -486,6 +488,18 @@ export function createHud(root, inputCtl, engine) {
     for (let i = 0; i < OB_BUTTONS.length && obN < OB_CAP; i++) {
       const b = inputCtl.buttons[OB_BUTTONS[i]];
       if (!b || b.hidden) continue;
+      const r = b.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      obX[obN] = (r.left + r.right) * 0.5;
+      obY[obN] = (r.top + r.bottom) * 0.5;
+      obHW[obN] = r.width * 0.5 + OB_PAD;
+      obHH[obN] = r.height * 0.5 + OB_PAD;
+      obN++;
+    }
+    // 보이는 안내 글(조작 안내, 토스트, 레벨업)도 방향 표시가 가리지 못하게 장애물로 넣는다.
+    for (let i = 0; i < banners.length && obN < OB_CAP; i++) {
+      const b = banners[i];
+      if (b.hidden) continue;
       const r = b.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) continue;
       obX[obN] = (r.left + r.right) * 0.5;
@@ -776,9 +790,9 @@ export function createHud(root, inputCtl, engine) {
     updateDamageNumbers(now);
 
     // 시간이 지나면 사라지는 글
-    if (hintEnd !== 0 && now >= hintEnd) { hintEnd = 0; hintBox.hidden = true; }
-    if (toastEnd !== 0 && now >= toastEnd) { toastEnd = 0; toastBox.hidden = true; }
-    if (lvupEnd !== 0 && now >= lvupEnd) { lvupEnd = 0; lvupBox.hidden = true; }
+    if (hintEnd !== 0 && now >= hintEnd) { hintEnd = 0; hintBox.hidden = true; obDirty = true; }
+    if (toastEnd !== 0 && now >= toastEnd) { toastEnd = 0; toastBox.hidden = true; obDirty = true; }
+    if (lvupEnd !== 0 && now >= lvupEnd) { lvupEnd = 0; lvupBox.hidden = true; obDirty = true; }
     for (let i = 0; i < TAG_CAP; i++) {
       if (tagEnd[i] !== 0 && now >= tagEnd[i]) { tagEnd[i] = 0; tagEl[i].hidden = true; }
     }

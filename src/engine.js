@@ -12,7 +12,8 @@ export function createEngine(canvas) {
   const tmp = new THREE.Vector3();
   const upVec = new THREE.Vector3();
   let cssW = 1;
-  let cssH = 1;
+  let cssH = 0;
+  let curDpr = 0;
   let running = false;
   let rafId = 0;
   let lastT = -1;
@@ -44,9 +45,17 @@ export function createEngine(canvas) {
       if (rafId) cancelAnimationFrame(rafId);
       rafId = 0;
     },
+    // 캔버스 부모(#app)의 실제 크기를 기준으로 한다. 크기가 그대로면 아무것도 하지 않는다.
     resize() {
-      cssW = Math.max(1, window.innerWidth);
-      cssH = Math.max(1, window.innerHeight);
+      const host = canvas.parentElement;
+      const rect = host ? host.getBoundingClientRect() : null;
+      const w = Math.max(1, Math.round(rect && rect.width > 0 ? rect.width : window.innerWidth));
+      const h = Math.max(1, Math.round(rect && rect.height > 0 ? rect.height : window.innerHeight));
+      const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+      if (w === cssW && h === cssH && dpr === curDpr) return;
+      cssW = w;
+      cssH = h;
+      curDpr = dpr;
       const portrait = cssH >= cssW;
       engine.orientation = portrait ? 'portrait' : 'landscape';
       const fov = portrait ? FOV_PORTRAIT : FOV_LANDSCAPE;
@@ -55,7 +64,7 @@ export function createEngine(canvas) {
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
       engine.halfFovH = Math.atan(Math.tan(fov * Math.PI / 360) * aspect);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+      renderer.setPixelRatio(dpr);
       renderer.setSize(cssW, cssH, false);
       dirty = true;
       for (let i = 0; i < resizeFns.length; i++) resizeFns[i]();
@@ -110,6 +119,10 @@ export function createEngine(canvas) {
   });
   window.addEventListener('resize', engine.resize);
   window.addEventListener('orientationchange', engine.resize);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', engine.resize);
+  if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+    new ResizeObserver(() => engine.resize()).observe(canvas.parentElement);
+  }
   engine.resize();
   return engine;
 }

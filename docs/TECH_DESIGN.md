@@ -340,7 +340,8 @@ Save = {
   selectedMode: 'normal',           // 출격 탭 전환 상태. 기획 10.4 기본값 "원정"
   equipped: { weapon, head, body, legs, core, module },   // 장비 id 또는 null
   stash: Item[], overflow: Item[], pity,
-  settings: { autoSalvage: 'off'|'common'|'uncommon', lookSensitivity, sfxVolume },
+  settings: { autoSalvage: 'off'|'common'|'uncommon', lookSensitivity, sfxVolume,
+              portraitPlay: false /* 세로 화면에서도 플레이 */ },
   stats: { runs, clears, deaths, bestTier, infiniteRuns },
   infinite: { '1': InfRecord, ... },   // 없는 등급은 키 없음. 읽을 때 getInfRecord로 기본값
   pendingRun: null | { mode, tier, depth, timeSec, securedItems: Item[], gold },
