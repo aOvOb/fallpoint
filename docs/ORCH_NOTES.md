@@ -16,3 +16,5 @@
 - view.js 규약(T25 bosses에 전달): 보스 `beams[i].angle`은 xz 평면에서 `Math.atan2(dz, dx)`, 방향 벡터 `(cos, sin)`. yaw는 0이면 -z를 본다. 보스 광선과 뜬눈 조준선은 view.js가 그린다(fx 이벤트 불필요).
 - combat 규약(T21 effects): `onCrit` 사건은 기본 공격 적중마다 발행되고 `ev.isCrit`로 구분한다. 처리기는 반드시 isCrit를 확인한다.
 - combat 규약(T26 stage, T28 main): 플레이어 체력이 0이 되어도 combat은 phase를 바꾸지 않는다. stage나 main이 `hp<=0`을 감지해 사망 처리한다.
+- 공방 재굴림: 굴린 뒤 고르기 전 후보가 탭 메모리에만 있어 새로고침하면 재료만 사라진다. 최종 리뷰 때 저장에 대기 후보를 둘지 결정.
+- smoke:sweep은 다른 coder가 돌리는 스모크 Chrome까지 끈다. 병렬 웨이브 중에는 각자 sweep 대신 자기 스모크 종료만 확인하게 하고, sweep은 관문에서만.
