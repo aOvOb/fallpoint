@@ -65,7 +65,7 @@ test('절벽 뒤: 카메라가 벽에 묻히지 않게 거리가 줄고, 벽에�
   const L = cliffBehind();
   const cam = { yaw: 0, pitch: 0, reach: 1 };
   const p = cameraPose(cam, L, 0, 0, 0, newPose(), 1 / 60);
-  assert.ok(cam.reach < 1 && cam.reach >= 0.3 - 1e-9, `reach=${cam.reach}`);
+  assert.ok(cam.reach < 1 && cam.reach >= 0.1 - 1e-9, `reach=${cam.reach}`);
   assert.ok(p.z < 5, `z=${p.z}`);
   assert.ok(p.y >= 0.5 - 1e-9);
   // 벽에서 멀어지면 한 틱에 전부 되돌아오지 않고 서서히 늘어난다
@@ -74,4 +74,18 @@ test('절벽 뒤: 카메라가 벽에 묻히지 않게 거리가 줄고, 벽에�
   assert.ok(cam.reach > r0 && cam.reach < 1, `reach=${cam.reach}`);
   for (let i = 0; i < 120; i++) cameraPose(cam, L, 0, 0, -30, newPose(), 1 / 60);
   near(cam.reach, 1);
+});
+
+test('절벽이 가까우면 첫 묻힌 표본 바로 앞까지만 줄고 0.3 아래로도 내려간다', () => {
+  // 플레이어 뒤 2 m 지점부터 8 m 절벽. 카메라는 벽 앞에 서야 한다.
+  const n = 128;
+  const heights = new Float32Array((n + 1) * (n + 1));
+  for (let iz = 0; iz <= n; iz++) {
+    for (let ix = 0; ix <= n; ix++) heights[iz * (n + 1) + ix] = -80 + iz * 1.25 >= 2 ? 8 : 0;
+  }
+  const L = { res: n, cell: 1.25, heights };
+  const cam = { yaw: 0, pitch: 0, reach: 1 };
+  const p = cameraPose(cam, L, 0, 0, 0, newPose(), 1 / 60);
+  assert.ok(cam.reach < 0.3, `reach=${cam.reach}`);
+  assert.ok(p.z < 2, `z=${p.z}`);
 });

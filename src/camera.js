@@ -7,9 +7,9 @@ const LOOK_RAD_PER_PX = 0.005;
 const TARGET_HEIGHT = 1.6;
 const CAMERA_LIFT = 2.4;
 const GROUND_MARGIN = 0.5;
-const PROBES = 4;                 // 플레이어에서 카메라까지 선분을 훑는 표본 수(지형 설계 6.6)
+const PROBES = 8;                 // 플레이어에서 카메라까지 선분을 훑는 표본 수(지형 설계 6.6)
 const PROBE_MARGIN = 0.3;
-const REACH_MIN = 0.3;            // 카메라 거리를 줄이는 하한(원래 거리 대비)
+const REACH_MIN = 0.1;            // 카메라가 플레이어 머리 속으로 들어가지 않게 하는 안전 하한(원래 거리 대비)
 const RESTORE_SPEED = 12;         // 줄인 거리를 되돌리는 속도(m/s)
 const PITCH_MIN = CAMERA_PITCH_MIN_DEG * DEG;
 const PITCH_MAX = CAMERA_PITCH_MAX_DEG * DEG;
@@ -35,7 +35,7 @@ export function cameraPose(cam, layout, px, py, pz, out, dt) {
   const tx = px;
   const ty = py + TARGET_HEIGHT;
   const tz = pz;
-  // 지면에 묻히는 첫 표본 앞까지 거리를 줄인다. 줄인 비율은 초당 RESTORE_SPEED m로 되돌린다.
+  // 지면에 묻히는 첫 표본 바로 앞 표본까지 거리를 줄인다(표본 간격 1/PROBES). 줄인 비율은 초당 RESTORE_SPEED m로 되돌린다.
   const fullBack = CAMERA_DIST * cp;
   const fullUp = CAMERA_DIST * sp + CAMERA_LIFT;
   let limit = 1;
