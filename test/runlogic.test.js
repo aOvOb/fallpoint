@@ -1,0 +1,318 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRng } from '../src/rng.js';
+import { createInputState } from '../src/state.js';
+import { createDefaultSave } from '../src/save.js';
+import { BAG_SIZE, STASH_SIZE, LEVEL_CAP } from '../src/constants.js';
+import {
+  threatValue, threatLabel, targetEnemyCount, eliteChance, tierHpMult, tierDmgMult, tierQ,
+  enemyHpScale, enemyDmgScale, beginRun, refreshPlayerStats, addToBag, grantXp,
+  settleDepthComplete, settleRunEnd, recoverPendingRun,
+} from '../src/runlogic.js';
+
+const near = (a, b, e = 0.005) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
+
+// RunMode 모양의 가짜 객체. modes.js를 쓰지 않는다.
+function fakeMode(over) {
+  const calls = { depthComplete: 0 };
+  const mode = {
+    id: 'fakeA', name: '가짜 A', showDepth: false, hasClearReward: true, unlocksTier: true,
+    canEnter: () => true,
+    stageIndexFor: (d) => d - 1,
+    isFinalDepth: (d) => d >= 2,
+    depthQBonus: () => 0, eliteCap: () => 0.35,
+    spawnWeights: () => null, bossEnhanced: () => false, bossDrops: () => 2,
+    onDepthComplete(save, run) {
+      calls.depthComplete++;
+      return { recordUpdated: true, rewards: [] };
+    },
+    previewNext: () => null,
+    ...over,
+  };
+  mode.calls = calls;
+  return mode;
+}
+
+function item(id, rarity, ilvl, extra) {
+  return {
+    id, slot: 'head', weaponType: null, rarity, ilvl, affixes: [], uniqueId: null, setId: null,
+    enh: 0, rerollIndex: null, rerollCount: 0, locked: false, ...extra,
+  };
+}
+
+function newRun(mode, tier = 1, saveIn) {
+  const save = saveIn || createDefaultSave();
+  const run = beginRun(save, mode || fakeMode(), tier, 7, createInputState());
+  return { save, run };
+}
+
+test('위협도: 기획 13.3 표 값', () => {
+  near(threatValue(3.5 * 60, 1), 1.28);
+  near(threatValue(14 * 60, 3), 2.62);
+  near(threatValue(27 * 60, 6), 4.41);
+  assert.equal(threatValue(0, 1), 1);
+});
+
+test('위협도 단계 이름', () => {
+  assert.equal(threatLabel(1.0), '잔잔함');
+  assert.equal(threatLabel(1.5), '거셈');
+  assert.equal(threatLabel(2.2), '사나움');
+  assert.equal(threatLabel(9), '붕괴');
+});
+
+test('적 목표 수: C=1 T=1은 15, 충전 중은 1.5배와 상한 40', () => {
+  assert.equal(targetEnemyCount(1, 1, false), 15);
+  assert.equal(targetEnemyCount(1, 1, true), 22.5);
+  assert.equal(targetEnemyCount(6, 6, false), 40);
+  assert.equal(targetEnemyCount(3, 3, true), 40);
+});
+
+test('정예 확률: 0.02와 상한 인자', () => {
+  near(eliteChance(1, 1, 0.35), 0.02, 1e-9);
+  near(eliteChance(8, 6, 0.35), 0.35, 1e-9);
+  near(eliteChance(8, 6, 0.5), 0.47, 1e-9);
+  near(eliteChance(30, 6, 0.5), 0.5, 1e-9);
+});
+
+test('등급 배수와 최종 배율', () => {
+  near(tierHpMult(3), 3.24, 1e-9);
+  near(tierDmgMult(3), 2.25, 1e-9);
+  assert.equal(tierQ(1), 0);
+  assert.equal(tierQ(6), 2.5);
+  near(enemyHpScale(2, 2), 3.6, 1e-9);
+  near(enemyDmgScale(2, 3), 1.5 * 2, 1e-9);
+});
+
+test('beginRun: 시작 장비 복사, 레벨 1, 체력 가득', () => {
+  const { save, run } = newRun();
+  assert.equal(run.equipped.weapon, save.stash[0]);
+  assert.equal(run.equipped.legs, null);
+  assert.equal(run.player.level, 1);
+  near(run.player.stats.maxHp, 226, 1e-6);
+  assert.equal(run.player.hp, run.player.stats.maxHp);
+  assert.equal(run.autoSalvage, 'off');
+  assert.equal(run.mode.id, 'fakeA');
+});
+
+test('refreshPlayerStats: 체력 비율 유지', () => {
+  const { run } = newRun();
+  run.player.hp = run.player.stats.maxHp / 2;
+  run.player.level = 5;
+  refreshPlayerStats(run);
+  near(run.player.hp / run.player.stats.maxHp, 0.5, 1e-9);
+  assert.ok(run.player.stats.maxHp > 226);
+});
+
+test('grantXp: 레벨업과 회복, 레벨 상한', () => {
+  const { run } = newRun();
+  run.player.hp = 1;
+  assert.equal(grantXp(run, 59), 0);
+  assert.equal(grantXp(run, 1), 1);
+  assert.equal(run.player.level, 2);
+  assert.equal(run.player.xpNext, 110);
+  assert.ok(run.player.hp > 1);
+  assert.equal(run.fx.count, 1);
+  grantXp(run, 1e7);
+  assert.equal(run.player.level, LEVEL_CAP);
+  assert.equal(grantXp(run, 1000), 0);
+});
+
+test('가방: 30칸까지 쌓고 가득이면 가장 낮은 장비를 분해', () => {
+  const { run } = newRun();
+  for (let i = 0; i < BAG_SIZE; i++) {
+    const r = addToBag(run, item('a' + i, 2, 10 + i));
+    assert.equal(r.kept, true);
+  }
+  assert.equal(run.bagStage.length, BAG_SIZE);
+  // 새 장비가 더 높으면 가장 낮은 기존 장비(ilvl 10)가 분해된다
+  const r = addToBag(run, item('hi', 3, 5));
+  assert.equal(r.kept, true);
+  assert.equal(r.salvaged.id, 'a0');
+  assert.equal(run.bagStage.length, BAG_SIZE);
+  assert.ok(run.loot.scrap > 0);
+  // 새 장비가 가장 낮으면 새 장비가 분해된다
+  const r2 = addToBag(run, item('low', 0, 1));
+  assert.equal(r2.kept, false);
+  assert.equal(r2.salvaged.id, 'low');
+  assert.equal(run.bagStage.length, BAG_SIZE);
+});
+
+test('가방: 잠금 장비는 분해하지 않고 확보 가방도 합계에 센다', () => {
+  const { run } = newRun();
+  for (let i = 0; i < 10; i++) run.bagSecured.push(item('s' + i, 0, 1, { locked: true }));
+  for (let i = 0; i < 20; i++) run.bagStage.push(item('t' + i, 2, 5));
+  const r = addToBag(run, item('n', 3, 5));
+  assert.equal(r.kept, true);
+  assert.equal(r.salvaged.rarity, 2);
+  assert.equal(run.bagSecured.length, 10);
+});
+
+test('자동 분해: 일반만, 고급 이하', () => {
+  const { run } = newRun();
+  run.autoSalvage = 'common';
+  assert.equal(addToBag(run, item('c', 0, 5)).kept, false);
+  assert.equal(addToBag(run, item('u', 1, 5)).kept, true);
+  run.autoSalvage = 'uncommon';
+  assert.equal(addToBag(run, item('u2', 1, 5)).kept, false);
+  assert.equal(addToBag(run, item('r', 2, 5)).kept, true);
+  assert.equal(run.loot.scrap, 1 + 3);
+});
+
+test('settleDepthComplete: 골드, 자원 이동, 확보, pendingRun, 보고', () => {
+  const mode = fakeMode();
+  const { save, run } = newRun(mode, 2);
+  run.loot.gold = 50; run.loot.scrap = 7; run.loot.glow = 1;
+  run.bagStage.push(item('x', 2, 8));
+  run.flux = 120; run.runTime = 99; run.depth = 1;
+  const rep = settleDepthComplete(save, run, createRng(1));
+  assert.equal(save.gold, 300 + 50);
+  assert.equal(save.materials.scrap, 7);
+  assert.equal(save.materials.glow, 1);
+  assert.equal(run.loot.gold, 0);
+  assert.equal(run.bagStage.length, 0);
+  assert.equal(run.bagSecured.length, 1);
+  assert.equal(mode.calls.depthComplete, 1);
+  assert.equal(run.lastReport, rep);
+  assert.deepEqual(
+    { mode: save.pendingRun.mode, tier: save.pendingRun.tier, depth: save.pendingRun.depth, timeSec: save.pendingRun.timeSec, gold: save.pendingRun.gold },
+    { mode: 'fakeA', tier: 2, depth: 1, timeSec: 99, gold: 120 },
+  );
+  assert.equal(save.pendingRun.securedItems[0].id, 'x');
+});
+
+test('정산 완주: 가방 전부, 섬광 1:1, 보상, 해금, clearedTier, 안내', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  const base = save.stash.length;
+  run.depth = 2;
+  run.bagSecured.push(item('a', 2, 3));
+  run.bagStage.push(item('b', 2, 3));
+  run.flux = 80;
+  run.loot.gold = 10;
+  save.pendingRun = { mode: 'fakeA', tier: 1, depth: 1, timeSec: 1, securedItems: [], gold: 0 };
+  const s = settleRunEnd(save, run, 'clear', createRng(3));
+  assert.equal(s.how, 'clear');
+  assert.equal(s.items.length, 2);
+  assert.equal(s.fluxConverted, 80);
+  assert.equal(s.gold, 10 + 80 + 500);
+  assert.equal(save.gold, 590);
+  assert.ok(s.rewardItem);
+  assert.equal(save.stash.length, base + 3);
+  assert.equal(save.unlockedTier, 2);
+  assert.equal(s.unlockedTier, 2);
+  assert.equal(save.clearedTier, 1);
+  assert.equal(save.stats.clears, 1);
+  assert.equal(s.infiniteHint, true);
+  assert.equal(save.hints.infiniteUnlocked, true);
+  assert.equal(save.pendingRun, null);
+  assert.equal(s.depth, 2);
+  // 두 번째 완주에서는 안내가 없다
+  const again = newRun(fakeMode(), 1, save);
+  again.run.depth = 2;
+  assert.equal(settleRunEnd(save, again.run, 'clear', createRng(4)).infiniteHint, false);
+});
+
+test('정산 완주 아님: 마지막 깊이가 아니면 귀환으로 처리', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  run.depth = 1;
+  const s = settleRunEnd(save, run, 'clear', createRng(3));
+  assert.equal(s.how, 'return');
+  assert.equal(save.unlockedTier, 1);
+  assert.equal(s.rewardItem, null);
+});
+
+test('정산 귀환: 장비와 섬광, 해금 없음', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  run.depth = 1;
+  run.bagSecured.push(item('a', 2, 3));
+  run.flux = 40;
+  const g = save.gold;
+  const s = settleRunEnd(save, run, 'return', createRng(3));
+  assert.equal(s.items.length, 1);
+  assert.equal(save.gold, g + 40);
+  assert.equal(save.unlockedTier, 1);
+  assert.equal(save.stats.clears, 0);
+});
+
+test('정산 사망: 현재 깊이 장비와 섬광 소실, 자원은 남음', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  run.depth = 2;
+  run.bagSecured.push(item('a', 2, 3));
+  run.bagStage.push(item('b', 2, 3));
+  run.flux = 500;
+  run.loot.scrap = 9;
+  const g = save.gold;
+  const s = settleRunEnd(save, run, 'death', createRng(3));
+  assert.deepEqual(s.items.map((i) => i.id), ['a']);
+  assert.deepEqual(s.lostItems.map((i) => i.id), ['b']);
+  assert.equal(save.gold, g);
+  assert.equal(save.materials.scrap, 9);
+  assert.equal(save.stats.deaths, 1);
+  assert.equal(s.depth, 1);
+  assert.ok(!save.stash.some((i) => i.id === 'b'));
+});
+
+test('정산 포기: 섬광은 pendingRun.gold만 환전', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  run.depth = 2;
+  run.flux = 500;
+  save.pendingRun = { mode: 'fakeA', tier: 1, depth: 1, timeSec: 5, securedItems: [], gold: 60 };
+  const g = save.gold;
+  const s = settleRunEnd(save, run, 'abandon', createRng(3));
+  assert.equal(s.fluxConverted, 60);
+  assert.equal(save.gold, g + 60);
+  assert.equal(save.stats.deaths, 0);
+});
+
+test('방식 플래그: 보상과 해금이 꺼진 방식은 해금과 pity를 바꾸지 않음', () => {
+  const mode = fakeMode({ id: 'fakeB', hasClearReward: false, unlocksTier: false, isFinalDepth: () => false });
+  const { save, run } = newRun(mode, 1);
+  run.depth = 5;
+  save.pity = 2;
+  run.flux = 30;
+  const g = save.gold;
+  const s = settleRunEnd(save, run, 'clear', createRng(3));
+  assert.equal(s.how, 'return');
+  assert.equal(save.pity, 2);
+  assert.equal(save.unlockedTier, 1);
+  assert.equal(save.clearedTier, 0);
+  assert.equal(save.gold, g + 30);
+  // 보상 있고 해금 없는 방식의 완주도 해금을 바꾸지 않음
+  const m2 = fakeMode({ unlocksTier: false });
+  const r2 = newRun(m2, 1);
+  r2.run.depth = 2;
+  settleRunEnd(r2.save, r2.run, 'clear', createRng(3));
+  assert.equal(r2.save.unlockedTier, 1);
+});
+
+test('보관함이 가득이면 임시 수령함으로', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  while (save.stash.length < STASH_SIZE - 1) save.stash.push(item('f' + save.stash.length, 0, 1));
+  run.depth = 1;
+  run.bagSecured.push(item('a', 2, 3), item('b', 2, 3), item('c', 2, 3));
+  const s = settleRunEnd(save, run, 'return', createRng(3));
+  assert.equal(save.stash.length, STASH_SIZE);
+  assert.equal(save.overflow.length, 2);
+  assert.equal(s.toOverflow, 2);
+});
+
+test('recoverPendingRun: 없으면 null, 있으면 귀환 처리하고 기록은 건드리지 않음', () => {
+  const save = createDefaultSave();
+  assert.equal(recoverPendingRun(save), null);
+  save.infinite['1'] = { bestDepth: 4, bestTimeSec: 100, bestKills: 50, claimed: [4] };
+  const before = JSON.stringify(save.infinite);
+  save.pendingRun = {
+    mode: 'fakeA', tier: 1, depth: 4, timeSec: 100, gold: 70,
+    securedItems: [item('r1', 3, 5)],
+  };
+  const g = save.gold;
+  const s = recoverPendingRun(save);
+  assert.equal(s.how, 'return');
+  assert.equal(s.modeId, 'fakeA');
+  assert.equal(s.depth, 4);
+  assert.equal(save.gold, g + 70);
+  assert.ok(save.stash.some((i) => i.id === 'r1'));
+  assert.equal(save.pendingRun, null);
+  assert.equal(JSON.stringify(save.infinite), before);
+  assert.equal(s.recordUpdated, false);
+  assert.equal(recoverPendingRun(save), null);
+});

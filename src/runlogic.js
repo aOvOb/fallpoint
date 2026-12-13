@@ -1,0 +1,299 @@
+// 위협도, 적 수와 정예 식, 원정 시작, 가방, 경험치, 정산. 순수 모듈. 설계 4.10, 기획 2.3, 6, 9.5, 13.3, 13.5.
+// modes.js를 import하지 않는다. 원정 방식은 run.mode(RunMode 객체)로만 접근한다.
+import {
+  THREAT_PER_MIN, THREAT_PER_STAGE, THREAT_DMG_FACTOR, TIER_HP_BASE, TIER_DMG_BASE, TIER_Q_STEP, TIER_MAX,
+  ENEMY_CAP, ENEMY_BASE_COUNT, ENEMY_PER_THREAT, ENEMY_PER_TIER, BEACON_SPAWN_MULT,
+  ELITE_PER_TIER, ELITE_PER_THREAT, BAG_SIZE, STASH_SIZE, LEVEL_CAP, LEVEL_UP_HEAL,
+  STAGE_CLEAR_GOLD, RUN_CLEAR_GOLD, FX,
+} from './constants.js';
+import { SLOTS, THREAT_LABELS, RARITY_RANK } from './data.js';
+import { createRunState, pushFx } from './state.js';
+import { computeStats, xpToNext, skillCooldown } from './stats.js';
+import { salvageYield, rollClearReward } from './items.js';
+
+// 기획 6.1, 13.3. 상한 없음
+export function threatValue(threatTimeSec, depth) {
+  return 1 + THREAT_PER_MIN * (threatTimeSec / 60) + THREAT_PER_STAGE * (depth - 1);
+}
+
+export function threatLabel(C) {
+  let name = THREAT_LABELS[0].name;
+  for (let i = 0; i < THREAT_LABELS.length; i++) {
+    if (C >= THREAT_LABELS[i].min) name = THREAT_LABELS[i].name;
+  }
+  return name;
+}
+
+// 동시에 살아 있을 적 목표 수. 반올림하지 않는다(비교에만 쓴다)
+export function targetEnemyCount(C, tier, charging) {
+  let n = Math.min(ENEMY_CAP, ENEMY_BASE_COUNT + ENEMY_PER_THREAT * C + ENEMY_PER_TIER * tier);
+  if (charging) n = Math.min(ENEMY_CAP, n * BEACON_SPAWN_MULT);
+  return n;
+}
+
+// cap은 run.eliteCap
+export function eliteChance(C, tier, cap) {
+  const p = ELITE_PER_TIER * tier + ELITE_PER_THREAT * (C - 1);
+  return Math.max(0, Math.min(cap, p));
+}
+
+export function tierHpMult(T) {
+  return Math.pow(TIER_HP_BASE, T - 1);
+}
+
+export function tierDmgMult(T) {
+  return Math.pow(TIER_DMG_BASE, T - 1);
+}
+
+export function tierQ(T) {
+  return TIER_Q_STEP * (T - 1);
+}
+
+export function enemyHpScale(tier, C) {
+  return tierHpMult(tier) * C;
+}
+
+export function enemyDmgScale(tier, C) {
+  return tierDmgMult(tier) * (1 + THREAT_DMG_FACTOR * (C - 1));
+}
+
+// 능력치를 다시 계산하고 쿨다운 상한과 파쇄탄 충전 상한을 갱신한다. 체력은 비율을 유지한다.
+export function refreshPlayerStats(run) {
+  const p = run.player;
+  const oldMax = p.stats.maxHp;
+  const ratio = oldMax > 0 ? p.hp / oldMax : 1;
+  const s = computeStats(run.equipped, p.level, p.stats);
+  p.cdMax.shatter = skillCooldown(s, 'shatter');
+  p.cdMax.orbital = skillCooldown(s, 'orbital');
+  p.cdMax.dash = skillCooldown(s, 'dash');
+  p.shatterMax = s.uniques.L7 ? 2 : 1;
+  if (p.shatterCharges > p.shatterMax) p.shatterCharges = p.shatterMax;
+  p.hp = Math.min(s.maxHp, ratio * s.maxHp);
+}
+
+// mode는 RunMode 객체. save.equipped의 id를 save.stash에서 찾아 Item 참조로 복사한다.
+export function beginRun(save, mode, tier, seed, input) {
+  const run = createRunState({ tier, seed, input, mode });
+  for (let i = 0; i < SLOTS.length; i++) {
+    const id = save.equipped[SLOTS[i]];
+    let found = null;
+    if (id) {
+      for (let k = 0; k < save.stash.length; k++) {
+        if (save.stash[k].id === id) { found = save.stash[k]; break; }
+      }
+    }
+    run.equipped[SLOTS[i]] = found;
+  }
+  run.autoSalvage = save.settings.autoSalvage;
+  const p = run.player;
+  p.level = 1;
+  p.xp = 0;
+  p.xpNext = xpToNext(1);
+  p.hp = 0;
+  refreshPlayerStats(run);
+  p.hp = p.stats.maxHp;
+  p.shatterCharges = p.shatterMax;
+  return run;
+}
+
+function autoSalvageMax(setting) {
+  if (setting === 'common') return 0;
+  if (setting === 'uncommon') return 1;
+  return -1;
+}
+
+function addMaterials(run, item) {
+  const y = salvageYield(item);
+  const loot = run.loot;
+  loot.scrap += y.scrap;
+  loot.dust += y.dust;
+  loot.shard += y.shard;
+  loot.glow += y.glow;
+}
+
+// 낮은 쪽이면 참. 희귀도가 낮은 것, 같으면 ilvl이 낮은 것
+function lowerThan(a, b) {
+  const ra = RARITY_RANK[a.rarity];
+  const rb = RARITY_RANK[b.rarity];
+  if (ra !== rb) return ra < rb;
+  return a.ilvl < b.ilvl;
+}
+
+// 가방에 장비를 넣는다. 반환 kept는 새 장비가 가방에 남았는지, salvaged는 자동 분해된 장비(없으면 null).
+// 가방이 가득이면 잠금 없는 장비 중 가장 낮은 것 하나를 분해한다. 같은 가치면 새 장비를 분해한다.
+export function addToBag(run, item) {
+  const result = { kept: true, salvaged: null };
+  if (!item.locked && RARITY_RANK[item.rarity] <= autoSalvageMax(run.autoSalvage)) {
+    addMaterials(run, item);
+    result.kept = false;
+    result.salvaged = item;
+    return result;
+  }
+  const bagStage = run.bagStage;
+  const bagSecured = run.bagSecured;
+  if (bagStage.length + bagSecured.length >= BAG_SIZE) {
+    let worst = item.locked ? null : item;
+    let from = null;
+    let idx = -1;
+    for (let i = 0; i < bagSecured.length; i++) {
+      const it = bagSecured[i];
+      if (it.locked) continue;
+      if (worst === null || lowerThan(it, worst)) { worst = it; from = bagSecured; idx = i; }
+    }
+    for (let i = 0; i < bagStage.length; i++) {
+      const it = bagStage[i];
+      if (it.locked) continue;
+      if (worst === null || lowerThan(it, worst)) { worst = it; from = bagStage; idx = i; }
+    }
+    if (worst === null) {
+      // 전부 잠겨 있으면 새 장비를 분해한다
+      worst = item;
+    }
+    addMaterials(run, worst);
+    result.salvaged = worst;
+    if (worst === item) {
+      result.kept = false;
+      return result;
+    }
+    from.splice(idx, 1);
+  }
+  bagStage.push(item);
+  return result;
+}
+
+// 경험치를 더하고 오른 레벨 수를 반환한다. 레벨 상한에서는 경험치를 쌓지 않는다.
+export function grantXp(run, amount) {
+  const p = run.player;
+  if (p.level >= LEVEL_CAP || !(amount > 0)) return 0;
+  p.xp += amount;
+  let gained = 0;
+  while (p.level < LEVEL_CAP && p.xp >= p.xpNext) {
+    p.xp -= p.xpNext;
+    p.level++;
+    p.xpNext = xpToNext(p.level);
+    gained++;
+  }
+  if (p.level >= LEVEL_CAP) p.xp = 0;
+  if (gained > 0) {
+    refreshPlayerStats(run);
+    p.hp = Math.min(p.stats.maxHp, p.hp + LEVEL_UP_HEAL * p.stats.maxHp * gained);
+    pushFx(run, FX.LEVEL_UP, p.x, p.y, p.z, p.level, gained, 0, null);
+  }
+  return gained;
+}
+
+function moveLoot(save, run) {
+  const loot = run.loot;
+  const m = save.materials;
+  const gold = loot.gold;
+  save.gold += gold;
+  m.scrap += loot.scrap;
+  m.dust += loot.dust;
+  m.shard += loot.shard;
+  m.glow += loot.glow;
+  loot.gold = 0; loot.scrap = 0; loot.dust = 0; loot.shard = 0; loot.glow = 0;
+  return gold;
+}
+
+// 보관함 빈칸까지 stash, 나머지는 overflow. overflow로 간 개수를 반환한다.
+function placeItems(save, items) {
+  let over = 0;
+  for (let i = 0; i < items.length; i++) {
+    if (save.stash.length < STASH_SIZE) save.stash.push(items[i]);
+    else { save.overflow.push(items[i]); over++; }
+  }
+  return over;
+}
+
+// 깊이 완료 정산. 골드와 확보 상태를 저장에 반영하고 방식 객체의 기록 갱신을 부른다.
+export function settleDepthComplete(save, run, rng) {
+  save.gold += STAGE_CLEAR_GOLD * run.tier;
+  moveLoot(save, run);
+  for (let i = 0; i < run.bagStage.length; i++) run.bagSecured.push(run.bagStage[i]);
+  run.bagStage.length = 0;
+  const report = run.mode.onDepthComplete(save, run, rng);
+  save.pendingRun = {
+    mode: run.mode.id, tier: run.tier, depth: run.depth, timeSec: run.runTime,
+    securedItems: run.bagSecured.slice(), gold: run.flux,
+  };
+  run.lastReport = report;
+  return report;
+}
+
+// how: 'clear' | 'return' | 'abandon' | 'death'
+// summary.depth는 완료한 깊이다. clear와 return은 결과 화면에서 부르므로 run.depth, abandon과 death는 run.depth - 1.
+// summary.gold는 이 호출이 저장에 더한 골드(자원 골드, 섬광 환전, 완주 골드)다. 깊이 완료 골드는 포함하지 않는다.
+// summary.unlockedTier는 이번에 새로 열린 등급, 없으면 null. summary.infiniteHint는 심층 낙하 안내를 띄울지 여부.
+export function settleRunEnd(save, run, how, rng) {
+  const mode = run.mode;
+  const tier = run.tier;
+  let kind = how;
+  if (kind === 'clear' && !mode.isFinalDepth(run.depth)) kind = 'return';
+  const ended = kind === 'clear' || kind === 'return';
+
+  let gold = moveLoot(save, run);
+  let fluxConverted = 0;
+  if (ended) fluxConverted = run.flux;
+  else if (kind === 'abandon') fluxConverted = save.pendingRun ? save.pendingRun.gold : 0;
+  save.gold += fluxConverted;
+  gold += fluxConverted;
+
+  let items = run.bagSecured.slice();
+  let lostItems = [];
+  if (kind === 'clear') items = items.concat(run.bagStage);
+  else if (!ended) lostItems = run.bagStage.slice();
+  let toOverflow = placeItems(save, items);
+
+  let rewardItem = null;
+  let unlockedTier = null;
+  let infiniteHint = false;
+  if (kind === 'clear') {
+    if (mode.hasClearReward) {
+      save.gold += RUN_CLEAR_GOLD * tier;
+      gold += RUN_CLEAR_GOLD * tier;
+      const r = rollClearReward(rng, tier, run.player.stats.findPct, save.pity);
+      save.pity = r.pity;
+      rewardItem = r.item;
+      toOverflow += placeItems(save, [r.item]);
+    }
+    if (mode.unlocksTier) {
+      const next = Math.max(save.unlockedTier, Math.min(TIER_MAX, tier + 1));
+      if (next > save.unlockedTier) unlockedTier = next;
+      save.unlockedTier = next;
+      save.clearedTier = Math.max(save.clearedTier, tier);
+      save.stats.clears++;
+      if (tier === 1 && !save.hints.infiniteUnlocked) {
+        infiniteHint = true;
+        save.hints.infiniteUnlocked = true;
+      }
+    }
+  } else if (kind === 'death') {
+    save.stats.deaths++;
+  }
+
+  save.pendingRun = null;
+  return {
+    how: kind, modeId: mode.id, tier,
+    depth: ended ? run.depth : run.depth - 1,
+    timeSec: run.runTime, kills: run.totalKills,
+    items, lostItems, gold, fluxConverted, rewardItem, unlockedTier,
+    recordUpdated: run.lastReport ? run.lastReport.recordUpdated : false,
+    toOverflow, infiniteHint,
+  };
+}
+
+// 부팅 때 pendingRun이 있으면 귀환으로 처리한다(abandon과 같은 환전). 기록은 다시 계산하지 않는다.
+export function recoverPendingRun(save) {
+  const p = save.pendingRun;
+  if (!p) return null;
+  const items = Array.isArray(p.securedItems) ? p.securedItems.slice() : [];
+  const flux = typeof p.gold === 'number' ? p.gold : 0;
+  save.gold += flux;
+  const toOverflow = placeItems(save, items);
+  save.pendingRun = null;
+  return {
+    how: 'return', modeId: p.mode, tier: p.tier, depth: p.depth, timeSec: p.timeSec, kills: 0,
+    items, lostItems: [], gold: flux, fluxConverted: flux, rewardItem: null, unlockedTier: null,
+    recordUpdated: false, toOverflow, infiniteHint: false,
+  };
+}
