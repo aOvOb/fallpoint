@@ -167,3 +167,28 @@ test('예외를 던지는 localStorage에서도 게임이 돈다', () => {
   assert.equal(loadSave(bad).status, 'new');
   assert.equal(writeSave(bad, createDefaultSave()), false);
 });
+
+test('pendingReroll: 기본 null, 올바르면 보존, 어긋나면 null', () => {
+  assert.equal(createDefaultSave().pendingReroll, null);
+  assert.equal(validateSave({}).pendingReroll, null);
+  const base = createDefaultSave();
+  const item = {
+    id: 'rr', slot: 'weapon', weaponType: 'rifle', rarity: 2, ilvl: 5,
+    affixes: [{ id: 'A1', value: 4 }, { id: 'A2', value: 5 }], rerollIndex: 0, rerollCount: 1,
+  };
+  base.stash.push(item);
+  const good = { id: 'rr', index: 0, options: [{ id: 'A3', value: 4 }, { id: 'A4', value: 2 }] };
+  const ok = validateSave(JSON.parse(JSON.stringify({ ...base, pendingReroll: good })));
+  assert.deepEqual(ok.pendingReroll, good);
+  const bad = (p) => validateSave(JSON.parse(JSON.stringify({ ...base, pendingReroll: p }))).pendingReroll;
+  assert.equal(bad({ ...good, id: 'none' }), null);
+  assert.equal(bad({ ...good, index: 1 }), null);
+  assert.equal(bad({ ...good, options: [{ id: 'A2', value: 5 }, good.options[1]] }), null);
+  assert.equal(bad({ ...good, options: [{ id: 'A3', value: 999 }, good.options[1]] }), null);
+  assert.equal(bad({ ...good, options: [{ id: 'D1', value: 4 }, good.options[1]] }), null);
+  assert.equal(bad({ ...good, options: [] }), null);
+  assert.equal(bad('x'), null);
+  const noFix = JSON.parse(JSON.stringify({ ...base, pendingReroll: good }));
+  noFix.stash[noFix.stash.length - 1].rerollIndex = null;
+  assert.equal(validateSave(noFix).pendingReroll, null);
+});

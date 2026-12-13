@@ -136,3 +136,49 @@ test('equipFromBag 뒤 보관함 수 불변', () => {
   assert.equal(save.stash.length, n + 1);
   assert.equal(save.equipped.legs, g.id);
 });
+
+function rolled(seed) {
+  const save = createDefaultSave();
+  const rng = createRng(seed);
+  const it = mk(rng, RARITY.RARE, 10);
+  save.stash.push(it);
+  save.gold = 100000;
+  addMaterials(save, { scrap: 0, dust: 100, shard: 0, glow: 0 });
+  const r = rerollRoll(save, it.id, 0, rng);
+  return { save, it, r, rng };
+}
+
+test('재굴림 대기 후보: 굴리면 저장되고 고르면 지워지며 대기 중에는 다시 굴릴 수 없다', () => {
+  const { save, it, r } = rolled(11);
+  assert.equal(save.pendingReroll.id, it.id);
+  assert.equal(save.pendingReroll.index, 0);
+  assert.deepEqual(save.pendingReroll.options, r.candidates.slice(1));
+  const gold = save.gold;
+  assert.equal(rerollCheck(save, it.id, 0).ok, false);
+  assert.equal(rerollRoll(save, it.id, 0, createRng(1)).ok, false);
+  assert.equal(save.gold, gold);
+  assert.equal(rerollChoose(save, it.id, 0, { id: r.candidates[1].id, value: r.candidates[1].value + 1 }).ok, false);
+  assert.ok(save.pendingReroll);
+  assert.equal(rerollChoose(save, it.id, 0, r.candidates[0]).ok, true);
+  assert.equal(save.pendingReroll, null);
+  assert.equal(rerollCheck(save, it.id, 0).ok, true);
+});
+
+test('재굴림 대기 후보: 대기 없이 고르기는 거부', () => {
+  const { save, it, r } = rolled(12);
+  save.pendingReroll = null;
+  assert.equal(rerollChoose(save, it.id, 0, r.candidates[1]).ok, false);
+});
+
+test('재굴림 대기 후보: 분해하면 지워진다', () => {
+  const a = rolled(13);
+  assert.equal(salvage(a.save, a.it.id).ok, true);
+  assert.equal(a.save.pendingReroll, null);
+  const b = rolled(14);
+  const other = mk(createRng(2), RARITY.COMMON, 3);
+  b.save.stash.push(other);
+  assert.equal(salvage(b.save, other.id).ok, true);
+  assert.ok(b.save.pendingReroll);
+  bulkSalvage(b.save, [RARITY.RARE]);
+  assert.equal(b.save.pendingReroll, null);
+});

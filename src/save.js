@@ -1,6 +1,6 @@
 // 저장 모듈. localStorage는 이 파일만 만진다(설계 3.2, 4.7, 기획 11.6).
 import { TIER_MAX } from './constants.js';
-import { SLOTS, WEAPON_TYPES, AFFIX_IDS, RARITIES, RARITY, LEGENDARIES, SETS, SET_SLOTS } from './data.js';
+import { SLOTS, WEAPON_TYPES, AFFIX_IDS, AFFIXES, RARITIES, RARITY, LEGENDARIES, SETS, SET_SLOTS } from './data.js';
 
 export const SAVE_KEY = 'nakhajeom.save.v1';
 
@@ -75,6 +75,7 @@ export function createDefaultSave() {
     stats: { runs: 0, clears: 0, deaths: 0, bestTier: 1, infiniteRuns: 0 },
     infinite: {},
     pendingRun: null,
+    pendingReroll: null,
     tutorial: { controls: false, chest: false, beacon: false },
     hints: { autoSalvage: false, infiniteUnlocked: false },
   };
@@ -157,6 +158,44 @@ function validateItems(list, seen) {
     }
   }
   return out;
+}
+
+// 재굴림 후보 하나. 슬롯과 값 범위가 맞지 않으면 null.
+// items.js와 같은 층이라 affixValueRange를 쓸 수 없어, 반올림 오차를 덮는 0.5 여유로 범위를 직접 계산한다.
+function validatePendingAffix(raw, item, index) {
+  if (!isObj(raw) || AFFIX_IDS.indexOf(raw.id) < 0) return null;
+  if (typeof raw.value !== 'number' || !Number.isFinite(raw.value)) return null;
+  const a = AFFIXES[raw.id];
+  if (a.slots.indexOf(item.slot) < 0) return null;
+  for (let i = 0; i < item.affixes.length; i++) {
+    if (i !== index && item.affixes[i].id === raw.id) return null;
+  }
+  const k = 1 + a.g * (item.ilvl - 1);
+  if (raw.value < a.min * k - 0.5 || raw.value > a.max * k + 0.5) return null;
+  return { id: raw.id, value: raw.value };
+}
+
+// 어긋나면 null. 장비가 stash나 overflow에 있고, index가 그 장비의 rerollIndex와 같고, 후보 1~2개가 모두 올바를 때만 남긴다.
+function validatePendingReroll(raw, stash, overflow) {
+  if (!isObj(raw) || typeof raw.id !== 'string') return null;
+  let item = null;
+  const lists = [stash, overflow];
+  for (let l = 0; l < lists.length && !item; l++) {
+    for (let i = 0; i < lists[l].length; i++) {
+      if (lists[l][i].id === raw.id) { item = lists[l][i]; break; }
+    }
+  }
+  if (!item) return null;
+  if (!Number.isInteger(raw.index) || raw.index !== item.rerollIndex) return null;
+  if (raw.index >= item.affixes.length) return null;
+  if (!Array.isArray(raw.options) || raw.options.length < 1 || raw.options.length > 2) return null;
+  const options = [];
+  for (let i = 0; i < raw.options.length; i++) {
+    const o = validatePendingAffix(raw.options[i], item, raw.index);
+    if (!o) return null;
+    options.push(o);
+  }
+  return { id: item.id, index: raw.index, options };
 }
 
 function validateInfRecord(raw) {
@@ -248,6 +287,7 @@ export function validateSave(obj) {
       gold: num(p.gold, 0, 0, Number.MAX_SAFE_INTEGER, true),
     };
   }
+  s.pendingReroll = validatePendingReroll(obj.pendingReroll, s.stash, s.overflow);
   const tu = isObj(obj.tutorial) ? obj.tutorial : {};
   s.tutorial = {
     controls: bool(tu.controls, false),

@@ -329,7 +329,7 @@ export const MODE_NAMES = { normal: '원정', infinite: '심층 낙하' };
 
 ### 3.2 저장 `Save`와 아이템 `Item`
 
-기획 11.6(1.1판)을 그대로 쓴다. 기술상 추가 필드는 `tutorial`, `hints`뿐이다. `validateSave`가 빠진 필드를 채운다.
+기획 11.6(1.1판)을 그대로 쓴다. 기술상 추가 필드는 `pendingReroll`, `tutorial`, `hints`다. `validateSave`가 빠진 필드를 채운다.
 
 ```js
 Save = {
@@ -344,6 +344,7 @@ Save = {
   infinite: { '1': InfRecord, ... },   // 없는 등급은 키 없음. 읽을 때 getInfRecord로 기본값
   pendingRun: null | { mode, tier, depth, timeSec, securedItems: Item[], gold },
   // 추가 필드
+  pendingReroll: null | { id, index, options: [Affix, Affix] },   // 굴렸지만 아직 고르지 않은 재굴림 후보. Affix = { id, value }
   tutorial: { controls: false, chest: false, beacon: false },
   hints: { autoSalvage: false, infiniteUnlocked: false },   // 한 번만 띄우는 안내
 }
@@ -352,6 +353,7 @@ Item = { id, slot, weaponType, rarity, ilvl, affixes: [{ id, value }], uniqueId,
 ```
 
 - `pendingRun`은 깊이를 완료할 때마다 갱신한다. `depth`는 완료한 깊이, `timeSec`은 그때의 `run.runTime`, `gold`는 그때의 섬광 보유량이다. `gold`의 뜻은 기획에 없어 이렇게 정했다(확인 필요).
+- `pendingReroll`은 `rerollRoll`이 저장하고 `rerollChoose`가 지운다. `options`는 새 후보이고(보통 2개, 후보 풀이 모자라면 1개), 현재 옵션은 `id`의 `affixes[index]`다. 새로고침 뒤에도 후보 고르기 화면이 이어지게 하려는 필드다. `validateSave`는 장비가 `stash`나 `overflow`에 있고, `index === rerollIndex`이고, 후보의 옵션 슬롯과 값 범위가 맞을 때만 남기고 아니면 null로 만든다. 값 범위는 `items.js`와 같은 층이라 `affixValueRange`를 못 쓰고 반올림 오차 0.5를 더한 범위로 검사한다.
 - 장착 중인 장비는 `stash` 안에 있고 `equipped`는 id만 가리킨다.
 
 ### 3.3 능력치 `Stats`
@@ -684,15 +686,15 @@ findItem(save, id) -> Item | null
 isEquipped(save, id) -> bool
 equippedItems(save) -> { weapon: Item|null, ... }
 equip(save, id) -> { ok, prevId }
-salvage(save, id) -> { ok, yield }                    // 잠금, 장착 중이면 거부
+salvage(save, id) -> { ok, yield }                    // 잠금, 장착 중이면 거부. 재굴림 대기 중인 장비면 pendingReroll도 지운다
 bulkSalvagePreview(save, rarities) -> { ids, yield }
-bulkSalvage(save, rarities) -> { count, yield }
+bulkSalvage(save, rarities) -> { count, yield }       // 대기 중인 장비가 포함되면 pendingReroll도 지운다
 toggleLock(save, id) -> bool
 enhanceCheck(save, id) -> { ok, cost, missing: string[] }
 enhance(save, id) -> { ok }
-rerollCheck(save, id, index) -> { ok, cost, missing, reason }
-rerollRoll(save, id, index, rng) -> { ok, candidates: [현재, 후보1, 후보2] }   // 비용 차감, rerollIndex 고정, rerollCount++
-rerollChoose(save, id, index, affix) -> { ok }
+rerollCheck(save, id, index) -> { ok, cost, missing, reason }   // save.pendingReroll이 있으면(어느 장비든) 거부
+rerollRoll(save, id, index, rng) -> { ok, candidates: [현재, 후보1, 후보2] }   // 비용 차감, rerollIndex 고정, rerollCount++, save.pendingReroll 저장
+rerollChoose(save, id, index, affix) -> { ok }        // affix는 현재 옵션이나 pendingReroll.options 중 하나여야 한다. 성공하면 pendingReroll을 지운다
 claimOverflow(save) -> 옮긴 수
 canSortie(save) -> bool                               // overflow가 비었는지
 addMaterials(save, yieldObj) -> void

@@ -61,7 +61,14 @@ export function createWorkshopTab(container, app) {
   let selectedId = null;
   let status = '';
   let rerollIndex = -1; // 고른 옵션 칸
-  let pending = null; // { id, index, candidates }: 굴렸지만 아직 고르지 않은 결과
+
+  // 굴렸지만 아직 고르지 않은 결과는 save.pendingReroll에 있다(새로고침 뒤에도 이어진다).
+  // 있으면 재굴림 탭에서 그 장비와 칸을 바로 연다.
+  if (app.save.pendingReroll && findItem(app.save, app.save.pendingReroll.id)) {
+    mode = 'reroll';
+    selectedId = app.save.pendingReroll.id;
+    rerollIndex = app.save.pendingReroll.index;
+  }
 
   const root = el('div', 'fpw-root');
   container.appendChild(root);
@@ -189,7 +196,8 @@ export function createWorkshopTab(container, app) {
       return;
     }
     if (item.rerollIndex !== null) rerollIndex = item.rerollIndex;
-    const has = pending && pending.id === item.id;
+    const pending = app.save.pendingReroll;
+    const has = !!pending && pending.id === item.id;
     if (has) rerollIndex = pending.index;
 
     const card = el('div', 'fpw-card');
@@ -212,8 +220,9 @@ export function createWorkshopTab(container, app) {
     if (has) {
       root.appendChild(el('div', 'fpw-sub', '하나를 골라 주세요.'));
       const wrap = el('div', 'fpw-cands');
-      for (let i = 0; i < pending.candidates.length; i++) {
-        const c = pending.candidates[i];
+      const candidates = [item.affixes[pending.index]].concat(pending.options);
+      for (let i = 0; i < candidates.length; i++) {
+        const c = candidates[i];
         const b = el('button', 'fpw-cand' + (i === 0 ? ' fpw-cur' : ''));
         b.type = 'button';
         b.appendChild(el('b', '', i === 0 ? '기존' : '새 후보 ' + i));
@@ -221,7 +230,6 @@ export function createWorkshopTab(container, app) {
         b.addEventListener('click', () => {
           const r = rerollChoose(app.save, item.id, pending.index, c);
           if (r.ok) {
-            pending = null;
             changed('옵션을 바꿨습니다: ' + affixText(c));
           } else {
             changed('고를 수 없는 후보입니다.');
@@ -230,6 +238,21 @@ export function createWorkshopTab(container, app) {
         wrap.appendChild(b);
       }
       root.appendChild(wrap);
+      return;
+    }
+
+    if (pending) {
+      root.appendChild(el('p', 'fpw-note', '다른 장비에 고르지 않은 재굴림 후보가 있습니다. 먼저 그 후보를 고르세요.'));
+      const go = el('button', 'fpw-btn fpw-main', '후보 고르러 가기');
+      go.type = 'button';
+      go.style.width = '100%';
+      go.addEventListener('click', () => {
+        selectedId = pending.id;
+        rerollIndex = pending.index;
+        say('');
+        render();
+      });
+      root.appendChild(go);
       return;
     }
 
@@ -244,7 +267,6 @@ export function createWorkshopTab(container, app) {
     btn.addEventListener('click', () => {
       const r = rerollRoll(app.save, item.id, rerollIndex, app.rng);
       if (r.ok) {
-        pending = { id: item.id, index: rerollIndex, candidates: r.candidates };
         changed('후보 ' + (r.candidates.length - 1) + '개가 나왔습니다. 하나를 고르세요.');
       } else {
         changed(r.reason);
@@ -273,7 +295,6 @@ export function createWorkshopTab(container, app) {
     const item = selectedItem();
     root.appendChild(pickCard(item));
     if (!item) return;
-    if (pending && !findItem(app.save, pending.id)) pending = null;
     if (mode === 'enhance') renderEnhance(item);
     else renderReroll(item);
   }

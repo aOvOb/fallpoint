@@ -65,6 +65,11 @@ function removeFrom(list, id) {
   if (i >= 0) list.splice(i, 1);
 }
 
+// 분해한 장비의 재굴림 대기 후보는 함께 지운다
+function dropPendingReroll(save, ids) {
+  if (save.pendingReroll && ids.indexOf(save.pendingReroll.id) >= 0) save.pendingReroll = null;
+}
+
 export function salvage(save, id) {
   const item = findItem(save, id);
   if (!item) return { ok: false, yield: null, reason: '없는 장비입니다.' };
@@ -74,6 +79,7 @@ export function salvage(save, id) {
   addMaterials(save, y);
   removeFrom(save.stash, id);
   removeFrom(save.overflow, id);
+  dropPendingReroll(save, [id]);
   return { ok: true, yield: y };
 }
 
@@ -100,6 +106,7 @@ export function bulkSalvage(save, rarities) {
   addMaterials(save, t.yield);
   const gone = new Set(t.ids);
   save.stash = save.stash.filter((it) => !gone.has(it.id));
+  dropPendingReroll(save, t.ids);
   return { count: t.ids.length, yield: t.yield };
 }
 
@@ -145,6 +152,9 @@ export function enhance(save, id) {
 }
 
 export function rerollCheck(save, id, index) {
+  if (save.pendingReroll) {
+    return { ok: false, cost: null, missing: [], reason: '고르지 않은 재굴림 후보가 있습니다. 먼저 하나를 고르세요.' };
+  }
   const item = findItem(save, id);
   if (!item) return { ok: false, cost: null, missing: [], reason: '없는 장비입니다.' };
   if (!Number.isInteger(index) || index < 0 || index >= item.affixes.length) {
@@ -168,15 +178,24 @@ export function rerollRoll(save, id, index, rng) {
   item.rerollIndex = index;
   item.rerollCount++;
   const cur = item.affixes[index];
+  save.pendingReroll = { id, index, options: found.map((c) => ({ id: c.id, value: c.value })) };
   return { ok: true, candidates: [{ id: cur.id, value: cur.value }, ...found] };
 }
 
-// affix는 rerollRoll이 돌려준 후보 하나({ id, value })
+// affix는 rerollRoll이 돌려준 후보 하나({ id, value }). 대기 후보(save.pendingReroll)에 없는 값은 거부한다.
+// 성공하면 대기 후보를 지운다.
 export function rerollChoose(save, id, index, affix) {
   const item = findItem(save, id);
   if (!item || item.rerollIndex !== index || !affix || !AFFIXES[affix.id]) return { ok: false };
   const cur = item.affixes[index];
   if (!cur) return { ok: false };
+  const pend = save.pendingReroll;
+  if (!pend || pend.id !== id || pend.index !== index) return { ok: false };
+  let listed = affix.id === cur.id && affix.value === cur.value;
+  for (let i = 0; i < pend.options.length && !listed; i++) {
+    listed = pend.options[i].id === affix.id && pend.options[i].value === affix.value;
+  }
+  if (!listed) return { ok: false };
   if (affix.id !== cur.id) {
     if (!AFFIXES[affix.id].slots.includes(item.slot)) return { ok: false };
     for (let i = 0; i < item.affixes.length; i++) {
@@ -186,6 +205,7 @@ export function rerollChoose(save, id, index, affix) {
   const range = affixValueRange(affix.id, item.ilvl);
   if (affix.id !== cur.id && (affix.value < range.min || affix.value > range.max)) return { ok: false };
   item.affixes[index] = { id: affix.id, value: affix.value };
+  save.pendingReroll = null;
   return { ok: true };
 }
 
