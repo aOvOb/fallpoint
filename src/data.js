@@ -1,0 +1,211 @@
+// 게임 데이터 표. 설계 2.2 그대로. 기획 4, 5, 6, 7, 8.2, 9, 12.7 표를 옮겼다.
+// 모든 표는 모듈 로드 때 한 번 깊은 동결한다.
+
+function deepFreeze(o) {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) {
+    Object.freeze(o);
+    for (const k of Object.keys(o)) deepFreeze(o[k]);
+  }
+  return o;
+}
+
+export const RARITY = deepFreeze({ COMMON: 0, UNCOMMON: 1, RARE: 2, EPIC: 3, LEGENDARY: 4, SET: 5 });
+export const RARITY_RANK = deepFreeze([0, 1, 2, 3, 4, 4]); // "희귀도가 낮은 것" 비교와 최소 희귀도 판정
+export const RARITIES = deepFreeze([ // 인덱스 = rarity
+  { name: '일반', color: '#C8CCD0', baseMult: 1.0, affixCount: 0, maxEnh: 2,  baseWeight: 60  },
+  { name: '고급', color: '#5FD068', baseMult: 1.1, affixCount: 1, maxEnh: 4,  baseWeight: 28  },
+  { name: '희귀', color: '#4AA3FF', baseMult: 1.2, affixCount: 2, maxEnh: 6,  baseWeight: 9.5 },
+  { name: '영웅', color: '#B06CFF', baseMult: 1.3, affixCount: 4, maxEnh: 8,  baseWeight: 2.0 },
+  { name: '전설', color: '#FF9A2E', baseMult: 1.4, affixCount: 3, maxEnh: 10, baseWeight: 0.2 },
+  { name: '세트', color: '#2EE6C8', baseMult: 1.3, affixCount: 3, maxEnh: 10, baseWeight: 0.3 },
+]); // Q 적용 식(기획 9.3)은 items.js의 rarityWeights에 직접 쓴다
+
+export const SLOTS = deepFreeze(['weapon', 'head', 'body', 'legs', 'core', 'module']);
+export const SLOT_INFO = deepFreeze({ // 기본값 = a + b x ilvl
+  weapon: { name: '무기', weight: 20, base: 'atk',    a: 10, b: 3,   category: 'weapon',  icon: '◆' },
+  head:   { name: '머리', weight: 16, base: 'hp',     a: 20, b: 6,   category: 'armor',   icon: '▲' },
+  body:   { name: '몸통', weight: 16, base: 'armor',  a: 5,  b: 3,   category: 'armor',   icon: '■' },
+  legs:   { name: '다리', weight: 16, base: 'hp',     a: 15, b: 4,   category: 'armor',   icon: '▼' },
+  core:   { name: '코어', weight: 16, base: 'atkPct', a: 4,  b: 0.4, category: 'trinket', icon: '●' },
+  module: { name: '모듈', weight: 16, base: 'hpPct',  a: 4,  b: 0.4, category: 'trinket', icon: '⬢' },
+});
+
+export const WEAPON_TYPES = deepFreeze(['rifle', 'shotgun', 'rail']);
+export const WEAPONS = deepFreeze({
+  rifle:   { name: '연사총', interval: 0.25, coef: 1.0, pellets: 1, spreadDeg: 0,  range: 28, pierce: false, procCoef: 1.0, critBonus: 0 },
+  shotgun: { name: '산탄포', interval: 0.9,  coef: 0.5, pellets: 8, spreadDeg: 12, range: 14, pierce: false, procCoef: 0.3, critBonus: 0 },
+  rail:    { name: '레일건', interval: 1.2,  coef: 5.2, pellets: 1, spreadDeg: 0,  range: 40, pierce: true,  procCoef: 2.5, critBonus: 0.10 },
+});
+
+export const SKILLS = deepFreeze({
+  shatter: { name: '파쇄탄',    cd: 5,  coef: 4.5, radius: 5, speed: 60, procCoef: 1.0 },
+  orbital: { name: '궤도 낙하', cd: 14, coef: 9.0, radius: 7, delay: 0.8, stun: 1.0, procCoef: 1.0 },
+  dash:    { name: '점멸 추진', cd: 4,  dist: 8, time: 0.2, invuln: 0.3 },
+});
+
+const ALL_ATK = ['weapon', 'core', 'module'];
+export const AFFIXES = deepFreeze({ // 키 = 옵션 번호, 표 순서 유지. pct=false는 A1, A11, D1, D3, D4
+  A1:  { name: '공격력',                  stat: 'atkFlat',       min: 3,  max: 6,  g: 0.10, pct: false, slots: ALL_ATK.slice() },
+  A2:  { name: '공격력 %',                stat: 'atkPct',        min: 4,  max: 8,  g: 0.03, pct: true,  slots: ['weapon', 'core'] },
+  A3:  { name: '공격 속도 %',             stat: 'atkSpdPct',     min: 3,  max: 6,  g: 0.03, pct: true,  slots: ['weapon', 'core', 'module', 'legs'] },
+  A4:  { name: '치명타 확률 %',           stat: 'critChancePct', min: 2,  max: 4,  g: 0.03, pct: true,  slots: ['weapon', 'head', 'core', 'module'] },
+  A5:  { name: '치명타 피해 %',           stat: 'critDmgPct',    min: 8,  max: 15, g: 0.03, pct: true,  slots: ['weapon', 'head', 'core', 'module'] },
+  A6:  { name: '스킬 피해 %',             stat: 'skillDmgPct',   min: 6,  max: 12, g: 0.03, pct: true,  slots: ['weapon', 'head', 'core', 'module'] },
+  A7:  { name: '재사용 대기시간 감소 %',  stat: 'cdrPct',        min: 3,  max: 6,  g: 0,    pct: true,  slots: ['head', 'core', 'module'] },
+  A8:  { name: '정예와 보스 대상 피해 %', stat: 'eliteDmgPct',   min: 5,  max: 10, g: 0.03, pct: true,  slots: ALL_ATK.slice() },
+  A9:  { name: '발동 효과 피해 %',        stat: 'procDmgPct',    min: 8,  max: 15, g: 0.03, pct: true,  slots: ALL_ATK.slice() },
+  A10: { name: '폭발과 범위 반경 %',      stat: 'aoePct',        min: 5,  max: 10, g: 0,    pct: true,  slots: ['weapon', 'core'] },
+  A11: { name: '처치 시 체력 회복',       stat: 'killHeal',      min: 2,  max: 4,  g: 0.10, pct: false, slots: ['weapon', 'body', 'module'] },
+  D1:  { name: '최대 체력',               stat: 'hpFlat',        min: 15, max: 30, g: 0.10, pct: false, slots: ['head', 'body', 'legs', 'module'] },
+  D2:  { name: '최대 체력 %',             stat: 'hpPct',         min: 3,  max: 6,  g: 0.03, pct: true,  slots: ['head', 'body', 'legs'] },
+  D3:  { name: '방어도',                  stat: 'armorFlat',     min: 4,  max: 8,  g: 0.10, pct: false, slots: ['head', 'body', 'legs'] },
+  D4:  { name: '초당 체력 재생',          stat: 'regenFlat',     min: 1,  max: 2,  g: 0.10, pct: false, slots: ['body', 'legs', 'module'] },
+  D5:  { name: '이동 속도 %',             stat: 'moveSpdPct',    min: 3,  max: 6,  g: 0,    pct: true,  slots: ['legs'] },
+  D6:  { name: '점멸 추진 대기시간 감소 %', stat: 'dashCdrPct',  min: 5,  max: 10, g: 0,    pct: true,  slots: ['legs'] },
+  U1:  { name: '섬광 획득 %',             stat: 'fluxPct',       min: 5,  max: 10, g: 0,    pct: true,  slots: ['head', 'legs', 'module'] },
+  U2:  { name: '장비 발견 %',             stat: 'findPct',       min: 3,  max: 6,  g: 0.03, pct: true,  slots: ['head', 'core', 'module'] },
+});
+export const AFFIX_IDS = deepFreeze(Object.keys(AFFIXES));
+
+export const LEGENDARIES = deepFreeze({ // name, slot, weaponType(무기 외 null), axis, desc, p
+  L1:  { name: '천둥새김', slot: 'weapon', weaponType: 'rifle', axis: '적중 발동',
+         desc: '적중 시 20% x 발동 계수 확률로 연쇄 번개. 공격력의 80%, 반경 10 m 안에서 최대 4명에게 튄다.',
+         p: { chance: 0.20, coef: 0.8, radius: 10, jumps: 4 } },
+  L2:  { name: '잿불 아가리', slot: 'weapon', weaponType: 'shotgun', axis: '처치 연쇄',
+         desc: '처치한 적이 폭발한다. 반경 5 m에 공격력의 200%, 3초 화상(초당 공격력의 40%). 이 폭발로 처치해도 다시 폭발한다. 연쇄는 한 번의 발사에서 최대 5단계.',
+         p: { radius: 5, coef: 2.0, burnTime: 3, burnCoef: 0.4, maxDepth: 5 } },
+  L3:  { name: '긴 침묵', slot: 'weapon', weaponType: 'rail', axis: '치명 저격',
+         desc: '치명타 피해 +60%. 치명타가 아닌 발사마다 다음 발사의 치명타 확률 +25%가 쌓이고, 치명타가 나면 사라진다.',
+         p: { critDmg: 0.60, stackCrit: 0.25 } },
+  L4:  { name: '별지기의 눈', slot: 'head', weaponType: null, axis: '스킬 강화',
+         desc: '궤도 낙하가 3번 연속 떨어진다. 한 번의 피해는 60%, 간격 0.4초, 2번째와 3번째는 반경 12 m 안의 다른 적 위치에 떨어진다.',
+         p: { count: 3, dmgMult: 0.6, interval: 0.4, radius: 12 } },
+  L5:  { name: '굶주린 관', slot: 'head', weaponType: null, axis: '처치 연쇄',
+         desc: '처치 시 5초 동안 공격 속도 +4%. 최대 10번 쌓이고, 처치할 때마다 시간이 다시 5초가 된다.',
+         p: { atkSpd: 4, maxStacks: 10, time: 5 } },
+  L6:  { name: '가시 용광로', slot: 'body', weaponType: null, axis: '버티며 반격',
+         desc: '피격 시 반경 6 m에 방어도의 400% 피해. 0.5초에 한 번만 발동. 이 피해는 발동 효과로 취급한다.',
+         p: { radius: 6, armorCoef: 4.0, icd: 0.5 } },
+  L7:  { name: '이중 약실', slot: 'body', weaponType: null, axis: '스킬 강화',
+         desc: '파쇄탄을 2번까지 모아 둔다. 파쇄탄이 터진 자리에 4초 동안 반경 5 m 불길이 남는다(초당 공격력의 80%).',
+         p: { charges: 2, fireTime: 4, fireRadius: 5, fireCoef: 0.8 } },
+  L8:  { name: '꼬리별 추진기', slot: 'legs', weaponType: null, axis: '기동',
+         desc: '점멸 추진 경로에 3초 동안 불길이 남는다(초당 공격력의 150%). 이동 속도 증가 1%마다 모든 피해 +1%.',
+         p: { fireTime: 3, fireCoef: 1.5, fireRadius: 1.5, dmgPerMovePct: 1 } },
+  L9:  { name: '쌍둥이 심장', slot: 'core', weaponType: null, axis: '적중 발동',
+         desc: '기본 공격을 쏠 때 25% 확률로 한 번 더 쏜다. 추가 발사도 발동 효과를 판정한다.',
+         p: { chance: 0.25 } },
+  L10: { name: '메아리 상자', slot: 'module', weaponType: null, axis: '스킬 강화',
+         desc: '파쇄탄이나 궤도 낙하를 쓰면 30% 확률로 0.5초 뒤 같은 스킬이 50% 피해로 한 번 더 나간다.',
+         p: { chance: 0.30, delay: 0.5, dmgMult: 0.5 } },
+}); // L11, L12는 MVP 밖이라 넣지 않는다
+
+export const SETS = deepFreeze({
+  storm: { name: '폭풍 전령',
+           pieces: { head: '폭풍 전령의 투구', body: '폭풍 전령의 흉갑', legs: '폭풍 전령의 각반', core: '폭풍 전령의 심장석' },
+           two: { atkSpdPct: 15 }, four: { hits: 10, radius: 4, coef: 3.0 },
+           desc2: '공격 속도 +15%',
+           desc4: '기본 공격이 10번 적중할 때마다 그 대상에게 낙뢰. 반경 4 m에 공격력의 300%, 발동 효과로 취급한다.' },
+  ash:   { name: '잿더미 순례자',
+           pieces: { head: '잿더미 순례자의 두건', body: '잿더미 순례자의 외투', legs: '잿더미 순례자의 장화', core: '잿더미 순례자의 향로' },
+           two: { skillDmgPct: 20 }, four: { cdrOnKill: 0.4, buffTime: 4, dmgPct: 25 },
+           desc2: '스킬 피해 +20%',
+           desc4: '처치할 때마다 파쇄탄과 궤도 낙하의 남은 대기시간 0.4초 감소. 스킬을 쓴 뒤 4초 동안 모든 피해 +25%.' },
+});
+export const SET_SLOTS = deepFreeze(['head', 'body', 'legs', 'core']);
+
+export const ENEMIES = deepFreeze({
+  crack:   { name: '깨진이', hp: 60,  dmg: 8,  speed: 6.0, interval: 1.0, range: 1.5, pack: 4, xp: 4,  flux: 3,  radius: 0.6, height: 1.2 },
+  spitter: { name: '침꾼',   hp: 90,  dmg: 12, speed: 4.0, interval: 2.5, keepMin: 15, keepMax: 22, shotSpeed: 18, pack: 2, xp: 6, flux: 4, radius: 0.6, height: 1.6 },
+  shell:   { name: '돌등',   hp: 400, dmg: 25, chargeDmg: 35, speed: 3.5, chargeSpeed: 20, chargeTime: 1.2, windup: 1.0, recover: 1.5,
+             chargeCd: 6, chargeMin: 10, chargeMax: 18, interval: 2.0, range: 2.5, pack: 1, xp: 18, flux: 12, radius: 1.2, height: 1.4 },
+  eye:     { name: '뜬눈',   hp: 70,  dmg: 6,  speed: 7.0, interval: 3.0, burst: 3, burstGap: 0.2, aimTime: 0.5, orbit: 12, hover: 8, pack: 3, xp: 6, flux: 4, radius: 0.7, height: 1.4 },
+  seed:    { name: '씨앗폭', hp: 45,  dmg: 30, speed: 8.5, fuse: 1.0, trigger: 3, blast: 5, pack: 3, xp: 4, flux: 3, radius: 0.5, height: 1.0 },
+});
+export const ENEMY_TYPES = deepFreeze(['crack', 'spitter', 'shell', 'eye', 'seed']);
+
+export const ELITES = deepFreeze({
+  blaze:  { name: '작열', color: '#FF6A2B', hpMult: 4.0, dmgMult: 1.5, burnTime: 3, burnPct: 0.20, deathFireTime: 3, deathFireRadius: 3, deathFireDps: 10 },
+  frost:  { name: '서리', color: '#8FD8FF', hpMult: 4.0, dmgMult: 1.5, slowPct: 0.30, slowTime: 2, deathDelay: 2, deathRadius: 6, deathDmg: 30 },
+  shield: { name: '차폐', color: '#FFD84D', hpMult: 3.0, dmgMult: 1.5, shieldPct: 0.5, regenDelay: 5, auraRadius: 8, auraReduce: 0.30 },
+});
+export const ELITE_TYPES = deepFreeze(['blaze', 'frost', 'shield']);
+
+export const BOSSES = deepFreeze({
+  ormun: { name: '고리 파수체 오르문', hp: 5000, speed: 4, hover: 6, ringRadius: 4, xp: 150, flux: 100, gap: 2.5, drops: 2,
+           beamDmg: 30, beamLen: 35, beamHeight: 1, beamTime: 5, beamWarn: 1, shardDmg: 40, shardRadius: 4, shardDelay: 1.2,
+           shardCount: 3, shardCountEnhanced: 5, beamCount: 1, beamCountEnhanced: 2, summonType: 'crack', summonCount: 4 },
+  eiron: { name: '추락핵 에이론', hp: 9000, speed: 0, hover: 10, size: 6, xp: 300, flux: 100, gap: 2.0, drops: 3,
+           orbDmg: 25, orbSpeed: 9, orbDirs: 12, orbDirsPhase2: 16, orbVolleys: 3, orbGap: 0.8, orbTurnDeg: 15,
+           bombDmg: 45, bombRadius: 5, bombCount: 5, bombGap: 0.6, bombDelay: 1.0,
+           beamDmg: 35, beamLen: 35, beamHeight: 1, beamTime: 5, beamWarn: 1, summonElites: 2 },
+});
+
+// 색, 안개는 기획 1.4 표. props의 개수와 크기는 기획에 없어 임시로 정했다(확인 필요).
+// 소품 kind: 그리기 모듈이 도형을 고른다. blocksSight가 참이면 자동 조준 시야를 막는다.
+export const STAGES = deepFreeze([
+  { id: 'plains',  name: '재의 평원',       seed: 1101, terrain: 'hills',    maxHeight: 6,
+    sky: '#E8A46B', ground: ['#7A6F66', '#5C534C'], fog: { color: '#D9A27A', near: 40, far: 140 },
+    weights: { crack: 50, spitter: 30, shell: 0, eye: 0, seed: 20 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
+    props: [
+      { kind: 'ringShard', count: 14, radius: 2.5, height: 5, color: '#8A7F76', blocksSight: true },
+      { kind: 'deadTree',  count: 40, radius: 0.5, height: 5, color: '#4A403A', blocksSight: false },
+    ] },
+  { id: 'forest',  name: '유리 숲',         seed: 2203, terrain: 'terraces', maxHeight: 14,
+    sky: '#3B2A5C', ground: ['#2F5D62', '#1F3D4A'], fog: { color: '#4A3A78', near: 30, far: 110 },
+    weights: { crack: 35, spitter: 20, shell: 15, eye: 20, seed: 10 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
+    props: [
+      { kind: 'crystalA', count: 30, radius: 1.2, height: 9, color: '#7DE2D1', blocksSight: true },
+      { kind: 'crystalB', count: 20, radius: 1.2, height: 7, color: '#C08CFF', blocksSight: true },
+      { kind: 'rockStep', count: 12, radius: 3,   height: 3, color: '#3A5560', blocksSight: true },
+    ] },
+  { id: 'station', name: '가라앉은 정거장', seed: 3307, terrain: 'crater',   maxHeight: 10,
+    sky: '#0B1626', ground: ['#27364A', '#1A2433'], fog: { color: '#0F2238', near: 25, far: 90 },
+    weights: { crack: 25, spitter: 20, shell: 20, eye: 20, seed: 15 }, boss: 'eiron', beaconRadius: 40, fixedBeacon: true,
+    props: [
+      { kind: 'platform', count: 24, radius: 3,   height: 1.5, color: '#3A4A60', blocksSight: false },
+      { kind: 'glowLine', count: 30, radius: 0.2, height: 0.1, color: '#4DF0D8', blocksSight: false },
+    ] },
+]);
+
+export const TIERS = deepFreeze([
+  { tier: 1, name: '미풍' }, { tier: 2, name: '소나기' }, { tier: 3, name: '폭풍' },
+  { tier: 4, name: '낙뢰' }, { tier: 5, name: '유성우' }, { tier: 6, name: '붕괴' },
+]);
+
+export const CHESTS = deepFreeze({
+  small:  { name: '소형 보급함', count: 8, cost: 30, source: 'small'  },
+  large:  { name: '대형 보급함', count: 2, cost: 80, source: 'large'  },
+  typed:  { name: '지정 보급함', count: 2, cost: 50, source: 'typed'  },
+  sealed: { name: '봉인함',      count: 1, cost: 0,  source: 'sealed' },
+  debris: { name: '잔해 더미',   count: 4, cost: 0,  source: null     },
+  repair: { name: '수리 기둥',   count: 2, cost: 20, source: null     },
+});
+export const CHEST_KINDS = deepFreeze(['small', 'large', 'typed', 'sealed', 'debris', 'repair']);
+
+export const DROP_SOURCES = deepFreeze({
+  enemy: { q: 0,   minRarity: null }, elite:  { q: 1.0, minRarity: null },
+  small: { q: 0,   minRarity: null }, typed:  { q: 0.5, minRarity: null },
+  large: { q: 2.0, minRarity: 2 },    sealed: { q: 3.0, minRarity: 2 },
+  boss:  { q: 3.0, minRarity: 2 },    clear:  { q: 4.0, minRarity: 3 },
+});
+
+export const SALVAGE = deepFreeze([ // rarity 인덱스 순. scrap은 T를 곱하는 계수
+  { scrap: 1, dust: 0, shard: 0, glow: 0 },  { scrap: 3, dust: 0, shard: 0, glow: 0 },
+  { scrap: 6, dust: 1, shard: 0, glow: 0 },  { scrap: 10, dust: 3, shard: 1, glow: 0 },
+  { scrap: 15, dust: 6, shard: 3, glow: 1 }, { scrap: 15, dust: 6, shard: 3, glow: 1 },
+]);
+
+export const INF_RECORD_REWARDS = deepFreeze([ // 기획 12.7, 13.6. gold는 T를 곱하는 값
+  { depth: 4,  gold: 400,  glow: 1, item: false },
+  { depth: 6,  gold: 800,  glow: 1, item: true  },
+  { depth: 8,  gold: 1200, glow: 2, item: false },
+  { depth: 10, gold: 1600, glow: 2, item: true  },
+  { depth: 12, gold: 2000, glow: 3, item: false },
+]);
+
+export const THREAT_LABELS = deepFreeze([
+  { min: 0, name: '잔잔함' }, { min: 1.5, name: '거셈' }, { min: 2.0, name: '사나움' }, { min: 2.5, name: '붕괴' },
+]);
+export const MATERIAL_NAMES = deepFreeze({ scrap: '고철', dust: '별가루', shard: '궤도 핵편', glow: '잔광' });
+export const MODE_NAMES = deepFreeze({ normal: '원정', infinite: '심층 낙하' });

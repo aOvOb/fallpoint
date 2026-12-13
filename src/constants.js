@@ -1,0 +1,142 @@
+// 기획 12장 상수와 기술 상수, 열거값. 설계 2.1 그대로.
+
+// 플레이어
+export const BASE_HP = 200;
+export const BASE_ATK = 10;
+export const BASE_ARMOR = 0;
+export const BASE_CRIT_CHANCE = 0.05;
+export const BASE_CRIT_DAMAGE = 1.5;
+export const BASE_MOVE_SPEED = 7;
+export const BASE_REGEN_PCT = 0.005;
+export const JUMP_HEIGHT = 2.2;
+export const GRAVITY = 25;
+export const ARMOR_K = 150;
+export const DR_CAP = 0.75;
+export const LEVEL_STAT_STEP = 0.08;
+export const LEVEL_UP_HEAL = 0.25;
+export const XP_BASE = 60;
+export const XP_STEP = 50;
+export const LEVEL_CAP = 20;
+export const PICKUP_RADIUS = 3;
+export const INTERACT_RADIUS = 4;
+export const BAG_SIZE = 30;
+export const STASH_SIZE = 120;
+export const CAMERA_DIST = 9;
+export const CAMERA_HEIGHT = 4;
+export const CAMERA_PITCH_MIN_DEG = -20;
+export const CAMERA_PITCH_MAX_DEG = 60;
+export const FOV_PORTRAIT = 80;
+export const FOV_LANDSCAPE = 60;
+export const AIM_CONE_DEG = 40;
+export const AIM_FALLBACK_RANGE_MULT = 0.6;
+export const AIM_RETARGET_INTERVAL = 0.2;
+export const PLAYER_RADIUS = 0.5;
+export const MUZZLE_HEIGHT = 1.4;
+
+// 장비
+export const ENHANCE_STEP = 0.06;
+export const AFFIX_G_FLAT = 0.10;
+export const AFFIX_G_PCT = 0.03;
+export const ENHANCE_GOLD_K = 20;
+export const ENHANCE_REFUND = 0.5;
+export const REROLL_GOLD_K = 100;
+export const REROLL_GOLD_GROWTH = 1.2;
+
+// 능력치 상한
+export const CAPS = Object.freeze({
+  cdrPct: 50, dashCdrPct: 60, moveSpdPct: 40, atkSpdPct: 150, critChance: 1.0, dr: 0.75, findPct: 100
+});
+
+// 난이도
+export const THREAT_PER_MIN = 0.08;
+export const THREAT_PER_STAGE = 0.25;
+export const THREAT_DMG_FACTOR = 0.5;
+export const TIER_HP_BASE = 1.8;
+export const TIER_DMG_BASE = 1.5;
+export const TIER_Q_STEP = 0.5;
+export const TIER_MAX = 6;
+export const ENEMY_CAP = 40;
+export const ENEMY_BASE_COUNT = 8;
+export const ENEMY_PER_THREAT = 5;
+export const ENEMY_PER_TIER = 2;
+export const BEACON_SPAWN_MULT = 1.5;
+export const SPAWN_TICK = 2;
+export const SPAWN_DIST_MIN = 25;
+export const SPAWN_DIST_MAX = 40;
+export const SPAWN_TRIES = 5;
+export const LEASH_DIST = 70;
+export const ELITE_CHANCE_CAP = 0.35;
+export const ELITE_PER_TIER = 0.02;
+export const ELITE_PER_THREAT = 0.05;
+export const ELITE_XP_MULT = 4;
+export const ELITE_FLUX_MULT = 4;
+export const ELITE_SCALE = 1.3;
+export const BEACON_CHARGE_TIME = 60;
+export const BEACON_RADIUS = 30;
+export const BEACON_RADIUS_FINAL = 40;
+export const BOSS_SPAWN_DELAY = 2;
+export const BOSS_SPAWN_DIST = 25;
+export const COMPLETE_FADE_TIME = 3;
+export const NORMAL_DEPTHS = 3; // modes.js만 쓴다
+export const DEATH_DELAY = 1.5;
+
+// 심층 낙하(기획 12.7)
+export const INF_STAGE_CYCLE = Object.freeze([0, 1, 2]);
+export const INF_DEPTH_Q_START = 3;
+export const INF_DEPTH_Q_STEP = 0.25;
+export const INF_DEPTH_Q_CAP = 1.5;
+export const INF_ELITE_CAP = 0.50;
+export const INF_UNIFIED_WEIGHTS_DEPTH = 4;
+export const INF_UNIFIED_WEIGHTS_STAGE = 2;
+export const INF_ENHANCED_BOSS_DEPTH = 4;
+
+// 드롭과 경제
+export const ENEMY_DROP_CHANCE = 0.02;
+export const ELITE_DROP_CHANCE = 0.30;
+export const BOSS_DROPS_NORMAL = 2;
+export const BOSS_DROPS_FINAL = 3;
+export const PITY_THRESHOLD = 3;
+export const LARGE_EXTRA_CHANCE = 0.30;
+export const SEALED_ELITES = 3;
+export const REPAIR_HEAL = 0.5;
+export const DEBRIS_GOLD = Object.freeze([20, 40]);
+export const DEBRIS_SCRAP = Object.freeze([3, 6]);
+export const STAGE_CLEAR_GOLD = 150;
+export const RUN_CLEAR_GOLD = 500;
+export const BOSS_FLUX = 100;
+
+// 기술
+export const SIM_DT = 1 / 60;
+export const MAX_STEPS_PER_FRAME = 4;
+export const PIXEL_RATIO_CAP = 1.5;
+export const WORLD_HALF = 80;
+export const PLAY_HALF = 72;
+export const GRID_RES = 64;
+export const ENEMY_SHOT_CAP = 60;
+export const PLAYER_SHOT_CAP = 8;
+export const STRIKE_CAP = 32;
+export const ZONE_CAP = 12;
+export const DROP_CAP = 32;
+export const FX_CAP = 256;
+export const DMG_NUMBER_CAP = 20;
+export const PARTICLE_CAP = 200;
+export const BEAM_CAP = 24;
+export const BEAM_VIS_TIME = 0.08;
+export const ZONE_TICK = 0.5;
+export const BURN_TICK = 0.5;
+
+// 열거값
+export const KIND = Object.freeze({ BASIC: 0, SKILL: 1, PROC: 2 });
+export const PHASE = Object.freeze({ EXPLORE: 0, CHARGING: 1, COMPLETE: 2, DEAD: 3 });
+export const BEACON = Object.freeze({ IDLE: 0, ARMING: 1, ACTIVE: 2, DONE: 3 });
+export const OWNER = Object.freeze({ PLAYER: 0, ENEMY: 1 });
+export const STRIKE = Object.freeze({ ORBITAL: 1, SHATTER_LAUNCH: 2, ENEMY_AREA: 3 });
+export const ZONE = Object.freeze({ PLAYER_FIRE: 1, ENEMY_FIRE: 2 });
+export const FX = Object.freeze({
+  BEAM: 1, HIT: 2, CRIT: 3, EXPLODE: 4, DMG_NUM: 5, ENEMY_DIE: 6, PLAYER_HURT: 7,
+  ITEM_DROP: 8, ITEM_PICKUP: 9, FLUX: 10, LEVEL_UP: 11, CHEST_OPEN: 12,
+  BEACON_ON: 13, BEACON_DONE: 14, BOSS_SPAWN: 15, DASH: 16, SHATTER: 17,
+  ORBITAL: 18, FIRE: 19, LIGHTNING: 20, ENEMY_SHOT: 21, SPAWN: 22, HEAL: 23, TOAST: 24
+});
+export const DMG_STYLE = Object.freeze({ NORMAL: 0, CRIT: 1, PROC: 2, PLAYER: 3 });
+export const MODE_IDS = Object.freeze(['normal', 'infinite']);
