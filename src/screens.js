@@ -451,6 +451,10 @@ export function createScreens(root, app) {
   }
 
   function showRecovered(summary, onClose) {
+    if (summary.how === 'clear') {
+      summaryLayer(summary, '이전 원정 완주', '완주한 원정이 정산 전에 끝나 지금 정산했습니다. 완주 보상을 받았습니다.', '확인', onClose);
+      return;
+    }
     summaryLayer(summary, '이전 원정 복구', '원정이 중간에 끝나 귀환으로 처리했습니다. 확보한 장비와 섬광 환전분을 받았습니다.', '확인', onClose);
   }
 

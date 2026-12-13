@@ -286,6 +286,7 @@ export function validateSave(obj) {
       timeSec: num(p.timeSec, 0, 0, 1e9, false),
       securedItems: validateItems(p.securedItems, new Set()),
       gold: num(p.gold, 0, 0, Number.MAX_SAFE_INTEGER, true),
+      final: p.final === true,
     };
   }
   s.pendingReroll = validatePendingReroll(obj.pendingReroll, s.stash, s.overflow);

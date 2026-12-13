@@ -418,3 +418,48 @@ test('settleRunEnd: 완주 정산 뒤 귀환이 와도 두 번 지급하지 않�
   assert.equal(save.stash.filter((i) => i.id === 'a').length, 1);
   assert.equal(recoverPendingRun(save), null);
 });
+
+test('pendingRun.final: 마지막 깊이 완료 때만 켜지고 secureStage가 유지', () => {
+  const mode = fakeMode();
+  const { save, run } = newRun(mode, 1);
+  run.depth = 1;
+  settleDepthComplete(save, run, createRng(1));
+  assert.equal(save.pendingRun.final, false);
+  run.depth = 2;
+  settleDepthComplete(save, run, createRng(1));
+  assert.equal(save.pendingRun.final, true);
+  secureStage(save, run);
+  assert.equal(save.pendingRun.final, true);
+});
+
+test('recoverPendingRun: final이면 완주로 정산(보상, 해금, 골드), 두 번 지급 없음', () => {
+  const save = createDefaultSave();
+  const mode = fakeMode();
+  save.pendingRun = {
+    mode: 'fakeA', tier: 1, depth: 2, timeSec: 100, gold: 70, final: true,
+    securedItems: [item('r1', 3, 5)],
+  };
+  const g = save.gold;
+  const base = save.stash.length;
+  const s = recoverPendingRun(save, createRng(5), mode);
+  assert.equal(s.how, 'clear');
+  assert.equal(s.gold, 70 + 500);
+  assert.equal(save.gold, g + 70 + 500);
+  assert.ok(s.rewardItem);
+  assert.equal(save.stash.length, base + 2);
+  assert.equal(save.unlockedTier, 2);
+  assert.equal(save.stats.clears, 1);
+  assert.equal(save.pendingRun, null);
+  assert.equal(recoverPendingRun(save, createRng(5), mode), null);
+});
+
+test('recoverPendingRun: final이 아니거나 mode를 못 받으면 귀환 처리', () => {
+  const mode = fakeMode();
+  const a = createDefaultSave();
+  a.pendingRun = { mode: 'fakeA', tier: 1, depth: 2, timeSec: 1, gold: 5, final: false, securedItems: [] };
+  assert.equal(recoverPendingRun(a, createRng(1), mode).how, 'return');
+  const b = createDefaultSave();
+  b.pendingRun = { mode: 'fakeA', tier: 1, depth: 2, timeSec: 1, gold: 5, final: true, securedItems: [] };
+  assert.equal(recoverPendingRun(b, createRng(1), null).how, 'return');
+  assert.equal(b.unlockedTier, 1);
+});

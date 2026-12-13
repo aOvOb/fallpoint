@@ -119,6 +119,9 @@ test('validateSave: pendingRun 보존과 보정', () => {
   assert.equal(s.pendingRun.mode, 'infinite');
   assert.equal(s.pendingRun.securedItems.length, 1);
   assert.equal(s.pendingRun.gold, 40);
+  assert.equal(s.pendingRun.final, false);
+  assert.equal(validateSave({ pendingRun: { mode: 'normal', final: true } }).pendingRun.final, true);
+  assert.equal(validateSave({ pendingRun: { mode: 'normal', final: 'yes' } }).pendingRun.final, false);
 });
 
 test('getInfRecord: 없으면 만들어 넣고 같은 객체를 돌려준다', () => {

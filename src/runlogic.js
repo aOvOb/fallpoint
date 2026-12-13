@@ -212,10 +212,11 @@ function placeItems(save, items) {
   return over;
 }
 
-function writePendingRun(save, run) {
+// final은 마지막 깊이를 완료했다는 표시다. 복구 때 완주로 정산한다.
+function writePendingRun(save, run, final) {
   save.pendingRun = {
     mode: run.mode.id, tier: run.tier, depth: run.depth, timeSec: run.runTime,
-    securedItems: run.bagSecured.slice(), gold: run.flux,
+    securedItems: run.bagSecured.slice(), gold: run.flux, final,
   };
 }
 
@@ -230,7 +231,7 @@ export function settleDepthComplete(save, run, rng) {
   moveLoot(save, run);
   secureBag(run);
   const report = run.mode.onDepthComplete(save, run, rng);
-  writePendingRun(save, run);
+  writePendingRun(save, run, run.mode.isFinalDepth(run.depth));
   run.lastReport = report;
   return report;
 }
@@ -253,7 +254,7 @@ export function secureStage(save, run) {
   }
   secureBag(run);
   moveLoot(save, run);
-  writePendingRun(save, run);
+  writePendingRun(save, run, !!(save.pendingRun && save.pendingRun.final));
   return kept;
 }
 
@@ -264,6 +265,31 @@ export function refreshRun(run, save) {
   copyEquipped(save, run);
   refreshPlayerStats(run);
   if (save.pendingRun) save.pendingRun.securedItems = run.bagSecured.slice();
+}
+
+// 완주 보상과 등급 해금. 골드와 장비를 저장에 더하고 결과를 돌려준다.
+function applyClear(save, mode, tier, findPct, rng) {
+  const out = { gold: 0, rewardItem: null, unlockedTier: null, infiniteHint: false, toOverflow: 0 };
+  if (mode.hasClearReward) {
+    save.gold += RUN_CLEAR_GOLD * tier;
+    out.gold = RUN_CLEAR_GOLD * tier;
+    const r = rollClearReward(rng, tier, findPct, save.pity);
+    save.pity = r.pity;
+    out.rewardItem = r.item;
+    out.toOverflow = placeItems(save, [r.item]);
+  }
+  if (mode.unlocksTier) {
+    const next = Math.max(save.unlockedTier, Math.min(TIER_MAX, tier + 1));
+    if (next > save.unlockedTier) out.unlockedTier = next;
+    save.unlockedTier = next;
+    save.clearedTier = Math.max(save.clearedTier, tier);
+    save.stats.clears++;
+    if (tier === 1 && !save.hints.infiniteUnlocked) {
+      out.infiniteHint = true;
+      save.hints.infiniteUnlocked = true;
+    }
+  }
+  return out;
 }
 
 // 이미 정산한 원정을 다시 정산하지 않도록 첫 결과를 기억한다
@@ -300,25 +326,12 @@ export function settleRunEnd(save, run, how, rng) {
   let unlockedTier = null;
   let infiniteHint = false;
   if (kind === 'clear') {
-    if (mode.hasClearReward) {
-      save.gold += RUN_CLEAR_GOLD * tier;
-      gold += RUN_CLEAR_GOLD * tier;
-      const r = rollClearReward(rng, tier, run.player.stats.findPct, save.pity);
-      save.pity = r.pity;
-      rewardItem = r.item;
-      toOverflow += placeItems(save, [r.item]);
-    }
-    if (mode.unlocksTier) {
-      const next = Math.max(save.unlockedTier, Math.min(TIER_MAX, tier + 1));
-      if (next > save.unlockedTier) unlockedTier = next;
-      save.unlockedTier = next;
-      save.clearedTier = Math.max(save.clearedTier, tier);
-      save.stats.clears++;
-      if (tier === 1 && !save.hints.infiniteUnlocked) {
-        infiniteHint = true;
-        save.hints.infiniteUnlocked = true;
-      }
-    }
+    const c = applyClear(save, mode, tier, run.player.stats.findPct, rng);
+    gold += c.gold;
+    rewardItem = c.rewardItem;
+    unlockedTier = c.unlockedTier;
+    infiniteHint = c.infiniteHint;
+    toOverflow += c.toOverflow;
   } else if (kind === 'death') {
     save.stats.deaths++;
   }
@@ -337,17 +350,33 @@ export function settleRunEnd(save, run, how, rng) {
 }
 
 // 부팅 때 pendingRun이 있으면 귀환으로 처리한다(abandon과 같은 환전). 기록은 다시 계산하지 않는다.
-export function recoverPendingRun(save) {
+// p.final이고 mode(RunMode 객체)와 rng를 받았으면 마지막 깊이를 끝낸 원정이므로 완주('clear')로 정산한다.
+// 이때 장비 발견율은 알 수 없어 0으로 굴린다.
+export function recoverPendingRun(save, rng, mode) {
   const p = save.pendingRun;
   if (!p) return null;
   const items = Array.isArray(p.securedItems) ? p.securedItems.slice() : [];
   const flux = typeof p.gold === 'number' ? p.gold : 0;
   save.gold += flux;
-  const toOverflow = placeItems(save, items);
+  let toOverflow = placeItems(save, items);
+  let gold = flux;
+  let how = 'return';
+  let rewardItem = null;
+  let unlockedTier = null;
+  let infiniteHint = false;
+  if (p.final === true && rng && mode) {
+    const c = applyClear(save, mode, p.tier, 0, rng);
+    how = 'clear';
+    gold += c.gold;
+    rewardItem = c.rewardItem;
+    unlockedTier = c.unlockedTier;
+    infiniteHint = c.infiniteHint;
+    toOverflow += c.toOverflow;
+  }
   save.pendingRun = null;
   return {
-    how: 'return', modeId: p.mode, tier: p.tier, depth: p.depth, timeSec: p.timeSec, kills: 0,
-    items, lostItems: [], gold: flux, fluxConverted: flux, rewardItem: null, unlockedTier: null,
-    recordUpdated: false, toOverflow, infiniteHint: false,
+    how, modeId: p.mode, tier: p.tier, depth: p.depth, timeSec: p.timeSec, kills: 0,
+    items, lostItems: [], gold, fluxConverted: flux, rewardItem, unlockedTier,
+    recordUpdated: false, toOverflow, infiniteHint,
   };
 }

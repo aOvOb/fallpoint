@@ -224,6 +224,9 @@ const STEPS = [
     const s = recoverPendingRun(app.save);
     screens.showRecovered(s, noop);
     check('복구 제목', has('이전 원정 복구') && has('확인'));
+    screens.hideAll();
+    screens.showRecovered({ ...s, how: 'clear' }, noop);
+    check('완주 복구 제목', has('이전 원정 완주') && has('완주 보상'));
   }],
   ['notice', () => {
     let closed = 0;
@@ -245,6 +248,13 @@ const STEPS = [
     clickText('원정 포기');
     check('포기는 확인 창을 띄움', document.querySelectorAll('.fp-dialog').length === 1 && abandoned === 0);
     clickText('취소');
+    // 깊이 완료 단계의 일시정지는 포기 대신 결과로
+    screens.hideAll();
+    let toResult = 0;
+    screens.showPause(run, { onResume: noop, onResult() { toResult++; }, onSettings: noop });
+    check('완료 단계는 결과로 단추', has('결과로') && !has('원정 포기'));
+    clickText('결과로');
+    check('결과로 콜백', toResult === 1);
   }],
   ['settings', () => {
     app.save = createDefaultSave();

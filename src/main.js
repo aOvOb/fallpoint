@@ -83,10 +83,10 @@ if (autoplay) {
   save.unlockedTier = Math.max(save.unlockedTier, paramTier);
   save.clearedTier = Math.max(save.clearedTier, paramTier);
 }
-const recovered = autoplay ? null : recoverPendingRun(save);
-if (recovered) writeSave(storage, save);
-
 const seedBase = paramSeed !== null ? paramSeed : (Math.random() * 2147483647) | 0;
+// 마지막 깊이를 끝낸 원정(pendingRun.final)은 완주로 정산한다(보상 장비 추첨에 쓰는 rng를 따로 둔다)
+const recovered = autoplay ? null : recoverPendingRun(save, createRng(seedBase + 2000), save.pendingRun ? MODES[save.pendingRun.mode] : null);
+if (recovered) writeSave(storage, save);
 const app = {
   save, storage,
   rng: createRng(seedBase + 1000),
@@ -285,6 +285,17 @@ function pauseRun() {
       app.persist();
       endRun(summary);
     },
+    // 깊이 완료 단계에서는 포기 대신 결과 화면으로 간다(마지막 깊이면 완주 정산)
+    onResult: run.phase === PHASE.COMPLETE ? () => {
+      if (run.pendingSettle) {
+        settleDepthComplete(save, run, app.rng);
+        run.pendingSettle = false;
+      }
+      run.outcome = 'stageResult';
+      screens.hideAll();
+      state = S.RUN;
+      enterStageResult();
+    } : null,
   });
 }
 
