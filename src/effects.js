@@ -1,10 +1,10 @@
 // 고유 효과(전설 L1~L10)와 세트 4부위 효과의 사건 처리기. 순수 모듈. 설계 4.14, 기획 4.7~4.9.
 // 처리기는 모듈 최상위 함수이고 신호는 (run, ev)다. 장착이 바뀔 때 buildEffects가 run.effects에 넣는다.
-// player.js와 같은 층이라 import할 수 없으므로 L9의 fireWeapon은 setFireWeapon으로 주입받는다.
 import { KIND, FX, OWNER, STRIKE, ZONE } from './constants.js';
 import { LEGENDARIES, SETS, SKILLS } from './data.js';
 import { dist2XZ } from './mathx.js';
 import { pushFx } from './state.js';
+import { fireWeapon } from './player.js';
 import { queryEnemies, playerHit, explode, flatDamage, applyBurn, spawnStrike, spawnZone } from './combat.js';
 
 const L = LEGENDARIES;
@@ -24,12 +24,8 @@ let evDepth = 0;
 // L1 튐 대상 중복 방지용
 const HIT_SET = [null, null, null, null, null, null];
 
-let fireWeaponFn = null;
-
-// main이나 sim이 player.js의 fireWeapon(run, target, extraShot)을 넘겨 준다. 시험은 가짜를 넘긴다.
-export function setFireWeapon(fn) {
-  fireWeaponFn = fn;
-}
+// L6 전용 버퍼. 피해를 주다 적이 죽으면 onKill의 L2가 run.scratch.effect를 덮어쓰므로 따로 둔다.
+const L6_BUF = new Array(48).fill(null);
 
 // @hot
 function saveEv(run) {
@@ -105,12 +101,10 @@ function onKillL2(run, ev) {
   restoreEv(run);
 }
 
-// L3 긴 침묵. 기본 공격 적중마다 부른다. 치명타가 아니면 쌓고, 치명타면 지운다.
+// L3 긴 침묵. 기본 공격 적중마다 부르고 치명 여부만 기록한다. 쌓임 갱신은 fireWeapon이 발사 끝에 한 번 한다.
 function onCritL3(run, ev) {
   if (ev.kind !== KIND.BASIC) return;
-  const p = run.player;
-  if (ev.isCrit) p.railStacks = 0;
-  else p.railStacks++;
+  if (ev.isCrit) run.player.railShotCrit = true;
 }
 
 // L4 별지기의 눈. player가 만든 첫 낙하를 60%로 낮추고, 0.4초 간격으로 두 번 더 떨어뜨린다.
@@ -177,7 +171,7 @@ function onDamagedL6(run) {
   const P = L.L6.p;
   p.thornsT = P.icd;
   saveEv(run);
-  const buf = run.scratch.effect;
+  const buf = L6_BUF;
   const n = queryEnemies(run, p.x, p.z, P.radius, buf, true);
   const amount = p.stats.armor * P.armorCoef;
   for (let i = 0; i < n; i++) {
@@ -199,10 +193,10 @@ function onDashL8(run, ev) {
 function onFireL9(run, ev) {
   if (ev.extraShot) return;
   const target = ev.target;
-  if (target === null || fireWeaponFn === null) return;
+  if (target === null) return;
   if (!run.rng.chance(L.L9.p.chance)) return;
   saveEv(run);
-  fireWeaponFn(run, target, true);
+  fireWeapon(run, target, true);
   restoreEv(run);
 }
 
@@ -212,13 +206,12 @@ function onSkillUseL10(run, ev) {
   if (skill !== 'shatter' && skill !== 'orbital') return;
   const P = L.L10.p;
   if (!run.rng.chance(P.chance)) return;
-  const aoe = 1 + run.player.stats.aoePct / 100;
   if (skill === 'shatter') {
     const S = SKILLS.shatter;
-    spawnStrike(run, OWNER.PLAYER, STRIKE.SHATTER_LAUNCH, ev.x, ev.z, S.radius * aoe, P.delay, S.coef * P.dmgMult, 0, S.procCoef, 0);
+    spawnStrike(run, OWNER.PLAYER, STRIKE.SHATTER_LAUNCH, ev.x, ev.z, S.radius, P.delay, S.coef * P.dmgMult, 0, S.procCoef, 0);
   } else {
     const S = SKILLS.orbital;
-    spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, ev.x, ev.z, S.radius * aoe, S.delay + P.delay, S.coef * P.dmgMult, 0, S.procCoef, S.stun);
+    spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, ev.x, ev.z, S.radius, S.delay + P.delay, S.coef * P.dmgMult, 0, S.procCoef, S.stun);
   }
 }
 

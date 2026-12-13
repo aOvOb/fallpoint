@@ -5,8 +5,9 @@ import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
 import { ENEMIES, SKILLS } from '../src/data.js';
 import { KIND, FX, OWNER, STRIKE, ZONE } from '../src/constants.js';
+import { fireWeapon } from '../src/player.js';
 import { playerHit, killEnemy, damagePlayer, NO_EVENTS } from '../src/combat.js';
-import { buildEffects, setFireWeapon, UNIQUE_HANDLERS, SET_HANDLERS } from '../src/effects.js';
+import { buildEffects, UNIQUE_HANDLERS, SET_HANDLERS } from '../src/effects.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
 
@@ -162,34 +163,49 @@ test('L2: 연쇄 처치가 이어지되 chainDepth 5에서 멈춘다', () => {
   assert.equal(es[6].alive, true);
 });
 
-test('L3: 기본 공격이 치명타가 아니면 쌓고 치명타면 지운다, 다른 종류는 무시', () => {
+test('L3: 처리기는 기본 공격 치명만 railShotCrit에 기록하고 쌓임은 건드리지 않는다', () => {
   const run = newRun(['L3']);
   const t = put(run, 0);
   const h = run.effects.onCrit[0];
   setEv(run, { target: t, kind: KIND.BASIC, isCrit: false });
-  h(run, run.ev); h(run, run.ev);
-  assert.equal(run.player.railStacks, 2);
+  h(run, run.ev);
+  assert.equal(run.player.railShotCrit, false);
   setEv(run, { target: t, kind: KIND.SKILL, isCrit: true });
   h(run, run.ev);
-  assert.equal(run.player.railStacks, 2);
+  assert.equal(run.player.railShotCrit, false);
   setEv(run, { target: t, kind: KIND.BASIC, isCrit: true });
   h(run, run.ev);
+  assert.equal(run.player.railShotCrit, true);
   assert.equal(run.player.railStacks, 0);
 });
 
-test('L3: combat 연결, 기본 공격 적중마다 isCrit로 갈린다', () => {
+function railRun() {
   const run = newRun(['L3']);
-  const t = put(run, 0, { hp: 1e6 });
-  run.player.stats.critChance = 0;
-  playerHit(run, t, 1, KIND.BASIC, 1, 0);
-  playerHit(run, t, 1, KIND.BASIC, 1, 0);
+  run.player.stats.weaponType = 'rail';
+  return run;
+}
+
+test('L3: 4마리 관통 비치명 발사 뒤 railStacks는 1', () => {
+  const run = railRun();
+  run.rng.next = () => 0.999; // 치명 없음
+  const es = [];
+  for (let i = 0; i < 4; i++) es.push(put(run, i, { x: 0, z: -(5 + i * 5), height: 2.8, hp: 1e6 }));
+  fireWeapon(run, es[0], false);
+  assert.equal(run.player.railStacks, 1);
+  fireWeapon(run, es[0], false);
   assert.equal(run.player.railStacks, 2);
+});
+
+test('L3: 치명이 한 번이라도 있으면 발사 끝에 0, 발동 피해 치명은 무시', () => {
+  const run = railRun();
+  const t = put(run, 0, { x: 0, z: -10, height: 2.8, hp: 1e6 });
+  run.player.railStacks = 3;
   run.player.stats.critChance = 1;
-  playerHit(run, t, 1, KIND.BASIC, 1, 0);
+  fireWeapon(run, t, false);
   assert.equal(run.player.railStacks, 0);
-  // 발동 피해가 치명타여도 지우지 않는다.
   run.player.stats.critChance = 0;
-  playerHit(run, t, 1, KIND.BASIC, 1, 0);
+  fireWeapon(run, t, false);
+  assert.equal(run.player.railStacks, 1);
   run.player.stats.critChance = 1;
   playerHit(run, t, 1, KIND.PROC, 0, 0);
   assert.equal(run.player.railStacks, 1);
@@ -280,6 +296,29 @@ test('L6: 가시 피해는 발동 피해라 처치해도 onHit 연쇄가 없고 
   assert.equal(fxOf(run, FX.LIGHTNING).length, 0);
 });
 
+test('L2+L6 동시 장착: 6 m 안 적 여러 마리 중 첫 적이 죽어도 멈추지 않고 나머지에 피해', () => {
+  const run = newRun(['L2', 'L6']);
+  run.player.stats.armor = 50;
+  const a = put(run, 0, { x: 2, hp: 1 });
+  const b = put(run, 1, { x: 3, hp: 500 });
+  const c = put(run, 2, { x: 4, hp: 500 });
+  run.player.hp = 100; run.player.stats.maxHp = 100;
+  assert.doesNotThrow(() => damagePlayer(run, 5, null));
+  assert.equal(a.alive, false);
+  assert.ok(b.hp < 500);
+  assert.ok(c.hp < 500);
+});
+
+test('L10: 타격 반경은 aoePct 적용 전 기본 반경', () => {
+  const run = newRun(['L10']);
+  run.player.stats.aoePct = 50;
+  run.rng.chance = () => true;
+  setEv(run, { skill: 'orbital', x: 1, z: 2 });
+  run.effects.onSkillUse[0](run, run.ev);
+  const s = activeStrikes(run)[0];
+  near(s.radius, SKILLS.orbital.radius);
+});
+
 test('L8: 점멸 선분에 지대 3초, 반경 1.5, 초당 atk x 1.5', () => {
   const run = newRun(['L8']);
   setEv(run, { fromX: 1, fromZ: 2, toX: 7, toZ: 2 });
@@ -292,38 +331,32 @@ test('L8: 점멸 선분에 지대 3초, 반경 1.5, 초당 atk x 1.5', () => {
   near(z.radius, 1.5); near(z.t, 3); near(z.dps, 15);
 });
 
-test('L9: 가짜 fireWeapon으로 25%, extraShot이면 무시, 같은 대상으로 extraShot true', () => {
+test('L9: 25%로 추가 발사, extraShot이면 무시', () => {
   const run = newRun(['L9']);
-  const t = put(run, 0);
-  const calls = [];
-  setFireWeapon((r, target, extra) => { calls.push([target, extra]); });
+  const t = put(run, 0, { x: 0, z: -10, hp: 1e6 });
+  const p = run.player;
   run.rng.chance = () => true;
   setEv(run, { target: t, extraShot: false });
   run.effects.onFire[0](run, run.ev);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0][0], t);
-  assert.equal(calls[0][1], true);
+  assert.equal(p.fireShotCount, 1);
   setEv(run, { target: t, extraShot: true });
   run.effects.onFire[0](run, run.ev);
-  assert.equal(calls.length, 1);
-  run.rng.chance = (p) => { near(p, 0.25); return false; };
+  assert.equal(p.fireShotCount, 1);
+  run.rng.chance = (q) => { near(q, 0.25); return false; };
   setEv(run, { target: t, extraShot: false });
   run.effects.onFire[0](run, run.ev);
-  assert.equal(calls.length, 1);
-  setFireWeapon(null);
+  assert.equal(p.fireShotCount, 1);
 });
 
-test('L9: 가짜가 다시 onFire를 발행해도 ev가 복원된다', () => {
+test('L9: 추가 발사 뒤에도 바깥 ev가 복원된다', () => {
   const run = newRun(['L9']);
-  const t = put(run, 0);
-  setFireWeapon((r) => { setEv(r, { target: null, extraShot: true, skill: 'x' }); });
+  const t = put(run, 0, { x: 0, z: -10, hp: 1e6 });
   run.rng.chance = () => true;
   setEv(run, { target: t, extraShot: false, skill: 'keep' });
   run.effects.onFire[0](run, run.ev);
   assert.equal(run.ev.target, t);
   assert.equal(run.ev.extraShot, false);
   assert.equal(run.ev.skill, 'keep');
-  setFireWeapon(null);
 });
 
 test('L10: 30%로 파쇄탄은 0.5초 뒤 SHATTER_LAUNCH, 궤도는 delay 1.3 ORBITAL, 둘 다 50% 피해', () => {

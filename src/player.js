@@ -325,6 +325,8 @@ export function fireWeapon(run, target, extraShot) {
     dx /= len; dy /= len; dz /= len;
   }
   p.fireShotCount++;
+  // L3: 쌓임은 발사 하나에 한 번만 갱신한다. 추가 발사(L9)의 치명도 바깥 발사에 합친다.
+  if (!extraShot) p.railShotCrit = false;
   pushFx(run, FX.FIRE, ox, oy, oz, 0, 0, 0, kind);
 
   const ev = run.ev;
@@ -374,6 +376,10 @@ export function fireWeapon(run, target, extraShot) {
   } else {
     playerHit(run, target, weapon.coef, KIND.BASIC, weapon.procCoef, 0);
     pushFx(run, FX.BEAM, ox, oy, oz, tx, ty, tz, kind);
+  }
+  if (!extraShot && st.uniques.L3) {
+    if (p.railShotCrit) p.railStacks = 0;
+    else p.railStacks++;
   }
 }
 
@@ -479,12 +485,12 @@ export function stepStrikes(run, dt) {
     const variant = s.variant;
     s.active = false;
     if (owner === OWNER.PLAYER) {
-      // 반경은 strike.radius를 쓰지 않고 스킬 기본값을 쓴다. explode가 aoePct를 곱하므로 중복 적용을 막는다.
+      // strike.radius는 aoePct 적용 전 기본 반경이다. explode가 aoePct를 곱한다.
       if (kind === STRIKE.SHATTER_LAUNCH) {
         shatterBlast(run, x, y + 0.5, z, coef, procCoef);
       } else {
-        pushFx(run, FX.ORBITAL, x, y, z, SKILLS.orbital.radius, 0, 0, null);
-        explode(run, x, y + 0.5, z, SKILLS.orbital.radius, coef, KIND.SKILL, procCoef, stun, 0);
+        pushFx(run, FX.ORBITAL, x, y, z, radius, 0, 0, null);
+        explode(run, x, y + 0.5, z, radius, coef, KIND.SKILL, procCoef, stun, 0);
       }
     } else {
       pushFx(run, FX.EXPLODE, x, y + 0.3, z, radius, 1, 0, null);
