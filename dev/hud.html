@@ -84,7 +84,7 @@ for (let i = 0; i < 4; i++) {
   it.x = Math.cos(i * 1.6) * 25; it.z = Math.sin(i * 1.6) * 25; it.y = 0; it.cost = 30;
 }
 run.prompt.active = true; run.prompt.label = '소형 보급함'; run.prompt.cost = 30; run.prompt.affordable = true;
-run.player.cd.shatter = 2.5; run.player.cd.orbital = 9; run.player.cd.dash = 0.4;
+run.player.shatterCharges = 0; run.player.cd.shatter = 2.5; run.player.cd.orbital = 9; run.player.cd.dash = 0.4;
 
 const pose = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 };
 function setPose(t) {
