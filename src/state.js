@@ -1,0 +1,215 @@
+// 공유 상태 생성 함수와 fx 기록. 순수 모듈.
+import {
+  ENEMY_CAP, ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DROP_CAP, FX_CAP,
+  PHASE, XP_BASE, BEACON_RADIUS,
+} from './constants.js';
+import { createRng } from './rng.js';
+import { createPool, releaseAll } from './pool.js';
+
+const INTERACTABLE_COUNT = 19;
+const SCRATCH_SIZE = 48;
+
+export function createInputState() {
+  return {
+    moveX: 0, moveY: 0,
+    lookDX: 0, lookDY: 0,
+    sensitivity: 1.0,
+    jump: false, dash: false, skillA: false, skillB: false, interact: false,
+    pause: false, bag: false,
+    touch: false,
+    enabled: true,
+  };
+}
+
+export function createEmptyStats() {
+  return {
+    atk: 0, maxHp: 0, armor: 0, dr: 0,
+    critChance: 0, critDamage: 0,
+    atkSpdPct: 0, moveSpdPct: 0, cdrPct: 0, dashCdrPct: 0, skillDmgPct: 0,
+    eliteDmgPct: 0, procDmgPct: 0, aoePct: 0, fluxPct: 0, findPct: 0,
+    killHeal: 0, regenFlat: 0, regenPct: 0, condDmgPct: 0,
+    weaponType: 'rifle',
+    uniques: { L1: false, L2: false, L3: false, L4: false, L5: false, L6: false, L7: false, L8: false, L9: false, L10: false },
+    setCounts: { storm: 0, ash: 0 },
+    level: 1, levelMult: 1,
+  };
+}
+
+export function createPlayer() {
+  return {
+    x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, onGround: true,
+    hp: 0, stats: createEmptyStats(),
+    level: 1, xp: 0, xpNext: XP_BASE,
+    target: null, retargetT: 0, fireT: 0,
+    cd: { shatter: 0, orbital: 0, dash: 0 },
+    cdMax: { shatter: 5, orbital: 14, dash: 4 },
+    shatterCharges: 1, shatterMax: 1,
+    dashT: 0, dashDirX: 0, dashDirZ: 0, dashFromX: 0, dashFromZ: 0, invulnT: 0,
+    slowT: 0, slowPct: 0, burnT: 0, burnDps: 0, burnTickT: 0, regenAcc: 0,
+    railStacks: 0, hungerStacks: 0, hungerT: 0, stormHits: 0, ashBuffT: 0, thornsT: 0,
+    fireShotCount: 0, hurtFlashT: 0,
+  };
+}
+
+function createBeam() {
+  return { active: false, warn: false, angle: 0, speed: 0, hitT: 0 };
+}
+
+export function createEnemy(index) {
+  return {
+    index, alive: false, serial: 0,
+    type: 'crack',
+    isBoss: false, isElite: false, variant: null,
+    x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, radius: 0.5, height: 1.8, scale: 1,
+    hp: 0, maxHp: 0, shield: 0, shieldMax: 0, shieldRegenT: 0,
+    dmg: 0, speed: 0,
+    ai: 0, aiT: 0, attackT: 0, burstLeft: 0,
+    tele: 0, teleKind: 0,
+    aimX: 0, aimY: 0, aimZ: 0,
+    stunT: 0, slowT: 0, burnT: 0, burnDps: 0, burnTickT: 0,
+    hitFlashT: 0, despawnT: 0,
+    sealRef: null, orbitDir: 1,
+    pattern: 0, patternT: 0, patternStep: 0, phase2: false, summoned: false, fixedC: 1, enhanced: false,
+    beams: [createBeam(), createBeam()],
+    orbAngle: 0,
+  };
+}
+
+function createEnemyShot() {
+  return { active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, dmg: 0, radius: 0, variant: 0 };
+}
+
+function createPlayerShot() {
+  return { active: false, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, travel: 0, maxTravel: 0, coef: 0, radius: 0, kind: 0, procCoef: 0, echo: false };
+}
+
+function createStrike() {
+  return { active: false, owner: 0, kind: 0, x: 0, y: 0, z: 0, radius: 0, delay: 0, total: 0, coef: 0, dmg: 0, procCoef: 0, stun: 0, variant: 0, chainIndex: 0 };
+}
+
+function createZone() {
+  return { active: false, owner: 0, kind: 0, ax: 0, az: 0, bx: 0, bz: 0, radius: 0, t: 0, dps: 0, tickT: 0 };
+}
+
+function createDrop() {
+  return { active: false, item: null, x: 0, y: 0, z: 0, age: 0 };
+}
+
+function createInteractable() {
+  return { active: false, kind: 0, x: 0, y: 0, z: 0, cost: 0, category: null, used: false, sealAlive: false, label: '' };
+}
+
+function createFxRecord() {
+  return { type: 0, x: 0, y: 0, z: 0, a: 0, b: 0, c: 0, ref: null };
+}
+
+function createBeacon() {
+  return { x: 0, y: 0, z: 0, state: 0, t: 0, charge: 0, radius: BEACON_RADIUS, bossSpawned: false, bossDead: false, fadeT: 0 };
+}
+
+function fillNull(n) {
+  const arr = new Array(n);
+  for (let i = 0; i < n; i++) arr[i] = null;
+  return arr;
+}
+
+function createEnemyArray(n) {
+  const arr = new Array(n);
+  for (let i = 0; i < n; i++) arr[i] = createEnemy(i);
+  return arr;
+}
+
+export function createRunState({ tier, seed, input, mode }) {
+  const enemies = createEnemyArray(ENEMY_CAP);
+  const run = {
+    tier, seed, rng: createRng(seed), mode: mode || null,
+    debug: { god: false, fastClear: false },
+    input,
+    depth: 1,
+    stageIndex: 0,
+    stageDef: null, layout: null,
+    qBonus: 0, eliteCap: 0.35, spawnWeights: null, bossEnhanced: false,
+    phase: PHASE.EXPLORE,
+    outcome: null,
+    pendingSettle: false,
+    lastReport: null,
+    saveDirty: false,
+    runTime: 0, threatTime: 0, stageTime: 0, threat: 1, deadT: 0,
+    flux: 0,
+    loot: { gold: 0, scrap: 0, dust: 0, shard: 0, glow: 0 },
+    bagStage: [], bagSecured: [],
+    autoSalvage: 'off',
+    equipped: { weapon: null, head: null, body: null, legs: null, core: null, module: null },
+    stageKills: 0, totalKills: 0,
+    player: createPlayer(),
+    camera: {
+      yaw: 0, pitch: 0.2, halfFovH: 0.8,
+      pose: { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 },
+    },
+    enemies, aliveCount: 0,
+    boss: createEnemy(ENEMY_CAP),
+    enemyShots: createPool(ENEMY_SHOT_CAP, createEnemyShot),
+    playerShots: createPool(PLAYER_SHOT_CAP, createPlayerShot),
+    strikes: createPool(STRIKE_CAP, createStrike),
+    zones: createPool(ZONE_CAP, createZone),
+    drops: createPool(DROP_CAP, createDrop),
+    interactables: createPool(INTERACTABLE_COUNT, createInteractable),
+    beacon: createBeacon(),
+    prompt: { active: false, label: '', cost: 0, affordable: true, target: null },
+    spawn: { timer: 0 },
+    shieldElites: fillNull(ENEMY_CAP), shieldEliteCount: 0,
+    effects: { onFire: [], onHit: [], onCrit: [], onKill: [], onSkillUse: [], onDamaged: [], onDash: [] },
+    ev: {
+      target: null, x: 0, y: 0, z: 0, kind: 0, procCoef: 0, isCrit: false, damage: 0,
+      chainDepth: 0, skill: '', fromX: 0, fromZ: 0, toX: 0, toZ: 0, extraShot: false,
+    },
+    fx: { list: createEnemyFxList(), count: 0 },
+    scratch: {
+      aim: fillNull(SCRATCH_SIZE), combat: fillNull(SCRATCH_SIZE),
+      effect: fillNull(SCRATCH_SIZE), ray: fillNull(SCRATCH_SIZE),
+      rayDist: new Float32Array(SCRATCH_SIZE),
+    },
+  };
+  Object.seal(run);
+  Object.seal(run.player);
+  for (let i = 0; i < enemies.length; i++) Object.seal(enemies[i]);
+  Object.seal(run.boss);
+  return run;
+}
+
+function createEnemyFxList() {
+  const list = new Array(FX_CAP);
+  for (let i = 0; i < FX_CAP; i++) list[i] = createFxRecord();
+  return list;
+}
+
+// @hot
+export function pushFx(run, type, x, y, z, a, b, c, ref) {
+  const fx = run.fx;
+  if (fx.count >= FX_CAP) return;
+  const r = fx.list[fx.count];
+  r.type = type; r.x = x; r.y = y; r.z = z; r.a = a; r.b = b; r.c = c; r.ref = ref;
+  fx.count++;
+}
+// @endhot
+
+export function clearFx(run) {
+  const list = run.fx.list;
+  for (let i = 0; i < run.fx.count; i++) list[i].ref = null;
+  run.fx.count = 0;
+}
+
+export function resetStagePools(run) {
+  const enemies = run.enemies;
+  for (let i = 0; i < enemies.length; i++) enemies[i].alive = false;
+  run.boss.alive = false;
+  releaseAll(run.enemyShots);
+  releaseAll(run.playerShots);
+  releaseAll(run.strikes);
+  releaseAll(run.zones);
+  releaseAll(run.drops);
+  releaseAll(run.interactables);
+  for (let i = 0; i < run.drops.length; i++) run.drops[i].item = null;
+  run.aliveCount = 0;
+  run.shieldEliteCount = 0;
+}
