@@ -506,6 +506,19 @@ export function autopilotStep(run, input, dt) {
   if (H.move) {
     const hl = Math.sqrt(H.x * H.x + H.z * H.z);
     if (hl > 1e-4) { wx = H.x / hl; wz = H.z / hl; }
+    // 정거장 보스전: 포격 반대쪽으로 곧장 달아나면 분화구 절벽에 막히므로 비컨 둘레를 접선 방향으로 돈다.
+    // 비컨에서 20 m 안이면 13 m, 밖이면 26 m 둘레로 조금씩 붙는다.
+    if (run.boss.alive && run.stageDef && run.stageDef.fixedBeacon && dBeacon > 4) {
+      const rx = (p.x - bc.x) / dBeacon;
+      const rz = (p.z - bc.z) / dBeacon;
+      const want = dBeacon < 20 ? 13 : 26;
+      const k = Math.max(-0.5, Math.min(0.5, (want - dBeacon) * 0.25));
+      wx = -rz + rx * k;
+      wz = rx + rz * k;
+      const tl = Math.sqrt(wx * wx + wz * wz);
+      wx /= tl;
+      wz /= tl;
+    }
   }
   if (H.jump) input.jump = true;
 
