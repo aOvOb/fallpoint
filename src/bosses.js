@@ -1,6 +1,6 @@
 // 보스 오르문과 에이론. 순수 모듈. 설계 4.18, 기획 7.3, 13.2.
 // 보스는 run.boss 레코드 하나를 쓴다. stepEnemies는 보스를 건드리지 않으므로 여기서 움직이고 공격한다.
-// 피해는 모두 combat.damagePlayer, 지연 타격은 combat.spawnStrike, 탄은 enemyShots, 졸개는 enemies.spawnEnemy.
+// 피해는 모두 combat.damagePlayer, 지연 타격은 combat.spawnStrike, 탄은 enemyShots, 졸개는 enemies.forceSpawn.
 //
 // 레코드 필드 쓰임(보스 전용 규약)
 //   dmg        피해 배수(등급 x 위협도). 공격 피해 = 데이터 기본 피해 x dmg
@@ -8,7 +8,7 @@
 //   pattern    현재 패턴(P_*), ai는 패턴 안의 단계, patternT는 단계 남은 시간
 //   burstLeft  직전 패턴(같은 패턴이 연속하지 않게)
 //   aimX       탄막 고리의 기준 각도, aimY 지금까지 소환한 졸개 수
-//   tele       예고 진행 0..1(그리기 모듈이 쓰고 싶을 때 읽는다)
+//   tele       예고 진행 0..1, teleKind는 예고 종류(4 소환, 5 탄막 고리). view가 읽는다
 //   beams      광선. angle은 xz 평면 Math.atan2(dz, dx), speed는 초당 라디안
 import { PHASE, FX, OWNER, STRIKE, PLAY_HALF } from './constants.js';
 import { BOSSES, ENEMY_TYPES, ELITE_TYPES } from './data.js';
@@ -18,7 +18,7 @@ import { angleDiff } from './mathx.js';
 import { heightAt, resolveCollision } from './terrain.js';
 import { enemyHpScale, enemyDmgScale } from './runlogic.js';
 import { damagePlayer, spawnStrike } from './combat.js';
-import { spawnEnemy } from './enemies.js';
+import { forceSpawn } from './enemies.js';
 
 const TWO_PI = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -130,6 +130,7 @@ function endPattern(e, def) {
   e.patternStep = 0;
   e.patternT = def.gap;
   e.tele = 0;
+  e.teleKind = 0;
 }
 
 function bearingToPlayer(run, e) {
@@ -231,16 +232,17 @@ function beginShards(run, e, def) {
 // 졸개 소환 예고를 시작한다.
 function beginSummon(e, windup) {
   e.pattern = P_SUMMON;
+  e.teleKind = 4;
   e.ai = 0;
   e.patternT = windup;
 }
 
-// 보스 둘레 고리 위 빈 곳에 졸개를 만든다. 자리가 없으면 못 만든 수는 다음 소환 기회에 다시 시도한다.
+// 보스 둘레 고리 위에 졸개를 만든다. 기획 7.3대로 소환은 한 번이다.
+// 적이 가득 차면 forceSpawn이 먼 일반 적을 밀어낸다(봉인 적은 제외). 못 만들어도 다시 시도하지 않는다.
 function summonRing(run, e, type, count, ringDist, elite) {
   const rng = run.rng;
   const a0 = rng.next() * TWO_PI;
-  const want = count - e.aimY;
-  for (let i = 0; i < want; i++) {
+  for (let i = 0; i < count; i++) {
     const a = a0 + (i * TWO_PI) / count;
     fitPoint(run, e.x + Math.cos(a) * ringDist, e.z + Math.sin(a) * ringDist);
     let t = type;
@@ -250,9 +252,9 @@ function summonRing(run, e, type, count, ringDist, elite) {
       if (t === null) t = 'crack';
       variant = ELITE_TYPES[rng.int(0, ELITE_TYPES.length - 1)];
     }
-    if (spawnEnemy(run, t, OUT.x, OUT.z, variant) !== null) e.aimY++;
+    if (forceSpawn(run, t, OUT.x, OUT.z, variant) !== null) e.aimY++;
   }
-  if (e.aimY >= count) e.summoned = true;
+  e.summoned = true;
 }
 
 function stepSummon(run, e, def, dt) {
@@ -298,6 +300,7 @@ function stepRing(run, e, def, dt) {
     e.tele = 1 - (e.patternT > 0 ? e.patternT / RING_WINDUP : 0);
     if (e.patternT > 0) return;
     e.tele = 0;
+    e.teleKind = 0;
     e.aimX = run.rng.next() * TWO_PI;
     e.ai = 1;
     e.patternStep = 0;
@@ -353,7 +356,7 @@ function chooseNext(run, e, def) {
   }
   if (pick === P_BEAM) beginBeam(run, e, def);
   else if (pick === P_SHARDS) beginShards(run, e, def);
-  else if (pick === P_RING) { e.pattern = P_RING; e.ai = 0; e.patternT = RING_WINDUP; }
+  else if (pick === P_RING) { e.pattern = P_RING; e.teleKind = 5; e.ai = 0; e.patternT = RING_WINDUP; }
   else { e.pattern = P_BOMB; e.ai = 0; e.patternT = 0; e.patternStep = 0; }
 }
 

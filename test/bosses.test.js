@@ -287,24 +287,41 @@ test('오르문 소환: 체력 50% 이하에서 깨진이 4마리를 한 번만'
   assert.equal(aliveEnemies(run), 4, '다시 소환하지 않는다');
 });
 
-test('오르문 소환: 빈 칸이 모자라면 못 만든 수만 다시 시도한다', () => {
+test('오르문 소환: 적이 가득 차도 한 번만 시도하고 다음 패턴은 소환이 아니다', () => {
   const run = newRun();
   run.debug.god = true;
   const e = spawnBoss(run, 'ormun', 0, 0);
   force(run, 1);
-  // 38칸을 채워 2칸만 남긴다
-  for (let i = 0; i < 38; i++) run.enemies[i].alive = true;
-  run.aliveCount = 38;
+  for (let i = 0; i < 40; i++) run.enemies[i].alive = true;
+  run.aliveCount = 40;
   e.hp = e.maxHp * 0.4;
-  assert.ok(stepsUntil(run, () => e.aimY > 0, 15));
-  assert.equal(e.aimY, 2);
-  assert.equal(e.summoned, false);
-  for (let i = 0; i < 4; i++) run.enemies[i].alive = false;
-  assert.ok(stepsUntil(run, () => e.summoned, 30));
+  assert.ok(stepsUntil(run, () => e.summoned, 15));
   assert.equal(e.aimY, 4);
-  let crack = 0;
-  for (let i = 0; i < run.enemies.length; i++) if (run.enemies[i].alive && run.enemies[i].type === 'crack') crack++;
-  assert.equal(crack >= 4, true);
+  assert.equal(e.teleKind, 0);
+  let n = 0;
+  const kinds = [];
+  for (let i = 0; i < 20 * 60 && n < 3; i++) {
+    stepBoss(run, DT);
+    if (e.pattern !== 0 && e.pattern !== kinds[kinds.length - 1]) { kinds.push(e.pattern); n++; }
+  }
+  assert.equal(kinds.includes(3), false, '소환 패턴이 다시 나오지 않는다');
+  assert.equal(n, 3);
+});
+
+test('에이론 소환과 탄막 고리 예고는 teleKind 4, 5로 노출된다', () => {
+  const run = newRun();
+  run.debug.god = true;
+  const e = spawnBoss(run, 'eiron', 0, 0);
+  e.hp = e.maxHp * 0.4;
+  assert.ok(stepsUntil(run, () => e.pattern === 3, 15));
+  steps(run, 0.5);
+  assert.equal(e.teleKind, 4);
+  assert.ok(e.tele > 0);
+  assert.ok(stepsUntil(run, () => e.summoned, 5));
+  force(run, 0);
+  assert.ok(stepsUntil(run, () => e.pattern === 4, 15));
+  steps(run, 0.5);
+  assert.equal(e.teleKind, 5);
 });
 
 test('에이론 탄막 고리: 12방향 3번, 0.8초 간격, 15도씩 돌려 쏜다', () => {
