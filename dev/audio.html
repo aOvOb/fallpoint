@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>효과음 확인</title>
+  <style>
+    body { margin: 0; padding: 12px; font-family: sans-serif; background: #111; color: #eee; }
+    p { margin: 4px 0 12px; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+    button { min-height: 48px; font-size: 15px; border: 1px solid #555; border-radius: 6px; background: #222; color: #eee; }
+    button:active { background: #444; }
+  </style>
+</head>
+<body>
+  <p>단추를 누르면 해당 효과음이 난다. 첫 누름에서 AudioContext를 만든다.</p>
+  <p>볼륨 <input id="volume" type="range" min="0" max="1" step="0.05" value="0.6"></p>
+  <div id="grid" class="grid"></div>
+  <script type="module">
+    import { initAudio, play, setVolume, SOUND_IDS } from '../src/audio.js';
+
+    const errors = [];
+    let frames = 0;
+    let pressed = 0;
+    window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+    window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+
+    function tick() {
+      frames += 1;
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    const grid = document.getElementById('grid');
+    for (const id of SOUND_IDS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = id;
+      btn.addEventListener('pointerdown', () => {
+        initAudio();
+        pressed += 1;
+        play(id);
+      });
+      grid.appendChild(btn);
+    }
+
+    document.getElementById('volume').addEventListener('input', (e) => {
+      setVolume(Number(e.target.value));
+    });
+
+    window.__fp = {
+      report() {
+        return { frames, simTime: 0, calls: 0, depth: 0, geometries: 0, errors: errors.slice(), pressed };
+      },
+    };
+  </script>
+</body>
+</html>
