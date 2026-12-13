@@ -45,3 +45,10 @@
   - 깊이 완료: settleDepthComplete(COMPLETE 순간) → 결과 진입 때 secureStage → 마지막 깊이면 settleRunEnd('clear') → 저장.
   - 결과 화면 장착: equipFromBag(save, run.bagSecured, i) → refreshRun → buildEffects → 저장.
   - settleRunEnd는 같은 run에 두 번 불려도 첫 결과를 돌려주고 중복 지급하지 않는다.
+- stage 규약(T27 sim, T28 main, 6956690):
+  - stageTime은 sim이 매 프레임 `run.stageTime += dt`. stageKills는 killEnemy가 올린다. sim은 stepStage보다 먼저 run.threat를 갱신한다.
+  - stepStage는 outcome !== null이면 아무것도 안 한다. interact 입력은 stage가 소비한다.
+  - 사망: hp<=0 본 프레임에 phase=DEAD, deadT=0. DEATH_DELAY 뒤 outcome='dead'.
+  - 완료: phase=COMPLETE, beacon.state=DONE, pendingSettle=true(main이 settleDepthComplete 후 저장). 그다음 비컨 interact 때 outcome='stageResult'(main이 secureStage).
+  - 레이아웃은 stageIndex별 모듈 캐시이고 원정 사이에 공유되므로 수정 금지.
+  - fx: CHEST_OPEN, BEACON_ON, BEACON_DONE, ITEM_PICKUP, TOAST(ref에 고정 문구).
