@@ -161,6 +161,7 @@ function itemList(items, o) {
   return list;
 }
 
+// onOpen이 null이면 보여 주기만 한다.
 function equippedCells(save, onOpen) {
   const box = el('div', 'fps-eq');
   for (let i = 0; i < SLOTS.length; i++) {
@@ -316,7 +317,7 @@ export function createScreens(root, app) {
       side.appendChild(c);
     }
 
-    // 가운데: 착용 중, 확보한 장비
+    // 가운데: 착용 중, 확보한 장비. 완주는 main이 화면 전에 정산을 끝내 장비가 보관함에 있으므로 보여 주기만 한다.
     const eqHead = el('div', 'fps-h2', '착용 중');
     const eqBox = el('div');
     const listHead = el('div', 'fps-h2');
@@ -343,11 +344,11 @@ export function createScreens(root, app) {
     };
     function paint() {
       clear(eqBox);
-      eqBox.appendChild(equippedCells(save, (it) => openSheet(it)));
+      eqBox.appendChild(equippedCells(save, isFinal ? null : (it) => openSheet(it)));
       listHead.textContent = '확보한 장비 ' + run.bagSecured.length + '개';
       clear(listBox);
       if (run.bagSecured.length === 0) listBox.appendChild(el('div', 'fps-empty', '확보한 장비가 없습니다'));
-      else listBox.appendChild(itemList(run.bagSecured, { onOpen: openSheet }));
+      else listBox.appendChild(itemList(run.bagSecured, isFinal ? {} : { onOpen: openSheet }));
     }
     paint();
 
