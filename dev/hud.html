@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>hud 확인</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #app { position: fixed; inset: 0; }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #hud, #controls, #sheet { position: absolute; inset: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <div id="hud"></div>
+  <div id="controls"></div>
+  <div id="sheet"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+// 쓰는 법: /dev/hud.html?mode=normal 또는 ?mode=infinite(깊이 7). 가짜 run으로 HUD를 그린다.
+import { createEngine } from '../src/engine.js';
+import { createInput } from '../src/input.js';
+import { createHud } from '../src/hud.js';
+import { createRunState, createInputState, pushFx, clearFx } from '../src/state.js';
+import { getMode } from '../src/modes.js';
+import { STAGES, RARITY } from '../src/data.js';
+import { createItem } from '../src/items.js';
+import { createRng } from '../src/rng.js';
+import { FX, DMG_STYLE, BEACON, PHASE, DMG_NUMBER_CAP } from '../src/constants.js';
+
+const errors = [];
+let frames = 0;
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+function check(name, cond) { if (!cond) errors.push('selfcheck 실패: ' + name); }
+
+const params = new URLSearchParams(location.search);
+const modeId = params.get('mode') === 'infinite' ? 'infinite' : 'normal';
+
+const engine = createEngine(document.getElementById('gl'));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x203040);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 0.9));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: 0x405040 }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+engine.setScene(scene);
+
+const input = createInputState();
+const ctl = createInput(document.getElementById('controls'), input, document.getElementById('gl'));
+const hud = createHud(document.getElementById('hud'), ctl, engine);
+
+// 가짜 run
+const run = createRunState({ tier: 1, seed: 3, input, mode: getMode(modeId) });
+const rng = createRng(11);
+run.depth = modeId === 'infinite' ? 7 : 2;
+run.stageDef = STAGES[1];
+run.runTime = 192;
+run.threat = 2.2;
+run.flux = 240;
+run.player.stats.maxHp = 200;
+run.player.hp = 150;
+run.player.level = 5;
+run.player.xp = 70;
+run.player.xpNext = 160;
+run.bagStage.length = 0;
+for (let i = 0; i < 12; i++) run.bagStage.push(null);
+run.boss.alive = true;
+run.boss.maxHp = 5000;
+run.boss.hp = 3200;
+run.beacon.x = 30; run.beacon.y = 0; run.beacon.z = -20;
+run.beacon.state = BEACON.ACTIVE;
+run.beacon.charge = 0.45;
+run.phase = PHASE.CHARGING;
+const kinds = ['small', 'large', 'typed', 'sealed'];
+for (let i = 0; i < 4; i++) {
+  const it = run.interactables[i];
+  it.active = true; it.kind = kinds[i]; it.used = false;
+  it.x = Math.cos(i * 1.6) * 25; it.z = Math.sin(i * 1.6) * 25; it.y = 0; it.cost = 30;
+}
+run.prompt.active = true; run.prompt.label = '소형 보급함'; run.prompt.cost = 30; run.prompt.affordable = true;
+run.player.cd.shatter = 2.5; run.player.cd.orbital = 9; run.player.cd.dash = 0.4;
+
+const pose = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 };
+function setPose(t) {
+  pose.x = Math.cos(t) * 10; pose.y = 5; pose.z = Math.sin(t) * 10;
+  pose.tx = 0; pose.ty = 1; pose.tz = 0;
+  engine.applyCameraPose(pose);
+}
+
+function layoutNow() {
+  hud.setLayout(window.innerWidth > window.innerHeight ? 'landscape' : 'portrait');
+  ctl.setLayout(window.innerWidth > window.innerHeight ? 'landscape' : 'portrait');
+}
+
+function root() { return document.getElementById('hud'); }
+
+function selfCheck() {
+  layoutNow();
+  setPose(0.3);
+  hud.update(run, null);
+
+  // 1. 같은 값이면 DOM을 건드리지 않는다.
+  const mo = new MutationObserver(() => {});
+  const opts = { subtree: true, attributes: true, childList: true, characterData: true };
+  mo.observe(root(), opts);
+  mo.observe(document.getElementById('controls'), opts);
+  for (let i = 0; i < 60; i++) hud.update(run, null);
+  const recs = mo.takeRecords();
+  check('값이 같으면 DOM 쓰기 없음(' + recs.length + '건)', recs.length === 0);
+  mo.disconnect();
+
+  // 2. 문구
+  const text = root().textContent;
+  check('시간 03:12', text.indexOf('03:12') >= 0);
+  check('섬광 240', text.indexOf('섬광 240') >= 0);
+  check('가방 12/30', text.indexOf('가방 12/30') >= 0);
+  check('위협도 사나움', text.indexOf('사나움') >= 0);
+  check('비컨 충전 45%', text.indexOf('비컨 충전 45%') >= 0);
+  check('깊이 표시', modeId === 'infinite' ? text.indexOf('깊이 7') >= 0 : text.indexOf('깊이') < 0);
+  check('보스 이름', text.indexOf('오르문') >= 0);
+  check('상호작용 단추 문구', ctl.buttons.interact.textContent.indexOf('소형 보급함 30') >= 0);
+  check('상호작용 단추 보임', ctl.buttons.interact.hidden === false);
+  run.prompt.active = false;
+  hud.update(run, null);
+  check('상호작용 단추 숨김', ctl.buttons.interact.hidden === true);
+  run.prompt.active = true;
+  hud.update(run, null);
+  check('상호작용 단추 다시 보임', ctl.buttons.interact.hidden === false);
+  check('대기시간 덮개 3개', document.querySelectorAll('.fp-cd:not([hidden])').length === 3);
+  const markers = document.querySelectorAll('.fp-hud-mk:not([hidden])');
+  check('방향 표시 비컨과 상자 3개', markers.length === 4);
+
+  // 3. 풀 상한
+  for (let i = 0; i < 100; i++) pushFx(run, FX.DMG_NUM, (i % 7) - 3, 1, (i % 5) - 2, 1000 * (i + 1) * 13.7, i % 4, 0, null);
+  hud.consumeFx(run);
+  clearFx(run);
+  hud.update(run, null);
+  const nBefore = root().getElementsByTagName('*').length;
+  check('피해 숫자 보임 20개 이하', document.querySelectorAll('.fp-hud-dn:not([hidden])').length <= DMG_NUMBER_CAP);
+  check('피해 숫자 보임 20개', document.querySelectorAll('.fp-hud-dn:not([hidden])').length === DMG_NUMBER_CAP);
+  check('1만 이상 표기', root().textContent.indexOf('만') >= 0);
+  for (let i = 0; i < 30; i++) {
+    const item = createItem(rng, { slot: 'weapon', weaponType: null, rarity: i % 6, ilvl: 5, uniqueId: null, setId: null });
+    pushFx(run, FX.ITEM_PICKUP, 0, 0, 0, item.rarity, 0, 0, item);
+  }
+  pushFx(run, FX.LEVEL_UP, 0, 0, 0, 6, 0, 0, null);
+  pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, '섬광이 모자랍니다');
+  hud.consumeFx(run);
+  clearFx(run);
+  hud.showHint('controls');
+  hud.update(run, null);
+  check('이름표 4개 이하', document.querySelectorAll('.fp-hud-tag:not([hidden])').length === 4);
+  check('요소 수 불변', root().getElementsByTagName('*').length === nBefore);
+  check('안내 글', root().textContent.indexOf('자동으로 조준') >= 0);
+  check('레벨업 글', root().textContent.indexOf('레벨 업') >= 0);
+}
+window.addEventListener('resize', layoutNow);
+try { selfCheck(); } catch (e) { errors.push('selfcheck 예외: ' + e.message); }
+
+// 화면 확인용으로 한 번 더 상태를 채운다. 이름표와 피해 숫자는 시간이 지나면 사라진다.
+let t = 0;
+let acc = 0;
+engine.start((dt) => {
+  frames += 1;
+  t += dt;
+  acc += dt;
+  setPose(0.3 + t * 0.5);
+  if (acc > 0.5) {
+    acc = 0;
+    pushFx(run, FX.DMG_NUM, 0, 2, 0, 1234 + frames, frames % 4, 0, null);
+  }
+  hud.update(run, null);
+  hud.consumeFx(run);
+  clearFx(run);
+});
+
+window.__fp = {
+  report() {
+    const i = engine.info();
+    return { frames, simTime: 0, calls: i.calls, depth: run.depth, geometries: i.geometries, errors: errors.slice() };
+  },
+};
+</script>
+</body>
+</html>

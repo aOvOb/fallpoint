@@ -1,0 +1,666 @@
+// 원정 HUD. 체력, 경험치, 시간, 위협도, 깊이, 보스 체력, 비컨 충전, 방향 표시, 피해 숫자,
+// 줍기 이름표, 단추 대기시간, 안내 글. 브라우저 전용 모듈. 설계 4.27, 기획 10.2와 13.7.
+import { el, injectCss, fmt, fmtTime } from './dom.js';
+import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE } from './constants.js';
+import { RARITIES, RARITY, SLOT_INFO, WEAPONS, LEGENDARIES, SETS, BOSSES, THREAT_LABELS } from './data.js';
+
+const MARKER_CAP = 12;          // 방향 표시 요소 풀(비컨 1 + 상자 11)
+const TAG_CAP = 4;              // 줍기 이름표 풀
+const CHEST_RANGE2 = 40 * 40;   // 닫힌 상자 표시 거리(m) 제곱
+const DMG_LIFE = 800;           // 피해 숫자 수명(ms)
+const DMG_RISE = 46;            // 피해 숫자가 떠오르는 높이(px)
+const TAG_MS = 2000;
+const TAG_MS_TOP = 3000;        // 전설과 세트
+const TOAST_MS = 1600;
+const LEVELUP_MS = 1800;
+const HINT_MS = 6000;
+const HINTS = Object.freeze({
+  controls: '왼쪽을 끌어 이동하고, 오른쪽을 끌어 시점을 돌린다. 가까운 적은 자동으로 조준한다.',
+  chest: '상자 앞에서 상호작용을 누르면 섬광을 써서 연다.',
+  beacon: '비컨 둘레 안에서 충전한다. 충전과 보스 처치를 끝내면 스테이지가 끝난다.',
+});
+
+const CSS = `
+.fp-hud{position:absolute;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;color:#fff;font:600 14px/1.25 system-ui,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.9);overflow:hidden}
+.fp-hud[hidden],.fp-hud [hidden]{display:none!important}
+.fp-hud-probe{position:absolute;left:0;top:0;width:0;height:0;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.fp-hud-vig{position:absolute;inset:0;box-shadow:inset 0 0 70px 18px rgba(255,30,30,.65);opacity:0;display:none}
+.fp-hud-vig.fp-low{display:block;animation:fp-hud-blink .9s ease-in-out infinite}
+@keyframes fp-hud-blink{0%,100%{opacity:.15}50%{opacity:1}}
+.fp-hud-tl{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));width:min(46vw,210px)}
+.fp-hud-row{display:flex;align-items:center;gap:6px}
+.fp-hud-lv{flex:none;min-width:34px;font-size:13px}
+.fp-hud-bar{position:relative;flex:1;height:16px;border-radius:8px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);overflow:hidden}
+.fp-hud-bar.fp-thin{height:6px;border-radius:3px;margin-top:4px}
+.fp-hud-fill{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(1);background:#e5484d}
+.fp-hud-fill.fp-xp{background:#4aa3ff}
+.fp-hud-fill.fp-boss{background:#c14bff}
+.fp-hud-fill.fp-beacon{background:#2ee6c8}
+.fp-hud-hptext{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px}
+.fp-hud-tr{position:absolute;right:calc(64px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));text-align:right;font-size:13px}
+.fp-hud-flux{color:#ffe08a}
+.fp-hud-mid{position:absolute;left:50%;transform:translateX(-50%);top:calc(46px + env(safe-area-inset-top));width:min(92vw,340px);display:flex;flex-direction:column;align-items:center;gap:3px}
+.fp-hud-info{display:flex;gap:10px;align-items:baseline;white-space:nowrap;font-size:15px}
+.fp-hud-threat{color:#ffb86b}
+.fp-hud-depth{color:#8fe8ff}
+.fp-hud-boss{width:100%;text-align:center;font-size:12px}
+.fp-hud-boss .fp-hud-bar{margin-top:2px;height:10px}
+.fp-hud-charge{width:min(60vw,220px);text-align:center;font-size:12px}
+.fp-hud-charge .fp-hud-bar{margin-top:2px;height:8px}
+.fp-hud.fp-land .fp-hud-tl{width:min(30vw,190px)}
+.fp-hud.fp-land .fp-hud-mid{top:calc(8px + env(safe-area-inset-top))}
+.fp-hud-mk{position:absolute;left:0;top:0;display:flex;align-items:center;gap:4px;padding:2px 8px;border-radius:12px;background:rgba(10,14,24,.6);border:1px solid rgba(255,255,255,.35);font-size:12px;white-space:nowrap;will-change:transform}
+.fp-hud-mk.fp-beacon{color:#2ee6c8;border-color:#2ee6c8}
+.fp-hud-mk.fp-chest{color:#ffd84d;border-color:#ffd84d}
+.fp-hud-ic{display:inline-block;width:14px;text-align:center}
+.fp-hud-dn{position:absolute;left:0;top:0;font-weight:800;font-size:18px;white-space:nowrap;will-change:transform}
+.fp-hud-dn.fp-s0{color:#fff}
+.fp-hud-dn.fp-s1{color:#ffe14d;font-size:22px}
+.fp-hud-dn.fp-s2{color:#4de8d0}
+.fp-hud-dn.fp-s3{color:#ff7070}
+.fp-hud-tags{position:absolute;left:calc(8px + env(safe-area-inset-left));top:44%;display:flex;flex-direction:column;gap:4px;align-items:flex-start;max-width:56vw}
+.fp-hud-tag{padding:3px 10px;border-radius:8px;background:rgba(10,14,24,.7);border-left:4px solid #fff;font-size:13px}
+.fp-hud-banner{position:absolute;left:50%;transform:translateX(-50%);width:min(86vw,420px);text-align:center}
+.fp-hud-hint{top:24%;padding:8px 12px;border-radius:10px;background:rgba(10,14,24,.7);font-size:13px;font-weight:500}
+.fp-hud-toast{top:34%;font-size:15px}
+.fp-hud-lvup{top:30%;font-size:22px;font-weight:800;color:#ffe14d}
+.fp-hud.fp-land .fp-hud-hint{top:20%}
+.fp-hud.fp-land .fp-hud-toast{top:34%}
+.fp-hud.fp-land .fp-hud-lvup{top:28%}
+.fp-hud.fp-land .fp-hud-tags{top:42%}
+.fp-in-btn.fp-unaff{opacity:.55;color:#ff9a9a}
+.fp-cd{position:absolute;inset:0;border-radius:inherit;pointer-events:none;display:flex;align-items:center;justify-content:center;font:700 18px/1 system-ui,sans-serif;background:conic-gradient(transparent 0 var(--fp-p,0deg),rgba(0,0,0,.62) var(--fp-p,0deg) 360deg)}
+`;
+
+// 비컨 안내 글. 값이 바뀔 때만 쓰므로 한 번 만들어 둔다.
+const BEACON_TEXT_ARMING = '비컨 가동 중';
+const BEACON_TEXT_DONE = '비컨으로 돌아가 상호작용';
+
+const LV_TEXT = [];
+for (let i = 0; i <= LEVEL_CAP; i++) LV_TEXT.push('레벨 업 Lv' + i);
+const CD_BUTTONS = Object.freeze([['skillA', 'shatter'], ['skillB', 'orbital'], ['dash', 'dash']]);
+
+function itemLabel(item) {
+  if (!item) return '장비';
+  if (item.rarity === RARITY.LEGENDARY && item.uniqueId && LEGENDARIES[item.uniqueId]) return LEGENDARIES[item.uniqueId].name;
+  if (item.rarity === RARITY.SET && item.setId && SETS[item.setId]) {
+    const piece = SETS[item.setId].pieces[item.slot];
+    if (piece) return piece;
+  }
+  const r = RARITIES[item.rarity] || RARITIES[0];
+  let kind = SLOT_INFO[item.slot] ? SLOT_INFO[item.slot].name : '장비';
+  if (item.slot === 'weapon' && item.weaponType && WEAPONS[item.weaponType]) kind = WEAPONS[item.weaponType].name;
+  return r.name + ' ' + kind;
+}
+
+function dmgText(v) {
+  if (v >= 100000000) return (v / 100000000).toFixed(1) + '억';
+  if (v >= 10000) return (v / 10000).toFixed(1) + '만';
+  return fmt(v);
+}
+
+function scaleText(v) {
+  return 'scaleX(' + v + ')';
+}
+
+function moveText(x, y) {
+  return 'translate(calc(' + x + 'px - 50%),calc(' + y + 'px - 50%))'; // 요소 중심을 좌표에 맞춘다
+}
+
+function markerLabel(isBeacon, dist) {
+  return (isBeacon ? '비컨 ' : '상자 ') + dist + 'm';
+}
+
+function promptText(label, cost) {
+  return cost > 0 ? label + ' ' + cost : label;
+}
+
+export function createHud(root, inputCtl, engine) {
+  injectCss('fp-hud-css', CSS);
+
+  const wrap = el('div', 'fp-hud');
+  const probe = el('div', 'fp-hud-probe');
+  const vig = el('div', 'fp-hud-vig');
+
+  // 위 왼쪽: 레벨, 체력, 경험치
+  const tl = el('div', 'fp-hud-tl');
+  const rowHp = el('div', 'fp-hud-row');
+  const lvText = el('span', 'fp-hud-lv', 'Lv1');
+  const hpBar = el('div', 'fp-hud-bar');
+  const hpFill = el('div', 'fp-hud-fill');
+  const hpText = el('div', 'fp-hud-hptext', '');
+  hpBar.appendChild(hpFill);
+  hpBar.appendChild(hpText);
+  rowHp.appendChild(lvText);
+  rowHp.appendChild(hpBar);
+  const xpBar = el('div', 'fp-hud-bar fp-thin');
+  const xpFill = el('div', 'fp-hud-fill fp-xp');
+  xpBar.appendChild(xpFill);
+  tl.appendChild(rowHp);
+  tl.appendChild(xpBar);
+
+  // 위 오른쪽(일시정지 단추 왼쪽): 섬광, 가방
+  const tr = el('div', 'fp-hud-tr');
+  const fluxText = el('div', 'fp-hud-flux', '');
+  const bagText = el('div', 'fp-hud-bag', '');
+  tr.appendChild(fluxText);
+  tr.appendChild(bagText);
+
+  // 위 가운데: 시간, 위협도, 깊이, 보스, 비컨 충전
+  const mid = el('div', 'fp-hud-mid');
+  const info = el('div', 'fp-hud-info');
+  const timeText = el('span', 'fp-hud-time', '00:00');
+  const threatText = el('span', 'fp-hud-threat', '');
+  const depthText = el('span', 'fp-hud-depth', '');
+  info.appendChild(timeText);
+  info.appendChild(threatText);
+  info.appendChild(depthText);
+  const bossBox = el('div', 'fp-hud-boss');
+  const bossName = el('div', '', '');
+  const bossBar = el('div', 'fp-hud-bar');
+  const bossFill = el('div', 'fp-hud-fill fp-boss');
+  bossBar.appendChild(bossFill);
+  bossBox.appendChild(bossName);
+  bossBox.appendChild(bossBar);
+  const chargeBox = el('div', 'fp-hud-charge');
+  const chargeText = el('div', '', '');
+  const chargeBar = el('div', 'fp-hud-bar');
+  const chargeFill = el('div', 'fp-hud-fill fp-beacon');
+  chargeBar.appendChild(chargeFill);
+  chargeBox.appendChild(chargeText);
+  chargeBox.appendChild(chargeBar);
+  mid.appendChild(info);
+  mid.appendChild(bossBox);
+  mid.appendChild(chargeBox);
+
+  // 가운데 글: 안내, 알림, 레벨업
+  const hintBox = el('div', 'fp-hud-banner fp-hud-hint', '');
+  const toastBox = el('div', 'fp-hud-banner fp-hud-toast', '');
+  const lvupBox = el('div', 'fp-hud-banner fp-hud-lvup', '');
+  const tagBox = el('div', 'fp-hud-tags');
+
+  wrap.appendChild(probe);
+  wrap.appendChild(vig);
+  wrap.appendChild(tl);
+  wrap.appendChild(tr);
+  wrap.appendChild(mid);
+  wrap.appendChild(hintBox);
+  wrap.appendChild(toastBox);
+  wrap.appendChild(lvupBox);
+  wrap.appendChild(tagBox);
+
+  // 방향 표시 풀
+  const mkEl = new Array(MARKER_CAP);
+  const mkIcon = new Array(MARKER_CAP);
+  const mkLabel = new Array(MARKER_CAP);
+  const mkX = new Array(MARKER_CAP);
+  const mkY = new Array(MARKER_CAP);
+  const mkRot = new Array(MARKER_CAP);
+  const mkDist = new Array(MARKER_CAP);
+  const mkKind = new Array(MARKER_CAP);
+  const mkArrow = new Array(MARKER_CAP);
+  for (let i = 0; i < MARKER_CAP; i++) {
+    const m = el('div', 'fp-hud-mk');
+    const ic = el('span', 'fp-hud-ic', '');
+    const lb = el('span', '', '');
+    m.appendChild(ic);
+    m.appendChild(lb);
+    m.hidden = true;
+    wrap.appendChild(m);
+    mkEl[i] = m; mkIcon[i] = ic; mkLabel[i] = lb;
+    mkX[i] = -1; mkY[i] = -1; mkRot[i] = 0; mkDist[i] = -1; mkKind[i] = -1; mkArrow[i] = -1;
+  }
+
+  // 피해 숫자 풀
+  const dnEl = new Array(DMG_NUMBER_CAP);
+  const dnOn = new Array(DMG_NUMBER_CAP);
+  const dnT0 = new Array(DMG_NUMBER_CAP);
+  const dnWX = new Array(DMG_NUMBER_CAP);
+  const dnWY = new Array(DMG_NUMBER_CAP);
+  const dnWZ = new Array(DMG_NUMBER_CAP);
+  const dnX = new Array(DMG_NUMBER_CAP);
+  const dnY = new Array(DMG_NUMBER_CAP);
+  const dnOp = new Array(DMG_NUMBER_CAP);
+  for (let i = 0; i < DMG_NUMBER_CAP; i++) {
+    const d = el('div', 'fp-hud-dn fp-s0', '');
+    d.hidden = true;
+    wrap.appendChild(d);
+    dnEl[i] = d; dnOn[i] = false; dnT0[i] = 0; dnWX[i] = 0; dnWY[i] = 0; dnWZ[i] = 0;
+    dnX[i] = -9999; dnY[i] = -9999; dnOp[i] = -1;
+  }
+
+  // 줍기 이름표 풀
+  const tagEl = new Array(TAG_CAP);
+  const tagEnd = new Array(TAG_CAP);
+  for (let i = 0; i < TAG_CAP; i++) {
+    const t = el('div', 'fp-hud-tag', '');
+    t.hidden = true;
+    tagBox.appendChild(t);
+    tagEl[i] = t; tagEnd[i] = 0;
+  }
+  let tagNext = 0;
+
+  // 단추 대기시간 덮개
+  const cdOverlay = new Array(CD_BUTTONS.length);
+  const cdLast = new Array(CD_BUTTONS.length);
+  const cdCount = new Array(CD_BUTTONS.length);
+  for (let i = 0; i < CD_BUTTONS.length; i++) {
+    const ov = el('div', 'fp-cd', '');
+    ov.hidden = true;
+    const btn = inputCtl && inputCtl.buttons ? inputCtl.buttons[CD_BUTTONS[i][0]] : null;
+    if (btn) btn.appendChild(ov);
+    cdOverlay[i] = ov; cdLast[i] = -1; cdCount[i] = -1;
+  }
+
+  root.appendChild(wrap);
+
+  // 마지막으로 쓴 값. 같으면 DOM을 건드리지 않는다.
+  let visible = true;
+  let lastHp = -1;
+  let lastHpMax = -1;
+  let lastHpScale = -1;
+  let lastLv = -1;
+  let lastXp = -1;
+  let lastFlux = -1;
+  let lastBag = -1;
+  let lastTime = -1;
+  let lastThreat = -1;
+  let lastDepth = -1;
+  let lastBossScale = -1;
+  let lastBossKey = null;
+  let bossShown = false;
+  let lastCharge = -1;
+  let chargeShown = false;
+  let lastChargeMode = -1;
+  let lowOn = false;
+  let promptShown = false;
+  let lastPromptLabel = null;
+  let lastPromptCost = -1;
+  let lastAffordable = true;
+  let hintEnd = 0;
+  let toastEnd = 0;
+  let lvupEnd = 0;
+  let width = 1;
+  let height = 1;
+  let insT = 0;
+  let insR = 0;
+  let insB = 0;
+  let insL = 0;
+  let landscape = false;
+  const scr = { sx: 0, sy: 0, behind: false };
+  const mkPos = { x: 0, y: 0, clamped: false, deg: 0 };
+
+  bossBox.hidden = true;
+  chargeBox.hidden = true;
+  hintBox.hidden = true;
+  toastBox.hidden = true;
+  lvupBox.hidden = true;
+
+  function readInsets() {
+    width = Math.max(1, window.innerWidth);
+    height = Math.max(1, window.innerHeight);
+    const cs = getComputedStyle(probe);
+    insT = parseFloat(cs.paddingTop) || 0;
+    insR = parseFloat(cs.paddingRight) || 0;
+    insB = parseFloat(cs.paddingBottom) || 0;
+    insL = parseFloat(cs.paddingLeft) || 0;
+  }
+  readInsets();
+  if (engine && engine.onResize) engine.onResize(readInsets);
+
+  // 값이 바뀐 순간에만 불리는 쓰기 도우미(문자열을 만들어도 프레임마다가 아니다)
+  function writeHp(hp, max) {
+    hpText.textContent = fmt(hp) + ' / ' + fmt(max);
+  }
+  function writeScale(node, v) {
+    node.style.transform = scaleText(v);
+  }
+  function writeLv(lv) {
+    lvText.textContent = 'Lv' + lv;
+  }
+  function writeFlux(v) {
+    fluxText.textContent = '섬광 ' + fmt(v);
+  }
+  function writeBag(n) {
+    bagText.textContent = '가방 ' + n + '/' + BAG_SIZE;
+  }
+  function writeDepth(d) {
+    depthText.textContent = '깊이 ' + d;
+  }
+  function writeCharge(pct) {
+    chargeText.textContent = '비컨 충전 ' + pct + '%';
+  }
+  function writeCd(i, deg, secs) {
+    cdOverlay[i].style.setProperty('--fp-p', deg + 'deg');
+    if (secs !== cdCount[i]) {
+      cdCount[i] = secs;
+      cdOverlay[i].textContent = secs > 0 ? String(secs) : '';
+    }
+  }
+  function writePrompt(label, cost) {
+    inputCtl.buttons.interact.firstChild.textContent = promptText(label, cost);
+  }
+  function writeMarker(i, kind, dist) {
+    mkLabel[i].textContent = markerLabel(kind === 0, dist);
+  }
+  function setMarkerKind(i, kind) {
+    mkEl[i].className = kind === 0 ? 'fp-hud-mk fp-beacon' : 'fp-hud-mk fp-chest';
+  }
+  function setMarkerIcon(i, arrow) {
+    mkIcon[i].textContent = arrow ? '▶' : '◇';
+  }
+  function writeMarkerPos(i, x, y) {
+    mkEl[i].style.transform = moveText(x, y);
+  }
+  function writeMarkerRot(i, deg) {
+    mkIcon[i].style.transform = 'rotate(' + deg + 'deg)';
+  }
+  function writeDn(i, text, style) {
+    const d = dnEl[i];
+    d.textContent = text;
+    d.className = 'fp-hud-dn fp-s' + style;
+    d.hidden = false;
+  }
+  function writeDnPos(i, x, y) {
+    dnEl[i].style.transform = moveText(x, y);
+  }
+  function writeDnOpacity(i, op) {
+    dnEl[i].style.opacity = String(op / 10);
+  }
+  function writeTag(i, item, ms) {
+    const t = tagEl[i];
+    const r = RARITIES[item ? item.rarity : 0] || RARITIES[0];
+    t.textContent = itemLabel(item);
+    t.style.color = r.color;
+    t.style.borderLeftColor = r.color;
+    t.hidden = false;
+    tagEnd[i] = performance.now() + ms;
+  }
+  function writeBanner(node, text) {
+    node.textContent = text;
+    node.hidden = false;
+  }
+
+  // 월드 좌표를 방향 표시 좌표로. 화면 안이면 그 자리, 밖이면 안전 영역 가장자리로 민다.
+  function placeMarker(wx, wy, wz) {
+    engine.project(wx, wy, wz, scr);
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    let dx = scr.sx - cx;
+    let dy = scr.sy - cy;
+    if (scr.behind) { dx = -dx; dy = -dy; if (dx * dx + dy * dy < 1) dy = 1; }
+    const left = 50 + insL;
+    const right = width - 50 - insR;
+    const top = (landscape ? 92 : 130) + insT;
+    let bottom = height - 24 - insB;
+    const inside = !scr.behind && scr.sx >= left && scr.sx <= right && scr.sy >= top && scr.sy <= bottom;
+    let x = scr.sx;
+    let y = scr.sy;
+    if (!inside) {
+      let t = 1e9;
+      if (dx > 0.001) t = Math.min(t, (right - cx) / dx);
+      else if (dx < -0.001) t = Math.min(t, (left - cx) / dx);
+      if (dy > 0.001) t = Math.min(t, (bottom - cy) / dy);
+      else if (dy < -0.001) t = Math.min(t, (top - cy) / dy);
+      x = cx + dx * t;
+      y = cy + dy * t;
+    }
+    // 오른쪽 아래 단추 묶음 위쪽으로 비킨다.
+    bottom = height - 270 - insB;
+    if (x > width - 200 - insR && y > bottom) y = bottom;
+    mkPos.x = Math.round(x);
+    mkPos.y = Math.round(y);
+    mkPos.clamped = !inside;
+    mkPos.deg = Math.round(Math.atan2(dy, dx) * 57.29578);
+  }
+
+// @hot
+  function showMarker(i, kind, wx, wy, wz, px, pz) {
+    const ddx = wx - px;
+    const ddz = wz - pz;
+    const dist = Math.round(Math.sqrt(ddx * ddx + ddz * ddz));
+    if (mkEl[i].hidden) mkEl[i].hidden = false;
+    if (mkKind[i] !== kind) { mkKind[i] = kind; setMarkerKind(i, kind); mkDist[i] = -1; }
+    if (mkDist[i] !== dist) { mkDist[i] = dist; writeMarker(i, kind, dist); }
+    placeMarker(wx, wy, wz);
+    const arrow = mkPos.clamped ? 1 : 0;
+    if (mkArrow[i] !== arrow) { mkArrow[i] = arrow; setMarkerIcon(i, arrow === 1); if (arrow === 0) mkRot[i] = 0; }
+    if (arrow === 1 && mkRot[i] !== mkPos.deg) { mkRot[i] = mkPos.deg; writeMarkerRot(i, mkPos.deg); }
+    if (mkX[i] !== mkPos.x || mkY[i] !== mkPos.y) {
+      mkX[i] = mkPos.x; mkY[i] = mkPos.y;
+      writeMarkerPos(i, mkPos.x, mkPos.y);
+    }
+  }
+
+  function updateMarkers(run) {
+    const p = run.player;
+    let n = 0;
+    const bc = run.beacon;
+    if (run.phase !== PHASE.DEAD) {
+      showMarker(n, 0, bc.x, bc.y + 2, bc.z, p.x, p.z);
+      n++;
+    }
+    const list = run.interactables;
+    for (let i = 0; i < list.length && n < MARKER_CAP; i++) {
+      const it = list[i];
+      if (!it.active || it.used) continue;
+      if (it.kind !== 'small' && it.kind !== 'large' && it.kind !== 'typed') continue;
+      const ddx = it.x - p.x;
+      const ddz = it.z - p.z;
+      if (ddx * ddx + ddz * ddz > CHEST_RANGE2) continue;
+      showMarker(n, 1, it.x, it.y + 1, it.z, p.x, p.z);
+      n++;
+    }
+    for (let i = n; i < MARKER_CAP; i++) {
+      if (!mkEl[i].hidden) { mkEl[i].hidden = true; mkX[i] = -1; mkY[i] = -1; mkKind[i] = -1; mkArrow[i] = -1; }
+    }
+  }
+
+  function updateDamageNumbers(now) {
+    for (let i = 0; i < DMG_NUMBER_CAP; i++) {
+      if (!dnOn[i]) continue;
+      const age = now - dnT0[i];
+      if (age >= DMG_LIFE) {
+        dnOn[i] = false;
+        dnEl[i].hidden = true;
+        dnX[i] = -9999;
+        dnOp[i] = -1;
+        continue;
+      }
+      engine.project(dnWX[i], dnWY[i], dnWZ[i], scr);
+      if (scr.behind) {
+        if (dnX[i] !== -9998) { dnX[i] = -9998; writeDnPos(i, -200, -200); }
+        continue;
+      }
+      const k = age / DMG_LIFE;
+      const x = Math.round(scr.sx) + ((i % 5) - 2) * 12;
+      const y = Math.round(scr.sy - k * DMG_RISE);
+      if (dnX[i] !== x || dnY[i] !== y) { dnX[i] = x; dnY[i] = y; writeDnPos(i, x, y); }
+      const op = k < 0.6 ? 10 : Math.round((1 - k) / 0.4 * 10);
+      if (dnOp[i] !== op) { dnOp[i] = op; writeDnOpacity(i, op); }
+    }
+  }
+
+  function updateCooldowns(p) {
+    for (let i = 0; i < CD_BUTTONS.length; i++) {
+      const key = CD_BUTTONS[i][1];
+      const cd = p.cd[key];
+      const mx = p.cdMax[key];
+      if (cd <= 0 || mx <= 0) {
+        if (cdLast[i] !== -1) { cdLast[i] = -1; cdCount[i] = -1; cdOverlay[i].hidden = true; }
+        continue;
+      }
+      let frac = 1 - cd / mx;
+      if (frac < 0) frac = 0;
+      const deg = Math.round(frac * 100) * 3.6;
+      const secs = Math.ceil(cd);
+      if (cdLast[i] === -1) cdOverlay[i].hidden = false;
+      if (cdLast[i] !== deg || cdCount[i] !== secs) { cdLast[i] = deg; writeCd(i, deg, secs); }
+    }
+  }
+
+  function update(run, save) {
+    if (!visible) return;
+    const now = performance.now();
+    const p = run.player;
+    const maxHp = p.stats.maxHp > 0 ? p.stats.maxHp : 1;
+
+    // 체력, 레벨, 경험치
+    const hp = Math.max(0, Math.ceil(p.hp));
+    const mhp = Math.ceil(maxHp);
+    if (hp !== lastHp || mhp !== lastHpMax) { lastHp = hp; lastHpMax = mhp; writeHp(hp, mhp); }
+    let hs = Math.round(Math.min(1, Math.max(0, p.hp / maxHp)) * 1000);
+    if (hs !== lastHpScale) { lastHpScale = hs; writeScale(hpFill, hs / 1000); }
+    const low = p.hp > 0 && p.hp <= maxHp * 0.3;
+    if (low !== lowOn) { lowOn = low; vig.classList.toggle('fp-low', low); }
+    if (p.level !== lastLv) { lastLv = p.level; writeLv(p.level); }
+    let xs = p.level >= LEVEL_CAP || p.xpNext <= 0 ? 1000 : Math.round(Math.min(1, p.xp / p.xpNext) * 1000);
+    if (xs !== lastXp) { lastXp = xs; writeScale(xpFill, xs / 1000); }
+
+    // 섬광, 가방
+    const flux = Math.round(run.flux);
+    if (flux !== lastFlux) { lastFlux = flux; writeFlux(flux); }
+    const bag = run.bagStage.length + run.bagSecured.length;
+    if (bag !== lastBag) { lastBag = bag; writeBag(bag); }
+
+    // 시간, 위협도, 깊이
+    const sec = Math.floor(run.runTime);
+    if (sec !== lastTime) { lastTime = sec; timeText.textContent = fmtTime(sec); }
+    let ti = 0;
+    for (let i = THREAT_LABELS.length - 1; i >= 0; i--) {
+      if (run.threat >= THREAT_LABELS[i].min) { ti = i; break; }
+    }
+    if (ti !== lastThreat) { lastThreat = ti; threatText.textContent = THREAT_LABELS[ti].name; }
+    const showDepth = !!(run.mode && run.mode.showDepth);
+    const dv = showDepth ? run.depth : 0;
+    if (dv !== lastDepth) {
+      if (lastDepth <= 0 || dv <= 0) depthText.hidden = dv <= 0;
+      lastDepth = dv;
+      if (dv > 0) writeDepth(dv);
+    }
+
+    // 보스 체력바
+    const boss = run.boss;
+    const bossOn = boss.alive && boss.maxHp > 0;
+    if (bossOn !== bossShown) { bossShown = bossOn; bossBox.hidden = !bossOn; lastBossScale = -1; }
+    if (bossOn) {
+      const key = run.stageDef ? run.stageDef.boss : null;
+      if (key !== lastBossKey) { lastBossKey = key; bossName.textContent = key && BOSSES[key] ? BOSSES[key].name : ''; }
+      const bs = Math.round(Math.min(1, Math.max(0, boss.hp / boss.maxHp)) * 1000);
+      if (bs !== lastBossScale) { lastBossScale = bs; writeScale(bossFill, bs / 1000); }
+    }
+
+    // 비컨 충전
+    const bc = run.beacon;
+    let cm = 0;
+    if (bc.state === BEACON.ARMING) cm = 1;
+    else if (bc.state === BEACON.ACTIVE) cm = 2;
+    else if (run.phase === PHASE.COMPLETE && bc.state !== BEACON.DONE) cm = 3;
+    if (cm !== lastChargeMode) {
+      lastChargeMode = cm;
+      chargeShown = cm !== 0;
+      chargeBox.hidden = !chargeShown;
+      chargeBar.hidden = cm !== 2;
+      lastCharge = -1;
+      if (cm === 1) chargeText.textContent = BEACON_TEXT_ARMING;
+      else if (cm === 3) chargeText.textContent = BEACON_TEXT_DONE;
+    }
+    if (cm === 2) {
+      const cp = Math.round(Math.min(1, Math.max(0, bc.charge)) * 100);
+      if (cp !== lastCharge) { lastCharge = cp; writeCharge(cp); writeScale(chargeFill, cp / 100); }
+    }
+
+    // 상호작용 단추 표시와 문구
+    const pr = run.prompt;
+    if (pr.active !== promptShown) { promptShown = pr.active; inputCtl.buttons.interact.hidden = !pr.active; }
+    if (pr.active) {
+      if (pr.label !== lastPromptLabel || pr.cost !== lastPromptCost) {
+        lastPromptLabel = pr.label; lastPromptCost = pr.cost; writePrompt(pr.label, pr.cost);
+      }
+      if (pr.affordable !== lastAffordable) {
+        lastAffordable = pr.affordable;
+        inputCtl.buttons.interact.classList.toggle('fp-unaff', !pr.affordable);
+      }
+    }
+
+    updateCooldowns(p);
+    updateMarkers(run);
+    updateDamageNumbers(now);
+
+    // 시간이 지나면 사라지는 글
+    if (hintEnd !== 0 && now >= hintEnd) { hintEnd = 0; hintBox.hidden = true; }
+    if (toastEnd !== 0 && now >= toastEnd) { toastEnd = 0; toastBox.hidden = true; }
+    if (lvupEnd !== 0 && now >= lvupEnd) { lvupEnd = 0; lvupBox.hidden = true; }
+    for (let i = 0; i < TAG_CAP; i++) {
+      if (tagEnd[i] !== 0 && now >= tagEnd[i]) { tagEnd[i] = 0; tagEl[i].hidden = true; }
+    }
+  }
+
+  function consumeFx(run) {
+    const fx = run.fx;
+    const list = fx.list;
+    const now = performance.now();
+    for (let i = 0; i < fx.count; i++) {
+      const r = list[i];
+      const type = r.type;
+      if (type === FX.DMG_NUM) spawnDamage(r.x, r.y, r.z, r.a, r.b, now);
+      else if (type === FX.ITEM_PICKUP) spawnTag(r.ref, r.a);
+      else if (type === FX.LEVEL_UP) { lvupEnd = now + LEVELUP_MS; writeBanner(lvupBox, LV_TEXT[Math.min(LEVEL_CAP, run.player.level)]); }
+      else if (type === FX.TOAST && r.ref) { toastEnd = now + TOAST_MS; writeBanner(toastBox, r.ref); }
+    }
+  }
+// @endhot
+
+  function spawnDamage(x, y, z, value, style, now) {
+    let slot = -1;
+    let oldest = 0;
+    for (let i = 0; i < DMG_NUMBER_CAP; i++) {
+      if (!dnOn[i]) { slot = i; break; }
+      if (dnT0[i] < dnT0[oldest]) oldest = i;
+    }
+    if (slot < 0) slot = oldest;
+    dnOn[slot] = true;
+    dnT0[slot] = now;
+    dnWX[slot] = x; dnWY[slot] = y; dnWZ[slot] = z;
+    dnX[slot] = -9999; dnY[slot] = -9999; dnOp[slot] = -1;
+    writeDn(slot, dmgText(value), style >= DMG_STYLE.NORMAL && style <= DMG_STYLE.PLAYER ? style : 0);
+    dnEl[slot].style.opacity = '1';
+  }
+
+  function spawnTag(item, rarity) {
+    let r = rarity;
+    if (item && typeof item.rarity === 'number') r = item.rarity;
+    const top = r === RARITY.LEGENDARY || r === RARITY.SET;
+    const i = tagNext;
+    tagNext = (tagNext + 1) % TAG_CAP;
+    writeTag(i, item, top ? TAG_MS_TOP : TAG_MS);
+    tagBox.appendChild(tagEl[i]); // 가장 새 이름표를 아래에 둔다
+  }
+
+  function applyLayout(orientation) {
+    landscape = orientation === 'landscape';
+    wrap.classList.toggle('fp-land', landscape);
+    readInsets();
+  }
+
+  const hud = {
+    update,
+    consumeFx,
+    setVisible(flag) {
+      visible = !!flag;
+      wrap.hidden = !visible;
+      if (!visible) inputCtl.buttons.interact.hidden = true;
+      promptShown = false;
+    },
+    setLayout: applyLayout,
+    showHint(key) {
+      const text = HINTS[key];
+      if (!text) return;
+      hintEnd = performance.now() + HINT_MS;
+      writeBanner(hintBox, text);
+    },
+  };
+
+  applyLayout(engine && engine.orientation ? engine.orientation : 'portrait');
+  return hud;
+}
