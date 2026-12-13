@@ -89,6 +89,31 @@ test('validateSave: 잘못된 장비 제거, 장착 id 정리', () => {
   assert.equal(s.equipped.legs, null);
 });
 
+test('validateSave: 잘못된 전설과 세트 장비는 버리고 값은 정리한다', () => {
+  const base = { affixes: [], ilvl: 10 };
+  const s = validateSave({
+    stash: [
+      { ...base, id: 'ok1', slot: 'weapon', weaponType: 'rail', rarity: 4, uniqueId: 'L1' },
+      { ...base, id: 'ok2', slot: 'body', rarity: 5, setId: 'storm', uniqueId: 'L1' },
+      { ...base, id: 'ok3', slot: 'head', rarity: 2, uniqueId: 'L1', setId: 'ash' },
+      { ...base, id: 'bad1', slot: 'weapon', rarity: 4 },
+      { ...base, id: 'bad2', slot: 'weapon', rarity: 4, uniqueId: 'L99' },
+      { ...base, id: 'bad3', slot: 'head', rarity: 4, uniqueId: 'L1' },
+      { ...base, id: 'bad4', slot: 'head', rarity: 5 },
+      { ...base, id: 'bad5', slot: 'head', rarity: 5, setId: 'nope' },
+      { ...base, id: 'bad6', slot: 'weapon', rarity: 5, setId: 'storm' },
+    ],
+  });
+  assert.deepEqual(s.stash.map((i) => i.id), ['ok1', 'ok2', 'ok3']);
+  assert.equal(s.stash[0].weaponType, 'rifle');
+  assert.equal(s.stash[0].uniqueId, 'L1');
+  assert.equal(s.stash[0].setId, null);
+  assert.equal(s.stash[1].setId, 'storm');
+  assert.equal(s.stash[1].uniqueId, null);
+  assert.equal(s.stash[2].uniqueId, null);
+  assert.equal(s.stash[2].setId, null);
+});
+
 test('validateSave: pendingRun 보존과 보정', () => {
   const s = validateSave({ pendingRun: { mode: 'infinite', tier: 2, depth: 3, timeSec: 80.5, gold: 40, securedItems: [{ id: 'x', slot: 'core', rarity: 1 }, 7] } });
   assert.equal(s.pendingRun.mode, 'infinite');

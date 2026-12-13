@@ -1,12 +1,12 @@
 // 저장 모듈. localStorage는 이 파일만 만진다(설계 3.2, 4.7, 기획 11.6).
 import { TIER_MAX } from './constants.js';
-import { SLOTS, WEAPON_TYPES, AFFIX_IDS, RARITIES } from './data.js';
+import { SLOTS, WEAPON_TYPES, AFFIX_IDS, RARITIES, RARITY, LEGENDARIES, SETS, SET_SLOTS } from './data.js';
 
 export const SAVE_KEY = 'nakhajeom.save.v1';
 
 const AUTO_SALVAGE = ['off', 'common', 'uncommon'];
-const SET_IDS = ['storm', 'ash', 'iron'];
-const UNIQUE_RE = /^L([1-9]|1[0-2])$/;
+const SET_IDS = Object.keys(SETS);
+const UNIQUE_IDS = Object.keys(LEGENDARIES);
 const MODES = ['normal', 'infinite'];
 const MATERIAL_KEYS = ['scrap', 'dust', 'shard', 'glow'];
 
@@ -107,6 +107,18 @@ function validateItem(raw) {
   if (raw.slot === 'weapon') {
     weaponType = WEAPON_TYPES.indexOf(raw.weaponType) >= 0 ? raw.weaponType : 'rifle';
   }
+  let uniqueId = null;
+  let setId = null;
+  if (rarity === RARITY.LEGENDARY) {
+    if (UNIQUE_IDS.indexOf(raw.uniqueId) < 0) return null;
+    if (LEGENDARIES[raw.uniqueId].slot !== raw.slot) return null;
+    uniqueId = raw.uniqueId;
+    weaponType = LEGENDARIES[uniqueId].weaponType;
+  } else if (rarity === RARITY.SET) {
+    if (SET_IDS.indexOf(raw.setId) < 0) return null;
+    if (SET_SLOTS.indexOf(raw.slot) < 0) return null;
+    setId = raw.setId;
+  }
   const affixes = [];
   if (Array.isArray(raw.affixes)) {
     for (let i = 0; i < raw.affixes.length; i++) {
@@ -125,8 +137,8 @@ function validateItem(raw) {
     rarity,
     ilvl: num(raw.ilvl, 1, 1, 30, true),
     affixes,
-    uniqueId: typeof raw.uniqueId === 'string' && UNIQUE_RE.test(raw.uniqueId) ? raw.uniqueId : null,
-    setId: SET_IDS.indexOf(raw.setId) >= 0 ? raw.setId : null,
+    uniqueId,
+    setId,
     enh: num(raw.enh, 0, 0, RARITIES[rarity].maxEnh, true),
     rerollIndex,
     rerollCount: num(raw.rerollCount, 0, 0, 1e9, true),
