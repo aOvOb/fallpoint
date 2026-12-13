@@ -80,6 +80,13 @@ function buildCss() {
 .fps-row.fps-lost .fps-rname{text-decoration:line-through}
 .fps-empty{padding:14px;border-radius:12px;background:#20232b;color:#aab;font-size:14px;text-align:center}
 .fps-toast{position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:88vw;padding:10px 16px;border-radius:10px;background:rgba(10,14,24,.92);border:1px solid #ffffff55;font-size:14px;font-weight:600;z-index:2;text-align:center}
+.fps-rot{position:absolute;inset:0;z-index:60;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;box-sizing:border-box;padding:24px;background:#080a10;color:#fff;font:600 19px/1.4 system-ui,sans-serif;text-align:center}
+.fps-rot[hidden]{display:none}
+.fps-rot svg{width:110px;height:110px}
+.fps-rot .fps-ph{transform-origin:32px 32px;animation:fps-rotphone 2.4s ease-in-out infinite}
+.fps-rot small{display:block;max-width:320px;font-weight:500;font-size:14px;color:#aab}
+@keyframes fps-rotphone{0%,15%{transform:rotate(0deg)}55%,100%{transform:rotate(-90deg)}}
+@media (prefers-reduced-motion:reduce){.fps-rot .fps-ph{animation:none;transform:rotate(-90deg)}}
 .fps-seg{display:flex;gap:6px}
 .fps-seg .fps-btn{flex:1;padding:0 6px;font-size:14px}
 .fps-seg .fps-btn.fps-on{background:#c9822b}
@@ -510,6 +517,25 @@ export function createScreens(root, app) {
     slider('시점 감도', 0.2, 3, 0.1, () => st.lookSensitivity, (v) => { st.lookSensitivity = v; }, (v) => v.toFixed(1) + '배');
     slider('효과음 크기', 0, 1, 0.05, () => st.sfxVolume, (v) => { st.sfxVolume = v; }, (v) => Math.round(v * 100) + '%');
 
+    p.appendChild(el('div', 'fps-h2', '세로 화면에서도 플레이'));
+    const portraitSeg = el('div', 'fps-seg');
+    const portraitBtns = [];
+    const paintPortrait = () => {
+      for (let i = 0; i < portraitBtns.length; i++) portraitBtns[i].className = 'fps-btn' + ((i === 1) === !!st.portraitPlay ? ' fps-on' : '');
+    };
+    const portraitChoices = [['끔', false], ['켬', true]];
+    for (let i = 0; i < portraitChoices.length; i++) {
+      const b = button(portraitChoices[i][0], '', () => {
+        st.portraitPlay = portraitChoices[i][1];
+        paintPortrait();
+        if (a.persist) a.persist();
+      });
+      portraitBtns.push(b);
+      portraitSeg.appendChild(b);
+    }
+    paintPortrait();
+    p.appendChild(portraitSeg);
+
     p.appendChild(button('닫기', 'fps-main fps-wide', () => { drop('settings'); if (onClose) onClose(); }));
     n.appendChild(p);
     open('settings', n);
@@ -526,10 +552,32 @@ export function createScreens(root, app) {
     open('notice', n);
   }
 
+  // 원정 중 세로 화면 안내. 층 목록 밖에 두어 hideAll이 지우지 않는다.
+  let rotateNode = null;
+  function setRotateGuard(on) {
+    if (on && !rotateNode) {
+      const n = el('div', 'fps-rot');
+      n.setAttribute('role', 'alert');
+      const icon = el('div', '');
+      icon.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true"><g class="fps-ph"><rect x="19" y="8" width="26" height="48" rx="5" fill="none" stroke="#fff" stroke-width="3"/><circle cx="32" cy="49" r="2" fill="#fff"/></g><path d="M54 8a26 26 0 0 1 4 22" fill="none" stroke="#ffd36b" stroke-width="3" stroke-linecap="round"/><path d="M52 29l6 3 3-6" fill="none" stroke="#ffd36b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'; // 고정 SVG
+      n.appendChild(icon);
+      n.appendChild(el('div', '', '휴대폰을 가로로 돌려 주세요'));
+      n.appendChild(el('small', '', '가로로 돌리면 일시정지 화면이 나옵니다. 계속을 눌러 이어 하세요.'));
+      n.appendChild(button('세로로 계속하기', '', () => {
+        const st = app.save.settings;
+        st.portraitPlay = true;
+        if (app.persist) app.persist();
+      }));
+      root.appendChild(n);
+      rotateNode = n;
+    }
+    if (rotateNode) rotateNode.hidden = !on;
+  }
+
   function hideAll() {
     clearTimeout(toastTimer);
     for (const name of Array.from(layers.keys())) drop(name);
   }
 
-  return { showTitle, hideTitle, showPause, showStageResult, showRunEnd, showSettings, showRecovered, showNotice, hideAll };
+  return { showTitle, hideTitle, showPause, showStageResult, showRunEnd, showSettings, showRecovered, showNotice, setRotateGuard, hideAll };
 }

@@ -65,10 +65,17 @@ test('validateSave: 범위 보정', () => {
   assert.equal(s.settings.autoSalvage, 'off');
   assert.equal(s.settings.lookSensitivity, 1);
   assert.equal(s.settings.sfxVolume, 1);
+  assert.equal(s.settings.portraitPlay, false);
   assert.equal(s.materials.scrap, 0);
   assert.equal(s.materials.dust, 4);
   assert.deepEqual(Object.keys(s.infinite), ['2']);
   assert.deepEqual(s.infinite['2'], { bestDepth: 0, bestTimeSec: 0, bestKills: 0, claimed: [4, 6] });
+});
+
+test('validateSave: 세로 플레이 설정은 불리언만 받는다', () => {
+  assert.equal(validateSave({ settings: { portraitPlay: true } }).settings.portraitPlay, true);
+  assert.equal(validateSave({ settings: { portraitPlay: 'yes' } }).settings.portraitPlay, false);
+  assert.equal(validateSave({}).settings.portraitPlay, false);
 });
 
 test('validateSave: 잘못된 장비 제거, 장착 id 정리', () => {

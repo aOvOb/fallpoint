@@ -72,7 +72,7 @@ export function createDefaultSave() {
     ],
     overflow: [],
     pity: 0,
-    settings: { autoSalvage: 'off', lookSensitivity: 1.0, sfxVolume: 0.8 },
+    settings: { autoSalvage: 'off', lookSensitivity: 1.0, sfxVolume: 0.8, portraitPlay: false },
     stats: { runs: 0, clears: 0, deaths: 0, bestTier: 1, infiniteRuns: 0 },
     infinite: {},
     pendingRun: null,
@@ -260,6 +260,7 @@ export function validateSave(obj) {
     autoSalvage: AUTO_SALVAGE.indexOf(st.autoSalvage) >= 0 ? st.autoSalvage : 'off',
     lookSensitivity: num(st.lookSensitivity, 1.0, 0.2, 3, false),
     sfxVolume: num(st.sfxVolume, 0.8, 0, 1, false),
+    portraitPlay: bool(st.portraitPlay, false),
   };
   const ss = isObj(obj.stats) ? obj.stats : {};
   s.stats = {

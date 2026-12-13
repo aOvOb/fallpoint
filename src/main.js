@@ -252,12 +252,53 @@ function showHubScene() {
 }
 
 function toHub() {
+  if (!autoplay) releaseLandscape();
   state = S.HUB;
   hud.setVisible(false);
   inputCtl.setEnabled(false);
   screens.hideAll();
   showHubScene();
   hub.show();
+}
+
+// ---- 가로 우선 ----
+// 출격 때 전체 화면과 가로 고정을 시도한다. 지원하지 않거나 거부되면(iframe 등) 조용히 넘어간다.
+function tryLandscape() {
+  try {
+    const root = document.documentElement;
+    const fs = root.requestFullscreen ? root.requestFullscreen() : null;
+    const lock = () => {
+      if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
+      return null;
+    };
+    Promise.resolve(fs).then(lock).catch(() => {});
+  } catch (e) { /* 무시 */ }
+}
+
+function releaseLandscape() {
+  try {
+    if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+    if (document.fullscreenElement && document.exitFullscreen) {
+      const r = document.exitFullscreen();
+      if (r && r.catch) r.catch(() => {});
+    }
+  } catch (e) { /* 무시 */ }
+}
+
+// 데스크톱(마우스 포인터이고 화면이 넓음)과 자동 플레이, 설정에서 켠 경우에는 세로 안내를 띄우지 않는다.
+const finePointer = window.matchMedia ? window.matchMedia('(pointer:fine)') : null;
+function needsRotate() {
+  if (autoplay || save.settings.portraitPlay) return false;
+  if (vpH <= vpW) return false;
+  if (finePointer && finePointer.matches && vpW >= 700) return false;
+  return true;
+}
+
+function updateRotateGuard() {
+  const inRun = state === S.RUN || state === S.PAUSE;
+  const need = inRun && needsRotate();
+  if (need && state === S.RUN) pauseRun();
+  screens.setRotateGuard(need);
 }
 
 function setControls(on) {
@@ -274,6 +315,7 @@ function startRun(modeId, tier, seedOverride) {
   }
   const mode = MODES[modeId];
   if (!mode || !mode.canEnter(save, tier)) return;
+  if (!autoplay) tryLandscape(); // 사용자 누름 안에서 불려야 전체 화면이 허용된다
   if (modeId === 'infinite') save.stats.infiniteRuns += 1;
   else save.stats.runs += 1;
   save.selectedTier = tier;
@@ -500,6 +542,7 @@ function onFrame(dt) {
   syncViewport(); // 일부 브라우저는 회전 직후 값이 늦게 바뀐다
   if (run) lastDepth = run.depth;
 
+  updateRotateGuard();
   if (state === S.RUN) runFrame(dt);
   else if (state === S.RESULT && autoplay && !holdResult) {
     autoWait += dt;
