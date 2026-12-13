@@ -1,6 +1,7 @@
 // 저장 모듈. localStorage는 이 파일만 만진다(설계 3.2, 4.7, 기획 11.6).
 import { TIER_MAX } from './constants.js';
 import { SLOTS, WEAPON_TYPES, AFFIX_IDS, AFFIXES, RARITIES, RARITY, LEGENDARIES, SETS, SET_SLOTS } from './data.js';
+import { affixValueRange } from './items.js';
 
 export const SAVE_KEY = 'nakhajeom.save.v1';
 
@@ -161,7 +162,7 @@ function validateItems(list, seen) {
 }
 
 // 재굴림 후보 하나. 슬롯과 값 범위가 맞지 않으면 null.
-// items.js와 같은 층이라 affixValueRange를 쓸 수 없어, 반올림 오차를 덮는 0.5 여유로 범위를 직접 계산한다.
+// 값 범위는 items.js의 affixValueRange로 구하고, 부동소수점 오차 1e-6만 허용한다.
 function validatePendingAffix(raw, item, index) {
   if (!isObj(raw) || AFFIX_IDS.indexOf(raw.id) < 0) return null;
   if (typeof raw.value !== 'number' || !Number.isFinite(raw.value)) return null;
@@ -170,8 +171,8 @@ function validatePendingAffix(raw, item, index) {
   for (let i = 0; i < item.affixes.length; i++) {
     if (i !== index && item.affixes[i].id === raw.id) return null;
   }
-  const k = 1 + a.g * (item.ilvl - 1);
-  if (raw.value < a.min * k - 0.5 || raw.value > a.max * k + 0.5) return null;
+  const range = affixValueRange(raw.id, item.ilvl);
+  if (raw.value < range.min - 1e-6 || raw.value > range.max + 1e-6) return null;
   return { id: raw.id, value: raw.value };
 }
 

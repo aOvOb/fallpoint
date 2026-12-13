@@ -123,7 +123,8 @@ runlogic, inventory
 modes, camera
 terrain
 stats
-items, save
+save
+items
 state
 rng, mathx, pool
 constants, data
@@ -353,7 +354,7 @@ Item = { id, slot, weaponType, rarity, ilvl, affixes: [{ id, value }], uniqueId,
 ```
 
 - `pendingRun`은 깊이를 완료할 때마다 갱신한다. `depth`는 완료한 깊이, `timeSec`은 그때의 `run.runTime`, `gold`는 그때의 섬광 보유량이다. `gold`의 뜻은 기획에 없어 이렇게 정했다(확인 필요).
-- `pendingReroll`은 `rerollRoll`이 저장하고 `rerollChoose`가 지운다. `options`는 새 후보이고(보통 2개, 후보 풀이 모자라면 1개), 현재 옵션은 `id`의 `affixes[index]`다. 새로고침 뒤에도 후보 고르기 화면이 이어지게 하려는 필드다. `validateSave`는 장비가 `stash`나 `overflow`에 있고, `index === rerollIndex`이고, 후보의 옵션 슬롯과 값 범위가 맞을 때만 남기고 아니면 null로 만든다. 값 범위는 `items.js`와 같은 층이라 `affixValueRange`를 못 쓰고 반올림 오차 0.5를 더한 범위로 검사한다.
+- `pendingReroll`은 `rerollRoll`이 저장하고 `rerollChoose`가 지운다. `options`는 새 후보이고(보통 2개, 후보 풀이 모자라면 1개), 현재 옵션은 `id`의 `affixes[index]`다. 새로고침 뒤에도 후보 고르기 화면이 이어지게 하려는 필드다. `validateSave`는 장비가 `stash`나 `overflow`에 있고, `index === rerollIndex`이고, 후보의 옵션 슬롯과 값 범위가 맞을 때만 남기고 아니면 null로 만든다. 값 범위는 `items.js`의 `affixValueRange`로 검사한다(save가 items 위 층).
 - 장착 중인 장비는 `stash` 안에 있고 `equipped`는 id만 가리킨다.
 
 ### 3.3 능력치 `Stats`

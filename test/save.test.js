@@ -177,7 +177,7 @@ test('pendingReroll: 기본 null, 올바르면 보존, 어긋나면 null', () =>
     affixes: [{ id: 'A1', value: 4 }, { id: 'A2', value: 5 }], rerollIndex: 0, rerollCount: 1,
   };
   base.stash.push(item);
-  const good = { id: 'rr', index: 0, options: [{ id: 'A3', value: 4 }, { id: 'A4', value: 2 }] };
+  const good = { id: 'rr', index: 0, options: [{ id: 'A3', value: 4 }, { id: 'A4', value: 3 }] };
   const ok = validateSave(JSON.parse(JSON.stringify({ ...base, pendingReroll: good })));
   assert.deepEqual(ok.pendingReroll, good);
   const bad = (p) => validateSave(JSON.parse(JSON.stringify({ ...base, pendingReroll: p }))).pendingReroll;
