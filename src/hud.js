@@ -333,8 +333,9 @@ export function createHud(root, inputCtl, engine) {
   lvupBox.hidden = true;
 
   function readInsets() {
-    width = Math.max(1, window.innerWidth);
-    height = Math.max(1, window.innerHeight);
+    const rect = root.getBoundingClientRect();
+    width = Math.max(1, rect.width || window.innerWidth);
+    height = Math.max(1, rect.height || window.innerHeight);
     const cs = getComputedStyle(probe);
     insT = parseFloat(cs.paddingTop) || 0;
     insR = parseFloat(cs.paddingRight) || 0;

@@ -3,6 +3,11 @@ import { el, injectCss } from './dom.js';
 
 const STICK_RADIUS = 60; // 바탕 지름 120 px(기획 10.2)
 
+// 단추 크기와 여백은 --fp-k(main.js가 화면 짧은 변으로 정한 0.85~1 배율)를 곱한다.
+const K = (n) => 'calc(' + n + 'px*var(--fp-k,1))';
+const R = (n) => 'calc(' + K(n) + ' + env(safe-area-inset-right))';
+const B = (n) => 'calc(' + K(n) + ' + env(safe-area-inset-bottom))';
+
 const CSS = `
 .fp-in{position:absolute;inset:0;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .fp-in[hidden],.fp-in [hidden]{display:none!important}
@@ -15,11 +20,12 @@ const CSS = `
 .fp-in-knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.55);pointer-events:none}
 .fp-in-btn{position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(30,34,44,.55);color:#fff;font:600 13px/1 system-ui,sans-serif;pointer-events:auto;touch-action:none;padding:0;z-index:2}
 .fp-in-btn.fp-down{background:rgba(255,200,90,.6)}
-.fp-in-a{width:76px;height:76px;right:calc(16px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}
-.fp-in-b{width:64px;height:64px;right:calc(22px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom))}
-.fp-in-dash{width:64px;height:64px;right:calc(92px + env(safe-area-inset-right));bottom:calc(106px + env(safe-area-inset-bottom))}
-.fp-in-jump{width:56px;height:56px;right:calc(102px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom))}
-.fp-in-interact{width:160px;height:56px;border-radius:14px;right:calc(16px + env(safe-area-inset-right));bottom:calc(190px + env(safe-area-inset-bottom))}
+.fp-in-a{width:${K(76)};height:${K(76)};right:${R(16)};bottom:${B(24)}}
+.fp-in-b{width:${K(64)};height:${K(64)};right:${R(22)};bottom:${B(112)}}
+.fp-in-dash{width:${K(64)};height:${K(64)};right:${R(92)};bottom:${B(106)}}
+.fp-in-jump{width:${K(56)};height:${K(56)};right:${R(102)};bottom:${B(28)}}
+.fp-in-interact{width:160px;height:56px;border-radius:14px;right:${R(16)};bottom:${B(190)}}
+.fp-in.fp-land .fp-in-interact{right:${R(172)};bottom:${B(24)}}
 .fp-in-pause{width:48px;height:48px;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top))}
 `;
 

@@ -36,6 +36,41 @@ const paramSeed = params.has('seed') && Number.isFinite(Number(params.get('seed'
 const debugGod = params.get('god') === '1';
 const debugFast = params.get('fast') === '1';
 
+// ---- 보이는 영역 ----
+// #app을 visualViewport 크기에 고정한다. 레이아웃 뷰포트가 보이는 영역보다 넓어도 버튼이 화면 밖으로 나가지 않는다.
+// --fp-k는 짧은 변 400 px을 기준으로 한 단추 크기 배율(0.85~1)이다.
+let vpW = 0;
+let vpH = 0;
+let vpX = 0;
+let vpY = 0;
+function readViewport() {
+  const vv = window.visualViewport;
+  const w = Math.max(1, vv ? vv.width : window.innerWidth);
+  const h = Math.max(1, vv ? vv.height : window.innerHeight);
+  const x = vv ? vv.offsetLeft : 0;
+  const y = vv ? vv.offsetTop : 0;
+  if (w === vpW && h === vpH && x === vpX && y === vpY) return false;
+  vpW = w; vpH = h; vpX = x; vpY = y;
+  const st = document.documentElement.style;
+  st.setProperty('--fp-vw', w + 'px');
+  st.setProperty('--fp-vh', h + 'px');
+  st.setProperty('--fp-vx', x + 'px');
+  st.setProperty('--fp-vy', y + 'px');
+  st.setProperty('--fp-k', String(Math.round(Math.max(0.85, Math.min(1, Math.min(w, h) / 400)) * 100) / 100));
+  return true;
+}
+let onViewportChange = null;
+function syncViewport() {
+  if (readViewport() && onViewportChange) onViewportChange();
+}
+readViewport();
+window.addEventListener('resize', syncViewport);
+window.addEventListener('orientationchange', () => { syncViewport(); setTimeout(syncViewport, 300); });
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncViewport);
+  window.visualViewport.addEventListener('scroll', syncViewport);
+}
+
 // ---- 진단 ----
 const errors = [];
 window.addEventListener('error', (e) => { errors.push(String(e.message)); });
@@ -462,6 +497,7 @@ function onFrame(dt) {
     fpsStart = now;
   }
   applySettings(false);
+  syncViewport(); // 일부 브라우저는 회전 직후 값이 늦게 바뀐다
   if (run) lastDepth = run.depth;
 
   if (state === S.RUN) runFrame(dt);
@@ -501,6 +537,7 @@ function boot() {
     hud.setLayout(engine.orientation);
   };
   engine.onResize(applyLayout);
+  onViewportChange = applyLayout;
   applyLayout();
   applySettings(true);
 

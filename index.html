@@ -2,13 +2,14 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>낙하점</title>
 <meta name="claude:search" content="모바일 웹에서 즐기는 3인칭 3D 장비 파밍 액션 게임. 스테이지 3개를 돌파하는 원정과 끝없이 내려가는 무한 모드 심층 낙하를 제공한다. 로우폴리 그래픽으로 장비를 모아 빌드를 완성한다.">
 
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: manipulation; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-  #app { position: fixed; inset: 0; }
+  /* 화면 크기는 main.js가 visualViewport에서 읽어 --fp-v* 값으로 넣는다. 확대나 주소창 변화가 있어도 보이는 영역에 맞춘다. */
+  #app { position: fixed; left: var(--fp-vx, 0px); top: var(--fp-vy, 0px); width: var(--fp-vw, 100%); height: var(--fp-vh, 100%); overflow: hidden; }
   #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   #hud, #controls, #screens, #sheet { position: absolute; inset: 0; pointer-events: none; }
   button, [data-tap] { min-width: 48px; min-height: 48px; pointer-events: auto; }
