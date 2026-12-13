@@ -94,6 +94,22 @@ function addPart(model, geo, mat, x, y, z, anim, amp, ph) {
   model.parts.push({ geo, mat, x, y, z, rx: 0, ry: 0, rz: 0, anim, amp, ph });
 }
 
+function makeShadowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 32;
+  const ctx = canvas.getContext('2d');
+  const fade = ctx.createRadialGradient(16, 16, 3, 16, 16, 15);
+  fade.addColorStop(0, 'rgba(0,0,0,0.78)');
+  fade.addColorStop(0.56, 'rgba(0,0,0,0.46)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, 32, 32);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  return texture;
+}
+
 // ---------------------------------------------------------------- 공용 자원
 
 function buildShared() {
@@ -116,7 +132,10 @@ function buildShared() {
   // 깨진이: 금 간 회색 팔면체, 다리 4개(대각선 두 쌍), 갈라진 틈의 붉은 빛
   {
     const m = { parts: [], walkK: 1.6, bob: 0 };
-    addPart(m, merge([piece(octa, '#80868C', 0, 0.78, 0, 0, 0, 0, 0.62, 0.5, 0.72)]), lam('#80868C'), 0, 0, 0, A_NONE, 0, 0);
+    addPart(m, merge([
+      piece(octa, '#BEC8D9', -0.15, 0.83, 0.02, 0.15, 0, 0.19, 0.52, 0.57, 0.7),
+      piece(octa, '#74859E', 0.28, 0.76, 0.01, 0, 0.28, -0.32, 0.37, 0.41, 0.6),
+    ], true), lam('#FFFFFF', true), 0, 0, 0, A_NONE, 0, 0);
     addPart(m, merge([
       piece(box, '#FF7A4D', 0.05, 1.02, -0.1, 0, 0, 0.4, 0.07, 0.55, 0.07),
       piece(box, '#FF7A4D', -0.1, 0.8, -0.38, 0, 0.3, -0.5, 0.06, 0.4, 0.06),
@@ -138,7 +157,10 @@ function buildShared() {
   // 침꾼: 원뿔 몸통에 붉은 구슬 머리, 어깨 가시, 바닥 받침
   {
     const m = { parts: [], walkK: 1.2, bob: 0.05 };
-    addPart(m, merge([piece(cone, '#8A6F5A', 0, 0.66, 0, 0, 0, 0, 0.55, 1.1, 0.55)]), lam('#8A6F5A'), 0, 0, 0, A_NONE, 0, 0);
+    addPart(m, merge([
+      piece(cone, '#B58AA6', 0, 0.66, 0, 0, 0, 0, 0.55, 1.1, 0.55),
+      piece(octa, '#75639C', 0, 0.78, 0, 0, 0.4, 0, 0.58, 0.6, 0.49),
+    ], true), lam('#FFFFFF', true), 0, 0, 0, A_NONE, 0, 0);
     addPart(m, merge([piece(sph, '#FF5A6A', 0, 1.3, 0, 0, 0, 0, 0.34, 0.34, 0.34)]), glow('#FF5A6A'), 0, 0, 0, A_NONE, 0, 0);
     addPart(m, merge([
       piece(cone, '#5C4638', 0.5, 0.85, 0, 0, 0, -1.2, 0.12, 0.5, 0.12),
@@ -157,9 +179,9 @@ function buildShared() {
   {
     const m = { parts: [], walkK: 1.1, bob: 0 };
     addPart(m, merge([
-      piece(box, '#6B5B4E', 0, 0.85, 0.1, 0, 0, 0, 2.1, 0.75, 2.2),
-      piece(box, '#7A6858', 0, 1.3, 0.15, 0, 0, 0, 1.5, 0.35, 1.6),
-    ]), lam('#6B5B4E'), 0, 0, 0, A_NONE, 0, 0);
+      piece(ico, '#8E777E', 0, 0.82, 0.1, 0, 0, 0, 1.2, 0.69, 1.35),
+      piece(ico, '#CFABA4', 0, 1.16, 0.15, 0, 0.46, 0, 0.81, 0.48, 1.07),
+    ], true), lam('#FFFFFF', true), 0, 0, 0, A_NONE, 0, 0);
     addPart(m, merge([
       piece(cone, '#B8A58E', 0, 1.62, -0.3, 0, 0, 0, 0.22, 0.4, 0.22),
       piece(cone, '#B8A58E', 0, 1.62, 0.15, 0, 0, 0, 0.26, 0.5, 0.26),
@@ -232,10 +254,11 @@ function buildShared() {
   // 보스 오르문: 고리와 받침, 붉은 핵, 위아래 덮개
   const ormun = {};
   {
-    const pcs = [piece(torus, '#5E6A7A', 0, 0, 0, HALF_PI, 0, 0, 4, 4, 4)];
+    const pcs = [];
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      pcs.push(piece(box, '#8A97A8', Math.cos(a) * 4, 0, Math.sin(a) * 4, 0, -a, 0, 0.9, 0.9, 1.1));
+      pcs.push(piece(ico, '#A6B3C6', Math.cos(a) * 4, 0, Math.sin(a) * 4, 0, -a, 0, 0.68, 0.62, 1.42));
+      pcs.push(piece(box, '#CA764F', Math.cos(a) * 4, 0.48, Math.sin(a) * 4, 0, -a, 0, 0.36, 0.12, 1.42));
     }
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + 0.4;
@@ -255,8 +278,11 @@ function buildShared() {
   // 보스 에이론: 큰 팔면체, 꼭짓점 빛, 허리띠, 도는 작은 팔면체 4개
   const eiron = {};
   {
-    eiron.shellGeo = merge([piece(octa, '#3A4F63', 0, 0, 0, 0, 0, 0, 3, 3.4, 3)]);
-    eiron.shellMat = lam('#3A4F63');
+    eiron.shellGeo = merge([
+      piece(octa, '#8CA6B8', 0, 0.72, 0, 0, 0.18, 0, 2.5, 3.1, 2.5),
+      piece(octa, '#536A84', 0, -0.76, 0, 0, 0.92, 0, 2.65, 2.35, 2.65),
+    ], true);
+    eiron.shellMat = lam('#FFFFFF', true);
     const tips = [
       piece(octa, '#FF8A4D', 0, 3.4, 0, 0, 0, 0, 0.5, 0.6, 0.5),
       piece(octa, '#FF8A4D', 0, -3.4, 0, 0, 0, 0, 0.5, 0.6, 0.5),
@@ -281,22 +307,31 @@ function buildShared() {
   const WHITE = '#F2F4F7';
   const ORANGE = '#FFB347';
   const player = {};
+  const graphite = '#29364D';
   {
     player.upperGeo = merge([
-      piece(box, WHITE, 0, 1.0, 0, 0, 0, 0, 0.6, 0.62, 0.38),
-      piece(box, ORANGE, 0, 0.72, 0, 0, 0, 0, 0.66, 0.12, 0.43),
-      piece(box, ORANGE, 0, 1.12, -0.2, 0, 0, 0, 0.5, 0.1, 0.03),
-      piece(ico, WHITE, 0, 1.56, 0, 0, 0, 0, 0.25, 0.25, 0.25),
-      piece(box, ORANGE, 0, 1.62, 0, 0, 0, 0, 0.5, 0.07, 0.5),
-      piece(box, '#7DF9FF', 0, 1.55, -0.2, 0, 0, 0, 0.3, 0.1, 0.1),
-      piece(box, WHITE, -0.4, 1.0, 0, 0, 0, 0, 0.15, 0.5, 0.17),
-      piece(box, WHITE, 0.4, 1.0, -0.2, -1.2, 0, 0, 0.15, 0.5, 0.17),
-      piece(cyl, ORANGE, 0.16, 1.1, 0.3, 0, 0, 0, 0.1, 0.42, 0.1),
-      piece(cyl, ORANGE, -0.16, 1.1, 0.3, 0, 0, 0, 0.1, 0.42, 0.1),
+      piece(ico, graphite, 0, 0.94, 0, 0, 0, 0, 0.41, 0.39, 0.3),
+      piece(ico, WHITE, 0, 1.18, -0.035, 0, 0, 0, 0.53, 0.28, 0.32),
+      piece(ico, WHITE, 0, 1.63, 0, 0, 0, 0, 0.29, 0.31, 0.29),
+      piece(box, graphite, 0, 1.63, -0.22, 0, 0, 0, 0.43, 0.15, 0.11),
+      piece(ico, WHITE, -0.43, 1.19, 0, 0, 0, -0.3, 0.21, 0.27, 0.25),
+      piece(ico, WHITE, 0.43, 1.19, -0.09, 0, 0, 0.3, 0.21, 0.27, 0.25),
+      piece(box, graphite, -0.46, 0.94, -0.04, -0.24, 0, -0.1, 0.17, 0.37, 0.21),
+      piece(box, graphite, 0.45, 1.02, -0.23, -1.2, 0, 0, 0.17, 0.38, 0.2),
+      piece(ico, ORANGE, 0, 1.17, 0.28, 0, 0, 0, 0.42, 0.36, 0.27),
+      piece(cyl, graphite, 0.16, 0.97, 0.34, 0, 0, 0, 0.125, 0.43, 0.125),
+      piece(cyl, graphite, -0.16, 0.97, 0.34, 0, 0, 0, 0.125, 0.43, 0.125),
     ], true);
+    player.signalGeo = merge([
+      piece(box, '#7DF9FF', 0, 1.64, -0.282, 0, 0, 0, 0.37, 0.064, 0.025),
+      piece(box, '#7DF9FF', 0, 1.29, 0.504, 0, 0, 0, 0.22, 0.043, 0.025),
+    ]);
+    player.signalMat = glow('#7DF9FF');
     player.legGeo = merge([
-      piece(box, WHITE, 0, -0.34, 0, 0, 0, 0, 0.22, 0.6, 0.26),
-      piece(box, ORANGE, 0, -0.62, -0.03, 0, 0, 0, 0.25, 0.12, 0.34),
+      piece(box, graphite, 0, -0.28, 0, 0, 0, 0, 0.23, 0.56, 0.27),
+      piece(ico, WHITE, 0, -0.37, -0.1, 0, 0, 0, 0.17, 0.24, 0.15),
+      piece(box, graphite, 0, -0.61, -0.045, 0, 0, 0, 0.28, 0.15, 0.39),
+      piece(box, ORANGE, 0, -0.55, -0.16, 0, 0, 0, 0.25, 0.08, 0.16),
     ], true);
     player.flameGeo = merge([piece(cone, '#FFE66D', 0, -0.25, 0, Math.PI, 0, 0, 0.12, 0.5, 0.12)]);
     player.rifleGeo = merge([
@@ -340,12 +375,12 @@ function buildShared() {
       color: 0xffffff, side: THREE.BackSide, transparent: true, opacity: 0.6, depthWrite: false,
     }),
     shadowMat: new THREE.MeshBasicMaterial({
-      color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false,
+      color: 0x000000, map: makeShadowTexture(), transparent: true, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }),
-    lineMat: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }),
+    lineMat: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78, depthWrite: false, fog: false }),
     warnCol: new THREE.Color('#FF4D5E'),
-    hotCol: new THREE.Color('#FFD9A0'),
+    hotCol: new THREE.Color('#FF4158'),
   };
 }
 
@@ -420,6 +455,8 @@ export function createRunView(scene) {
 
   const pl = new THREE.Group();
   const plUpper = makeMesh(S.player.upperGeo, S.player.mat);
+  plUpper.add(makeMesh(S.player.signalGeo, S.player.signalMat));
+  pl.scale.setScalar(1.21);
   const plLegL = makeMesh(S.player.legGeo, S.player.mat);
   const plLegR = makeMesh(S.player.legGeo, S.player.mat);
   plLegL.position.set(-0.15, 0.72, 0);
@@ -449,12 +486,16 @@ export function createRunView(scene) {
     walk: new Float32Array(ENEMY_CAP + 1),
     serial: new Float32Array(ENEMY_CAP + 1),
     t: 0, plWalk: 0, lineN: 0, shadowN: 0, outlineN: 0,
-    disposed: false,
+    disposed: false, skyReady: false,
   };
   scene.add(root);
 
   return {
     sync(run, dt) {
+      if (!v.skyReady) {
+        if (run.mode?.showDepth) v.scene.userData.tintDeepSky?.();
+        v.skyReady = true;
+      }
       syncRun(v, run, dt);
       fx.sync(run, dt);
     },
@@ -465,6 +506,7 @@ export function createRunView(scene) {
       v.scene.remove(v.root);
       newScene.add(v.root);
       v.scene = newScene;
+      v.skyReady = false;
       fx.attach(newScene);
     },
     dispose() {
@@ -717,7 +759,7 @@ function drawPlayer(v, run, t, dt) {
   const hf = p.hurtFlashT > 0 ? Math.min(1, p.hurtFlashT * 6) * 0.7 : 0;
   S.player.mat.emissive.setRGB(hf, hf * 0.15, hf * 0.15);
   v.pl.visible = !(p.invulnT > 0 && Math.sin(t * 50) > 0.6 && !dashing);
-  addShadow(v, run, p.x, p.y, p.z, 0.75);
+  addShadow(v, run, p.x, p.y, p.z, 1.05);
 }
 
 function syncRun(v, run, dt) {

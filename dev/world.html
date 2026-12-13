@@ -24,6 +24,7 @@ import { createStageScene, createHubScene } from '../src/world.js';
 const params = new URLSearchParams(location.search);
 const stageParam = params.get('stage') || '0';
 const isHub = stageParam === 'hub';
+const isDeep = params.get('mode') === 'infinite';
 const stageIndex = isHub ? 0 : Math.max(0, Math.min(STAGES.length - 1, Number(stageParam) | 0));
 const stageDef = STAGES[stageIndex];
 const still = params.get('still') === '1';
@@ -39,7 +40,10 @@ const label = document.getElementById('label');
 const layout = isHub ? null : buildStageLayout(stageDef);
 
 function make() {
-  return isHub ? createHubScene() : createStageScene(stageDef, layout);
+  if (isHub) return createHubScene();
+  const world = createStageScene(stageDef, layout);
+  if (isDeep) world.scene.userData.tintDeepSky();
+  return world;
 }
 
 // 장면 만들기와 버리기를 10번 반복하고 geometries가 늘지 않는지 본다.
@@ -82,7 +86,7 @@ engine.start((dt) => {
   if (current.update) current.update(dt);
   placeCamera(still ? startYaw : startYaw + t * 0.25);
   ready = true;
-  label.textContent = (isHub ? '거점' : stageDef.name) + ' geo ' + geoAfterLoop;
+  label.textContent = (isHub ? '거점' : stageDef.name + (isDeep ? ' / 심층 낙하' : '')) + ' geo ' + geoAfterLoop;
 });
 
 window.__fp = {

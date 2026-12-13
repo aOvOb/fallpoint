@@ -14,19 +14,22 @@ const SINK = 0.3; // 소품을 지면에 살짝 묻는다
 // 스테이지 분위기 표. 하늘, 땅, 안개 색은 stageDef에서 읽고, 빛과 천체만 여기서 정한다(기획 1.4).
 const MOODS = {
   plains: {
-    hemiSky: 0xffe0c0, hemiGround: 0x8a7468, hemiInt: 1.0,
-    sunColor: 0xffb070, sunInt: 0.85, sunDir: [-0.7, 0.42, -0.55],
-    body: 'sun', stars: 0, ringTint: 0,
+    zenith: 0x26384f, horizon: 0xb78872, ground: [0x655b57, 0x383b46], dust: 0xa78872,
+    hemiSky: 0xccddff, hemiGround: 0x635869, hemiInt: 0.92,
+    sunColor: 0xffd3a6, sunInt: 1.1, sunDir: [-0.7, 0.3, -0.55],
+    body: 'sun', stars: 0,
   },
   forest: {
-    hemiSky: 0xc4c8e0, hemiGround: 0x4a9a86, hemiInt: 1.05,
-    sunColor: 0xb7c4ff, sunInt: 0.8, sunDir: [0.55, 0.6, -0.5],
-    body: 'moon', stars: 170, ringTint: 0,
+    zenith: 0x22172f, horizon: 0x655378, ground: [0x345c5d, 0x213446], dust: 0x65968f,
+    hemiSky: 0xd2cfef, hemiGround: 0x383653, hemiInt: 1.02,
+    sunColor: 0xb0ebff, sunInt: 1.05, sunDir: [0.55, 0.45, -0.5],
+    body: 'moon', stars: 120,
   },
   station: {
-    hemiSky: 0x9ac0e8, hemiGround: 0x34465e, hemiInt: 1.1,
-    sunColor: 0x9cc8ff, sunInt: 0.65, sunDir: [-0.4, 0.7, 0.55],
-    body: 'planet', stars: 230, ringTint: 1,
+    zenith: 0x101c31, horizon: 0x3c6177, ground: [0x344357, 0x1e293c], dust: 0x638993,
+    hemiSky: 0xb4cff4, hemiGround: 0x454361, hemiInt: 1.06,
+    sunColor: 0xacdeff, sunInt: 0.95, sunDir: [-0.4, 0.45, -0.55],
+    body: 'planet', stars: 180,
   },
 };
 const MOOD_FALLBACK = MOODS.station;
@@ -103,9 +106,10 @@ function ringShardGeo(def) {
   const r = def.radius;
   const h = def.height;
   return bake([
-    { geo: new THREE.BoxGeometry(r * 0.8, h * 0.62, r * 0.8), x: 0, y: h * 0.31, z: 0, rz: 0.14, ry: 0.5, color: def.color },
-    { geo: new THREE.TorusGeometry(r * 0.95, r * 0.17, 5, 9), x: 0, y: h * 0.56, z: 0, rx: 1.25, rz: 0.35, color: shadeOf(def.color, 1.25) },
-    { geo: new THREE.BoxGeometry(r * 0.4, r * 0.35, r * 0.5), x: r * 0.85, y: r * 0.17, z: r * 0.35, ry: 0.8, rz: -0.2, color: shadeOf(def.color, 0.8) },
+    { geo: new THREE.CylinderGeometry(r * 0.37, r * 0.76, h * 0.52, 5), y: h * 0.2, rz: 0.25, color: 0x454858 },
+    { geo: new THREE.TorusGeometry(r * 0.7, r * 0.23, 5, 12, Math.PI * 1.52), y: h * 0.52, rx: 0.54, rz: 0.35, color: 0x676772 },
+    { geo: new THREE.TorusGeometry(r * 0.78, r * 0.06, 4, 12, Math.PI * 1.45), y: h * 0.54, rx: 0.54, rz: 0.39, color: 0xe3ae78 },
+    { geo: new THREE.IcosahedronGeometry(r * 0.49, 0), x: r * 0.69, y: r * 0.18, z: r * 0.32, sy: 0.55, rz: -0.2, color: def.color },
   ]);
 }
 
@@ -116,6 +120,8 @@ function deadTreeGeo(def) {
     { geo: new THREE.CylinderGeometry(r * 0.32, r * 1.05, h, 5), x: 0, y: h * 0.5, z: 0, color: def.color },
     { geo: new THREE.CylinderGeometry(r * 0.06, r * 0.3, h * 0.5, 4), x: r * 0.7, y: h * 0.68, z: 0, rz: -0.9, color: shadeOf(def.color, 1.15) },
     { geo: new THREE.CylinderGeometry(r * 0.05, r * 0.24, h * 0.4, 4), x: -r * 0.55, y: h * 0.8, z: r * 0.2, rz: 0.8, rx: 0.3, color: shadeOf(def.color, 0.9) },
+    { geo: new THREE.CylinderGeometry(r * 0.02, r * 0.16, h * 0.26, 4), x: r * 1.15, y: h * 0.82, rz: -0.15, color: 0x8d7870 },
+    { geo: new THREE.CylinderGeometry(r * 0.02, r * 0.2, h * 0.27, 4), y: h * 0.43, z: -r * 0.54, rx: -1.1, color: 0x4a444d },
   ]);
 }
 
@@ -133,8 +139,8 @@ function rockStepGeo(def) {
   const r = def.radius;
   const h = def.height;
   return bake([
-    { geo: new THREE.CylinderGeometry(r * 0.8, r, h, 6), x: 0, y: h * 0.5, z: 0, ry: 0.3, color: def.color },
-    { geo: new THREE.CylinderGeometry(r * 0.45, r * 0.62, h * 0.7, 6), x: r * 0.22, y: h * 1.15, z: -r * 0.1, ry: 0.9, color: shadeOf(def.color, 1.2) },
+    { geo: new THREE.DodecahedronGeometry(1, 0), y: h * 0.31, sx: r, sy: h * 0.65, sz: r, ry: 0.3, color: def.color },
+    { geo: new THREE.DodecahedronGeometry(1, 0), x: r * 0.19, y: h * 0.68, z: -r * 0.15, sx: r * 0.72, sy: h * 0.4, sz: r * 0.63, ry: 0.9, rz: 0.22, color: shadeOf(def.color, 1.32) },
   ]);
 }
 
@@ -191,9 +197,11 @@ function buildTerrainGeo(stageDef, layout) {
   const rng = createRng(stageDef.seed + 17);
   const position = new Float32Array(stride * stride * 3);
   const color = new Float32Array(stride * stride * 3);
-  colA.set(stageDef.ground[0]);
-  colB.set(stageDef.ground[1]);
-  const fogCol = new THREE.Color(stageDef.fog.color);
+  const mood = MOODS[stageDef.id] || MOOD_FALLBACK;
+  colA.set(mood.ground[0]);
+  colB.set(mood.ground[1]);
+  const fogCol = new THREE.Color(mood.horizon);
+  const dust = new THREE.Color(mood.dust);
   const ring = new THREE.Color(0x4df0d8);
   const maxH = stageDef.maxHeight || 1;
   for (let iz = 0; iz <= n; iz++) {
@@ -213,8 +221,10 @@ function buildTerrainGeo(stageDef, layout) {
       if (iz < n) steep = Math.max(steep, Math.abs(h[i] - h[i + stride]));
       const s = clamp(steep / cell / 0.55, 0, 1);
       const patch = Math.sin(x * 0.11 + 1.3) * Math.sin(z * 0.09 - 0.7) * 0.5 + 0.5; // 큰 얼룩
-      const t = clamp(s * 0.6 + rng.next() * 0.4 + patch * 0.45 - 0.3 + (1 - y / maxH) * 0.1, 0, 1);
+      const t = clamp(s * 0.85 + rng.next() * 0.18 + patch * 0.56 - 0.22 + (1 - y / maxH) * 0.14, 0, 1);
       tmpCol.copy(colA).lerp(colB, t);
+      const seam = Math.sin(y * 1.7 + x * 0.13 + Math.sin(z * 0.11)) * 0.5 + 0.5;
+      tmpCol.lerp(dust, seam * seam * 0.27 * (1 - s * 0.6));
       const edge = Math.abs(x) > PLAY_HALF || Math.abs(z) > PLAY_HALF;
       if (edge) tmpCol.multiplyScalar(0.7);
       if (layout.craterRadius > 0 && !edge) {
@@ -255,18 +265,23 @@ function buildTerrainGeo(stageDef, layout) {
   return geo;
 }
 
-function buildWallGeo(stageDef) {
-  const geo = new THREE.BoxGeometry(1, 1, 1);
+function buildWallGeo(mood) {
+  const geo = new THREE.BoxGeometry(1, 1, 1, 24, 2, 1);
   const pos = geo.attributes.position;
   const col = new Float32Array(pos.count * 3);
-  const low = new THREE.Color(stageDef.ground[1]).multiplyScalar(0.7);
-  const high = new THREE.Color(stageDef.fog.color).lerp(new THREE.Color(stageDef.ground[1]), 0.35);
+  const low = new THREE.Color(mood.ground[1]).multiplyScalar(0.7);
+  const high = new THREE.Color(mood.horizon).lerp(new THREE.Color(mood.ground[1]), 0.65);
   for (let i = 0; i < pos.count; i++) {
-    tmpCol.copy(low).lerp(high, pos.getY(i) + 0.5);
+    const x = pos.getX(i);
+    const level = pos.getY(i) + 0.5;
+    const ridge = 0.71 + Math.sin(x * 22 + 0.4) * 0.11 + Math.cos(x * 53) * 0.07;
+    pos.setY(i, level * ridge - 0.5);
+    tmpCol.copy(low).lerp(high, level).multiplyScalar(0.89 + 0.11 * Math.cos(x * 45));
     col[i * 3] = tmpCol.r;
     col[i * 3 + 1] = tmpCol.g;
     col[i * 3 + 2] = tmpCol.b;
   }
+  geo.computeVertexNormals();
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return geo;
 }
@@ -293,15 +308,13 @@ function starsGeo(count, seed, color) {
 function skyBodyGeo(kind) {
   if (kind === 'sun') {
     return bake([
-      { geo: new THREE.IcosahedronGeometry(30, 1), color: 0xffe2b0 },
-      { geo: new THREE.IcosahedronGeometry(42, 0), color: 0xf2a066, shade: 0.9 },
+      { geo: new THREE.SphereGeometry(17, 24, 12), color: 0xffe4b8 },
     ], 1, 1);
   }
   if (kind === 'moon') {
     return bake([
-      { geo: new THREE.IcosahedronGeometry(22, 1), color: 0xe6e0ff },
-      { geo: new THREE.IcosahedronGeometry(30, 0), color: 0x8a76c8, shade: 0.8 },
-    ], 1, 1);
+      { geo: new THREE.IcosahedronGeometry(18, 2), color: 0xcabbe9 },
+    ], 1.12, 0.62);
   }
   return bake([ // planet: 구와 기울어진 고리
     { geo: new THREE.IcosahedronGeometry(30, 1), color: 0x35607f },
@@ -333,6 +346,49 @@ function makeTracker() {
 }
 
 function addSky(scene, tk, mood, seed) {
+  const sky = tk.mat(new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, depthTest: false,
+    uniforms: {
+      zenith: { value: new THREE.Color(mood.zenith) },
+      horizon: { value: new THREE.Color(mood.horizon) },
+      lightDir: { value: new THREE.Vector3(...mood.sunDir).normalize() },
+    },
+    vertexShader: `
+      varying vec3 ray;
+      void main() {
+        ray = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position.z = gl_Position.w * 0.9999;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 zenith;
+      uniform vec3 horizon;
+      uniform vec3 lightDir;
+      varying vec3 ray;
+      void main() {
+        vec3 d = normalize(ray);
+        vec3 col = mix(horizon, zenith, smoothstep(-0.14, 0.62, d.y));
+        float halo = pow(max(0.0, dot(d, lightDir)), 24.0);
+        float ring = abs(dot(d, normalize(vec3(0.28, 0.75, 0.6))) - 0.36);
+        float arc = smoothstep(0.14, 0.55, d.y) * smoothstep(-0.28, 0.15, d.x);
+        col += horizon * (0.42 * halo + 0.55 * arc * (1.0 - smoothstep(0.002, 0.011, ring)));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  }));
+  const dome = new THREE.Mesh(tk.geo(new THREE.SphereGeometry(350, 24, 12)), sky);
+  dome.renderOrder = -10;
+  dome.frustumCulled = false;
+  scene.add(dome);
+  // 원정 뷰가 새 장면에 붙을 때 심층 낙하의 대기색을 고른다.
+  if (mood.dust !== undefined) {
+    scene.userData.tintDeepSky = () => {
+      sky.uniforms.zenith.value.setHex(0x311b49);
+      sky.uniforms.horizon.value.setHex(mood.horizon).lerp(colDeep, 0.48);
+      scene.fog.color.copy(sky.uniforms.horizon.value);
+    };
+  }
   const bodyGeo = tk.geo(skyBodyGeo(mood.body));
   const bodyMat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
   const body = new THREE.Mesh(bodyGeo, bodyMat);
@@ -351,14 +407,16 @@ function addSky(scene, tk, mood, seed) {
   }
 }
 
+const colDeep = new THREE.Color(0x76568e);
+
 // ---------- 공개 함수 ----------
 
 export function createStageScene(stageDef, layout) {
   const mood = MOODS[stageDef.id] || MOOD_FALLBACK;
   const tk = makeTracker();
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(stageDef.sky);
-  scene.fog = new THREE.Fog(stageDef.fog.color, stageDef.fog.near, stageDef.fog.far);
+  scene.background = new THREE.Color(mood.horizon);
+  scene.fog = new THREE.Fog(mood.horizon, stageDef.fog.near + 12, stageDef.fog.far + 16);
 
   scene.add(new THREE.HemisphereLight(mood.hemiSky, mood.hemiGround, mood.hemiInt));
   const sun = new THREE.DirectionalLight(mood.sunColor, mood.sunInt);
@@ -373,24 +431,25 @@ export function createStageScene(stageDef, layout) {
   terrain.frustumCulled = false;
   scene.add(terrain);
 
-  // 벽 4개(지오메트리와 재질은 하나를 나눠 쓴다)
-  const wallGeo = tk.geo(buildWallGeo(stageDef));
+  // 가장자리는 침식된 절벽 네 면을 한 번에 그린다.
+  const wallGeo = tk.geo(buildWallGeo(mood));
   const wallMat = tk.mat(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   const wallH = WALL_TOP - WALL_BOTTOM;
   const wallY = (WALL_TOP + WALL_BOTTOM) / 2;
   const wallC = PLAY_HALF + WALL_THICK / 2;
   const wallLen = (PLAY_HALF + WALL_THICK) * 2;
-  const walls = [
-    [0, -wallC, wallLen, WALL_THICK], [0, wallC, wallLen, WALL_THICK],
-    [-wallC, 0, WALL_THICK, PLAY_HALF * 2], [wallC, 0, WALL_THICK, PLAY_HALF * 2],
-  ];
-  for (let i = 0; i < walls.length; i++) {
-    const w = new THREE.Mesh(wallGeo, wallMat);
-    w.position.set(walls[i][0], wallY, walls[i][1]);
-    w.scale.set(walls[i][2], wallH, walls[i][3]);
-    w.frustumCulled = false;
-    scene.add(w);
+  const walls = tk.mesh(new THREE.InstancedMesh(wallGeo, wallMat, 4));
+  walls.frustumCulled = false;
+  const positions = [[0, -wallC], [wallC, 0], [0, wallC], [-wallC, 0]];
+  for (let i = 0; i < positions.length; i++) {
+    tmpObj.position.set(positions[i][0], wallY, positions[i][1]);
+    tmpObj.rotation.set(0, i * Math.PI / 2, 0);
+    tmpObj.scale.set(i % 2 ? PLAY_HALF * 2 : wallLen, wallH, WALL_THICK);
+    tmpObj.updateMatrix();
+    walls.setMatrixAt(i, tmpObj.matrix);
   }
+  walls.instanceMatrix.needsUpdate = true;
+  scene.add(walls);
 
   // 소품: kind마다 InstancedMesh 1개
   const defs = new Map();
@@ -447,6 +506,9 @@ export function createHubScene() {
   const sun = new THREE.DirectionalLight(0xffc88a, 0.8);
   sun.position.set(-40, 60, 30);
   scene.add(sun);
+  addSky(scene, tk, {
+    zenith: 0x10182c, horizon: 0x4b566e, sunDir: [-0.55, 0.24, -0.45], stars: 200, body: 'planet',
+  }, 77);
 
   const flat = () => tk.mat(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
 
@@ -454,6 +516,9 @@ export function createHubScene() {
   const floor = new THREE.Mesh(tk.geo(bake([
     { geo: new THREE.CylinderGeometry(70, 80, 6, 14), x: 0, y: -3, z: 0, color: 0x27364a },
     { geo: new THREE.CylinderGeometry(24, 28, 1.2, 10), x: 0, y: 0.3, z: 0, ry: 0.2, color: 0x3a4a60 },
+    { geo: new THREE.TorusGeometry(18, 0.14, 4, 40), y: 1.01, rx: Math.PI / 2, color: 0x59a9ad },
+    { geo: new THREE.TorusGeometry(12, 0.19, 4, 24), y: 1.03, rx: Math.PI / 2, color: 0xc48f5c },
+    { geo: new THREE.CylinderGeometry(5, 7, 0.65, 8), y: 1.2, color: 0x192c47 },
   ], 1.1, 0.7)), flat());
   scene.add(floor);
 
@@ -461,8 +526,9 @@ export function createHubScene() {
   const core = new THREE.Group();
   const coreMesh = new THREE.Mesh(tk.geo(bake([
     { geo: new THREE.OctahedronGeometry(1, 0), x: 0, y: 0, z: 0, sx: 2.4, sy: 3.6, sz: 2.4, color: 0xf2f4f7 },
-    { geo: new THREE.TorusGeometry(4.6, 0.22, 4, 20), x: 0, y: 0, z: 0, rx: 1.3, color: 0xffb347 },
-  ], 1.15, 0.8)), flat());
+    { geo: new THREE.TorusGeometry(4.6, 0.22, 4, 24, Math.PI * 1.66), rx: 1.3, color: 0xffb347 },
+    { geo: new THREE.TorusGeometry(5.3, 0.09, 4, 24, Math.PI * 1.75), rx: 1.17, rz: 0.35, color: 0x7df9ff },
+  ], 1, 0.58)), tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true })));
   core.add(coreMesh);
   core.position.set(0, 7, 0);
   scene.add(core);
@@ -485,13 +551,6 @@ export function createHubScene() {
     vertexColors: true, flatShading: true, emissive: new THREE.Color(0x203050), emissiveIntensity: 0.6,
   })));
   scene.add(shards);
-
-  const s = starsGeo(200, 77, 0xdfe8ff);
-  tk.geo(s.geo);
-  tk.mat(s.mat);
-  const pts = new THREE.Points(s.geo, s.mat);
-  pts.frustumCulled = false;
-  scene.add(pts);
 
   return {
     scene,

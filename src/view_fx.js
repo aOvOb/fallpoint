@@ -16,6 +16,7 @@ const TRAIL_LIMIT = 130;     // 입자가 이 수를 넘으면 탄 꼬리를 더
 const LIGHTNING_TIME = 0.18;
 const PILLAR_H = 14;
 const BEACON_H = 60;
+const MOTE_COUNT = 22;
 
 const CYAN = 0x7DF9FF;
 const RED = 0xFF4D5E;
@@ -47,11 +48,26 @@ function flat(geo) {
 function buildResources() {
   const sphere = new THREE.IcosahedronGeometry(1, 0);
   const box = new THREE.BoxGeometry(1, 1, 1);
+  const caseGeo = new THREE.CylinderGeometry(0.65, 0.65, 1, 8, 4, false, Math.PI / 8);
+  const casePos = caseGeo.attributes.position;
+  for (let i = 0; i < casePos.count; i++) {
+    const bevel = Math.abs(casePos.getY(i)) > 0.49 ? 0.78 : 1;
+    casePos.setX(i, casePos.getX(i) * bevel);
+    casePos.setZ(i, casePos.getZ(i) * bevel);
+  }
+  caseGeo.computeVertexNormals();
   const ring = flat(new THREE.RingGeometry(0.9, 1, 32));
   const beaconRing = flat(new THREE.RingGeometry(0.985, 1, 64));
   const disc = flat(new THREE.CircleGeometry(1, 16));
   const pillar = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
   pillar.translate(0, 0.5, 0);
+  const pillarPos = pillar.attributes.position;
+  const pillarTint = new Float32Array(pillarPos.count * 3);
+  for (let i = 0; i < pillarPos.count; i++) {
+    const fade = 1 - pillarPos.getY(i) * 0.96;
+    pillarTint.fill(fade, i * 3, i * 3 + 3);
+  }
+  pillar.setAttribute('color', new THREE.BufferAttribute(pillarTint, 3));
   const gem = new THREE.OctahedronGeometry(1, 0);
   const solid = new THREE.MeshBasicMaterial({});
   const glow = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -63,12 +79,11 @@ function buildResources() {
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false,
   });
   const beam = new THREE.MeshBasicMaterial({
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    vertexColors: true, transparent: true, blending: THREE.AdditiveBlending,
+    depthWrite: false, side: THREE.DoubleSide, fog: false,
   });
-  const line = new THREE.LineBasicMaterial({
-    vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-  });
-  return { sphere, box, ring, beaconRing, disc, pillar, gem, solid, glow, ground, beaconGround, beam, line };
+  const shell = new THREE.MeshLambertMaterial({ flatShading: true });
+  return { sphere, box, caseGeo, ring, beaconRing, disc, pillar, gem, solid, glow, ground, beaconGround, beam, shell };
 }
 
 function makeInst(geo, mat, cap, parent) {
@@ -141,29 +156,18 @@ export function createFxView(scene) {
   const mZoneBar = makeInst(R.box, R.ground, ZONE_CAP, root);
   const mPillar = makeInst(R.pillar, R.beam, DROP_CAP, root);
   const mGem = makeInst(R.gem, R.solid, DROP_CAP + 1, root);
-  const mChest = makeInst(R.box, R.solid, CHEST_CAP, root);
-  const mBand = makeInst(R.box, R.solid, CHEST_CAP, root);
+  const mChest = makeInst(R.caseGeo, R.shell, CHEST_CAP + 1, root);
+  const mBand = makeInst(R.box, R.solid, CHEST_CAP + 1, root);
   const mBeacon = makeInst(R.pillar, R.beam, 2, root);
   const mBeaconRing = makeInst(R.beaconRing, R.beaconGround, 1, root);
   const mShock = makeInst(R.ring, R.ground, RING_CAP, root);
   const mFlash = makeInst(R.sphere, R.glow, FLASH_CAP, root);
-  const mPart = makeInst(R.box, R.glow, PARTICLE_CAP, root);
+  const mPart = makeInst(R.box, R.glow, PARTICLE_CAP + MOTE_COUNT, root);
 
-  // 빛줄기: 칸마다 선분 3개까지(번개는 꺾인 3선분, 레일은 나란한 3선분)
-  const beamGeo = new THREE.BufferGeometry();
-  const beamPos = new Float32Array(BEAM_CAP * 3 * 2 * 3);
-  const beamCol = new Float32Array(BEAM_CAP * 3 * 2 * 3);
-  const posAttr = new THREE.BufferAttribute(beamPos, 3);
-  const colAttr = new THREE.BufferAttribute(beamCol, 3);
-  posAttr.setUsage(THREE.DynamicDrawUsage);
-  colAttr.setUsage(THREE.DynamicDrawUsage);
-  beamGeo.setAttribute('position', posAttr);
-  beamGeo.setAttribute('color', colAttr);
-  beamGeo.setDrawRange(0, 0);
-  const lines = new THREE.LineSegments(beamGeo, R.line);
-  lines.frustumCulled = false;
-  lines.visible = false;
-  root.add(lines);
+  // 입체 탄도를 한 번에 그리고 조각의 방향 계산용 객체를 공유한다.
+  const lines = makeInst(R.box, R.glow, BEAM_CAP * 3, root);
+  const segment = new THREE.Object3D();
+  const direction = new THREE.Vector3();
 
   // 입자 상태
   const pX = new Float32Array(PARTICLE_CAP);
@@ -255,14 +259,15 @@ export function createFxView(scene) {
   }
 
   function putSeg(v, x0, y0, z0, x1, y1, z1, hex, k0, k1) {
-    const o = v * 6;
-    beamPos[o] = x0; beamPos[o + 1] = y0; beamPos[o + 2] = z0;
-    beamPos[o + 3] = x1; beamPos[o + 4] = y1; beamPos[o + 5] = z1;
-    const r = ((hex >> 16) & 255) / 255;
-    const g = ((hex >> 8) & 255) / 255;
-    const b = (hex & 255) / 255;
-    beamCol[o] = r * k0; beamCol[o + 1] = g * k0; beamCol[o + 2] = b * k0;
-    beamCol[o + 3] = r * k1; beamCol[o + 4] = g * k1; beamCol[o + 5] = b * k1;
+    direction.set(x1 - x0, y1 - y0, z1 - z0);
+    const length = direction.length();
+    segment.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+    const width = 0.026 + 0.043 * k1;
+    segment.scale.set(width, length, width);
+    segment.quaternion.setFromUnitVectors(segment.up, direction.normalize());
+    segment.updateMatrix();
+    lines.setMatrixAt(v, segment.matrix);
+    setC(lines, v, hex, (k0 + k1) * 0.5);
   }
 
   function stepBeams(dt) {
@@ -296,9 +301,7 @@ export function createFxView(scene) {
         putSeg(segs++, bx, by, bz, x1, y1, z1, CYAN, f, f);
       } else {
         const f = bm[o + 6] / BEAM_VIS_TIME;
-        let hex = CYAN;
-        if (kind === 1) hex = FLASH;
-        else if (kind === 2) hex = WHITE;
+        const hex = kind === 2 ? 0xc2fcff : CYAN;
         putSeg(segs++, x0, y0, z0, x1, y1, z1, hex, f * 0.3, f);
         if (kind === 2) {
           putSeg(segs++, x0, y0 + 0.05, z0, x1, y1 + 0.05, z1, CYAN, f * 0.2, f * 0.7);
@@ -307,15 +310,10 @@ export function createFxView(scene) {
       }
       i++;
     }
-    beamGeo.setDrawRange(0, segs * 2);
-    lines.visible = segs > 0;
-    if (segs > 0) {
-      posAttr.needsUpdate = true;
-      colAttr.needsUpdate = true;
-    }
+    finish(lines, segs);
   }
 
-  function stepParticles(dt) {
+  function stepParticles(run, dt) {
     const drag = 1 - Math.min(0.9, 2.5 * dt);
     let i = 0;
     while (i < pN) {
@@ -340,7 +338,19 @@ export function createFxView(scene) {
       setC(mPart, i, pHex[i], 0.3 + 0.7 * k);
       i++;
     }
-    finish(mPart, pN);
+    const player = run.player;
+    const id = run.stageDef?.id;
+    const tint = id === 'forest' ? 0x82e0d0 : id === 'station' ? 0x9dd1ef : 0xe9b68c;
+    for (let j = 0; j < MOTE_COUNT; j++) {
+      const a = j * 2.4 + t * 0.065;
+      const r = 4 + (j * 17 % 23);
+      const height = 0.8 + (j * 7 % 16) * 0.35 + Math.sin(t * 0.63 + j) * 0.65;
+      const s = 0.035 + (j % 3) * 0.013;
+      setM(mPart, pN + j, player.x + Math.cos(a) * r, player.y + height,
+        player.z + Math.sin(a) * r, s, s, s, a);
+      setC(mPart, pN + j, tint, 0.18 + 0.09 * Math.sin(t + j));
+    }
+    finish(mPart, pN + MOTE_COUNT);
   }
 
   function stepRings(dt) {
@@ -408,7 +418,7 @@ export function createFxView(scene) {
       if (!s.active) continue;
       const r = (s.radius > 0.3 ? s.radius : 0.3) * (1 + 0.1 * Math.sin(t * 24 + i));
       setM(mPlayerShot, n, s.x, s.y, s.z, r, r, r, t * 6 + i);
-      setC(mPlayerShot, n, i % 2 === 0 ? CYAN : WHITE, 1);
+      setC(mPlayerShot, n, CYAN, 1);
       n++;
     }
     finish(mPlayerShot, n);
@@ -435,17 +445,13 @@ export function createFxView(scene) {
       if (!s.active) continue;
       let p = s.total > 0 ? 1 - s.delay / s.total : 1;
       p = p < 0 ? 0 : (p > 1 ? 1 : p);
-      let hex = CYAN;
-      if (s.owner === OWNER.ENEMY) {
-        const v = s.variant | 0;
-        hex = v > 0 && v < 4 ? SHOT_HEX[v] : RED;
-      }
+      const hex = s.owner === OWNER.ENEMY ? RED : CYAN;
       // 끝나기 직전에 깜박인다
       const blink = p > 0.8 ? 0.6 + 0.4 * Math.sin(t * 40) : 0.7;
       // 플레이어 타격의 radius는 aoePct 적용 전 값이라 그릴 때 곱한다.
       const rad = s.owner === OWNER.PLAYER ? s.radius * (1 + run.player.stats.aoePct / 100) : s.radius;
       setM(mStrike, n, s.x, s.y + 0.2, s.z, rad, 1, rad, 0);
-      setC(mStrike, n, hex, blink * 0.8);
+      setC(mStrike, n, hex, 0.32 + blink * 0.68);
       n++;
       const r = rad * (0.1 + 0.9 * p);
       setM(mStrike, n, s.x, s.y + 0.22, s.z, r, 1, r, 0);
@@ -545,8 +551,13 @@ export function createFxView(scene) {
       setC(mBand, n, hex, b);
       n++;
     }
-    finish(mChest, n);
-    finish(mBand, n);
+    const bc = run.beacon;
+    setM(mChest, n, bc.x, bc.y + 0.46, bc.z, 3.1, 0.92, 3.1, Math.PI / 4);
+    setC(mChest, n, 0x64788a, 1);
+    finish(mChest, n + 1);
+    setM(mBand, n, bc.x, bc.y + 0.94, bc.z, 2.3, 0.13, 2.3, Math.PI / 4);
+    setC(mBand, n, GREEN, 0.5 + 0.12 * Math.sin(t * 2));
+    finish(mBand, n + 1);
   }
 
   function syncBeacon(run) {
@@ -599,7 +610,7 @@ export function createFxView(scene) {
     stepBeams(dt);
     stepRings(dt);
     stepFlashes(dt);
-    stepParticles(dt);
+    stepParticles(run, dt);
   }
 
   function consumeFx(run) {
@@ -729,14 +740,12 @@ export function createFxView(scene) {
     if (parentScene) parentScene.remove(root);
     parentScene = null;
     const all = [mEnemyShot, mPlayerShot, mStrike, mZoneDisc, mZoneBar, mPillar, mGem, mChest, mBand,
-      mBeacon, mBeaconRing, mShock, mFlash, mPart];
+      mBeacon, mBeaconRing, mShock, mFlash, mPart, lines];
     for (let i = 0; i < all.length; i++) disposeMesh(all[i]);
-    root.remove(lines);
-    beamGeo.dispose();
     if (res) {
-      const g = ['sphere', 'box', 'ring', 'beaconRing', 'disc', 'pillar', 'gem'];
+      const g = ['sphere', 'box', 'caseGeo', 'ring', 'beaconRing', 'disc', 'pillar', 'gem'];
       for (let i = 0; i < g.length; i++) res[g[i]].dispose();
-      const m = ['solid', 'glow', 'ground', 'beaconGround', 'beam', 'line'];
+      const m = ['solid', 'glow', 'ground', 'beaconGround', 'beam', 'shell'];
       for (let i = 0; i < m.length; i++) res[m[i]].dispose();
       res = null;
     }
