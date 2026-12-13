@@ -13,7 +13,7 @@ const POLL_MS = 5000;
 function parseArgs(argv) {
   const o = {
     url: '/index.html', seconds: 15, size: '412x915', minFrames: 60, minSim: 8,
-    maxCalls: 150, minDepth: 0, maxGeoGrowth: -1, headed: false,
+    maxCalls: 150, minDepth: 0, maxGeoGrowth: -1, headed: false, sweep: false,
   };
   const num = (v, name) => {
     const x = Number(v);
@@ -35,6 +35,7 @@ function parseArgs(argv) {
     else if (a === '--min-depth') o.minDepth = num(next(), a);
     else if (a === '--max-geo-growth') o.maxGeoGrowth = num(next(), a);
     else if (a === '--headed') o.headed = true;
+    else if (a === '--sweep') o.sweep = true;
     else throw new Error(`알 수 없는 인자: ${a}`);
   }
   if (!/^\d+x\d+$/.test(o.size)) throw new Error(`--size 형식은 가로x세로다: ${o.size}`);
@@ -58,6 +59,43 @@ function killTree(pid) {
   if (!pid) return;
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
   else { try { process.kill(pid, 'SIGKILL'); } catch { /* 이미 끝남 */ } }
+}
+
+// 모듈 범위 상태. 신호나 exit 처리기에서도 Chrome pid를 알아야 한다.
+const state = {};
+let cleaned = false;
+
+function cleanupSync() {
+  if (cleaned) return;
+  cleaned = true;
+  killTree(state.pid);
+}
+
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) {
+  process.once(sig, () => {
+    cleanupSync();
+    process.exit(1);
+  });
+}
+process.on('exit', cleanupSync);
+
+// 명령줄에 fallpoint-smoke-가 들어간 chrome만 끈다. 일반 Chrome은 건드리지 않는다.
+function sweep() {
+  let pids = [];
+  if (process.platform === 'win32') {
+    const ps = "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | " +
+      "Where-Object { $_.CommandLine -like '*fallpoint-smoke-*' } | ForEach-Object { $_.ProcessId }";
+    const r = spawnSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' });
+    pids = String(r.stdout ?? '').split(/\s+/).filter((x) => /^\d+$/.test(x)).map(Number);
+  } else {
+    const r = spawnSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8' });
+    for (const line of String(r.stdout ?? '').split(/\r?\n/)) {
+      const m = line.trim().match(/^(\d+)\s+(.*)$/);
+      if (m && /chrome/i.test(m[2]) && m[2].includes('fallpoint-smoke-')) pids.push(Number(m[1]));
+    }
+  }
+  for (const pid of pids) killTree(pid);
+  console.log(`sweep: 스모크 Chrome ${pids.length}개 종료`);
 }
 
 // CDP 연결. 요청 id별 응답을 기다리고 이벤트는 핸들러로 넘긴다.
@@ -89,7 +127,7 @@ function connectCdp(wsUrl, onEvent) {
   });
 }
 
-async function run(opts, state) {
+async function run(opts) {
   const [w, h] = opts.size.split('x').map(Number);
   const chromePath = process.env.CHROME_PATH || DEFAULT_CHROME;
   const server = await startServer(0);
@@ -212,21 +250,21 @@ async function main() {
     console.error(e.message);
     return 1;
   }
-  const state = {};
+  if (opts.sweep) { sweep(); return 0; }
   let code = 1;
   let timer;
   const limit = new Promise((_, rej) => {
     timer = setTimeout(() => rej(new Error(`제한 시간 ${opts.seconds + 30}초 초과`)), (opts.seconds + 30) * 1000);
   });
   try {
-    code = await Promise.race([run(opts, state), limit]);
+    code = await Promise.race([run(opts), limit]);
   } catch (e) {
     console.log(JSON.stringify({ ok: false, url: opts.url, problems: [String(e.message ?? e)] }));
     code = 1;
   } finally {
     clearTimeout(timer);
     state.cdp?.close();
-    killTree(state.pid);
+    cleanupSync();
     await state.server?.close();
     if (state.userDir) {
       // Chrome이 파일을 놓을 때까지 잠깐 재시도
