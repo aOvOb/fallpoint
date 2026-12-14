@@ -372,3 +372,25 @@ test('쌓임: 장착 세트 부위 수는 서로 다른 부위만 센다', () =>
   assert.equal(computeStats(eq, 1).setCounts.storm, 2);
   assert.equal(setCounts(eq).storm, 2);
 });
+
+// ---- 강화 아이템 효과 한 줄(일시정지 목록) ----
+import { boostEffectText } from '../src/stats.js';
+import { BOOST_ORDER } from '../src/data.js';
+
+test('boostEffectText: 20종 모두 비어 있지 않은 한 줄을 돌려주고 값이 쌓임을 따른다', () => {
+  assert.deepEqual([...BOOST_ORDER].sort(), [...BOOST_IDS].sort());
+  assert.equal(BOOST_ORDER.length, 20);
+  for (const id of BOOST_ORDER) {
+    const t = boostEffectText(id, 3);
+    assert.ok(t.length > 0 && !t.includes('NaN') && !t.includes('undefined'), id + ': ' + t);
+    assert.ok(!t.includes(String.fromCharCode(0xB7)) && !t.includes(String.fromCharCode(0x2014)), id);
+  }
+  assert.equal(boostEffectText('core', 4), '공격력 +10%');
+  assert.equal(boostEffectText('body', 8), '받는 피해 -19.4%');
+  assert.equal(boostEffectText('eye', 4), '치명타 확률 +18.5%');
+  assert.equal(boostEffectText('eye', 100), '치명타 확률 +60%');
+  assert.equal(boostEffectText('fuel', 9), '활공 지속 +1.5초');
+  assert.equal(boostEffectText('coolant', 500), '스킬 대기시간 -50%');
+  assert.equal(boostEffectText('rifle', 3), '1.2초마다 적 3명에게 42%씩');
+  assert.equal(boostEffectText('wick', 2), '죽을 피해를 스테이지마다 2번 막는다');
+});

@@ -151,12 +151,15 @@ export const BOOSTS = deepFreeze({
   coolant: boost('coolant', '냉각 순환기', 'rare', 'util', 'diminish', { stat: 'cdrPct', k: 0.06 }, '스킬 대기시간이 줄어든다.'),
   fuel:    boost('fuel', '추진 연료통', 'rare', 'util', 'linear', { stat: 'glideDur', per: 0.3, max: 1.5 }, '활공이 오래 간다. 최대 1.5초까지다.'),
   loader:  boost('loader', '쌍발 장전기', 'legend', 'atk', 'diminish', { stat: 'sidePeriod', k: 0.18 }, '보조 무장이 더 자주 나간다.'),
-  amp:     boost('amp', '낙하 증폭기', 'legend', 'atk', 'linear', { stat: 'diveFall', per: 7 }, '내리꽂기가 낙차를 더 높게 쳐 준다. 28 m까지다.'),
+  amp:     boost('amp', '낙하 증폭기', 'legend', 'atk', 'linear', { stat: 'diveFall', per: 7 }, '내리꽂기 낙차가 더 높게 계산된다.'),
   wick:    boost('wick', '불사 심지', 'legend', 'def', 'count', { stat: 'wickCount', per: 1, radius: 8, coef: 5.0, invuln: 2 },
-                 '죽을 피해를 받으면 체력 1로 버티고 2초 동안 무적이 된다. 주변에 큰 피해를 준다. 스테이지마다 쌓임 수만큼 쓴다.'),
+                 '죽을 피해를 버티고 2초 무적이 된다.'),
   scanner: boost('scanner', '탐사 신호기', 'special', 'util', 'step', { flux: 5, fluxMax: 20 }, '상자와 비컨 표식이 보인다.'),
 });
 export const BOOST_IDS = deepFreeze(Object.keys(BOOSTS));
+// 쌓임 줄과 일시정지 목록의 표시 순서(1.9): 보조 무장 4, 전설, 드묾, 흔함, 신호기.
+export const BOOST_ORDER = deepFreeze(['rifle', 'shotgun', 'rail', 'arc', 'loader', 'amp', 'wick', 'eye', 'ring', 'coolant', 'fuel',
+  'core', 'head', 'spring', 'module', 'body', 'sap', 'legs', 'magnet', 'scanner']);
 // 탐사 신호기 드롭 확률(3.3). 장비와 강화 아이템 굴림과 따로 전용 난수(run.relicRng)로 굴린다.
 export const SCANNER_DROP = deepFreeze({ large: 0.15, sealed: 0.20, boss: 0.15, elite: 0.02 });
 // 굴림 때 등급 비율. plain은 보통 굴림, high는 드묾 이상 굴림. 특수 등급은 굴림에 넣지 않는다.

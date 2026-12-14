@@ -3,7 +3,7 @@ import {
   BASE_HP, BASE_ATK, BASE_ARMOR, BASE_CRIT_CHANCE, BASE_CRIT_DAMAGE, BASE_REGEN_PCT,
   ARMOR_K, DR_CAP, LEVEL_STAT_STEP, XP_BASE, XP_STEP, CAPS, KIND,
 } from './constants.js';
-import { SLOTS, AFFIX_IDS, WEAPONS, SKILLS, SETS, SET_SLOTS, BOOSTS } from './data.js';
+import { SLOTS, AFFIX_IDS, WEAPONS, SKILLS, SETS, SET_SLOTS, BOOSTS, SIDEARMS, SIDEARM_TUNE, STACK_STEPS } from './data.js';
 import { LEVEL_CARDS } from './kits.js';
 import { createEmptyStats } from './state.js';
 import { baseStatValue } from './items.js';
@@ -232,4 +232,43 @@ export function compareStats(before, after, out) {
   }
   out.length = n;
   return out;
+}
+
+// ---- 강화 아이템 효과 한 줄(일시정지 목록용). n은 쌓임이다. 계산식은 computeStats와 같다. ----
+const r1 = (v) => String(Math.round(v * 10) / 10);
+function sideTier(n) {
+  let t = 0;
+  for (let i = 0; i < STACK_STEPS.length; i++) if (n >= STACK_STEPS[i]) t++;
+  return t;
+}
+export function boostEffectText(id, n) {
+  const B = BOOSTS[id];
+  switch (id) {
+    case 'core': return '공격력 +' + r1(B.per * n * 100) + '%';
+    case 'module': return '최대 체력 +' + r1(B.per * n * 100) + '%';
+    case 'head': return '치명타 피해 +' + r1(B.per * n) + '%';
+    case 'spring': return '공격 속도 +' + r1(B.per * n) + '%';
+    case 'body': return '받는 피해 -' + r1(100 * (1 - 1 / (1 + B.k * n))) + '%';
+    case 'sap': return '체력 재생 초당 +' + r1(B.per * n) + '%';
+    case 'legs': return '이동 속도 +' + r1(Math.min(CAPS.moveSpdPct, B.per * n)) + '%';
+    case 'magnet': return '섬광 획득 +' + r1(B.per * n) + '%';
+    case 'eye': return '치명타 확률 +' + r1(100 * Math.min(B.cap / 100, 1 - Math.pow(1 - B.p, n))) + '%';
+    case 'ring': return '스킬 피해 +' + r1(B.per * n) + '%';
+    case 'coolant': return '스킬 대기시간 -' + r1(Math.min(CAPS.cdrPct, 100 * (1 - 1 / (1 + B.k * n)))) + '%';
+    case 'fuel': return '활공 지속 +' + r1(Math.min(B.max, B.per * n)) + '초';
+    case 'loader': return '보조 무장 주기 -' + r1(100 * (1 - 1 / (1 + B.k * n))) + '%';
+    case 'amp': return '내리꽂기 낙차 +' + r1(B.per * n) + ' m (최대 28 m)';
+    case 'wick': return '죽을 피해를 스테이지마다 ' + n + '번 막는다';
+    case 'scanner':
+      return n >= 3 ? '지도 전체 표식, 섬광 획득 +' + r1(Math.min(B.fluxMax, B.flux * (n - 2))) + '%'
+        : n === 2 ? '지도 전체 상자 표식' : '비컨과 80 m 안 상자 표식';
+    default: break;
+  }
+  const S = SIDEARMS[id];
+  const t = sideTier(n);
+  const pct = r1(S.c1 * SIDEARM_TUNE.coefMult * (1 + SIDEARM_TUNE.perStack * (n - 1)) * 100);
+  if (id === 'rifle') return S.period + '초마다 적 ' + S.targets[t] + '명에게 ' + pct + '%씩';
+  if (id === 'shotgun') return S.period + '초마다 반경 ' + S.radius[t] + ' m 폭발 ' + pct + '%';
+  if (id === 'rail') return S.period + '초마다 일직선 모든 적에게 ' + pct + '%' + (S.stun[t] > 0 ? ', 경직 ' + S.stun[t] + '초' : '');
+  return S.period + '초마다 번개가 ' + S.jumps[t] + '번 튀며 ' + pct + '%씩';
 }
