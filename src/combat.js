@@ -154,7 +154,7 @@ export function playerHit(run, target, coef, kind, procCoef, flags) {
   const st = p.stats;
   let extraCrit = kind === KIND.BASIC && st.uniques.L3 ? 0.25 * p.railStacks : 0;
   if (kind === KIND.BASIC && target.markT > 0) extraCrit += p.kitMarkCrit;   // 노을: 표식 붙은 적에게 치명타 확률 보너스
-  const cond = (p.ashBuffT > 0 ? SETS.ash.four.dmgPct : 0) + p.kitDmgPct;
+  const cond = (p.ashBuffT > 0 ? SETS.ash.four.dmgPct : 0) + p.kitDmgPct + (p.kitQuarryPct > 0 && (target.stunT > 0 || target.slowT > 0) ? p.kitQuarryPct : 0);   // 여울: 묶였거나 느려진 적에게 보너스
   rollHit(st, run.rng, coef, kind, target.isElite || target.isBoss, cond, extraCrit, HIT);
   const crit = HIT.crit;
   const dmg = dealDamage(run, target, HIT.damage, crit ? DMG_STYLE.CRIT : (kind === KIND.PROC ? DMG_STYLE.PROC : DMG_STYLE.NORMAL));

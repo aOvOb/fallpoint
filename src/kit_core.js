@@ -189,7 +189,7 @@ function clearDeploy(d) {
 }
 
 // 덫이 터진다. 켜지기 전에도 가장 오래된 덫을 터뜨릴 때 부른다.
-function popTrap(run, d) {
+export function popTrap(run, d) {
   const x = d.x, y = d.y, z = d.z;
   const radius = d.radius, coef = d.coef, procCoef = d.procCoef, stun = d.stun;
   d.active = false;
@@ -387,6 +387,7 @@ export function stepKit(run, dt) {
   p.kitDmgPct = ch.tune.dmg === 1 ? 0 : (ch.tune.dmg - 1) * 100;
   p.kitMarkCrit = 0;
   p.kitAtkSpdPct = 0;
+  p.kitQuarryPct = 0;
   const fn = PASSIVE_STEP[run.charId];
   if (fn !== undefined) fn(run, dt);
   stepDeploys(run, dt);

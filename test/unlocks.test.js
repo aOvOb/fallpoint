@@ -62,7 +62,7 @@ test('applyUnlocks는 준비된 인양사만 열고 두 번 불러도 같다', (
 });
 
 test('validateSave가 옛 저장의 완주 기록과 보스 처치를 읽어 연다', () => {
-  const s = validateSave({ stats: { clears: 1 }, chars: { tally: { bossKills: 3 } } });
+  const s = validateSave({ stats: { clears: 1 }, chars: { tally: { bossKills: 3, lookouts: 3, seals: 6 } }, infinite: { '1': { bestDepth: 5, bestTimeSec: 0, bestKills: 0, claimed: [] } } });
   for (const id of READY) assert.ok(s.chars.unlocked.includes(id), id);
   assert.deepEqual(unseenChars(s).sort(), READY.slice().sort());
 });

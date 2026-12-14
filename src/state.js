@@ -94,8 +94,8 @@ export function createPlayer() {
     flightT: 0, flightDur: 0, flightPad: -1, flightX0: 0, flightY0: 0, flightZ0: 0, padIdx: -1, fallTop: 0,
     // 내리꽂기(스킬 설계 2.3). diveDur가 0보다 크면 이동 중이다. diveH는 계수와 반경에 쓰는 낙차(m, 낙하 증폭기 포함), diveFall은 실제 낙차(m), diveEcho는 L10 되풀이 예약
     // 인양사 실행기(설계 CHARACTER_DESIGN 5.2). kitT는 지속 시전과 패시브 타이머 6칸, kitN은 세는 값 6칸(인양사 파일이 칸 뜻을 정한다).
-    // kitDmgTaken은 받는 피해 배수(1이 기본), kitDmgPct는 주는 피해 보정(퍼센트 수), kitMarkCrit는 표식 붙은 적에게 기본 공격 치명타 확률 보너스(0.15는 15%), kitAtkSpdPct는 인양사 스킬이 더하는 공격 속도 퍼센트다. stepKit이 매 단계 채운다.
-    kitT: new Float32Array(6), kitN: new Int16Array(6), kitDmgTaken: 1, kitDmgPct: 0, kitMarkCrit: 0, kitAtkSpdPct: 0,
+    // kitDmgTaken은 받는 피해 배수(1이 기본), kitDmgPct는 주는 피해 보정(퍼센트 수), kitMarkCrit는 표식 붙은 적에게 기본 공격 치명타 확률 보너스(0.15는 15%), kitAtkSpdPct는 인양사 스킬이 더하는 공격 속도 퍼센트, kitQuarryPct는 묶였거나 느려진 적에게 주는 피해 퍼센트(여울)다. stepKit이 매 단계 채운다.
+    kitT: new Float32Array(6), kitN: new Int16Array(6), kitDmgTaken: 1, kitDmgPct: 0, kitMarkCrit: 0, kitAtkSpdPct: 0, kitQuarryPct: 0,
     diveT: 0, diveDur: 0, diveX0: 0, diveY0: 0, diveZ0: 0, diveX1: 0, diveY1: 0, diveZ1: 0, diveHop: 0, diveH: 0, diveFall: 0, diveEcho: false, diveLayout: null, diveStageT: 0,
   };
 }

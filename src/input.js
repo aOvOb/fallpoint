@@ -86,6 +86,12 @@ ICONS.turret = '<svg ' + ICON_ATTR + '><path d="M4 21l2.5-7h11L20 21z" fill="' +
 ICONS.brace = '<svg ' + ICON_ATTR + '><path d="M12 2l5 10h-3.5v8h-3v-8H7z" fill="' + AMB + '"/><path d="M4 21h16" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
 ICONS.barrage = '<svg ' + ICON_ATTR + '><circle cx="5" cy="18" r="3" fill="' + AMB + '"/><circle cx="12" cy="12" r="3.4" fill="' + AMB + '"/><circle cx="19" cy="6" r="3.8" fill="' + AMB + '"/><circle cx="19" cy="6" r="1.6" fill="#fff"/><path d="M7.5 15.5l2-2M14.5 9.5l2-2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
 ICONS.recoil = '<svg ' + ICON_ATTR + '><path d="M3 20c4-1 6-4 9-9s5-6 9-6" fill="none" stroke="' + AMB + '" stroke-width="3" stroke-linecap="round"/><path d="M17 3l5 2-2 5z" fill="#fff"/><path d="M2 14l4 2M6 9l3 3" stroke="' + AMB + '" stroke-width="1.8" stroke-linecap="round" opacity=".7"/></svg>';
+// 여울의 스킬 아이콘(보라)
+const VIO = '#A98BFF';
+ICONS.snare = '<svg ' + ICON_ATTR + '><circle cx="12" cy="13" r="7.5" fill="none" stroke="' + VIO + '" stroke-width="2.6"/><path d="M4.5 13l3-3.5 2 3.5 2.5-4 2.5 4 2-3.5 3 3.5" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M12 3v3" stroke="' + VIO + '" stroke-width="2.4" stroke-linecap="round"/></svg>';
+ICONS.wire = '<svg ' + ICON_ATTR + '><path d="M2 18C8 6 16 6 22 18" fill="none" stroke="' + VIO + '" stroke-width="2.6" stroke-linecap="round"/><circle cx="2.5" cy="18" r="2.2" fill="#fff"/><circle cx="21.5" cy="18" r="2.2" fill="#fff"/><path d="M8 11l8 0" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+ICONS.spring = '<svg ' + ICON_ATTR + '><path d="M12 2l2.2 6.5L21 8l-5 4.5 2.5 7L12 16l-6.5 3.5 2.5-7L3 8l6.8.5z" fill="' + VIO + '"/><circle cx="12" cy="11.5" r="2.6" fill="#fff"/></svg>';
+ICONS.roll = '<svg ' + ICON_ATTR + '><path d="M19 12a7 7 0 1 1-3-5.7" fill="none" stroke="' + VIO + '" stroke-width="3" stroke-linecap="round"/><path d="M13 2.5l4.5 3.5-5 2.5z" fill="#fff"/><circle cx="12" cy="12" r="2.2" fill="#fff"/></svg>';
 // 아이콘이 아직 없는 스킬은 이름 첫 글자를 큰 글씨로 보인다
 function iconOf(id) {
   if (ICONS[id]) return ICONS[id];
