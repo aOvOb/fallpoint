@@ -6,15 +6,16 @@ import { createInputState, clearFx } from '../src/state.js';
 import { createDefaultSave, getInfRecord } from '../src/save.js';
 import { createRng } from '../src/rng.js';
 import {
-  settleDepthComplete, secureStage, settleRunEnd, threatValue,
+  settleDepthComplete, secureStage, settleRunEnd, threatValue, grantXp, applyPick,
 } from '../src/runlogic.js';
 import {
-  PHASE, BEACON, FX, SIM_DT, ENEMY_CAP, ENEMY_SHOT_CAP, BAG_SIZE, DEATH_DELAY, INF_DEPTH_Q_STEP,
+  PHASE, BEACON, FX, SIM_DT, ENEMY_CAP, ENEMY_SHOT_CAP, BAG_SIZE, DEATH_DELAY, INF_DEPTH_Q_STEP, XP_BASE,
 } from '../src/constants.js';
 import { newRun, stepSim, nextDepth, isRunFinished } from '../src/sim.js';
 import { autopilotStep } from '../src/autopilot.js';
 
 const STEPS_PER_SEC = 60;
+const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
 
 function setup(modeId, tier, seed, opts = {}) {
   const save = createDefaultSave();
@@ -255,4 +256,90 @@ test('6. 귀환: 심층 낙하 깊이 3 완료 뒤 귀환 정산, 장비가 저�
   assert.equal(settleRunEnd(save, run, 'return', rng), summary);
   assert.equal(save.gold, goldAfter);
   t.diagnostic(`귀환 깊이=${summary.depth} 모의 시간=${run.runTime.toFixed(0)}s 가져온 장비=${secured} 골드=${summary.gold}`);
+});
+
+// ---- 레벨 업 카드와 시뮬레이션 정지(스킬 설계 1.1, 1.5) ----
+test('카드: pickPolicy가 null이면 카드가 열리고 runTime이 멈추며, 고르면 다음 단계부터 흐른다', () => {
+  const { run } = setup('normal', 1, 5);
+  run.pickPolicy = null;
+  stepSim(run, SIM_DT);
+  grantXp(run, XP_BASE);
+  assert.equal(run.player.pendingPicks, 1);
+  const t0 = run.runTime;
+  stepSim(run, SIM_DT);
+  assert.equal(run.choice.open, true);
+  assert.equal(run.choice.n, 3);
+  assert.equal(run.choice.level, 2);
+  assert.equal(run.runTime, t0, '열린 단계도 시간이 흐르지 않는다');
+  const x = run.player.x;
+  run.input.moveX = 1;
+  for (let i = 0; i < 120; i++) stepSim(run, SIM_DT);
+  assert.equal(run.runTime, t0);
+  assert.equal(run.player.x, x);
+  assert.equal(applyPick(run, 1), true);
+  assert.equal(run.choice.open, false);
+  assert.equal(run.player.pendingPicks, 0);
+  stepSim(run, SIM_DT);
+  near(run.runTime, t0 + SIM_DT, 1e-9);
+  assert.equal(run.choice.open, false, '남은 선택이 없으면 다시 열리지 않는다');
+});
+
+test('카드: 여러 레벨이 한꺼번에 오르면 차례로 연다', () => {
+  const { run } = setup('normal', 1, 5);
+  run.pickPolicy = null;
+  const gained = grantXp(run, 60 + 120 + 180);   // 레벨 2, 3, 4
+  assert.equal(gained, 3);
+  stepSim(run, SIM_DT);
+  assert.equal(run.choice.level, 2);
+  applyPick(run, 0);
+  stepSim(run, SIM_DT);
+  assert.equal(run.choice.open, true);
+  assert.equal(run.choice.level, 3);
+  applyPick(run, 0);
+  stepSim(run, SIM_DT);
+  assert.equal(run.choice.level, 4);
+  applyPick(run, 2);
+  const t0 = run.runTime;
+  stepSim(run, SIM_DT);
+  assert.equal(run.choice.open, false);
+  assert.ok(run.runTime > t0);
+  assert.equal(run.player.pickCount, 3);
+});
+
+test('카드: 정책이 있으면 같은 단계에서 바로 적용하고 멈추지 않는다', () => {
+  const { run } = setup('normal', 1, 5);
+  assert.equal(run.pickPolicy, 'balanced');
+  stepSim(run, SIM_DT);
+  grantXp(run, 60 + 120 + 180);
+  const t0 = run.runTime;
+  stepSim(run, SIM_DT);
+  assert.equal(run.choice.open, false);
+  assert.equal(run.player.pendingPicks, 0);
+  assert.equal(run.player.pickCount, 3);
+  near(run.runTime, t0 + SIM_DT, 1e-9);
+  const total = Object.values(run.player.cards).reduce((a, b) => a + b, 0);
+  assert.equal(total, 3);
+});
+
+test('카드: 체력이 0이면 열지 않고 남은 선택은 유지한다', () => {
+  const { run } = setup('normal', 1, 5);
+  run.pickPolicy = null;
+  stepSim(run, SIM_DT);
+  grantXp(run, XP_BASE);
+  run.player.hp = 0;
+  stepSim(run, SIM_DT);
+  assert.equal(run.choice.open, false);
+  assert.equal(run.player.pendingPicks, 1);
+});
+
+test('카드: 열린 동안 입력이 쌓여도 시뮬레이션은 아무것도 하지 않는다(적과 탄도 멈춘다)', () => {
+  const { run } = setup('normal', 1, 5);
+  run.pickPolicy = null;
+  for (let i = 0; i < 300; i++) stepSim(run, SIM_DT);
+  grantXp(run, XP_BASE);
+  stepSim(run, SIM_DT);
+  assert.equal(run.choice.open, true);
+  const snap = JSON.stringify([run.stageTime, run.threatTime, run.player.x, run.player.z, run.enemies.map((e) => [e.x, e.z, e.hp])]);
+  for (let i = 0; i < 200; i++) stepSim(run, SIM_DT);
+  assert.equal(JSON.stringify([run.stageTime, run.threatTime, run.player.x, run.player.z, run.enemies.map((e) => [e.x, e.z, e.hp])]), snap);
 });

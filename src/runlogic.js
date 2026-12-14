@@ -10,6 +10,7 @@ import { SLOTS, THREAT_LABELS, RARITY_RANK } from './data.js';
 import { createRunState, pushFx } from './state.js';
 import { computeStats, xpToNext, skillCooldown } from './stats.js';
 import { salvageYield, rollClearReward } from './items.js';
+import { CHARACTERS, CARD_CATEGORIES, LEVEL_CARDS } from './kits.js';
 
 // 기획 6.1, 13.3. 상한 없음
 export function threatValue(threatTimeSec, depth) {
@@ -70,6 +71,93 @@ export function refreshPlayerStats(run) {
   p.shatterMax = s.uniques.L7 ? 2 : 1;
   if (p.shatterCharges > p.shatterMax) p.shatterCharges = p.shatterMax;
   p.hp = Math.min(s.maxHp, ratio * s.maxHp);
+}
+
+// ---- 레벨 업 카드(스킬 설계 1.3, 1.5). 아래 세 함수는 할당하지 않는다. ----
+const CARD_IDS = Object.keys(LEVEL_CARDS);
+const BALANCED_ORDER = ['attack', 'survival', 'attack', 'survival', 'mobility'];
+const LOW_HP_RATIO = 0.4;
+
+function cardOpen(p, id, pool) {
+  const c = LEVEL_CARDS[id];
+  if (c.cap > 0 && p.cards[id] >= c.cap) return false;
+  return pool === null || pool.indexOf(id) >= 0;
+}
+
+// 범주마다 상한에 닿지 않은 카드 중 하나를 cardRng로 고른다. 빈 범주는 건너뛰고 앞으로 당긴다. 보여 줄 카드 수를 돌려준다.
+export function rollChoice(run) {
+  const p = run.player;
+  const ch = run.choice;
+  const rng = run.cardRng;
+  const pool = CHARACTERS[run.charId].cards;
+  let n = 0;
+  for (let c = 0; c < CARD_CATEGORIES.length; c++) {
+    const cat = CARD_CATEGORIES[c];
+    let cnt = 0;
+    for (let i = 0; i < CARD_IDS.length; i++) {
+      if (LEVEL_CARDS[CARD_IDS[i]].cat === cat && cardOpen(p, CARD_IDS[i], pool)) cnt++;
+    }
+    if (cnt === 0) continue;
+    let k = rng.int(0, cnt - 1);
+    for (let i = 0; i < CARD_IDS.length; i++) {
+      const id = CARD_IDS[i];
+      if (LEVEL_CARDS[id].cat !== cat || !cardOpen(p, id, pool)) continue;
+      if (k === 0) { ch.ids[n++] = id; break; }
+      k--;
+    }
+  }
+  for (let i = n; i < ch.ids.length; i++) ch.ids[i] = null;
+  ch.n = n;
+  return n;
+}
+
+// 보이는 카드 칸 slot의 카드를 받는다. 장수와 남은 선택을 갱신하고 능력치를 다시 계산한다(체력은 비율 유지).
+export function applyPick(run, slot) {
+  const ch = run.choice;
+  if (!(slot >= 0 && slot < ch.n)) return false;
+  const id = ch.ids[slot];
+  if (id === null) return false;
+  const p = run.player;
+  p.cards[id]++;
+  if (p.pendingPicks > 0) p.pendingPicks--;
+  p.pickCount++;
+  ch.open = false;
+  ch.n = 0;
+  for (let i = 0; i < ch.ids.length; i++) ch.ids[i] = null;
+  refreshPlayerStats(run);
+  return true;
+}
+
+function slotOfCat(ch, cat) {
+  for (let i = 0; i < ch.n; i++) {
+    if (LEVEL_CARDS[ch.ids[i]].cat === cat) return i;
+  }
+  return -1;
+}
+
+// 균형 순서(공격, 생존, 공격, 생존, 기동). 체력이 40% 미만이면 생존을 먼저 본다. 비면 다음 순서로 넘어간다.
+function balancedSlot(run) {
+  const p = run.player;
+  const ch = run.choice;
+  if (p.hp < p.stats.maxHp * LOW_HP_RATIO) {
+    const s = slotOfCat(ch, 'survival');
+    if (s >= 0) return s;
+  }
+  for (let k = 0; k < BALANCED_ORDER.length; k++) {
+    const s = slotOfCat(ch, BALANCED_ORDER[(p.pickCount + k) % BALANCED_ORDER.length]);
+    if (s >= 0) return s;
+  }
+  return 0;
+}
+
+// run.pickPolicy로 지금 보이는 카드 중 칸 번호를 정한다. 한쪽 정책은 그 범주만, 비었으면 균형 순서를 따른다.
+export function policyPick(run) {
+  const policy = run.pickPolicy;
+  if (policy === 'attack' || policy === 'survival' || policy === 'mobility') {
+    const s = slotOfCat(run.choice, policy);
+    if (s >= 0) return s;
+  }
+  return balancedSlot(run);
 }
 
 // save.equipped의 id를 save.stash에서 찾아 run.equipped에 Item 참조로 복사한다.
@@ -182,6 +270,7 @@ export function grantXp(run, amount) {
   }
   if (p.level >= LEVEL_CAP) p.xp = 0;
   if (gained > 0) {
+    p.pendingPicks += gained;
     refreshPlayerStats(run);
     // 쓰러진 상태(hp 0 이하)에서는 회복하지 않는다
     if (p.hp > 0) p.hp = Math.min(p.stats.maxHp, p.hp + LEVEL_UP_HEAL * p.stats.maxHp * gained);

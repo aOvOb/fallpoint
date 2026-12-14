@@ -5,10 +5,12 @@ import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { equipFromBag } from '../src/inventory.js';
 import { BAG_SIZE, STASH_SIZE, LEVEL_CAP, XP_BASE, XP_STEP } from '../src/constants.js';
+import { LEVEL_CARDS } from '../src/kits.js';
 import {
   threatValue, threatLabel, targetEnemyCount, eliteChance, tierHpMult, tierDmgMult, tierQ,
   enemyHpScale, enemyDmgScale, beginRun, refreshPlayerStats, addToBag, grantXp,
   settleDepthComplete, settleRunEnd, recoverPendingRun, secureStage, refreshRun, flushLoot,
+  rollChoice, applyPick, policyPick,
 } from '../src/runlogic.js';
 
 const near = (a, b, e = 0.005) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
@@ -492,4 +494,147 @@ test('flushLoot: 탭을 닫아도(정산 없이) 얻은 값이 저장에 남고 
   assert.equal(save.gold, 12 + 150);
   assert.equal(save.materials.dust, 2);
   assert.ok(snap.length > 0);
+});
+
+// ---- 레벨 업 카드(스킬 설계 1.3, 1.5) ----
+const CAT = (id) => LEVEL_CARDS[id].cat;
+
+test('카드: grantXp가 오른 레벨 수만큼 pendingPicks를 올린다', () => {
+  const { run } = newRun();
+  const p = run.player;
+  assert.equal(p.pendingPicks, 0);
+  assert.equal(grantXp(run, XP_BASE), 1);
+  assert.equal(p.pendingPicks, 1);
+  const gained = grantXp(run, 1e7);
+  assert.equal(p.pendingPicks, 1 + gained);
+  assert.equal(p.level, LEVEL_CAP);
+  assert.equal(p.pendingPicks, LEVEL_CAP - 1);
+  assert.equal(grantXp(run, 100), 0);
+  assert.equal(p.pendingPicks, LEVEL_CAP - 1);
+});
+
+test('카드: rollChoice는 범주마다 한 장씩 보여 주고 상한에 닿은 카드는 내지 않는다', () => {
+  const { run } = newRun();
+  const ch = run.choice;
+  for (let t = 0; t < 200; t++) {
+    assert.equal(rollChoice(run), 3);
+    assert.deepEqual([CAT(ch.ids[0]), CAT(ch.ids[1]), CAT(ch.ids[2])], ['attack', 'survival', 'mobility']);
+  }
+  const p = run.player;
+  p.cards.overload = 5; p.cards.rapid = 5;   // 공격 중 상한 없는 edge만 남는다
+  p.cards.buffer = 5; p.cards.mend = 4;      // 생존 중 plating만 남는다
+  for (let t = 0; t < 50; t++) {
+    rollChoice(run);
+    assert.equal(ch.ids[0], 'edge');
+    assert.equal(ch.ids[1], 'plating');
+  }
+});
+
+test('카드: 기동 카드를 11장 다 고르면 기동 칸 없이 2장만 보여 준다', () => {
+  const { run } = newRun();
+  const p = run.player;
+  p.cards.stride = 4; p.cards.thruster = 4; p.cards.afterimage = 3;
+  for (let t = 0; t < 50; t++) {
+    assert.equal(rollChoice(run), 2);
+    assert.equal(run.choice.n, 2);
+    assert.equal(run.choice.ids[2], null);
+    assert.deepEqual([CAT(run.choice.ids[0]), CAT(run.choice.ids[1])], ['attack', 'survival']);
+  }
+});
+
+test('카드: 같은 시드면 같은 카드가 나오고 카드 굴림은 전투 난수 run.rng를 쓰지 않는다', () => {
+  const a = newRun().run;
+  const b = newRun().run;
+  const seqA = [];
+  const seqB = [];
+  for (let i = 0; i < 20; i++) {
+    rollChoice(a); seqA.push(a.choice.ids.join());
+    rollChoice(b); seqB.push(b.choice.ids.join());
+  }
+  assert.deepEqual(seqA, seqB);
+  assert.ok(new Set(seqA).size > 1, '굴릴 때마다 달라진다');
+  const c = newRun().run;
+  const d = newRun().run;
+  for (let i = 0; i < 30; i++) rollChoice(c);
+  for (let i = 0; i < 10; i++) assert.equal(c.rng.next(), d.rng.next());
+});
+
+test('카드: applyPick은 장수, 남은 선택, 능력치, 점멸 대기시간을 갱신하고 체력 비율을 지킨다', () => {
+  const { run } = newRun();
+  const p = run.player;
+  p.pendingPicks = 2;
+  p.hp = p.stats.maxHp * 0.5;
+  const atk0 = p.stats.atk;
+  const hp0 = p.stats.maxHp;
+  const dash0 = p.cdMax.dash;
+  run.choice.ids[0] = 'edge'; run.choice.ids[1] = 'plating'; run.choice.ids[2] = 'thruster'; run.choice.n = 3; run.choice.open = true;
+  assert.equal(applyPick(run, 0), true);
+  assert.equal(p.cards.edge, 1);
+  assert.equal(p.pendingPicks, 1);
+  assert.equal(p.pickCount, 1);
+  assert.equal(run.choice.open, false);
+  assert.equal(run.choice.n, 0);
+  near(p.stats.atk, atk0 * (1 + 0.08) , 0.5);   // 레벨 1: 배수 1 + 0.08
+  run.choice.ids[0] = 'edge'; run.choice.ids[1] = 'plating'; run.choice.ids[2] = 'thruster'; run.choice.n = 3;
+  assert.equal(applyPick(run, 1), true);
+  near(p.stats.maxHp, hp0 * 1.08, 1e-6);
+  near(p.hp / p.stats.maxHp, 0.5, 1e-9);
+  run.choice.ids[2] = 'thruster'; run.choice.n = 3;
+  applyPick(run, 2);
+  near(p.cdMax.dash, dash0 * 0.9, 1e-9);
+  assert.equal(applyPick(run, 7), false);
+  assert.equal(applyPick(run, -1), false);
+});
+
+test('카드: 균형 정책은 공격, 생존, 공격, 생존, 기동 순서이고 체력이 40% 미만이면 생존을 고른다', () => {
+  const { run } = newRun();
+  const cats = [];
+  for (let i = 0; i < 10; i++) {
+    run.player.pendingPicks = 1;
+    rollChoice(run);
+    const slot = policyPick(run);
+    cats.push(CAT(run.choice.ids[slot]));
+    applyPick(run, slot);
+  }
+  assert.deepEqual(cats, ['attack', 'survival', 'attack', 'survival', 'mobility', 'attack', 'survival', 'attack', 'survival', 'mobility']);
+  const p = run.player;
+  p.hp = p.stats.maxHp * 0.39;
+  p.pickCount = 0;   // 순서상 공격 차례
+  rollChoice(run);
+  assert.equal(CAT(run.choice.ids[policyPick(run)]), 'survival');
+  p.hp = p.stats.maxHp * 0.4;
+  assert.equal(CAT(run.choice.ids[policyPick(run)]), 'attack');
+});
+
+test('카드: 한쪽 정책은 그 범주만 고르고 비었으면 균형 순서를 따른다', () => {
+  const { run } = newRun();
+  for (const cat of ['attack', 'survival', 'mobility']) {
+    run.pickPolicy = cat;
+    rollChoice(run);
+    assert.equal(CAT(run.choice.ids[policyPick(run)]), cat);
+  }
+  run.pickPolicy = 'mobility';
+  const p = run.player;
+  p.cards.stride = 4; p.cards.thruster = 4; p.cards.afterimage = 3;
+  rollChoice(run);
+  const slot = policyPick(run);
+  assert.equal(CAT(run.choice.ids[slot]), 'attack');   // pickCount 0이라 균형 순서의 첫 범주
+});
+
+test('할당: 카드 굴림과 선택 적용이 실행 중 힙을 늘리지 않는다', () => {
+  const { run } = newRun();
+  const p = run.player;
+  const cycle = () => {
+    for (let i = 0; i < 20; i++) {
+      p.cards.edge = 0; p.cards.plating = 0; p.cards.overload = 0; p.cards.buffer = 0;
+      p.pendingPicks = 1;
+      rollChoice(run);
+      applyPick(run, policyPick(run));
+    }
+  };
+  for (let i = 0; i < 50; i++) cycle();
+  const before = process.memoryUsage().heapUsed;
+  for (let i = 0; i < 400; i++) cycle();
+  const grown = process.memoryUsage().heapUsed - before;
+  assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
 });

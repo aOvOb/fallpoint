@@ -51,13 +51,13 @@ test('피해 경감과 레벨 배수와 경험치 식', () => {
   assert.equal(damageReduction(150), 0.5);
   assert.equal(damageReduction(0), 0);
   assert.equal(damageReduction(1e9), 0.75);
-  assert.ok(Math.abs(levelMult(5) - 1.32) < 1e-12);
+  assert.ok(Math.abs(levelMult(5) - 1.16) < 1e-12);   // 자동 성장 0.04(스킬 설계 1.2). 이전에는 0.08이라 1.32였다
   assert.equal(levelMult(1), 1);
   assert.equal(xpToNext(1), XP_BASE);
   assert.equal(xpToNext(2), XP_BASE + XP_STEP);
   const s = computeStats(starter(), 5);
-  assert.ok(Math.abs(s.atk - 23 * 1.32) < 1e-9);
-  assert.ok(Math.abs(s.maxHp - 226 * 1.32) < 1e-9);
+  assert.ok(Math.abs(s.atk - 23 * 1.16) < 1e-9);
+  assert.ok(Math.abs(s.maxHp - 226 * 1.16) < 1e-9);
   assert.equal(s.armor, 8);
 });
 
@@ -242,14 +242,13 @@ test('카드: cards 없이 불러도 카드 0장과 같고 새 능력치는 기�
   near(a.regenPct, 0.005);
 });
 
-test('카드: 날 세우기와 겹판은 자동 성장 배수에 장당 0.08을 더한다', () => {
-  const lm = levelMult(13);
+test('카드: 날 세우기 6장과 겹판 6장, 레벨 13이면 두 레벨 배수가 모두 1.96이다', () => {
   const s = computeStats(starter(), 13, undefined, { edge: 6, plating: 6 });
-  near(s.atkLevelMult, lm + 0.48);
-  near(s.hpLevelMult, lm + 0.48);
-  near(s.atk, 23 * (lm + 0.48));
-  near(s.maxHp, 226 * (lm + 0.48));
-  near(s.levelMult, lm);
+  near(s.atkLevelMult, 1.96);
+  near(s.hpLevelMult, 1.96);
+  near(s.atk, 23 * 1.96);
+  near(s.maxHp, 226 * 1.96);
+  near(s.levelMult, 1.48);
 });
 
 test('카드: 장수마다 합산 위치가 맞다', () => {

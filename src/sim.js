@@ -2,7 +2,9 @@
 // 깊이 숫자와 원정 방식 이름은 비교하지 않는다. 필요한 값은 run.mode와 startStage가 채운 run 필드에서 읽는다.
 import { PHASE } from './constants.js';
 import { getMode } from './modes.js';
-import { beginRun, refreshRun as refreshRunSaved, refreshPlayerStats, threatValue } from './runlogic.js';
+import {
+  beginRun, refreshRun as refreshRunSaved, refreshPlayerStats, threatValue, rollChoice, applyPick, policyPick,
+} from './runlogic.js';
 import { buildEffects } from './effects.js';
 import { stepEnemyStatus } from './combat.js';
 import { stepPlayer, stepPlayerShots, stepStrikes, stepZones } from './player.js';
@@ -42,9 +44,28 @@ export function isRunFinished(run) {
 //       stepStrikes, stepZones, stepEnemyStatus, stepStage. (설계 4.20과 메모의 합의 순서)
 export function stepSim(run, dt) {
   if (run.outcome !== null) return;
+  if (run.choice.open) return;   // 카드 선택 중에는 시뮬레이션이 멈춘다(시간도 흐르지 않는다)
   if (run.phase === PHASE.DEAD) {
     stepStage(run, dt);
     return;
+  }
+  const p = run.player;
+  if (p.pendingPicks > 0 && p.hp > 0) {
+    if (run.pickPolicy === null) {
+      // 사람: 카드를 열고 이번 단계는 멈춘다. 닫는 것은 applyPick(main이 화면에서 부른다).
+      if (rollChoice(run) > 0) {
+        run.choice.open = true;
+        run.choice.level = p.level - p.pendingPicks + 1;
+        return;
+      }
+      p.pendingPicks = 0;
+    } else {
+      // 봇과 도구: 같은 단계에서 바로 적용하고 멈추지 않는다. 한 번에 여러 레벨이 올랐으면 차례로 모두 받는다.
+      while (p.pendingPicks > 0) {
+        if (rollChoice(run) === 0) { p.pendingPicks = 0; break; }
+        applyPick(run, policyPick(run));
+      }
+    }
   }
   run.runTime += dt;
   run.stageTime += dt;
