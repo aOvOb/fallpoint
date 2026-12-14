@@ -6,9 +6,9 @@ import {
   ELITE_PER_TIER, ELITE_PER_THREAT, BAG_SIZE, STASH_SIZE, LEVEL_CAP, LEVEL_UP_HEAL,
   STAGE_CLEAR_GOLD, RUN_CLEAR_GOLD, FX,
 } from './constants.js';
-import { SLOTS, THREAT_LABELS, RARITY_RANK, RARITY, STACK_WEIGHT, STACK_STEPS, SIDEARMS, SIDEARM_TUNE, RELICS } from './data.js';
+import { SLOTS, THREAT_LABELS, RARITY_RANK, RARITY, STACK_STEPS, SIDEARMS, SIDEARM_TUNE, BOOSTS } from './data.js';
 import { createRunState, pushFx } from './state.js';
-import { computeStats, xpToNext, skillCooldown, setSlotBit } from './stats.js';
+import { computeStats, xpToNext, skillCooldown } from './stats.js';
 import { salvageYield, rollClearReward } from './items.js';
 import { CHARACTERS, CARD_CATEGORIES, LEVEL_CARDS } from './kits.js';
 
@@ -83,27 +83,17 @@ function startSidearm(p, id) {
   if (idx >= 0) p.sideT[idx] = SIDEARMS[id].period * SIDEARM_TUNE.startStagger * idx;
 }
 
-// 장비가 오르게 하는 쌓임 id. 무기는 무기 종류, 그 밖은 부위, 특수 아이템은 그 아이템의 쌓임이다.
-function stackIdOf(item) {
-  if (item.relic) return RELICS[item.relic].stack;
-  if (item.slot === 'weapon') return item.weaponType || 'rifle';
-  return item.slot;
-}
-
-// 주운 장비(또는 신호기)의 쌓임을 올린다. 희귀도별로 1, 2, 3(STACK_WEIGHT). 전설이면 고유 효과를, 세트 부위면 부위를 켠다.
+// 강화 아이템(item.relic이 있는 드롭)의 쌓임을 1 올린다. 등급과 무관하게 늘 1이다. 장비는 받지 않는다(0을 돌려준다).
 // 능력치를 다시 계산하고 효과 처리기를 다시 만들 표시를 켠다(sim이 처리한다). 오른 쌓임 값을 돌려준다.
 export function gainStack(run, item) {
   const p = run.player;
-  const id = stackIdOf(item);
+  if (!item.relic) return 0;
+  const id = item.relic;
   if (p.stackN[id] === undefined) return 0;
   const before = p.stackN[id];
-  const v = item.relic ? 1 : STACK_WEIGHT[item.rarity];
+  const v = 1;
   p.stackN[id] = before + v;
   if (before === 0) startSidearm(p, id);
-  if (!item.relic) {
-    if (item.rarity === RARITY.LEGENDARY && item.uniqueId && p.uniqOn[item.uniqueId] === false) p.uniqOn[item.uniqueId] = true;
-    if (item.setId && p.setMask[item.setId] !== undefined) p.setMask[item.setId] |= setSlotBit(item.slot);
-  }
   refreshPlayerStats(run);
   run.effectsDirty = true;
   // 연출 신호. a 새 쌓임, b 올라간 값, c 고리 수(단계 3, 6을 넘으면 2), ref 쌓임 id
@@ -266,9 +256,9 @@ function lowerThan(a, b) {
 // 가방에 장비를 넣는다. 반환 kept는 새 장비가 가방에 남았는지, salvaged는 자동 분해된 장비(없으면 null).
 // 가방이 가득이면 잠금 없는 장비 중 가장 낮은 것 하나를 분해한다. 같은 가치면 새 장비를 분해한다.
 export function addToBag(run, item) {
-  gainStack(run, item);   // 가방과 상관없이 줍는 순간 쌓임이 오른다(자동 분해와 가방 가득 포함)
   const result = { kept: true, salvaged: null };
-  if (item.relic) {   // 특수 아이템은 쌓임만 오르고 가방에 들어가지 않는다
+  if (item.relic) {   // 강화 아이템은 쌓임만 오르고 가방에 들어가지 않는다
+    gainStack(run, item);
     result.kept = false;
     return result;
   }

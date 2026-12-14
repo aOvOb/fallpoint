@@ -387,13 +387,15 @@ test('봇 내리꽂기: 대기시간 동안은 다시 쓰지 않는다', () => {
   for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= p.cdMax.dive - 0.05, `간격 ${starts[i] - starts[i - 1]}`);
 });
 
-test('쌓임: 주운 전설의 처리기가 다음 단계에 등록된다', () => {
+test('쌓임: 강화 아이템을 주우면 다음 단계에 효과 표시가 꺼지고, 주운 전설 장비는 처리기를 등록하지 않는다', () => {
   const { run } = setup('normal', 1, 7);
   assert.equal(run.effects.onKill.length, 0);
   addToBag(run, { id: 'l5', slot: 'head', weaponType: null, rarity: 4, ilvl: 1, affixes: [], uniqueId: 'L5', setId: null, enh: 0, locked: false });
-  assert.equal(run.effectsDirty, true);
+  assert.equal(run.effectsDirty, false);
+  stepSim(run, SIM_DT);
   assert.equal(run.effects.onKill.length, 0);
+  addToBag(run, { relic: 'core', rarity: 0, slot: null, name: '과급 코어' });
+  assert.equal(run.effectsDirty, true);
   stepSim(run, SIM_DT);
   assert.equal(run.effectsDirty, false);
-  assert.equal(run.effects.onKill.length, 1);
 });

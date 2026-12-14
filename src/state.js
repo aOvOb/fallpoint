@@ -6,7 +6,7 @@ import {
 import { createRng } from './rng.js';
 import { createPool, releaseAll } from './pool.js';
 import { DEFAULT_CHARACTER, LEVEL_CARDS } from './kits.js';
-import { STACK_IDS, SKILLS } from './data.js';
+import { BOOST_IDS, SKILLS } from './data.js';
 
 const NAV_CELLS = 64 * 64;
 const SCRATCH_SIZE = 48;
@@ -43,10 +43,10 @@ export function createEmptyStats() {
   };
 }
 
-// 쌓임 id별 정수 표(전부 0). 키는 STACK_IDS에서 만든다(무기 스킬 설계 1장).
+// 강화 아이템 쌓임 id별 정수 표(전부 0). 키는 BOOST_IDS 20개다(무기 스킬 설계 1장).
 function createStackCounts() {
   const o = {};
-  for (let i = 0; i < STACK_IDS.length; i++) o[STACK_IDS[i]] = 0;
+  for (let i = 0; i < BOOST_IDS.length; i++) o[BOOST_IDS[i]] = 0;
   return o;
 }
 
@@ -67,11 +67,10 @@ export function createPlayer() {
     target: null, retargetT: 0, fireT: 0,
     cd: { shatter: 0, orbital: 0, dash: 0, dive: 0, glide: 0 },
     cdMax: { shatter: 5, orbital: 14, dash: 4, dive: 9, glide: SKILLS.glide.cd },
-    // 원정 중 쌓임(무기 스킬 설계 1, 6장). stackN은 쌓임 id별 정수, uniqOn은 주운 전설 L1~L10, setMask는 주운 세트 부위 비트(SET_SLOTS 순서).
+    // 원정 중 강화 아이템(무기 스킬 설계 1, 6장). stackN은 쌓임 id별 정수, wickLeft는 불사 심지가 이번 스테이지에 더 막을 수 있는 횟수.
     // sideT는 보조 무장 4종 타이머(SIDEARMS 칸 순서, 0이면 발사 가능), sideDmg는 보조 무장 누적 피해(측정용), glideT는 활공 남은 시간.
     stackN: createStackCounts(),
-    uniqOn: { L1: false, L2: false, L3: false, L4: false, L5: false, L6: false, L7: false, L8: false, L9: false, L10: false },
-    setMask: { storm: 0, ash: 0 },
+    wickLeft: 0,
     sideT: new Float32Array(4), sideDmg: 0, glideT: 0,
     shatterCharges: 1, shatterMax: 1,
     dashT: 0, dashDirX: 0, dashDirZ: 0, dashFromX: 0, dashFromZ: 0, invulnT: 0,

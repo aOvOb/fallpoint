@@ -32,7 +32,7 @@ test('normal: 스테이지와 끝 판정', () => {
   assert.equal(normal.bossEnhanced(1, 0), false);
   assert.equal(normal.bossEnhanced(3, 2), false);
   assert.equal(normal.bossDrops('ormun'), 2);
-  assert.equal(normal.bossDrops('eiron'), 3);
+  assert.equal(normal.bossDrops('eiron'), 2);
 });
 
 test('normal: 깊이 완료는 빈 보고, 기록 불변', () => {

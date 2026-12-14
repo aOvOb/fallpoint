@@ -5,7 +5,7 @@ import {
 } from './constants.js';
 import {
   RARITY, RARITY_RANK, RARITIES, SLOTS, SLOT_INFO, WEAPON_TYPES, WEAPONS, AFFIXES, AFFIX_IDS,
-  LEGENDARIES, SETS, SET_SLOTS, DROP_SOURCES, SALVAGE,
+  LEGENDARIES, SETS, SET_SLOTS, DROP_SOURCES, SALVAGE, BOOSTS, BOOST_IDS, BOOST_TIERS, GEAR_TOP_MULT,
 } from './data.js';
 
 const LEGENDARY_IDS = Object.keys(LEGENDARIES);
@@ -189,6 +189,11 @@ export function rollDrop(rng, source, tier, findPct, qBonus, opts) {
   let rarity = forceRarity;
   if (rarity === null || rarity === undefined) {
     rarityWeights(Q, src.minRarity, weightBuf);
+    // 전설과 세트는 장비가 드물어진 만큼 가중치를 올린다(완주 보상 상자는 그대로)
+    if (source !== 'clear') {
+      weightBuf[RARITY.LEGENDARY] *= GEAR_TOP_MULT;
+      weightBuf[RARITY.SET] *= GEAR_TOP_MULT;
+    }
     // 지정 분류에 세트 슬롯이 없으면(무기) 세트는 나오지 않는다
     if (!categoryHasSetSlot(category)) weightBuf[RARITY.SET] = 0;
     rarity = rng.weighted(weightBuf);
@@ -197,6 +202,30 @@ export function rollDrop(rng, source, tier, findPct, qBonus, opts) {
   const high = source === 'boss' || source === 'clear';
   const ilvl = forceIlvl !== null && forceIlvl !== undefined ? forceIlvl : rollIlvl(rng, tier, high);
   return createItem(rng, { slot, weaponType: null, rarity, ilvl, uniqueId: null, setId: null });
+}
+
+// 강화 아이템 굴림(1.4). kind는 BOOST_TIERS의 키('plain' 또는 'high'), category는 null 또는 'atk', 'def', 'util'.
+// 등급을 먼저 정하고 그 등급 안에서 고르게 뽑는다. 고른 범주에 없는 등급은 뺀 비율로 다시 계산한다. 탐사 신호기는 나오지 않는다.
+// 호출하는 쪽이 전용 난수(run.relicRng)를 넘긴다. 아이템 id를 돌려준다.
+const BOOST_TIER_KEYS = ['common', 'rare', 'legend'];
+const BOOST_CAT_KEYS = [null, 'atk', 'def', 'util'];
+const BOOST_LISTS = BOOST_TIER_KEYS.map((tk) => BOOST_CAT_KEYS.map((ck) => BOOST_IDS.filter((id) => BOOSTS[id].tier === tk && (ck === null || BOOSTS[id].cat === ck))));
+
+export function rollBoost(rng, kind, category) {
+  const w = BOOST_TIERS[kind];
+  const ci = category === null || category === undefined ? 0 : BOOST_CAT_KEYS.indexOf(category);
+  let total = 0;
+  for (let k = 0; k < 3; k++) if (BOOST_LISTS[k][ci].length > 0) total += w[BOOST_TIER_KEYS[k]];
+  let r = rng.next() * total;
+  let chosen = 0;
+  for (let k = 0; k < 3; k++) {
+    const wk = BOOST_LISTS[k][ci].length > 0 ? w[BOOST_TIER_KEYS[k]] : 0;
+    if (wk <= 0) continue;
+    chosen = k;
+    if (r < wk) break;
+    r -= wk;
+  }
+  return rng.pick(BOOST_LISTS[chosen][ci]);
 }
 
 // 보정 장치. pity는 전설이나 세트가 나오지 않은 연속 횟수

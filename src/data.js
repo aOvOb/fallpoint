@@ -119,29 +119,6 @@ export const SIDEARMS = deepFreeze({
   rail:    { name: '관통 섬광', color: '#8FE8FF', period: 3.0, c1: 0.80, length: 40, stun: [0, 0.3, 0.5] },
   arc:     { name: '연쇄 방전', color: '#B58CFF', period: 2.0, c1: 0.40, radius: 8, jumps: [2, 3, 4] },
 });
-// 부위 쌓임 5종과 탐사 신호기. formula는 1.3의 공식 종류.
-// linear: 효과 = per x n. diminish: 효과 = 1 - 1 / (1 + k x n). capped: linear이되 CAPS 상한을 함께 쓴다.
-// step: 단계 효과(신호기). n 3 이상은 하나마다 섬광 획득 flux %, 최대 fluxMax %.
-export const STACKS = deepFreeze({
-  head:    { name: '표적 렌즈',   slot: 'head',   stat: 'critDmgPct',   formula: 'linear',   per: 4 },
-  body:    { name: '반응 장갑',   slot: 'body',   stat: 'dmgTakenPct',  formula: 'diminish', k: 0.03 },
-  legs:    { name: '탄성 관절',   slot: 'legs',   stat: 'moveSpdPct',   formula: 'capped',   per: 1.5 },
-  core:    { name: '과급 코어',   slot: 'core',   stat: 'atkLevelMult', formula: 'linear',   per: 0.025 },
-  module:  { name: '수복 회로',   slot: 'module', stat: 'hpLevelMult',  formula: 'linear',   per: 0.025 },
-  scanner: { name: '탐사 신호기', slot: null,     stat: null,           formula: 'step',     flux: 5, fluxMax: 20 },
-});
-export const STACK_IDS = deepFreeze(['rifle', 'shotgun', 'rail', 'arc', 'head', 'body', 'legs', 'core', 'module', 'scanner']);
-export const STACK_WEIGHT = deepFreeze([1, 1, 2, 3, 3, 3]); // 인덱스 = 주운 장비 희귀도, 값 = 오르는 쌓임
-
-// 장비가 아닌 원정 한정 특수 아이템. chance는 드롭 출처별 확률이고 전용 난수(run.relicRng)로 굴린다.
-export const RELICS = deepFreeze({
-  scanner: { name: '탐사 신호기', rarity: RARITY.EPIC, color: '#B06CFF', stack: 'scanner',
-             chance: { large: 0.15, sealed: 0.20, boss: 0.15, elite: 0.02 },
-             // 드롭 객체. 장비 모양을 흉내 낸 고정 객체라 가방에 들어가지 않고 쌓임만 올린다(runlogic의 addToBag).
-             item: { relic: 'scanner', rarity: RARITY.EPIC, slot: null, name: '탐사 신호기' },
-             desc: '상자와 비컨 표식이 보인다.' },
-});
-
 // 강화 아이템 20종(무기 스킬 설계 1.2). 원정 안에서만 쌓이고 원정이 끝나면 재료로 바뀐다. 객체 칸 순서가 표 순서다.
 // tier: common, rare, legend, special. cat: atk, def, util. 쌓임 n의 효과는 formula로 읽는다(1.3).
 //   linear: 값 = per x n. diminish: 1 - 1 / (1 + k x n). prob: 1 - (1 - p)^n, 상한 cap. step, count, sidearm: 아이템마다 다른 규칙.
@@ -180,27 +157,25 @@ export const BOOSTS = deepFreeze({
   scanner: boost('scanner', '탐사 신호기', 'special', 'util', 'step', { flux: 5, fluxMax: 20 }, '상자와 비컨 표식이 보인다.'),
 });
 export const BOOST_IDS = deepFreeze(Object.keys(BOOSTS));
-// 굴림 때 등급 비율. normal은 보통 굴림, high는 드묾 이상 굴림. 특수 등급은 굴림에 넣지 않는다.
+// 탐사 신호기 드롭 확률(3.3). 장비와 강화 아이템 굴림과 따로 전용 난수(run.relicRng)로 굴린다.
+export const SCANNER_DROP = deepFreeze({ large: 0.15, sealed: 0.20, boss: 0.15, elite: 0.02 });
+// 굴림 때 등급 비율. plain은 보통 굴림, high는 드묾 이상 굴림. 특수 등급은 굴림에 넣지 않는다.
 export const BOOST_TIERS = deepFreeze({
-  normal: { common: 0.72, rare: 0.24, legend: 0.04 },
+  plain:  { common: 0.72, rare: 0.24, legend: 0.04 },
   high:   { common: 0,    rare: 0.85, legend: 0.15 },
 });
-// 출처별 강화 아이템 드롭(1.5). chance는 한 번의 굴림 확률, count는 개수, first는 첫째의 등급 굴림(나머지는 normal).
-// large의 extraChance는 한 개 더 나올 확률이다. typed는 고른 범주 안에서 뽑는다.
+// 출처별 강화 아이템 드롭(1.5). chance는 처치 때 한 번의 확률, count는 개수다. 첫째만 드묾 이상으로 굴리는 출처
+// (대형 보급함, 봉인함, 보스)는 호출하는 쪽이 minTier 'high'를 준다. large의 extraChance는 한 개 더 나올 확률이다.
+// boss는 깊이 1, 2 보스, last는 마지막 보스다. 지정 보급함(typed)은 고른 범주 안에서 뽑는다.
 export const BOOST_DROP = deepFreeze({
-  enemy:  { chance: 0.02, count: 1, first: 'normal' },
-  elite:  { chance: 0.30, count: 1, first: 'normal' },
-  small:  { chance: 1,    count: 1, first: 'normal' },
-  large:  { chance: 1,    count: 2, first: 'high', extraChance: 0.30 },
-  typed:  { chance: 1,    count: 1, first: 'normal' },
-  sealed: { chance: 1,    count: 1, first: 'high' },
-  boss:   { chance: 1,    count: 2, first: 'high' },
-  last:   { chance: 1,    count: 2, first: 'high' },
+  enemy: { chance: 0.02 }, elite: { chance: 0.30 },
+  small: { count: 1 }, large: { count: 2, extraChance: 0.30 }, typed: { count: 1 }, sealed: { count: 1 },
+  boss: { count: 2 }, last: { count: 2 },
 });
-// 출처별 장비 드롭(1.5). count가 없으면 1개. clear(완주 보상 상자)는 지금 규칙 그대로다.
+// 출처별 장비 드롭(1.5). 완주 보상 상자는 지금 규칙 그대로라 여기에 없다.
 export const GEAR_DROP = deepFreeze({
   enemy: { chance: 0.002 }, elite: { chance: 0.03 }, large: { chance: 0.10 },
-  sealed: { chance: 1, count: 1 }, boss: { chance: 1, count: 1 }, last: { chance: 1, count: 2 }, clear: { chance: 1, count: 1 },
+  sealed: { count: 1 }, boss: { count: 1 }, last: { count: 2 },
 });
 export const GEAR_TOP_MULT = 2.5; // 장비 굴림에서 전설과 세트 가중치에 곱한다(완주 보상 상자는 빼고)
 // 원정이 끝날 때 강화 아이템을 재료로 바꾸는 표(1.7). scrap은 T를 곱하는 계수.
@@ -244,10 +219,10 @@ export const ELITES = deepFreeze({
 export const ELITE_TYPES = deepFreeze(['blaze', 'frost', 'shield']);
 
 export const BOSSES = deepFreeze({
-  ormun: { name: '고리 파수체 오르문', hp: 5000, speed: 4, hover: 6, ringRadius: 4, xp: 150, flux: 100, gap: 2.5, drops: 2,
+  ormun: { name: '고리 파수체 오르문', hp: 5000, speed: 4, hover: 6, ringRadius: 4, xp: 150, flux: 100, gap: 2.5, drops: BOOST_DROP.boss.count, gear: GEAR_DROP.boss.count,
            beamDmg: 30, beamLen: 35, beamHeight: 1, beamTime: 5, beamWarn: 1, shardDmg: 40, shardRadius: 4, shardDelay: 1.2,
            shardCount: 3, shardCountEnhanced: 5, beamCount: 1, beamCountEnhanced: 2, summonType: 'crack', summonCount: 4 },
-  eiron: { name: '추락핵 에이론', hp: 9000, speed: 0, hover: 10, size: 6, xp: 300, flux: 100, gap: 2.0, drops: 3,
+  eiron: { name: '추락핵 에이론', hp: 9000, speed: 0, hover: 10, size: 6, xp: 300, flux: 100, gap: 2.0, drops: BOOST_DROP.last.count, gear: GEAR_DROP.last.count,
            orbDmg: 25, orbSpeed: 9, orbDirs: 12, orbDirsPhase2: 16, orbVolleys: 3, orbGap: 0.8, orbTurnDeg: 15,
            bombDmg: 45, bombRadius: 5, bombCount: 5, bombGap: 0.6, bombDelay: 1.0,
            beamDmg: 35, beamLen: 35, beamHeight: 1, beamTime: 5, beamWarn: 1, summonElites: 2 },

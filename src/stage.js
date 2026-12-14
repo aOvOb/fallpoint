@@ -3,17 +3,16 @@
 // 방식 객체를 부르는 줄만 // mode-ok 로 표시한다(lint 예외).
 import {
   PHASE, BEACON, FX, INTERACT_RADIUS, PICKUP_RADIUS, BEACON_CHARGE_TIME, BOSS_SPAWN_DELAY, BOSS_SPAWN_DIST,
-  COMPLETE_FADE_TIME, DEATH_DELAY, SPAWN_TICK, LARGE_EXTRA_CHANCE, SEALED_ELITES, REPAIR_HEAL,
+  COMPLETE_FADE_TIME, DEATH_DELAY, SPAWN_TICK, SEALED_ELITES, REPAIR_HEAL,
   DEBRIS_GOLD, DEBRIS_SCRAP,
 } from './constants.js';
-import { STAGES, CHESTS, CHEST_KINDS, ENEMY_TYPES, ELITE_TYPES } from './data.js';
+import { STAGES, CHESTS, CHEST_KINDS, ENEMY_TYPES, ELITE_TYPES, BOOST_DROP, GEAR_DROP } from './data.js';
 import { dist2XZ } from './mathx.js';
 import { pushFx, resetStagePools } from './state.js';
 import { acquire } from './pool.js';
 import { buildStageLayout, heightAt, resolveCollision, steepAt } from './terrain.js';
-import { rollDrop } from './items.js';
 import { addToBag } from './runlogic.js';
-import { dropLoot, rollScanner, spawnDrop, healPlayer } from './combat.js';
+import { dropLoot, dropBoost, rollScanner, healPlayer } from './combat.js';
 import { nearestWalkable, resetFlow, updateFlow } from './nav.js';
 import { forceSpawn, fadeAllEnemies } from './enemies.js';
 import { spawnBoss } from './bosses.js';
@@ -47,9 +46,9 @@ const LABELS = {
   repair: '수리 기둥 사용',
 };
 const TYPED_LABELS = {
-  weapon: '지정 보급함(무기) 열기',
-  armor: '지정 보급함(방어구) 열기',
-  trinket: '지정 보급함(장신구) 열기',
+  weapon: '지정 보급함(공격) 열기',
+  armor: '지정 보급함(생존) 열기',
+  trinket: '지정 보급함(보조) 열기',
 };
 
 // (stageIndex, 지형 변주 번호)별 배치 캐시. 같은 stageDef와 변주면 같은 결과이므로 한 번만 만든다.
@@ -64,8 +63,8 @@ const SEAL_HEIGHT_TOL = 3.5;
 
 // 상자 배치용 순서 배열(스테이지 시작 때만 쓴다)
 const ORDER = [];
-// 지정 보급함 드롭 옵션(재사용)
-const TYPED_OPTS = { category: null, forceRarity: null, ilvl: null };
+// 지정 보급함 표식(내부 이름)에서 강화 아이템 범주로
+const BOOST_CAT_OF = { weapon: 'atk', armor: 'def', trinket: 'util' };
 // 봉인함 정예 종류 가중치(씨앗폭 제외, 재사용)
 const SEAL_WEIGHTS = { crack: 0, spitter: 0, shell: 0, eye: 0, seed: 0 };
 const SEAL_EXCLUDE = 'seed';
@@ -380,7 +379,8 @@ function stepSeals(run) {
     const it = list[i];
     if (!it.active || it.kind !== 'sealed' || !it.used || it.claimed || it.sealAlive > 0) continue;
     it.claimed = true;
-    dropLoot(run, 'sealed', it.x, it.z, 1);
+    dropBoost(run, 'sealed', it.x, it.z, BOOST_DROP.sealed.count, 'high', null);
+    dropLoot(run, 'sealed', it.x, it.z, GEAR_DROP.sealed.count);
     rollScanner(run, 'sealed', it.x, it.z);
   }
 }
@@ -483,16 +483,15 @@ function openChest(run, it) {
   const kind = it.kind;
   const rng = run.rng;
   if (kind === 'small') {
-    dropLoot(run, 'small', it.x, it.z, 1);
+    dropBoost(run, 'small', it.x, it.z, BOOST_DROP.small.count, 'plain', null);
   } else if (kind === 'large') {
-    dropLoot(run, 'large', it.x, it.z, 1);
-    // 추가분은 소형 보급함 규칙
-    if (rng.chance(LARGE_EXTRA_CHANCE)) dropLoot(run, 'small', it.x, it.z, 1);
+    // 첫째는 드묾 이상, 추가분은 보통 굴림. 장비는 낮은 확률로 한 개
+    dropBoost(run, 'large', it.x, it.z, BOOST_DROP.large.count, 'high', null);
+    if (run.relicRng.chance(BOOST_DROP.large.extraChance)) dropBoost(run, 'large', it.x, it.z, 1, 'plain', null);
+    if (rng.chance(GEAR_DROP.large.chance)) dropLoot(run, 'large', it.x, it.z, 1);
     rollScanner(run, 'large', it.x, it.z);
   } else if (kind === 'typed') {
-    TYPED_OPTS.category = it.category;
-    const item = rollDrop(rng, 'typed', run.tier, run.player.stats.findPct, run.qBonus, TYPED_OPTS); // alloc-ok: 드롭
-    spawnDrop(run, item, it.x, it.z);
+    dropBoost(run, 'typed', it.x, it.z, BOOST_DROP.typed.count, 'plain', BOOST_CAT_OF[it.category]);
   } else if (kind === 'sealed') {
     openSealed(run, it);
   } else if (kind === 'debris') {

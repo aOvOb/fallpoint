@@ -279,17 +279,16 @@ test('killEnemy: 경험치, 섬광(fluxPct), 정예 4배', () => {
   assert.equal(fxOf(run, FX.ENEMY_DIE).length, 2);
 });
 
-test('killEnemy: 보스는 bossDead와 mode.bossDrops 개수만큼 드롭', () => {
+test('killEnemy: 보스는 bossDead를 켜고 mode.bossDrops 개수의 강화 아이템과 장비 1개를 떨군다', () => {
   const run = newRun();
+  run.relicRng.chance = () => false;
   const b = put(run, 'boss', { type: 'ormun', boss: true, hp: 1 });
   killEnemy(run, b, 0);
   assert.equal(run.beacon.bossDead, true);
   assert.equal(run.flux, 100);
-  let drops = 0;
-  for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active) drops++;
-  assert.equal(drops, 2);
+  assert.equal(activeDrops(run).length, 3);
   assert.equal(run.aliveCount, 0);
-  assert.ok(fxOf(run, FX.ITEM_DROP).length === 2);
+  assert.ok(fxOf(run, FX.ITEM_DROP).length === 3);
 });
 
 test('killEnemy: 봉인함 sealAlive 감소, 정예 사망 효과(작열 지대, 서리 타격)', () => {
@@ -520,4 +519,94 @@ test('killEnemy: 보스는 신호기를 굴리고(15%), 모드가 마지막 보�
   run2.mode.bossRelic = () => false;
   killEnemy(run2, put(run2, 'boss', { type: 'ormun', boss: true, hp: 1 }), 0);
   for (const d of activeDrops(run2)) assert.notEqual(d.item.relic, 'scanner');
+});
+
+// ---- 드롭 규칙(무기 스킬 설계 1.4, 1.5, 9장 11단계) ----
+import { dropBoost } from '../src/combat.js';
+import { rollBoost } from '../src/items.js';
+import { BOOSTS, BOOST_DROP, GEAR_DROP, BOOST_TIERS } from '../src/data.js';
+import { createRng } from '../src/rng.js';
+
+test('killEnemy: 보스는 강화 아이템 2개(첫째는 드묾 이상)와 장비 1개를 떨군다(마지막 보스는 장비 2개)', () => {
+  const run = newRun();
+  run.relicRng.chance = () => false;
+  killEnemy(run, put(run, 'boss', { type: 'ormun', boss: true, hp: 1 }), 0);
+  const ds = activeDrops(run);
+  assert.equal(ds.filter((d) => d.item.relic).length, 2);
+  assert.equal(ds.filter((d) => !d.item.relic).length, 1);
+  assert.ok(ds.filter((d) => d.item.relic).some((d) => d.item.rarity >= 2));
+  const last = newRun();
+  last.relicRng.chance = () => false;
+  killEnemy(last, put(last, 'boss', { type: 'eiron', boss: true, hp: 1 }), 0);
+  const dl = activeDrops(last);
+  assert.equal(dl.filter((d) => d.item.relic).length, 2);
+  assert.equal(dl.filter((d) => !d.item.relic).length, 2);
+});
+
+test('killEnemy: 졸개와 정예의 강화 아이템(2%, 30%)과 장비(0.2%, 3%) 확률이 따로다', () => {
+  const run = newRun();
+  const seenRng = [], seenRelic = [];
+  run.rng.chance = (p) => { seenRng.push(p); return false; };
+  run.relicRng.chance = (p) => { seenRelic.push(p); return false; };
+  killEnemy(run, put(run, 0, { hp: 1 }), 0);
+  assert.deepEqual(seenRng, [0.002]);
+  assert.deepEqual(seenRelic, [0.02]);
+  seenRng.length = 0; seenRelic.length = 0;
+  killEnemy(run, put(run, 1, { variant: 'blaze', hp: 1, dmg: ENEMIES.crack.dmg * 1.5 * 2 }), 0);
+  assert.deepEqual(seenRng, [0.03]);
+  assert.deepEqual(seenRelic, [0.30, 0.02]);
+  assert.equal(activeDrops(run).length, 0);
+  run.rng.chance = () => true;
+  run.relicRng.chance = (p) => p === 0.02;
+  killEnemy(run, put(run, 2, { hp: 1 }), 0);
+  const ds = activeDrops(run);
+  assert.equal(ds.length, 2);
+  assert.equal(ds.filter((d) => d.item.relic).length, 1);
+});
+
+test('dropBoost: 첫째만 minTier로 굴리고 전용 난수만 쓴다(run.rng 순서 불변)', () => {
+  const a = newRun();
+  const b = newRun();
+  dropBoost(a, 'large', 1, 2, 2, 'high', null);
+  const ds = activeDrops(a);
+  assert.equal(ds.length, 2);
+  for (const d of ds) assert.equal(d.item, BOOSTS[d.item.relic].item);
+  assert.ok(ds[0].item.rarity >= 2);
+  assert.equal(a.rng.next(), b.rng.next());
+});
+
+test('rollBoost: 보통 굴림은 흔함 72, 드묾 24, 전설 4%(1만 번, 오차 2%p), 드묾 이상 굴림은 흔함이 없다', () => {
+  const rng = createRng(1234);
+  const n = 10000;
+  const cnt = { common: 0, rare: 0, legend: 0, special: 0 };
+  for (let i = 0; i < n; i++) cnt[BOOSTS[rollBoost(rng, 'plain', null)].tier]++;
+  assert.ok(Math.abs(cnt.common / n - BOOST_TIERS.plain.common) < 0.02);
+  assert.ok(Math.abs(cnt.rare / n - BOOST_TIERS.plain.rare) < 0.02);
+  assert.ok(Math.abs(cnt.legend / n - BOOST_TIERS.plain.legend) < 0.02);
+  assert.equal(cnt.special, 0);
+  const hi = { common: 0, rare: 0, legend: 0 };
+  for (let i = 0; i < n; i++) hi[BOOSTS[rollBoost(rng, 'high', null)].tier]++;
+  assert.equal(hi.common, 0);
+  assert.ok(Math.abs(hi.rare / n - 0.85) < 0.02);
+  assert.ok(Math.abs(hi.legend / n - 0.15) < 0.02);
+});
+
+test('rollBoost: 범주를 고르면 그 범주만 나오고, 비어 있는 등급은 비율에서 뺀다', () => {
+  const rng = createRng(77);
+  const seen = { atk: new Set(), def: new Set(), util: new Set() };
+  for (let i = 0; i < 3000; i++) {
+    for (const cat of ['atk', 'def', 'util']) {
+      const id = rollBoost(rng, i % 2 ? 'plain' : 'high', cat);
+      assert.equal(BOOSTS[id].cat, cat);
+      assert.notEqual(id, 'scanner');
+      seen[cat].add(id);
+    }
+  }
+  assert.ok(seen.def.has('wick') && seen.def.has('module'));
+  assert.ok(seen.util.has('fuel') && seen.util.has('magnet'));
+});
+
+test('드롭 표: 장비 확률과 보스 개수는 GEAR_DROP, 강화 아이템은 BOOST_DROP에서 읽는다', () => {
+  assert.deepEqual([GEAR_DROP.enemy.chance, GEAR_DROP.elite.chance, GEAR_DROP.large.chance], [0.002, 0.03, 0.10]);
+  assert.deepEqual([BOOST_DROP.enemy.chance, BOOST_DROP.elite.chance, BOOST_DROP.large.extraChance], [0.02, 0.30, 0.30]);
 });

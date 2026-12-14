@@ -64,8 +64,8 @@ test('적 5종 체력 60/90/400/70/45', () => {
   assert.deepEqual(D.ELITE_TYPES.map((t) => D.ELITES[t].hpMult), [4.0, 4.0, 3.0]);
   assert.equal(D.BOSSES.ormun.hp, 5000);
   assert.equal(D.BOSSES.eiron.hp, 9000);
-  assert.equal(D.BOSSES.ormun.drops, C.BOSS_DROPS_NORMAL);
-  assert.equal(D.BOSSES.eiron.drops, C.BOSS_DROPS_FINAL);
+  assert.deepEqual([D.BOSSES.ormun.drops, D.BOSSES.ormun.gear], [2, 1]);
+  assert.deepEqual([D.BOSSES.eiron.drops, D.BOSSES.eiron.gear], [2, 2]);
 });
 
 test('희귀도 배수, 옵션 수, 최대 강화', () => {
@@ -163,24 +163,10 @@ test('보조 무장 키는 무기 종류에 arc를 더한 것과 같다', () => 
   assert.deepEqual(D.SIDEARM_TUNE, { coefMult: 1.0, perStack: 0.2, startStagger: 0.25 });
 });
 
-test('쌓임 표는 무기 외 부위 5개와 신호기를 가진다', () => {
-  assert.deepEqual(Object.keys(D.STACKS), ['head', 'body', 'legs', 'core', 'module', 'scanner']);
-  assert.deepEqual(Object.keys(D.STACKS).slice(0, 5), D.SLOTS.filter((s) => s !== 'weapon'));
-  assert.deepEqual(D.STACK_IDS, [...Object.keys(D.SIDEARMS), ...Object.keys(D.STACKS)]);
-  assert.equal(D.STACKS.head.per, 4);
-  assert.equal(D.STACKS.body.k, 0.03);
-  assert.equal(D.STACKS.legs.per, 1.5);
-  assert.equal(D.STACKS.core.per, 0.025);
-  assert.equal(D.STACKS.module.per, 0.025);
-  assert.deepEqual(D.STACK_WEIGHT, [1, 1, 2, 3, 3, 3]);
-  assert.equal(D.STACK_WEIGHT.length, D.RARITIES.length);
-});
-
 test('탐사 신호기, 활공, 끌기 사거리 값', () => {
-  const r = D.RELICS.scanner;
-  assert.equal(r.rarity, D.RARITY.EPIC);
-  assert.deepEqual(r.chance, { large: 0.15, sealed: 0.20, boss: 0.15, elite: 0.02 });
-  assert.equal(D.STACKS.scanner.fluxMax, 20);
+  assert.equal(D.BOOSTS.scanner.item.rarity, D.RARITY.EPIC);
+  assert.deepEqual(D.SCANNER_DROP, { large: 0.15, sealed: 0.20, boss: 0.15, elite: 0.02 });
+  assert.equal(D.BOOSTS.scanner.fluxMax, 20);
   assert.deepEqual([D.SKILLS.glide.cd, D.SKILLS.glide.dur, D.SKILLS.glide.speedMult, D.SKILLS.glide.fallSpeed, D.SKILLS.glide.liftMin], [6, 2.5, 1.7, 2.5, 4]);
   assert.equal(D.SKILLS.shatter.aimRange, 24);
   assert.equal(D.SKILLS.orbital.aimRange, 24);
@@ -207,16 +193,9 @@ test('강화 아이템 BOOSTS는 20종이고 등급별 수가 맞다', () => {
   assert.equal(D.BOOSTS.scanner.tier, 'special');
 });
 
-test('강화 아이템 값은 기존 쌓임 표와 같고 새 값이 설계대로다', () => {
-  for (const id of ['head', 'body', 'legs', 'core', 'module']) {
-    const o = D.STACKS[id], n = D.BOOSTS[id];
-    assert.equal(n.stat, o.stat, id);
-    assert.equal(n.per, o.per, id);
-    assert.equal(n.k, o.k, id);
-    assert.equal(n.formula, o.formula, id);
-  }
-  assert.equal(D.BOOSTS.scanner.flux, D.STACKS.scanner.flux);
-  assert.equal(D.BOOSTS.scanner.fluxMax, D.STACKS.scanner.fluxMax);
+test('강화 아이템 값이 설계대로다', () => {
+  assert.deepEqual([D.BOOSTS.head.per, D.BOOSTS.core.per, D.BOOSTS.module.per, D.BOOSTS.legs.per, D.BOOSTS.body.k], [4, 0.025, 0.025, 1.5, 0.03]);
+  assert.deepEqual([D.BOOSTS.scanner.flux, D.BOOSTS.scanner.fluxMax], [5, 20]);
   assert.equal(D.BOOSTS.spring.per, 2.5);
   assert.equal(D.BOOSTS.sap.per, 0.1);
   assert.equal(D.BOOSTS.magnet.per, 4);
@@ -234,13 +213,13 @@ test('강화 아이템 등급 비율과 드롭 표, 환산 표', () => {
     const sum = Object.values(D.BOOST_TIERS[k]).reduce((a, b) => a + b, 0);
     assert.ok(Math.abs(sum - 1) < 1e-9, k);
   }
-  assert.deepEqual(D.BOOST_TIERS.normal, { common: 0.72, rare: 0.24, legend: 0.04 });
+  assert.deepEqual(D.BOOST_TIERS.plain, { common: 0.72, rare: 0.24, legend: 0.04 });
   assert.deepEqual(D.BOOST_TIERS.high, { common: 0, rare: 0.85, legend: 0.15 });
   assert.deepEqual([D.BOOST_DROP.enemy.chance, D.BOOST_DROP.elite.chance], [0.02, 0.30]);
   assert.equal(D.BOOST_DROP.large.count, 2);
   assert.equal(D.BOOST_DROP.large.extraChance, 0.30);
   assert.deepEqual([D.GEAR_DROP.enemy.chance, D.GEAR_DROP.elite.chance, D.GEAR_DROP.large.chance], [0.002, 0.03, 0.10]);
-  assert.deepEqual([D.GEAR_DROP.boss.count, D.GEAR_DROP.last.count], [1, 2]);
+  assert.deepEqual([D.GEAR_DROP.boss.count, D.GEAR_DROP.last.count, D.GEAR_DROP.sealed.count], [1, 2, 1]);
   assert.equal(D.GEAR_TOP_MULT, 2.5);
   assert.deepEqual(D.BOOST_CONVERT.common, { scrap: 2, dust: [0, 1], shard: [0, 1] });
   assert.deepEqual(D.BOOST_CONVERT.legend, { scrap: 10, dust: [2, 1], shard: [1, 2] });

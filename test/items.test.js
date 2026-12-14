@@ -233,3 +233,21 @@ test('기본 능력치와 이름과 id', () => {
   assert.equal(it.rerollIndex, null);
   assert.equal(it.locked, false);
 });
+
+test('rollDrop: 전설과 세트 가중치는 2.5배, 완주 보상 상자는 그대로', () => {
+  const n = 20000;
+  const expected = (q, minRarity, mult) => {
+    const w = rarityWeights(q, minRarity, new Float64Array(6));
+    w[4] *= mult; w[5] *= mult;
+    return (w[4] + w[5]) / (w[0] + w[1] + w[2] + w[3] + w[4] + w[5]);
+  };
+  const top = (source, seed) => {
+    const rng = createRng(seed);
+    let c = 0;
+    for (let i = 0; i < n; i++) if (rollDrop(rng, source, 1, 0, 0, null).rarity >= 4) c++;
+    return c / n;
+  };
+  assert.ok(Math.abs(top('sealed', 5) - expected(3.0, 2, 2.5)) < 0.015);
+  assert.ok(Math.abs(top('clear', 6) - expected(4.0, 3, 1)) < 0.015);
+  assert.ok(expected(3.0, 2, 2.5) > expected(3.0, 2, 1) * 1.8);
+});

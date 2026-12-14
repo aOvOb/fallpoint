@@ -3,19 +3,16 @@ import {
   BASE_HP, BASE_ATK, BASE_ARMOR, BASE_CRIT_CHANCE, BASE_CRIT_DAMAGE, BASE_REGEN_PCT,
   ARMOR_K, DR_CAP, LEVEL_STAT_STEP, XP_BASE, XP_STEP, CAPS, KIND,
 } from './constants.js';
-import { SLOTS, AFFIX_IDS, WEAPONS, SKILLS, SETS, SET_SLOTS, STACKS } from './data.js';
+import { SLOTS, AFFIX_IDS, WEAPONS, SKILLS, SETS, SET_SLOTS, BOOSTS } from './data.js';
 import { LEVEL_CARDS } from './kits.js';
 import { createEmptyStats } from './state.js';
 import { baseStatValue } from './items.js';
 
 const UNIQUE_IDS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10'];
 const SET_IDS = ['storm', 'ash'];
-// setMask 비트: SET_SLOTS 순서대로 1, 2, 4, 8. 세트 부위가 아닌 칸은 0이다.
+// 세트 부위 비트: SET_SLOTS 순서대로 1, 2, 4, 8. 세트 부위가 아닌 칸은 0이다.
 const SET_SLOT_BIT = {};
 for (let i = 0; i < SET_SLOTS.length; i++) SET_SLOT_BIT[SET_SLOTS[i]] = 1 << i;
-export function setSlotBit(slot) {
-  return SET_SLOT_BIT[slot] | 0;
-}
 
 // 옵션 번호 -> 합산 칸 번호. 합산 칸은 계산마다 0으로 비운다(할당 없음).
 const AFFIX_INDEX = {};
@@ -47,11 +44,11 @@ function bitCount(m) {
   return n;
 }
 
-// 세트 부위 수. extra(주운 세트 부위 비트, 없으면 생략)와 장착 부위를 합친 서로 다른 부위 수다.
-export function setCounts(equipped, out, extra) {
+// 장착한 세트 부위 수(서로 다른 부위의 수).
+export function setCounts(equipped, out) {
   const o = out || { storm: 0, ash: 0 };
-  let storm = extra ? extra.storm : 0;
-  let ash = extra ? extra.ash : 0;
+  let storm = 0;
+  let ash = 0;
   for (let i = 0; i < SLOTS.length; i++) {
     const it = equipped[SLOTS[i]];
     if (!it || !it.setId) continue;
@@ -65,7 +62,7 @@ export function setCounts(equipped, out, extra) {
 }
 
 // cards는 카드 id별 장수(없으면 카드 0장으로 계산한다). 카드 효과는 한 줄로 합산해 아래 식에 넣는다.
-// stacks는 원정 중 쌓임({ stackN, uniqOn, setMask } 모양. run.player가 그대로 맞는다). 없으면 쌓임 0으로 계산한다.
+// stacks는 원정 중 강화 아이템 쌓임({ stackN } 모양. run.player가 그대로 맞는다). 없으면 쌓임 0으로 계산한다.
 export function computeStats(equipped, level, out, cards, stacks) {
   const s = out || createEmptyStats();
   let cAtkLv = 0, cHpLv = 0, cSkill = 0, cAtkSpd = 0, cTaken = 0, cRegen = 0, cMove = 0, cDashCdr = 0, cInvuln = 0;
@@ -113,25 +110,28 @@ export function computeStats(equipped, level, out, cards, stacks) {
     }
     if (it.uniqueId && s.uniques[it.uniqueId] === false) s.uniques[it.uniqueId] = true;
   }
-  // 주운 전설은 그 고유 효과를 켠다. 주운 세트 부위는 장착 부위와 합쳐 센다(무기 스킬 설계 1.2).
-  if (stacks) {
-    for (let u = 0; u < UNIQUE_IDS.length; u++) if (stacks.uniqOn[UNIQUE_IDS[u]]) s.uniques[UNIQUE_IDS[u]] = true;
-  }
-  setCounts(equipped, s.setCounts, stacks ? stacks.setMask : null);
+  setCounts(equipped, s.setCounts);
 
   const lm = levelMult(level);
   const L3 = s.uniques.L3;
   const L8 = s.uniques.L8;
 
-  // 쌓임 효과(무기 스킬 설계 1.2). 받는 피해 감소는 체감 식이라 카드 값과 곱으로 합친다.
+  // 강화 아이템 효과(무기 스킬 설계 1.2, 1.3). 받는 피해 감소는 체감 식이라 카드 값과 곱으로 합친다.
   let kCritPct = 0, kMove = 0, kAtkLv = 0, kHpLv = 0, kFlux = 0, kTaken = 1;
+  let kAtkSpd = 0, kRegen = 0, kCrit = 0, kSkill = 0, kCdr = 0;
   if (sn) {
-    kCritPct = STACKS.head.per * sn.head;
-    kMove = STACKS.legs.per * sn.legs;
-    kAtkLv = STACKS.core.per * sn.core;
-    kHpLv = STACKS.module.per * sn.module;
-    kTaken = 1 / (1 + STACKS.body.k * sn.body);
-    if (sn.scanner > 2) kFlux = Math.min(STACKS.scanner.fluxMax, STACKS.scanner.flux * (sn.scanner - 2));
+    kCritPct = BOOSTS.head.per * sn.head;
+    kMove = BOOSTS.legs.per * sn.legs;
+    kAtkLv = BOOSTS.core.per * sn.core;
+    kHpLv = BOOSTS.module.per * sn.module;
+    kTaken = 1 / (1 + BOOSTS.body.k * sn.body);
+    kAtkSpd = BOOSTS.spring.per * sn.spring;
+    kRegen = BOOSTS.sap.per / 100 * sn.sap;
+    kFlux = BOOSTS.magnet.per * sn.magnet;
+    if (sn.scanner > 2) kFlux += Math.min(BOOSTS.scanner.fluxMax, BOOSTS.scanner.flux * (sn.scanner - 2));
+    kCrit = Math.min(BOOSTS.eye.cap / 100, 1 - Math.pow(1 - BOOSTS.eye.p, sn.eye));
+    kSkill = BOOSTS.ring.per * sn.ring;
+    kCdr = 100 * (1 - 1 / (1 + BOOSTS.coolant.k * sn.coolant));
   }
 
   const atkLv = lm + cAtkLv + kAtkLv;
@@ -145,13 +145,13 @@ export function computeStats(equipped, level, out, cards, stacks) {
   s.maxHp = (BASE_HP + headBase + legsBase + SUM[I_D1]) * (1 + (modulePct + SUM[I_D2]) / 100) * hpLv;
   s.armor = BASE_ARMOR + bodyBase + SUM[I_D3];
   s.dr = damageReduction(s.armor);
-  s.critChance = Math.min(CAPS.critChance, BASE_CRIT_CHANCE + SUM[I_A4] / 100);
+  s.critChance = Math.min(CAPS.critChance, BASE_CRIT_CHANCE + SUM[I_A4] / 100 + kCrit);
   s.critDamage = BASE_CRIT_DAMAGE + (SUM[I_A5] + kCritPct) / 100 + (L3 ? L3_CRIT_DAMAGE : 0);
-  s.atkSpdPct = SUM[I_A3] + (s.setCounts.storm >= 2 ? STORM_2_ATK_SPD : 0) + cAtkSpd;
+  s.atkSpdPct = SUM[I_A3] + (s.setCounts.storm >= 2 ? STORM_2_ATK_SPD : 0) + cAtkSpd + kAtkSpd;
   s.moveSpdPct = Math.min(CAPS.moveSpdPct, SUM[I_D5] + cMove + kMove);
-  s.cdrPct = Math.min(CAPS.cdrPct, SUM[I_A7]);
+  s.cdrPct = Math.min(CAPS.cdrPct, SUM[I_A7] + kCdr);
   s.dashCdrPct = Math.min(CAPS.dashCdrPct, SUM[I_A7] + SUM[I_D6] + cDashCdr);
-  s.skillDmgPct = SUM[I_A6] + (s.setCounts.ash >= 2 ? ASH_2_SKILL_DMG : 0) + cSkill;
+  s.skillDmgPct = SUM[I_A6] + (s.setCounts.ash >= 2 ? ASH_2_SKILL_DMG : 0) + cSkill + kSkill;
   s.eliteDmgPct = SUM[I_A8];
   s.procDmgPct = SUM[I_A9];
   s.aoePct = SUM[I_A10];
@@ -159,7 +159,7 @@ export function computeStats(equipped, level, out, cards, stacks) {
   s.findPct = Math.min(CAPS.findPct, SUM[I_U2]);
   s.killHeal = SUM[I_A11];
   s.regenFlat = SUM[I_D4];
-  s.regenPct = BASE_REGEN_PCT + cRegen;
+  s.regenPct = BASE_REGEN_PCT + cRegen + kRegen;
   s.dmgTakenPct = kTaken < 1 ? 100 * (1 - (1 - cTaken / 100) * kTaken) : cTaken;
   s.dashInvulnBonus = cInvuln;
   s.condDmgPct = L8 ? s.moveSpdPct : 0;

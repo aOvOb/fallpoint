@@ -661,46 +661,42 @@ test('카드: 체력이 낮아 생존을 고른 경우는 균형 순서 칸을 �
 
 // ---- 원정 중 쌓임(무기 스킬 설계 1.1, 1.2, 9장 3단계) ----
 import { gainStack } from '../src/runlogic.js';
-import { SIDEARMS, STACK_WEIGHT } from '../src/data.js';
+import { SIDEARMS, BOOSTS } from '../src/data.js';
 import { FX } from '../src/constants.js';
 
 function gear(slot, rarity, extra) {
   return item('g-' + slot + '-' + rarity, rarity, 1, { slot, weaponType: slot === 'weapon' ? 'rifle' : null, ...extra });
 }
+const boostItem = (id) => BOOSTS[id].item;
 
-test('쌓임: 희귀도별 오르는 값은 1, 1, 2, 3, 3, 3', () => {
-  assert.deepEqual(Array.from(STACK_WEIGHT), [1, 1, 2, 3, 3, 3]);
-  for (let r = 0; r < 6; r++) {
+test('쌓임: 강화 아이템은 등급과 무관하게 한 개가 쌓임 1이다', () => {
+  for (const id of ['core', 'eye', 'wick', 'scanner']) {
     const { run } = newRun();
-    const before = run.player.stackN.core;
-    gainStack(run, gear('core', r));
-    assert.equal(run.player.stackN.core - before, STACK_WEIGHT[r]);
+    const before = run.player.stackN[id];
+    assert.equal(gainStack(run, boostItem(id)), 1);
+    assert.equal(run.player.stackN[id] - before, 1);
   }
 });
 
-test('쌓임: 무기는 무기 종류, 그 밖은 부위의 쌓임이 오른다', () => {
+test('쌓임: 장비를 주워도 쌓임이 오르지 않고 가방에 들어간다', () => {
   const { run } = newRun();
-  addToBag(run, gear('weapon', 0, { weaponType: 'shotgun' }));
-  addToBag(run, gear('legs', 2));
-  assert.equal(run.player.stackN.shotgun, 1);
-  assert.equal(run.player.stackN.legs, 2);
-  assert.equal(run.player.stackN.rail, 0);
+  const snap = JSON.stringify(run.player.stackN);
+  for (let r = 0; r < 6; r++) {
+    assert.equal(gainStack(run, gear('core', r)), 0);
+    addToBag(run, gear('weapon', r, { weaponType: 'shotgun' }));
+  }
+  assert.equal(JSON.stringify(run.player.stackN), snap);
 });
 
-test('쌓임: 자동 분해되거나 가방이 가득 차 분해돼도 오른다', () => {
-  const save = createDefaultSave();
-  save.settings.autoSalvage = 'uncommon';
-  const { run } = newRun(null, 1, save);
-  const r = addToBag(run, gear('body', 0));
-  assert.equal(r.kept, false);
-  assert.equal(run.player.stackN.body, 1);
-  const full = newRun();
-  full.run.autoSalvage = 'off';
-  for (let i = 0; i < BAG_SIZE; i++) addToBag(full.run, item('b' + i, 3, 20, { slot: 'head' }));
-  assert.equal(full.run.bagStage.length, BAG_SIZE);
-  const r2 = addToBag(full.run, gear('module', 0));
-  assert.equal(r2.kept, false);
-  assert.equal(full.run.player.stackN.module, 1);
+test('쌓임: 강화 아이템 20종 모두 쌓임 칸이 있고 stackN 키가 20개다', () => {
+  const { run } = newRun();
+  assert.equal(Object.keys(run.player.stackN).length, 20);
+  for (const id of Object.keys(BOOSTS)) {
+    const before = run.player.stackN[id];
+    addToBag(run, boostItem(id));
+    assert.equal(run.player.stackN[id], before + 1, id);
+  }
+  assert.equal(run.bagStage.length, 0);
 });
 
 test('쌓임: beginRun은 장착 무기 종류의 쌓임 1을 주고 타이머를 어긋나게 시작한다', () => {
@@ -724,29 +720,21 @@ test('쌓임: 신호기는 가방에 안 들어가고 쌓임만 오른다', () =
   assert.equal(run.bagStage.length, 0);
 });
 
-test('쌓임: 주운 전설과 세트 부위가 켜지고 효과 재구성 표시가 선다', () => {
-  const { run } = newRun();
-  gainStack(run, gear('head', 4, { uniqueId: 'L5' }));
-  assert.equal(run.player.uniqOn.L5, true);
-  assert.equal(run.player.stats.uniques.L5, true);
-  assert.equal(run.effectsDirty, true);
-  gainStack(run, gear('legs', 5, { setId: 'ash' }));
-  gainStack(run, gear('legs', 5, { setId: 'ash' }));
-  assert.equal(run.player.setMask.ash, 4);
-  assert.equal(run.player.stats.setCounts.ash, 1);
-});
-
 test('쌓임: 주운 뒤 체력 비율을 유지하고, 쌓임 연출 신호를 낸다', () => {
   const { run } = newRun();
   const p = run.player;
   p.hp = p.stats.maxHp / 2;
   run.fx.count = 0;
-  gainStack(run, gear('module', 3));
+  gainStack(run, boostItem('module'));
+  gainStack(run, boostItem('module'));
+  run.fx.count = 0;
+  gainStack(run, boostItem('module'));
   near(p.hp / p.stats.maxHp, 0.5, 1e-9);
   assert.ok(p.stats.maxHp > 0);
   const r = run.fx.list[run.fx.count - 1];
   assert.equal(r.type, FX.STACK_GAIN);
   assert.equal(r.a, 3);
-  assert.equal(r.c, 2);   // 0에서 3으로 단계 3을 넘었다
+  assert.equal(r.b, 1);
+  assert.equal(r.c, 2);   // 2에서 3으로 단계 3을 넘었다
   assert.equal(r.ref, 'module');
 });

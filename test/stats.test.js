@@ -281,14 +281,14 @@ test('카드: 계산 결과가 out을 재사용해도 이전 카드 값이 남�
   near(out.atkLevelMult, 1);
 });
 
-// ---- 원정 중 쌓임(무기 스킬 설계 1.2, 1.3) ----
+// ---- 강화 아이템 쌓임(무기 스킬 설계 1.2, 1.3) ----
+import { BOOST_IDS } from '../src/data.js';
 function stacks(over) {
-  return {
-    stackN: { rifle: 0, shotgun: 0, rail: 0, arc: 0, head: 0, body: 0, legs: 0, core: 0, module: 0, scanner: 0, ...(over && over.stackN) },
-    uniqOn: { L1: false, L2: false, L3: false, L4: false, L5: false, L6: false, L7: false, L8: false, L9: false, L10: false, ...(over && over.uniqOn) },
-    setMask: { storm: 0, ash: 0, ...(over && over.setMask) },
-  };
+  const stackN = {};
+  for (const id of BOOST_IDS) stackN[id] = 0;
+  return { stackN: { ...stackN, ...(over && over.stackN) } };
 }
+const withN = (over, cards) => computeStats(EMPTY, 1, undefined, cards, stacks({ stackN: over }));
 
 test('쌓임: stacks 없이, 또는 전부 0이면 지금과 같은 값', () => {
   const a = computeStats(starter(), 3, undefined, { edge: 1, buffer: 2 });
@@ -298,7 +298,7 @@ test('쌓임: stacks 없이, 또는 전부 0이면 지금과 같은 값', () => 
 
 test('쌓임: core 4면 공격력 레벨 배수 +0.10, module 4면 체력 +0.10', () => {
   const base = computeStats(EMPTY, 1);
-  const s = computeStats(EMPTY, 1, undefined, undefined, stacks({ stackN: { core: 4, module: 4 } }));
+  const s = withN({ core: 4, module: 4 });
   near(s.atkLevelMult, 1.10);
   near(s.hpLevelMult, 1.10);
   near(s.atk, base.atk * 1.10);
@@ -306,23 +306,23 @@ test('쌓임: core 4면 공격력 레벨 배수 +0.10, module 4면 체력 +0.10'
 });
 
 test('쌓임: body 8이면 받는 피해 0.806배, 카드 buffer와 곱으로 합친다', () => {
-  const s = computeStats(EMPTY, 1, undefined, undefined, stacks({ stackN: { body: 8 } }));
+  const s = withN({ body: 8 });
   near(1 - s.dmgTakenPct / 100, 1 / 1.24);
-  const c = computeStats(EMPTY, 1, undefined, { buffer: 5 }, stacks({ stackN: { body: 8 } }));
+  const c = withN({ body: 8 }, { buffer: 5 });
   near(1 - c.dmgTakenPct / 100, 0.7 / 1.24);
   assert.ok(c.dmgTakenPct < 100);
 });
 
 test('쌓임: legs는 1.5%씩이고 이동 속도 상한 40을 넘지 않는다. head는 치명타 피해 +4%p씩', () => {
-  const a = computeStats(EMPTY, 1, undefined, undefined, stacks({ stackN: { legs: 10, head: 5 } }));
+  const a = withN({ legs: 10, head: 5 });
   near(a.moveSpdPct, 15);
   near(a.critDamage, 1.5 + 0.2);
-  const b = computeStats(EMPTY, 1, undefined, { stride: 4 }, stacks({ stackN: { legs: 60 } }));
+  const b = withN({ legs: 60 }, { stride: 4 });
   assert.equal(b.moveSpdPct, 40);
 });
 
 test('쌓임: 신호기는 3부터 하나마다 섬광 +5%, 최대 +20%', () => {
-  const f = (n) => computeStats(EMPTY, 1, undefined, undefined, stacks({ stackN: { scanner: n } })).fluxPct;
+  const f = (n) => withN({ scanner: n }).fluxPct;
   assert.equal(f(1), 0);
   assert.equal(f(2), 0);
   assert.equal(f(3), 5);
@@ -330,30 +330,45 @@ test('쌓임: 신호기는 3부터 하나마다 섬광 +5%, 최대 +20%', () => 
   assert.equal(f(9), 20);
 });
 
-test('쌓임: 주운 전설이 uniques에 켜지고, 같은 값을 다시 계산해도 남는다', () => {
-  const st = stacks({ uniqOn: { L5: true, L9: true } });
-  const eq = { ...EMPTY, weapon: item('weapon', { rarity: 4, weaponType: 'rail', uniqueId: 'L3' }) };
-  const s = computeStats(eq, 1, undefined, undefined, st);
-  assert.equal(s.uniques.L3, true);
-  assert.equal(s.uniques.L5, true);
-  assert.equal(s.uniques.L9, true);
-  assert.equal(s.uniques.L1, false);
-  const again = computeStats(EMPTY, 1, s, undefined, st);
-  assert.equal(again.uniques.L3, false);
-  assert.equal(again.uniques.L5, true);
+test('쌓임: spring 공격 속도 2.5%, sap 재생 0.1%, magnet 섬광 4%, ring 스킬 피해 8%씩', () => {
+  const base = computeStats(EMPTY, 1);
+  const s = withN({ spring: 4, sap: 10, magnet: 5, ring: 3 });
+  near(s.atkSpdPct, 10);
+  near(s.regenPct - base.regenPct, 0.01);
+  near(s.fluxPct, 20);
+  near(s.skillDmgPct, 24);
 });
 
-test('쌓임: 장착 2부위와 주운 다른 2부위면 세트 4, 같은 부위를 또 주워도 1', () => {
+test('쌓임: eye는 4면 치명타 확률 +18.5%p, 100개여도 이 아이템 몫은 +60%p', () => {
+  const base = computeStats(EMPTY, 1);
+  near(withN({ eye: 1 }).critChance - base.critChance, 0.05);
+  near(withN({ eye: 4 }).critChance - base.critChance, 1 - Math.pow(0.95, 4));
+  near(withN({ eye: 4 }).critChance - base.critChance, 0.1855, 1e-3);
+  near(withN({ eye: 100 }).critChance - base.critChance, 0.60);
+});
+
+test('쌓임: coolant는 체감하고 대기시간 감소 상한 50을 넘지 않는다', () => {
+  near(withN({ coolant: 5 }).cdrPct, 100 * (1 - 1 / 1.30));
+  assert.equal(withN({ coolant: 500 }).cdrPct, 50);
+  assert.equal(withN({ coolant: 500 }).dashCdrPct, 0);
+});
+
+test('쌓임: 장비 전설과 세트는 장착해야 켜진다. 쌓임 계산에는 uniqOn이 없다', () => {
+  const eq = { ...EMPTY, weapon: item('weapon', { rarity: 4, weaponType: 'rail', uniqueId: 'L3' }) };
+  const s = computeStats(eq, 1, undefined, undefined, stacks());
+  assert.equal(s.uniques.L3, true);
+  assert.equal(s.uniques.L5, false);
+  const none = computeStats(EMPTY, 1, s, undefined, stacks({ stackN: { core: 9 } }));
+  assert.equal(none.uniques.L3, false);
+  assert.equal(none.setCounts.storm, 0);
+});
+
+test('쌓임: 장착 세트 부위 수는 서로 다른 부위만 센다', () => {
   const eq = {
     ...EMPTY,
     head: item('head', { rarity: 5, setId: 'storm' }),
     body: item('body', { rarity: 5, setId: 'storm' }),
   };
-  // 비트: head 1, body 2, legs 4, core 8
-  const a = computeStats(eq, 1, undefined, undefined, stacks({ setMask: { storm: 4 | 8 } }));
-  assert.equal(a.setCounts.storm, 4);
-  assert.equal(a.setCounts.ash, 0);
-  const b = computeStats(eq, 1, undefined, undefined, stacks({ setMask: { storm: 1 } }));
-  assert.equal(b.setCounts.storm, 2);
-  assert.equal(setCounts(eq, undefined, { storm: 4, ash: 0 }).storm, 3);
+  assert.equal(computeStats(eq, 1).setCounts.storm, 2);
+  assert.equal(setCounts(eq).storm, 2);
 });

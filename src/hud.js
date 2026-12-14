@@ -2,10 +2,12 @@
 // 줍기 이름표, 단추 대기시간, 안내 글. 브라우저 전용 모듈. 설계 4.27, 기획 10.2와 13.7.
 import { el, injectCss, fmt, fmtTime } from './dom.js';
 import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE, FLOOR_H, BEACON_HINT_TIME, BEACON_MARK_NEAR, CHEST_MARK_NEAR, SCANNER_RANGE, INTERACTABLE_COUNT } from './constants.js';
-import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS, SLOT_INFO, SIDEARMS, STACKS, STACK_IDS, RELICS } from './data.js';
+import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS, SLOT_INFO, SIDEARMS, BOOSTS, BOOST_IDS } from './data.js';
 import { itemName } from './items.js';
 import { heightAt } from './terrain.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
+
+const STACK_IDS = BOOST_IDS;   // 쌓임 줄이 읽는 강화 아이템 id 20개
 
 const MARKER_CAP = INTERACTABLE_COUNT + 1;   // 방향 표시 요소 풀(비컨 1 + 상호작용 물체 전부)
 const TAG_CAP = 4;              // 줍기 이름표 풀
@@ -36,7 +38,7 @@ const SET_IDS = Object.freeze(['storm', 'ash']);
 const PART_COLOR = '#ffe08a';
 const UNIQUE_COLOR = '#ff9a2e';
 const SET_COLOR = '#2ee6c8';
-const SCANNER_COLOR = RELICS.scanner.color;
+const SCANNER_COLOR = BOOSTS.scanner.color;
 const OB_BUTTONS = Object.freeze(['skillA', 'skillB', 'skillC', 'dash', 'jump', 'interact']);
 const OB_CAP = 10;              // 단추 6 + 안내 글 3 + 여유
 const OB_PAD = 2;               // 단추 둘레 여백(px)
@@ -1048,7 +1050,7 @@ export function createHud(root, inputCtl, engine) {
   }
 
   function stackName(id) {
-    return SIDEARMS[id] ? SIDEARMS[id].name : STACKS[id].name;
+    return SIDEARMS[id] ? SIDEARMS[id].name : BOOSTS[id].name;
   }
 
   // 쌓임을 얻은 순간의 글. 줍기 이름표에 "→ 이름 n"을 붙이고, 처음 얻은 보조 무장과 신호기는 가운데 알림을 낸다.
@@ -1056,7 +1058,7 @@ export function createHud(root, inputCtl, engine) {
     if (id !== 'scanner' && tagIdx >= 0) tagEl[tagIdx].textContent = tagBase[tagIdx] + ' → ' + stackName(id) + ' ' + n;
     if (id === 'scanner') {
       toastEnd = now + TOAST_MS;
-      writeBanner(toastBox, RELICS.scanner.name + ': 상자와 비컨이 표시됩니다');
+      writeBanner(toastBox, BOOSTS.scanner.name + ': 상자와 비컨이 표시됩니다');
     } else if (rings === 3) {
       toastEnd = now + TOAST_MS;
       writeBanner(toastBox, '새 보조 무장: ' + stackName(id));

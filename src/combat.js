@@ -2,14 +2,14 @@
 // effects.js를 import하지 않는다(설계 1.3). 처리기 목록은 run.effects에 있고 여기서는 호출만 한다.
 import {
   KIND, FX, DMG_STYLE, OWNER, STRIKE, ZONE, ENEMY_CAP, ELITE_XP_MULT, ELITE_FLUX_MULT, BOSS_FLUX,
-  ENEMY_DROP_CHANCE, ELITE_DROP_CHANCE, BURN_TICK, ZONE_TICK,
+  BURN_TICK, ZONE_TICK,
 } from './constants.js';
-import { ENEMIES, BOSSES, ELITES, SETS, RELICS } from './data.js';
+import { ENEMIES, BOSSES, ELITES, SETS, BOOSTS, BOOST_DROP, GEAR_DROP, SCANNER_DROP } from './data.js';
 import { dist2XZ, raySphere } from './mathx.js';
 import { pushFx } from './state.js';
 import { acquire } from './pool.js';
 import { heightAt, segmentBlocked } from './terrain.js';
-import { rollDrop } from './items.js';
+import { rollDrop, rollBoost } from './items.js';
 import { rollHit } from './stats.js';
 import { grantXp, addToBag } from './runlogic.js';
 
@@ -270,13 +270,16 @@ export function killEnemy(run, enemy, chainDepth) {
   if (isBoss) {
     run.beacon.bossDead = true;
     const count = run.mode ? run.mode.bossDrops(enemy.type) : def.drops;
-    dropLoot(run, 'boss', ex, ez, count);
+    dropBoost(run, 'boss', ex, ez, count, 'high', null);
+    dropLoot(run, 'boss', ex, ez, def.gear);
     if (!run.mode || run.mode.bossRelic(run)) rollScanner(run, 'boss', ex, ez);
   } else if (isElite) {
-    if (run.rng.chance(ELITE_DROP_CHANCE)) dropLoot(run, 'elite', ex, ez, 1);
+    if (run.rng.chance(GEAR_DROP.elite.chance)) dropLoot(run, 'elite', ex, ez, 1);
+    if (run.relicRng.chance(BOOST_DROP.elite.chance)) dropBoost(run, 'elite', ex, ez, 1, 'plain', null);
     rollScanner(run, 'elite', ex, ez);
-  } else if (run.rng.chance(ENEMY_DROP_CHANCE)) {
-    dropLoot(run, 'enemy', ex, ez, 1);
+  } else {
+    if (run.rng.chance(GEAR_DROP.enemy.chance)) dropLoot(run, 'enemy', ex, ez, 1);
+    if (run.relicRng.chance(BOOST_DROP.enemy.chance)) dropBoost(run, 'enemy', ex, ez, 1, 'plain', null);
   }
 
   if (enemy.sealRef !== null) {
@@ -363,9 +366,19 @@ export function spawnDrop(run, item, x, z) {
 
 // 탐사 신호기 굴림(무기 스킬 설계 3.3). 장비 드롭과 따로, 전용 난수로 굴려 전투 난수 순서를 바꾸지 않는다.
 export function rollScanner(run, source, x, z) {
-  if (run.relicRng.chance(RELICS.scanner.chance[source])) spawnDrop(run, RELICS.scanner.item, x, z);
+  if (run.relicRng.chance(SCANNER_DROP[source])) spawnDrop(run, BOOSTS.scanner.item, x, z);
 }
 
+// 강화 아이템 드롭(1.5). 첫째만 minTier('plain' 또는 'high')로 굴리고 나머지는 보통 굴림이다.
+// category는 null 또는 'atk', 'def', 'util'. 전용 난수(run.relicRng)만 쓴다. 드롭 객체는 종류별 고정 객체다.
+export function dropBoost(run, source, x, z, count, minTier, category) {
+  for (let i = 0; i < count; i++) {
+    const id = rollBoost(run.relicRng, i === 0 ? minTier : 'plain', category);
+    spawnDrop(run, BOOSTS[id].item, x, z);
+  }
+}
+
+// 장비 드롭. 장비 굴림은 run.rng를 쓴다.
 export function dropLoot(run, source, x, z, count) {
   const findPct = run.player.stats.findPct;
   for (let i = 0; i < count; i++) {

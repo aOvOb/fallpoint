@@ -102,12 +102,7 @@ export const INF_UNIFIED_WEIGHTS_STAGE = 2;
 export const INF_ENHANCED_BOSS_DEPTH = 4;
 
 // 드롭과 경제
-export const ENEMY_DROP_CHANCE = 0.02;
-export const ELITE_DROP_CHANCE = 0.30;
-export const BOSS_DROPS_NORMAL = 2;
-export const BOSS_DROPS_FINAL = 3;
 export const PITY_THRESHOLD = 3;
-export const LARGE_EXTRA_CHANCE = 0.30;
 export const SEALED_ELITES = 3;
 export const REPAIR_HEAL = 0.5;
 export const DEBRIS_GOLD = Object.freeze([20, 40]);

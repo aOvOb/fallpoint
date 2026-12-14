@@ -4,7 +4,7 @@ import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
 import { getMode } from '../src/modes.js';
-import { STAGES, CHESTS, CHEST_KINDS, SLOT_INFO } from '../src/data.js';
+import { STAGES, CHESTS, CHEST_KINDS, BOOSTS } from '../src/data.js';
 import {
   PHASE, BEACON, FX, ENEMY_CAP, BOSS_SPAWN_DELAY, BOSS_SPAWN_DIST, COMPLETE_FADE_TIME, DEATH_DELAY,
   BEACON_CHARGE_TIME, SEALED_ELITES, REPAIR_HEAL, SPAWN_TICK, PICKUP_RADIUS, INTERACT_RADIUS,
@@ -337,9 +337,11 @@ test('상자: 섬광이 모자라면 열리지 않고 TOAST만 남기며 interac
   assert.equal(run.input.interact, false);
 });
 
-test('소형 보급함: 섬광을 내고 장비 하나가 떨어지며 3 m 안이면 가방에 줍는다', () => {
+test('소형 보급함: 섬광을 내고 강화 아이템 하나가 떨어지며 3 m 안이면 줍고 쌓임이 오른다', () => {
   const run = newRun('normal');
   const small = chestsOf(run, 'small')[0];
+  const sumStacks = () => Object.keys(run.player.stackN).reduce((a, id) => a + run.player.stackN[id], 0);
+  const stacks0 = sumStacks();
   run.flux = CHESTS.small.cost + 40;
   press(run, small);
   assert.equal(small.used, true);
@@ -354,7 +356,8 @@ test('소형 보급함: 섬광을 내고 장비 하나가 떨어지며 3 m 안�
   standAt(run, small.x + PICKUP_RADIUS - 0.5, small.z);
   stepStage(run, DT);
   assert.equal(dropsActive(run), 0);
-  assert.equal(run.bagStage.length + run.loot.scrap > 0, true);
+  assert.equal(sumStacks() - stacks0, 1);
+  assert.equal(run.bagStage.length, 0);
   assert.equal(fxCount(run, FX.ITEM_PICKUP), 1);
 });
 
@@ -373,7 +376,7 @@ test('드롭 줍기: 3 m 밖이면 줍지 않고 age만 오른다', () => {
   }
 });
 
-test('대형 보급함: 희귀 이상 1개, 추가분은 30% 확률', () => {
+test('대형 보급함: 강화 아이템 2개(첫째는 드묾 이상), 30%로 1개 더, 10%로 장비 1개', () => {
   const run = newRun('normal');
   const large = chestsOf(run, 'large');
   run.flux = CHESTS.large.cost + 400;
@@ -381,16 +384,26 @@ test('대형 보급함: 희귀 이상 1개, 추가분은 30% 확률', () => {
   run.rng.chance = () => false;
   press(run, large[0]);
   assert.equal(run.flux, 400);
-  assert.equal(dropsActive(run), 1);
-  let item = null;
-  for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active) item = run.drops[i].item;
-  assert.ok(item.rarity >= 2);
-  run.rng.chance = () => true;
+  assert.equal(dropsActive(run), 2);
+  let minRarity = 9;
+  for (let i = 0; i < run.drops.length; i++) {
+    if (!run.drops[i].active) continue;
+    assert.ok(run.drops[i].item.relic);
+    minRarity = Math.min(minRarity, run.drops[i].item.rarity);
+  }
+  let high = 0;
+  for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active && run.drops[i].item.rarity >= 2) high++;
+  assert.ok(high >= 1, '첫째는 드묾 이상');
+  run.relicRng.chance = (p) => p === 0.30;   // 추가분만 켠다(신호기는 끈다)
+  run.rng.chance = (p) => p === 0.10;        // 장비만 켠다
   press(run, large[1]);
-  assert.equal(dropsActive(run), 3);
+  assert.equal(dropsActive(run), 2 + 2 + 1 + 1);
+  let gearN = 0;
+  for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active && !run.drops[i].item.relic) gearN++;
+  assert.equal(gearN, 1);
 });
 
-test('지정 보급함: 표식 분류의 장비가 나온다', () => {
+test('지정 보급함: 표식 범주(공격, 생존, 보조)의 강화 아이템이 나온다', () => {
   const run = newRun('normal');
   const typed = chestsOf(run, 'typed');
   for (let t = 0; t < typed.length; t++) {
@@ -403,7 +416,8 @@ test('지정 보급함: 표식 분류의 장비가 나온다', () => {
       let item = null;
       for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active) item = run.drops[i].item;
       assert.ok(item !== null);
-      assert.equal(SLOT_INFO[item.slot].category, it.category);
+      assert.ok(item.relic);
+      assert.equal(BOOSTS[item.relic].cat, { weapon: 'atk', armor: 'def', trinket: 'util' }[it.category]);
       assert.equal(run.flux, 0);
     }
   }
@@ -455,6 +469,7 @@ test('봉인함: 정예 3마리(씨앗폭 제외)가 sealRef로 이어지고 모
   }
   assert.equal(dropsActive(run), 0);
   run.rng.chance = () => false; // 정예 처치 드롭을 막아 봉인함 보상만 센다
+  run.relicRng.chance = () => false;
   killEnemy(run, mine[0], 0);
   killEnemy(run, mine[1], 0);
   stepStage(run, DT);
@@ -465,12 +480,16 @@ test('봉인함: 정예 3마리(씨앗폭 제외)가 sealRef로 이어지고 모
   assert.equal(sealed.sealAlive, 0);
   stepStage(run, DT);
   assert.equal(sealed.claimed, true);
-  assert.equal(fxCount(run, FX.ITEM_DROP), 1);
-  let item = null;
-  for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active) item = run.drops[i].item;
-  assert.ok(item !== null && item.rarity >= 2, '희귀 이상');
+  assert.equal(fxCount(run, FX.ITEM_DROP), 2, '강화 아이템 1개와 장비 1개');
+  let relic = null, gearItem = null;
+  for (let i = 0; i < run.drops.length; i++) {
+    if (!run.drops[i].active) continue;
+    if (run.drops[i].item.relic) relic = run.drops[i].item; else gearItem = run.drops[i].item;
+  }
+  assert.ok(relic !== null && relic.rarity >= 2, '강화 아이템은 드묾 이상');
+  assert.ok(gearItem !== null && gearItem.rarity >= 2, '장비는 희귀 이상');
   steps(run, 1);
-  assert.equal(fxCount(run, FX.ITEM_DROP), 1, '두 번째 드롭 없음');
+  assert.equal(fxCount(run, FX.ITEM_DROP), 2, '다시 드롭하지 않는다');
 });
 
 test('비컨: interact로 ARMING, 2초 뒤 보스가 비컨에서 25 m 떨어진 곳에 나오고 충전이 시작된다', () => {
@@ -764,7 +783,7 @@ test('대형 보급함과 봉인함: 신호기를 따로 굴려 떨군다(전용
   const large = chestsOf(run, 'large');
   run.flux = CHESTS.large.cost;
   press(run, large[0]);
-  assert.deepEqual(seen, [0.15]);
+  assert.deepEqual(seen, [0.30, 0.15]);   // 추가분, 신호기 순서
   let relics = 0;
   for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active && run.drops[i].item.relic === 'scanner') relics++;
   assert.equal(relics, 1);
