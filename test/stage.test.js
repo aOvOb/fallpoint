@@ -181,6 +181,29 @@ test('startStage: 상자 개수, 위치, 지정 보급함 분류', () => {
   }
 });
 
+test('startStage: 시작 시선은 올려본각이 가장 큰 탑 방향과 1도 안, 탑이 없으면 지도 중심', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    for (let d = 1; d <= 3; d++) {
+      const run = newRun('normal', 1, seed);
+      startStage(run, d);
+      const p = run.player;
+      const L = run.layout;
+      let tx = L.center.x;
+      let tz = L.center.z;
+      let best = -Infinity;
+      for (const t of L.towers || []) {
+        const slope = (t.top - p.y - 2) / Math.max(1, Math.hypot(t.x - p.x, t.z - p.z) - t.r);
+        if (slope > best) { best = slope; tx = t.x; tz = t.z; }
+      }
+      const want = Math.atan2(p.x - tx, p.z - tz);
+      let diff = Math.abs(p.yaw - want) % (Math.PI * 2);
+      if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      assert.ok(diff < Math.PI / 180, `seed ${seed} 깊이 ${d} 시선 오차 ${(diff * 180 / Math.PI).toFixed(2)}도`);
+      near(run.camera.yaw, p.yaw);
+    }
+  }
+});
+
 test('startStage: 시작 지점, 비컨 거리, 고정 비컨', () => {
   for (let d = 1; d <= 3; d++) {
     const run = newRun('normal');

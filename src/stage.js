@@ -277,8 +277,19 @@ export function startStage(run, n) {
   p.target = null;
   resetFlow(run.nav);
   updateFlow(layout, run.nav, p.x, p.z, 0);
-  // 시작 때 지도 중심을 본다(카메라 정면은 (-sin yaw, -cos yaw))
-  const yaw = Math.atan2(start.x - layout.center.x, start.z - layout.center.z);
+  // 시작 때 올려본각이 가장 큰 탑을 본다. 탑이 없으면 지도 중심을 본다(카메라 정면은 (-sin yaw, -cos yaw))
+  let lookX = layout.center.x;
+  let lookZ = layout.center.z;
+  const towers = layout.towers;
+  if (towers !== undefined && towers.length > 0) {
+    let best = -Infinity;
+    for (let i = 0; i < towers.length; i++) {
+      const t = towers[i];
+      const slope = (t.top - p.y - 2) / Math.max(1, Math.hypot(t.x - start.x, t.z - start.z) - t.r);
+      if (slope > best) { best = slope; lookX = t.x; lookZ = t.z; }
+    }
+  }
+  const yaw = Math.atan2(start.x - lookX, start.z - lookZ);
   p.yaw = yaw;
   run.camera.yaw = yaw;
 
