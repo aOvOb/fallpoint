@@ -486,7 +486,8 @@ export function createRunView(scene) {
     walk: new Float32Array(ENEMY_CAP + 1),
     serial: new Float32Array(ENEMY_CAP + 1),
     t: 0, plWalk: 0, lineN: 0, shadowN: 0, outlineN: 0,
-    disposed: false, skyReady: false,
+    disposed: false, skyReady: false, fogT: 0,
+    tintDef: null, tintR: 1, tintG: 1, tintB: 1, tintAmt: 0,
   };
   scene.add(root);
 
@@ -496,6 +497,8 @@ export function createRunView(scene) {
         if (run.mode?.showDepth) v.scene.userData.tintDeepSky?.();
         v.skyReady = true;
       }
+      if (v.fogT < FOG_OPEN) openFog(v, dt);
+      if (v.tintDef !== run.stageDef) readEnemyTint(v, run.stageDef);
       syncRun(v, run, dt);
       fx.sync(run, dt);
     },
@@ -507,6 +510,7 @@ export function createRunView(scene) {
       newScene.add(v.root);
       v.scene = newScene;
       v.skyReady = false;
+      v.fogT = 0;
       fx.attach(newScene);
     },
     dispose() {
@@ -520,6 +524,29 @@ export function createRunView(scene) {
 }
 
 // ---------------------------------------------------------------- 매 프레임 갱신
+
+// 스테이지 시작 때 안개 거리를 목표의 60%에서 100%로 펼친다(유니폼 값만 바꾼다). world가 scene.userData.fogBase에 목표를 둔다.
+const FOG_OPEN = 1.2;
+function openFog(v, dt) {
+  v.fogT += dt;
+  const base = v.scene.userData.fogBase;
+  if (base === undefined || v.scene.fog === null) return;
+  const k = 0.6 + 0.4 * Math.min(1, v.fogT / FOG_OPEN);
+  v.scene.fog.near = base[0] * k;
+  v.scene.fog.far = base[1] * k;
+}
+
+// 적 색조(look.enemyTint): 기준 색 1에서 목표 색 쪽으로 amount만큼 섞는다. 밝은 색은 최대 채널이 1.3이 되게 키워 밝아지게 한다.
+function readEnemyTint(v, def) {
+  v.tintDef = def;
+  const t = def?.look?.enemyTint;
+  if (t === undefined) { v.tintAmt = 0; return; }
+  _c.set(t.color);
+  const luma = 0.3 * _c.r + 0.59 * _c.g + 0.11 * _c.b;
+  const k = luma >= 0.5 ? 1.3 / Math.max(_c.r, _c.g, _c.b, 0.01) : 1;
+  v.tintR = _c.r * k; v.tintG = _c.g * k; v.tintB = _c.b * k;
+  v.tintAmt = t.amount;
+}
 
 // @hot
 function groundY(run, x, z) {
@@ -573,9 +600,9 @@ function drawEnemy(v, run, e, ti, t, dt) {
   if (e.despawnT > 0 && e.despawnT < 0.5) sc *= e.despawnT * 2;
 
   // 색조: 피격, 예고, 도화선, 기절, 화상
-  let r = 1;
-  let g = 1;
-  let b = 1;
+  let r = 1 + (v.tintR - 1) * v.tintAmt;
+  let g = 1 + (v.tintG - 1) * v.tintAmt;
+  let b = 1 + (v.tintB - 1) * v.tintAmt;
   let shake = 0;
   if (e.stunT > 0) { r = 0.6; g = 0.85; b = 1.5; } else if (e.burnT > 0) { r = 1.4; g = 1.0; b = 0.7; }
   if (e.tele > 0) {

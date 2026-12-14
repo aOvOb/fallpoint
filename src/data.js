@@ -237,7 +237,9 @@ export const BOSSES = deepFreeze({
 //   zenith, horizon, skyline: 하늘 천정, 수평선, 능선 색. skylineStyle: 능선 양식(ridge, spikes, steps)
 //   fog: 안개 색과 거리. ground: 바닥 두 색. cliff, low, rim: 절벽, 저지, 가장자리 색. scatter: 바닥 조각 두 색, scatterShape: 조각 모양
 //   seam: 바닥 이음새 간격(칸 수, 0이면 없음). hemi, sun: 반구광과 방향광. body: 천체 종류. stars: 별 수. wall: 가장자리 벽
-//   mote: 떠도는 먼지 색. palette: 구조물 부품 색(a, b, accent, glow). door: 아치 대신 그리는 문, overlay: 탑 윗면 덧씌움(theme_parts.js)
+//   weather: 날씨 입자(kind, count 96 이하, color, size 상자 크기, vel 초당 속도). cliffStyle: 절벽 결(bands, diagonal, panels, ice, columns)
+//   spire: 풍경 첨탑 모양(ring, crystal, lean, mast, vane, chimney). enemyTint: 적 색조 { color, amount }(없으면 기준 색)
+//   palette: 구조물 부품 색(a, b, accent, glow). door: 아치 대신 그리는 문, overlay: 탑 윗면 덧씌움(theme_parts.js)
 // structures는 충돌이 있고 시야를 막는 큰 물체(반경 2.5 m 이상), props는 작은 장식(충돌이 없거나 반경 1.5 m 이하)이다.
 // 구조물이 소품보다 먼저 놓인다. clear는 자리를 잡을 때 쓰는 발자국 반경(기본은 radius)이다.
 // props의 개수와 크기는 기획에 없어 임시로 정했다.
@@ -271,7 +273,8 @@ export const STAGES = deepFreeze([
       scatter: ['#84684E', '#B39263'], scatterShape: 'ash', seam: 0,
       hemi: { sky: '#CCDDFF', ground: '#635869', intensity: 0.92 },
       sun: { color: '#FFD3A6', intensity: 1.1, dir: [-0.7, 0.3, -0.55] },
-      body: 'sun', stars: 0, wall: { top: 17 }, mote: '#E9B68C',
+      body: 'sun', stars: 0, wall: { top: 17, ridge: 1, steps: 0 }, cliffStyle: 'bands', spire: 'ring',
+      weather: { kind: 'ash', count: 60, color: '#E9B68C', size: [0.7, 0.03, 0.03], vel: [3.0, -0.2, 0.9] },
       palette: { a: '#5A4E48', b: '#7A7482', accent: '#E3AE78', glow: '#FFD9A0' },
       door: 'ribDoor', overlay: { rim: 'ringRubble' },
     },
@@ -308,7 +311,8 @@ export const STAGES = deepFreeze([
       scatter: ['#527C80', '#77A6A1'], scatterShape: 'shard', seam: 0,
       hemi: { sky: '#D2CFEF', ground: '#383653', intensity: 1.02 },
       sun: { color: '#B0EBFF', intensity: 1.05, dir: [0.55, 0.45, -0.5] },
-      body: 'moon', stars: 120, wall: { top: 24 }, mote: '#82E0D0',
+      body: 'moon', stars: 120, wall: { top: 24, ridge: 1.6, steps: 0 }, cliffStyle: 'diagonal', spire: 'crystal',
+      weather: { kind: 'glow', count: 60, color: '#82E0D0', size: [0.06, 0.06, 0.06], vel: [0.15, 0.4, 0.05] },
       palette: { a: '#3A5560', b: '#7DE2D1', accent: '#C08CFF', glow: '#B8FFF0' },
       door: 'crystalDoor', overlay: { rim: 'crystalRim' },
     },
@@ -339,7 +343,8 @@ export const STAGES = deepFreeze([
       scatter: ['#586B78', '#8D8B7A'], scatterShape: 'plate', seam: 8,
       hemi: { sky: '#B4CFF4', ground: '#454361', intensity: 1.06 },
       sun: { color: '#ACDEFF', intensity: 0.95, dir: [-0.4, 0.45, -0.55] },
-      body: 'planet', stars: 180, wall: { top: 20 }, mote: '#9DD1EF',
+      body: 'planet', stars: 180, wall: { top: 20, ridge: 0.4, steps: 5 }, cliffStyle: 'panels', spire: 'lean',
+      weather: { kind: 'dust', count: 50, color: '#9DD1EF', size: [0.04, 0.04, 0.04], vel: [0, 0.12, 0] },
       palette: { a: '#3A4A60', b: '#6B7C8C', accent: '#D08A4A', glow: '#4DF0D8' },
       door: null, overlay: { rim: 'controlRim', antenna: 'controlAntenna' },
     },

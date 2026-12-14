@@ -301,7 +301,8 @@ function buildWallGeo(look) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const level = pos.getY(i) + 0.5;
-    const ridge = 0.71 + Math.sin(x * 22 + 0.4) * 0.11 + Math.cos(x * 53) * 0.07;
+    let ridge = 0.71 + (Math.sin(x * 22 + 0.4) * 0.11 + Math.cos(x * 53) * 0.07) * look.wall.ridge;
+    if (look.wall.steps > 0) ridge = Math.round(ridge * look.wall.steps) / look.wall.steps; // 계단 꼴 윤곽
     pos.setY(i, level * ridge - 0.5);
     tmpCol.copy(low).lerp(high, level).multiplyScalar(0.89 + 0.11 * Math.cos(x * 45));
     col[i * 3] = tmpCol.r;
@@ -417,12 +418,28 @@ function addPads(scene, tk, layout) {
 // 첨탑(수직 설계 5장): InstancedMesh 1개, 안개 없는 재질. 밑동은 안개색, 꼭대기는 밝게 해 멀리서 하늘에 녹는다.
 // 높이 1, 밑면 반지름 1인 뿔대를 인스턴스마다 늘린다.
 const SPIRE_SINK = 6;
+const CLIFF_STYLE = { bands: 0, diagonal: 1, panels: 2, ice: 3, columns: 4 }; // 절벽 결 셰이더 양식 번호
 function addSpires(scene, tk, layout, look) {
   const spires = layout.spires;
   if (spires === undefined || spires.length === 0) return;
-  const g = new THREE.CylinderGeometry(0.42, 1, 1, 7, 6, true);
+  // 첨탑 양식(look.spire): 높이 1, 밑면 반지름 1인 단위 도형이다. 인스턴스마다 (r, 높이, r)로 늘리므로 모양은 높이 비율로 정한다.
+  const style = look.spire;
+  const g = style === 'crystal' ? new THREE.CylinderGeometry(0.05, 1, 1, 5, 2, true)
+    : style === 'ring' ? new THREE.CylinderGeometry(0.5, 1, 1, 6, 12, true)
+      : new THREE.CylinderGeometry(0.42, 1, 1, 7, 6, true);
   g.translate(0, 0.5, 0);
   const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    if (style === 'ring') { // 높이를 따라 고리 모양으로 부푼 마디 3개
+      const bulge = 1 + 0.9 * Math.pow(Math.max(0, Math.sin(y * Math.PI * 3 + 0.4)), 6);
+      pos.setX(i, pos.getX(i) * bulge); pos.setZ(i, pos.getZ(i) * bulge);
+    } else if (style === 'crystal' && y > 0.4 && y < 0.6) { // 가운데가 넓은 큰 수정
+      pos.setX(i, pos.getX(i) * 1.25); pos.setZ(i, pos.getZ(i) * 1.25);
+    } else if (style === 'lean') { // 위로 갈수록 한쪽으로 기운 승강축
+      pos.setX(i, pos.getX(i) + y * 1.6);
+    }
+  }
   const base = new THREE.Color(look.horizon);
   const peak = new THREE.Color(look.horizon).lerp(new THREE.Color(look.ground[0]), 0.35).multiplyScalar(1.35);
   const col = new Float32Array(pos.count * 3);
@@ -596,9 +613,9 @@ function addSky(scene, tk, look, seed) {
     scene.userData.tintDeepSky = () => {
       sky.uniforms.deep.value = 1;
       sky.uniforms.zenith.value.setHex(0x221438);
-      sky.uniforms.horizon.value.set(look.horizon).lerp(colDeep, 0.78);
+      sky.uniforms.horizon.value.set(look.horizon).lerp(colDeep, DEEP_SKY_MIX);
       sky.uniforms.skyline.value.setHex(0x47305e);
-      scene.fog.color.set(look.horizon).lerp(colDeep, 0.49);
+      scene.fog.color.set(look.horizon).lerp(colDeep, DEEP_FOG_MIX);
     };
   }
   const bodyGeo = tk.geo(skyBodyGeo(look.body));
@@ -620,6 +637,8 @@ function addSky(scene, tk, look, seed) {
 }
 
 const colDeep = new THREE.Color(0xab70bd);
+const DEEP_SKY_MIX = 0.3;   // 심층 낙하의 보라색 물들임(하늘 78%에서 30%로, 안개 49%에서 20%로 줄여 테마 색이 남게 한다)
+const DEEP_FOG_MIX = 0.2;
 
 // ---------- 문과 탑 덧씌움 ----------
 
@@ -660,6 +679,7 @@ export function createStageScene(stageDef, layout) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(look.horizon);
   scene.fog = new THREE.Fog(look.fog.color, look.fog.near, look.fog.far);
+  scene.userData.fogBase = [look.fog.near, look.fog.far]; // 시작 때 안개를 펴는 목표(view.js)
 
   scene.add(new THREE.HemisphereLight(look.hemi.sky, look.hemi.ground, look.hemi.intensity));
   const sun = new THREE.DirectionalLight(look.sun.color, look.sun.intensity);
@@ -673,17 +693,20 @@ export function createStageScene(stageDef, layout) {
   // 낮은 지면은 안개를 조금 먼저 받고, 14~35 m 높이는 안개를 덜 받아(최대 0.55배) 높은 층이 멀리서도 읽힌다.
   // 절벽 면에는 세계 높이 3.5 m마다 가는 어두운 선과 층마다 번갈아 밝기가 다른 띠를 넣는다.
   terrainMat.onBeforeCompile = (shader) => {
+    shader.uniforms.cliffStyle = { value: CLIFF_STYLE[look.cliffStyle] ?? 0 };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `
         #include <common>
         attribute float strata;
         varying float vStrata;
         varying float vWorldY;
+        varying vec2 vWorldXZ;
       `)
       .replace('#include <fog_vertex>', `
         #include <fog_vertex>
         vStrata = strata;
         vWorldY = transformed.y;
+        vWorldXZ = transformed.xz;
         #ifdef USE_FOG
           fogDepth *= (1.0 + 0.25 * (1.0 - smoothstep(0.0, 12.0, transformed.y)))
             * (1.0 - 0.45 * smoothstep(14.0, 35.0, transformed.y));
@@ -692,17 +715,32 @@ export function createStageScene(stageDef, layout) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `
         #include <common>
+        uniform float cliffStyle;
         varying float vStrata;
         varying float vWorldY;
+        varying vec2 vWorldXZ;
       `)
       .replace('#include <color_fragment>', `
         #include <color_fragment>
         if (vStrata > 0.5) {
           float layer = vWorldY / 3.5;
+          float lw = 0.07;
+          float depth = 0.38;
+          if (cliffStyle == 1.0) layer = (vWorldY + (vWorldXZ.x + vWorldXZ.y) * 0.45) / 3.5;
+          if (cliffStyle == 3.0) { layer = vWorldY / 2.4; lw = 0.16; depth = 0.5; }
           float fl = floor(layer + 0.5);
-          float line = 1.0 - smoothstep(0.0, 0.07, abs(layer - fl));
+          float line = 1.0 - smoothstep(0.0, lw, abs(layer - fl));
           float tint = mod(floor(layer), 2.0) * 0.12;
-          diffuseColor.rgb *= (0.9 + tint) * (1.0 - 0.38 * line);
+          if (cliffStyle == 2.0) {
+            float gx = (vWorldXZ.x + vWorldXZ.y) / 5.0;
+            line = max(line, 1.0 - smoothstep(0.0, 0.05, abs(gx - floor(gx + 0.5))));
+          }
+          if (cliffStyle == 4.0) {
+            float gx = (vWorldXZ.x + vWorldXZ.y) / 1.8;
+            line = 1.0 - smoothstep(0.0, 0.18, abs(gx - floor(gx + 0.5)));
+            tint = mod(floor(gx), 2.0) * 0.16;
+          }
+          diffuseColor.rgb *= (0.9 + tint) * (1.0 - depth * line);
         }
       `);
   };

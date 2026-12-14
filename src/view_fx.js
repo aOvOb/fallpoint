@@ -20,7 +20,9 @@ const LIGHTNING_TIME = 0.18;
 const PILLAR_H = 14;
 const BOOST_PILLAR_H = 2;    // 드묾, 전설, 특수 강화 아이템의 짧은 기둥(흔함은 기둥 없음). 장비의 14 m 기둥과 구분된다
 const BEACON_H = 60;
-const MOTE_COUNT = 22;
+const WEATHER_MAX = 96;           // 날씨 입자 칸 수(look.weather.count의 상한). 입자 메시를 그대로 쓰므로 그리기 호출이 늘지 않는다
+const WEATHER_BOX = 56;           // 입자는 플레이어 둘레 이 한 변의 상자 안에서 되감긴다
+const WEATHER_H = 14;
 
 const CYAN = 0x7DF9FF;
 const RED = 0xFF4D5E;
@@ -142,6 +144,18 @@ function hexOfCss(css) { // '#RRGGBB' 문자열을 숫자로
   return parseInt(css.slice(1), 16);
 }
 
+// 스테이지가 바뀔 때 look.weather를 숫자로 풀어 둔다(매 프레임 읽지 않으려고)
+const W = { n: 0, hex: 0xffffff, sx: 0.05, sy: 0.05, sz: 0.05, vx: 0, vy: 0, vz: 0, rot: 0 };
+function readWeather(def) {
+  const w = def?.look?.weather;
+  if (w === undefined) { W.n = 0; return; }
+  W.n = Math.min(w.count, WEATHER_MAX);
+  W.hex = hexOfCss(w.color);
+  W.sx = w.size[0]; W.sy = w.size[1]; W.sz = w.size[2];
+  W.vx = w.vel[0]; W.vy = w.vel[1]; W.vz = w.vel[2];
+  W.rot = Math.atan2(-w.vel[2], w.vel[0]);
+}
+
 // @hot
 // i번째 인스턴스를 위치, 축별 크기, y축 회전으로 쓴다.
 function setM(m, i, x, y, z, sx, sy, sz, ry) {
@@ -218,7 +232,7 @@ export function createFxView(scene) {
   const mBeaconRing = makeInst(R.beaconRing, R.beaconGround, 1, root);
   const mShock = makeInst(R.ring, R.ground, RING_CAP, root);
   const mFlash = makeInst(R.sphere, R.glow, FLASH_CAP + CHEST_CAP, root);   // 뒤쪽 칸은 닫힌 상자 깜빡임(상자당 1개)
-  const mPart = makeInst(R.box, R.glow, PARTICLE_CAP + MOTE_COUNT, root);
+  const mPart = makeInst(R.box, R.glow, PARTICLE_CAP + WEATHER_MAX, root);
   const mAim = makeInst(R.aim, R.ground, 3, root);   // 끌어서 시전 조준 표시: 목표 원판과 고리, 발밑에서 이어지는 띠, 내리꽂기의 끈 곳 표시
 
   // 입체 탄도를 한 번에 그리고 조각의 방향 계산용 객체를 공유한다.
@@ -239,8 +253,7 @@ export function createFxView(scene) {
   const pGrav = new Float32Array(PARTICLE_CAP);
   const pHex = new Int32Array(PARTICLE_CAP);
   let pN = 0;
-  let moteDef = null;
-  let moteHex = 0xe9b68c;
+  let weatherDef = null;
 
   // 충격 고리 상태
   const rX = new Float32Array(RING_CAP);
@@ -411,21 +424,23 @@ export function createFxView(scene) {
       i++;
     }
     const player = run.player;
-    if (moteDef !== run.stageDef) { // 스테이지가 바뀔 때만 색을 읽는다
-      moteDef = run.stageDef;
-      moteHex = hexOfCss(moteDef?.look?.mote ?? '#E9B68C');
+    if (weatherDef !== run.stageDef) { // 스테이지가 바뀔 때만 읽는다
+      weatherDef = run.stageDef;
+      readWeather(weatherDef);
     }
-    const tint = moteHex;
-    for (let j = 0; j < MOTE_COUNT; j++) {
-      const a = j * 2.4 + t * 0.065;
-      const r = 4 + (j * 17 % 23);
-      const height = 0.8 + (j * 7 % 16) * 0.35 + Math.sin(t * 0.63 + j) * 0.65;
-      const s = 0.035 + (j % 3) * 0.013;
-      setM(mPart, pN + j, player.x + Math.cos(a) * r, player.y + height,
-        player.z + Math.sin(a) * r, s, s, s, a);
-      setC(mPart, pN + j, tint, 0.18 + 0.09 * Math.sin(t + j));
+    // 날씨: 위치는 시간과 번호의 식으로 구한다(할당 없음, 시뮬레이션과 무관). 플레이어 둘레 상자 안에서 되감긴다
+    for (let j = 0; j < W.n; j++) {
+      let fx = j * 0.7548776662; fx -= Math.floor(fx);
+      let fz = j * 0.5698402909; fz -= Math.floor(fz);
+      let fy = j * 0.6180339887 + 0.37; fy -= Math.floor(fy);
+      let dx = fx * WEATHER_BOX + W.vx * t; dx -= Math.floor(dx / WEATHER_BOX) * WEATHER_BOX;
+      let dz = fz * WEATHER_BOX + W.vz * t; dz -= Math.floor(dz / WEATHER_BOX) * WEATHER_BOX;
+      let dy = fy * WEATHER_H + W.vy * t; dy -= Math.floor(dy / WEATHER_H) * WEATHER_H;
+      setM(mPart, pN + j, player.x + dx - WEATHER_BOX / 2, player.y + dy - 1, player.z + dz - WEATHER_BOX / 2,
+        W.sx, W.sy, W.sz, W.rot);
+      setC(mPart, pN + j, W.hex, 0.2 + 0.1 * Math.sin(t + j));
     }
-    finish(mPart, pN + MOTE_COUNT);
+    finish(mPart, pN + W.n);
   }
 
   function stepRings(dt) {
