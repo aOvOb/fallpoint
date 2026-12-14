@@ -31,7 +31,7 @@ test('computeStats: 인양사 기본 능력치, 기본 공격 표, 이동 속도
   assert.equal(h.moveSpdPct, base.moveSpdPct);
   assert.equal(h.atkDef, WEAPONS.rifle);
   const n = computeStats(eq, 1, createEmptyStats(), null, null, CHARACTERS.noeul);
-  assert.equal(n.maxHp, 240);
+  assert.ok(Math.abs(n.maxHp - 240 * CHARACTERS.noeul.tune.hp) < 1e-9);   // 기본 체력 240에 밸런스 배수
   assert.equal(n.armor, 10);
   assert.ok(Math.abs(7 * (1 + n.moveSpdPct / 100) - 7.6) < 1e-9);
   assert.equal(n.atkDef.name, '빠른 베기');

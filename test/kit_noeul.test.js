@@ -93,7 +93,7 @@ test('스침: 6 m를 움직이고 지나친 적에게 표식을 붙이며 충전
   assert.equal(p.charges.flit, 1);
 });
 
-test('표식 터뜨리기: 표식 붙은 적에게만 520%, 한 마리당 2%(최대 10%) 회복, 표식이 사라진다', () => {
+test('표식 터뜨리기: 표식 붙은 적에게만 520%, 한 마리당 3%(최대 15%) 회복, 표식이 사라진다', () => {
   const run = newRun();
   const p = run.player;
   p.hp = 100;
@@ -108,17 +108,17 @@ test('표식 터뜨리기: 표식 붙은 적에게만 520%, 한 마리당 2%(최
   assert.equal(c.hp, 1000);
   assert.equal(far.hp, 1000);
   assert.equal(a.markT, 0);
-  assert.ok(Math.abs(p.hp - (100 + 240 * 0.04)) < 1e-6, `체력 ${p.hp}`);
+  assert.ok(Math.abs(p.hp - (100 + p.stats.maxHp * 0.06)) < 1e-6, `체력 ${p.hp}`);
 });
 
-test('표식 터뜨리기: 회복은 최대 체력의 10%에서 멈추고 표식이 없으면 둘레 4 m를 260%로 벤다', () => {
+test('표식 터뜨리기: 회복은 최대 체력의 15%에서 멈추고 표식이 없으면 둘레 4 m를 260%로 벤다', () => {
   const run = newRun();
   const p = run.player;
   p.hp = 10;
   for (let i = 0; i < 8; i++) { const e = put(run, i, { x: i * 2 - 7, z: 3 }); e.markT = 3; }
   run.input.skillB = true;
   frames(run, 1);
-  assert.ok(Math.abs(p.hp - (10 + 24)) < 1e-6, `체력 ${p.hp}`);
+  assert.ok(Math.abs(p.hp - (10 + p.stats.maxHp * 0.15)) < 1e-6, `체력 ${p.hp}`);
   const run2 = newRun();
   const near = put(run2, 0, { x: 3, z: 0 });
   const away = put(run2, 1, { x: 6, z: 0 });
@@ -163,13 +163,13 @@ test('칼춤 중에는 받는 피해가 맞붙기와 겹쳐 줄어든다', () =>
   assert.ok(Math.abs(p.kitDmgTaken - 0.8 * 0.6) < 1e-9, `${p.kitDmgTaken}`);
 });
 
-test('대기시간: 가르기는 충전 1이고 6초, 표식 터뜨리기는 10초, 칼춤은 12초다', () => {
+test('대기시간: 가르기는 충전 1이고 5초, 표식 터뜨리기는 10초, 칼춤은 12초다', () => {
   const run = newRun();
   const p = run.player;
   assert.equal(p.chargeMax.cleave, 1);
   run.input.skillA = true; run.input.skillB = true; run.input.skillC = true;
   frames(run, 1);
-  assert.ok(Math.abs(p.cd.cleave - 6) < 0.05);
+  assert.ok(Math.abs(p.cd.cleave - 5) < 0.05);
   assert.ok(Math.abs(p.cd.burst - 10) < 0.05);
   assert.ok(Math.abs(p.cd.whirl - 12) < 0.05);
 });

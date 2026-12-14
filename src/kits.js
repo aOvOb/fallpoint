@@ -15,16 +15,16 @@ function deepFreeze(o) {
 // bot.when 조건 이름: target, cluster, near, lowHp, still, air, marked(노을), trapped(여울), shots(다온). 설계 4.3.
 export const KIT_SKILLS = deepFreeze({
   // 노을
-  cleave: { name: '가르기', cd: 6, charges: 1, aim: 'dir', reach: 9, coef: 3.8, width: 2, time: 0.22, invuln: 0.25, mark: 5, procCoef: 1.0,
+  cleave: { name: '가르기', cd: 5, charges: 1, aim: 'dir', reach: 9, coef: 3.8, width: 2, time: 0.22, invuln: 0.25, mark: 5, procCoef: 1.0,
             desc: '끈 방향으로 9 m를 내달리며 길 위의 적을 베고 표식을 붙인다. 달리는 동안 잠깐 피해를 받지 않는다.',
-            bot: { when: 'target', min: 3, range: 9 } },
-  burst:  { name: '표식 터뜨리기', cd: 10, aim: 'none', range: 20, coef: 5.2, healPct: 2, healMaxPct: 10, fallbackRadius: 4, fallbackCoef: 2.6, procCoef: 1.0,
+            bot: { when: 'target', min: 3, range: 11 } },
+  burst:  { name: '표식 터뜨리기', cd: 10, aim: 'none', range: 20, coef: 5.2, healPct: 3, healMaxPct: 15, fallbackRadius: 4, fallbackCoef: 2.6, procCoef: 1.0,
             desc: '표식 붙은 적을 모두 터뜨린다. 한 마리당 체력을 조금 되찾는다. 표식이 없으면 둘레를 벤다.',
             bot: { when: 'marked', n: 3, lowHp: 0.5 } },
   whirl:  { name: '칼춤', cd: 12, aim: 'none', dur: 1.6, tick: 0.2, radius: 3.5, coef: 0.9, dmgTakenPct: 40, procCoef: 0.3,
             desc: '1.6초 동안 둘레를 계속 벤다. 움직일 수 있고 받는 피해가 줄어든다.',
             bot: { when: 'near', r: 3.5, n: 3 } },
-  flit:   { name: '스침', cd: 5, move: true, charges: 2, aim: 'none', dist: 6, time: 0.15, invuln: 0.25, width: 1.5, mark: 5,
+  flit:   { name: '스침', cd: 4, move: true, charges: 2, aim: 'none', dist: 6, time: 0.15, invuln: 0.25, width: 1.5, mark: 5,
             desc: '조이스틱 방향으로 짧게 스친다. 지나친 적에게 표식을 붙인다.',
             bot: { when: 'flit', min: 6, range: 12, lowHp: 0.35 } },
   // 가람
@@ -111,7 +111,7 @@ export const CHARACTERS = deepFreeze({
     skills: ['cleave', 'burst', 'whirl'], dash: 'flit', air: 'glide',
     passive: { id: 'closeFight', p: { radius: 5, dmgTakenPct: 20, healPct: 1.5, markCrit: 0.15 } },
     cards: ['edge', 'overload', 'keen', 'plating', 'buffer', 'drain', 'stride', 'thruster', 'afterimage'],
-    look: 'noeul', fx: '#FF6AD5', bars: [4, 3, 4], tune: { dmg: 1, hp: 1 }, bot: { style: 'brawl', keep: 2.5 }, ready: false,
+    look: 'noeul', fx: '#FF6AD5', bars: [4, 3, 4], tune: { dmg: 1, hp: 1.4 }, bot: { style: 'brawl', keep: 2.5 }, ready: false,
   },
   garam: {
     name: '가람', title: '포수', concept: '인양포와 포대로 한 자리를 지킨다.',

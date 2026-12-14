@@ -16,7 +16,13 @@ const SLOT_KEY = ['skillA', 'skillB', 'skillC'];   // 스킬 칸 번호 -> 입�
 // 근접형(brawl) 움직임(설계 4.3): 대상에게 keep까지 다가가 싸운다. 체력이 KITE_IN 아래면 거리 두기로 바꾸고 KITE_OUT을 넘으면 돌아온다.
 const BRAWL_KITE_IN = 0.35;
 const BRAWL_KITE_OUT = 0.6;
-const BRAWL_RANGED_MAX = 26;      // 이 안의 침꾼은 가까운 졸개보다 먼저 쫓는다
+const BRAWL_RANGED_MAX = 26;      // 이 안의 침꾼과 뜬눈은 가까운 졸개보다 먼저 쫓는다
+const BRAWL_HUNT = 20;            // 이 안에 침꾼이나 뜬눈이 있으면 상자와 드롭보다 먼저 쫓아 벤다
+const BRAWL_BOSS_RANGED = 9;      // 보스전에서 이 안의 침꾼은 보스보다 먼저 벤다(체력이 BRAWL_KITE_OUT 아래면 BRAWL_BOSS_RANGED_LOW까지)
+const BRAWL_BOSS_RANGED_LOW = 16;
+const BRAWL_SHOT_LOOK = 0.7;      // 탄 피하기: 이 시간 안에 닿는 탄만 본다(초)
+const BRAWL_SHOT_MARGIN = 0.9;    // 탄 피하기: 탄 길에서 이만큼 더 벗어난다(m)
+const BRAWL_EYE_MARGIN = 1.6;     // 탄 피하기: 뜬눈 조준선에서 이만큼 벗어난다(m)
 const BRAWL_SLACK = 0.6;          // keep보다 이만큼 멀어지면 다시 다가간다
 const KITE_NEAR = 8;              // 이보다 가까우면 물러난다
 const KITE_FAR = 12;              // 이보다 멀면 다가간다
@@ -100,6 +106,7 @@ const V = { x: 0, z: 0 };         // 이동 방향 결과(세계 좌표)
 const K = { ax: 0, az: 0, w: 0, close: 0, look: null };  // scanThreats 결과
 const CNT = { n: 0, big: false };   // countAround 결과
 const H = { move: false, x: 0, z: 0, jump: false };      // scanHazards 결과
+const SH = { x: 0, z: 0, n: 0 };  // scanShots 결과(탄 길에서 비키는 방향의 합)
 const GF = createFlow();          // 목표 지점까지 걷는 거리 지도(봇 전용, 지형 설계 6.5)
 const FD = { x: 0, z: 0, link: -1 }; // flowDir 결과(link는 부양구 연결 번호, 없으면 -1)
 const GRAD = { gx: 0, gz: 0 };    // slopeAt 결과
@@ -132,7 +139,7 @@ function nearestRanged(run, p) {
   let bestD = BRAWL_RANGED_MAX * BRAWL_RANGED_MAX;
   for (let i = 0; i < ENEMY_CAP; i++) {
     const e = run.enemies[i];
-    if (!e.alive || e.despawnT > 0 || e.type !== 'spitter') continue;
+    if (!e.alive || e.despawnT > 0 || (e.type !== 'spitter' && e.type !== 'eye')) continue;
     const dx = e.x - p.x;
     const dz = e.z - p.z;
     const d = dx * dx + dz * dz;
@@ -529,6 +536,52 @@ function scanHazards(run, p) {
   }
 }
 
+// 붙어서 싸우는 인양사의 탄 피하기. 곧 닿을 침꾼 탄과 보스 탄의 길 옆으로 비키는 방향을 SH에 더한다. 탄 수는 SH.n.
+// 탄은 직선으로 날아가므로 가장 가까워지는 때(t)와 그때의 거리(m)를 풀어 닿을 것 같으면 길에 수직인 쪽으로 비킨다.
+function scanShots(run, p) {
+  SH.x = 0; SH.z = 0; SH.n = 0;
+  const shots = run.enemyShots;
+  for (let i = 0; i < shots.length; i++) {
+    const s = shots[i];
+    if (!s.active) continue;
+    const vv = s.vx * s.vx + s.vz * s.vz;
+    if (vv < 1e-4) continue;
+    const rx = p.x - s.x;
+    const rz = p.z - s.z;
+    const t = (rx * s.vx + rz * s.vz) / vv;
+    if (t < 0 || t > BRAWL_SHOT_LOOK) continue;
+    const cx = rx - s.vx * t;
+    const cz = rz - s.vz * t;
+    const m2 = cx * cx + cz * cz;
+    const reach = s.radius + PLAYER_RADIUS + BRAWL_SHOT_MARGIN;
+    if (m2 >= reach * reach) continue;
+    const m = Math.sqrt(m2);
+    if (m > 1e-3) { SH.x += cx / m; SH.z += cz / m; }
+    else { const l = Math.sqrt(vv); SH.x += -s.vz / l; SH.z += s.vx / l; }
+    SH.n++;
+  }
+  // 뜬눈 연발: 쏘기 시작하면 조준선이 고정되므로(첫 발은 못 피한다) 남은 발이 닿기 전에 선 밖으로 나간다.
+  for (let i = 0; i < ENEMY_CAP; i++) {
+    const e = run.enemies[i];
+    if (!e.alive || e.despawnT > 0 || e.type !== 'eye' || e.teleKind !== 2 || e.tele < 1) continue;
+    const dx = e.aimX - e.x;
+    const dz = e.aimZ - e.z;
+    const l = Math.sqrt(dx * dx + dz * dz);
+    if (l < 1e-3) continue;
+    const ux = dx / l;
+    const uz = dz / l;
+    const rx = p.x - e.x;
+    const rz = p.z - e.z;
+    const side = rx * -uz + rz * ux;   // 선에서 옆으로 떨어진 거리(부호 있음)
+    const reach = PLAYER_RADIUS + BRAWL_EYE_MARGIN;
+    if (side > reach || side < -reach) continue;
+    const sg = side >= 0 ? 1 : -1;
+    SH.x += -uz * sg;
+    SH.z += ux * sg;
+    SH.n++;
+  }
+}
+
 // GF를 (gx, gz) 목표로 갱신한다. 목표 위치가 지난번과 다르면 먼저 초기화한다.
 function flowFor(run, gx, gz, dt) {
   if (gx !== S.flowX || gz !== S.flowZ) {
@@ -697,7 +750,7 @@ export function autopilotStep(run, input, dt) {
   let enemy = nearestEnemy(run, p);
   if (close) {
     const far = nearestRanged(run, p);
-    if (far !== null && (enemy === null || enemy.type !== 'spitter')) enemy = far;
+    if (far !== null && (enemy === null || (enemy.type !== 'spitter' && enemy.type !== 'eye'))) enemy = far;
   }
   let ed = Infinity;
   if (enemy !== null) {
@@ -750,6 +803,13 @@ export function autopilotStep(run, input, dt) {
     }
   }
 
+  // 붙어 싸우는 인양사는 먼 거리 적(침꾼, 뜬눈)이 가까이 있으면 상자와 드롭보다 먼저 쫓아 벤다. 완료 뒤 비컨으로 돌아갈 때는 제외.
+  if (close && hasGoal && phase !== PHASE.COMPLETE && enemy !== null && ed < BRAWL_HUNT && (enemy.type === 'spitter' || enemy.type === 'eye')) {
+    hasGoal = false;
+    interactable = false;
+    goalDrop = null;
+  }
+
   // 목표 지점(상자, 드롭, 비컨)까지 걷는 거리 지도. 목표가 같은 칸에 있으면 다시 계산하지 않는다.
   usedFlow = false;
   let flowGoal = false;
@@ -774,8 +834,11 @@ export function autopilotStep(run, input, dt) {
   }
 
   // 충전 중에는 보스가 살아 있으면 보스를 상대한다
+  const free = close && run.boss.alive;   // 붙어서 보스를 잡는 중: 비컨 반경에 매이지 않는다
   if (stay && run.boss.alive) {
-    enemy = run.boss;
+    // 붙어 싸우는 쪽은 가까운 침꾼(탄을 쏘는 쪽)을 먼저 벤다. 없으면 보스
+    const rr = p.hp < st.maxHp * BRAWL_KITE_OUT ? BRAWL_BOSS_RANGED_LOW : BRAWL_BOSS_RANGED;
+    if (!(close && enemy !== null && enemy.type === 'spitter' && ed < rr)) enemy = run.boss;
     const bx = enemy.x - p.x;
     const bz = enemy.z - p.z;
     ed = Math.sqrt(bx * bx + bz * bz);
@@ -817,7 +880,7 @@ export function autopilotStep(run, input, dt) {
   }
 
   // 충전 중에는 비컨 반경 안쪽에 머문다(보스를 쫓는 경우 제외)
-  if (stay && !chase) {
+  if (stay && !chase && !free) {
     const lim = (bc.radius > 0 ? bc.radius : BEACON_RADIUS) * STAY_FRAC;
     if (dBeacon > lim) {
       towardGoal(run, p, bc.x, bc.z);
@@ -900,6 +963,16 @@ export function autopilotStep(run, input, dt) {
       const tl = Math.sqrt(wx * wx + wz * wz);
       wx /= tl;
       wz /= tl;
+    }
+  }
+  // 붙어 싸우는 인양사는 날아오는 탄 길에서 옆으로 비킨다(가던 방향을 조금 남긴다)
+  if (close && !H.move) {
+    scanShots(run, p);
+    if (SH.n > 0) {
+      const l0 = Math.sqrt(wx * wx + wz * wz);
+      if (l0 > 1e-4) { wx /= l0; wz /= l0; }
+      wx = wx * 0.4 + SH.x;
+      wz = wz * 0.4 + SH.z;
     }
   }
   if (H.jump) input.jump = true;
