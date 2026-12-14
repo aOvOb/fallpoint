@@ -18,6 +18,7 @@ const LAYERS = [
   ['main'],
   ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'world', 'audio', 'input', 'engine', 'choice_ui'],
   ['ui_item'],
+  ['account'],
   ['dom', 'icons', 'install'],
   ['sim', 'autopilot'],
   ['stage'],
