@@ -28,6 +28,7 @@ const CSS = `
 .fp-card-stack{font-size:12px;text-align:right;color:#aab0bc}
 .fp-card-key{position:absolute;right:6px;top:9px;font-size:11px;color:#aab0bc}
 @media (pointer:coarse){.fp-card-key{display:none}}
+@media (max-height:360px){.fp-choice-box{top:9%;gap:4px}.fp-choice-title{font-size:16px}.fp-card{height:96px;padding:9px 8px 4px;gap:2px}.fp-card-name{font-size:14px}}
 `;
 
 export function createChoiceUI(root) {
