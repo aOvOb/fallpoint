@@ -78,6 +78,9 @@ export const ELITE_XP_MULT = 4;
 export const ELITE_FLUX_MULT = 4;
 export const ELITE_SCALE = 1.3;
 export const BEACON_CHARGE_TIME = 60;
+export const BEACON_HINT_TIME = 150; // 스테이지 시간이 이만큼 지나면 비컨 표식이 늘 보인다(초)
+export const BEACON_MARK_NEAR = 30;  // 이 안이면 비컨 표식이 보인다(m)
+export const CHEST_MARK_NEAR = 15;   // 이 안의 상자 위에 가격표가 뜬다(m)
 export const BEACON_RADIUS = 30;
 export const BEACON_RADIUS_FINAL = 40;
 export const BOSS_SPAWN_DELAY = 2;
@@ -152,7 +155,7 @@ export const DROP_CAP = 32;
 export const FX_CAP = 256;
 export const DMG_NUMBER_CAP = 20;
 export const PARTICLE_CAP = 200;
-export const BEAM_CAP = 24;
+export const BEAM_CAP = 32;
 export const BEAM_VIS_TIME = 0.08;
 export const ZONE_TICK = 0.5;
 export const BURN_TICK = 0.5;
@@ -168,7 +171,8 @@ export const FX = Object.freeze({
   BEAM: 1, HIT: 2, CRIT: 3, EXPLODE: 4, DMG_NUM: 5, ENEMY_DIE: 6, PLAYER_HURT: 7,
   ITEM_DROP: 8, ITEM_PICKUP: 9, FLUX: 10, LEVEL_UP: 11, CHEST_OPEN: 12,
   BEACON_ON: 13, BEACON_DONE: 14, BOSS_SPAWN: 15, DASH: 16, SHATTER: 17,
-  ORBITAL: 18, FIRE: 19, LIGHTNING: 20, ENEMY_SHOT: 21, SPAWN: 22, HEAL: 23, TOAST: 24, LAND: 25, PAD_LAUNCH: 26, DIVE: 27
+  ORBITAL: 18, FIRE: 19, LIGHTNING: 20, ENEMY_SHOT: 21, SPAWN: 22, HEAL: 23, TOAST: 24, LAND: 25, PAD_LAUNCH: 26, DIVE: 27,
+  SIDE_BEAM: 28, SIDE_BURST: 29, SIDE_HIT: 30, STACK_GAIN: 31, GLIDE: 32
 });
 export const DMG_STYLE = Object.freeze({ NORMAL: 0, CRIT: 1, PROC: 2, PLAYER: 3 });
 export const MODE_IDS = Object.freeze(['normal', 'infinite']);

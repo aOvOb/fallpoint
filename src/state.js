@@ -6,6 +6,7 @@ import {
 import { createRng } from './rng.js';
 import { createPool, releaseAll } from './pool.js';
 import { DEFAULT_CHARACTER, LEVEL_CARDS } from './kits.js';
+import { STACK_IDS, SKILLS } from './data.js';
 
 const INTERACTABLE_COUNT = 19;
 const NAV_CELLS = 64 * 64;
@@ -20,6 +21,10 @@ export function createInputState() {
     pause: false, bag: false,
     touch: false,
     enabled: true,
+    // 끌어서 시전(무기 스킬 설계 5, 6장). castMode 0 자동 조준, 1 끌기(castU, castV), 2 화면 중심. 스킬 입력이 켜질 때 input.js가 채운다.
+    castMode: 0, castSlot: 0, castU: 0, castV: 0,
+    // 조준 표시용. aimSlot이 -1이면 조준 중이 아니다.
+    aimSlot: -1, aimU: 0, aimV: 0, aimMode: 0,
   };
 }
 
@@ -38,6 +43,13 @@ export function createEmptyStats() {
   };
 }
 
+// 쌓임 id별 정수 표(전부 0). 키는 STACK_IDS에서 만든다(무기 스킬 설계 1장).
+function createStackCounts() {
+  const o = {};
+  for (let i = 0; i < STACK_IDS.length; i++) o[STACK_IDS[i]] = 0;
+  return o;
+}
+
 // 카드 id별 장수 표(전부 0). 키는 LEVEL_CARDS에서 만든다.
 function createCardCounts() {
   const o = {};
@@ -53,8 +65,14 @@ export function createPlayer() {
     level: 1, xp: 0, xpNext: XP_BASE,
     cards: createCardCounts(), pendingPicks: 0, pickCount: 0,   // 레벨 업 카드: 고른 장수, 남은 선택, 지금까지 고른 횟수
     target: null, retargetT: 0, fireT: 0,
-    cd: { shatter: 0, orbital: 0, dash: 0, dive: 0 },
-    cdMax: { shatter: 5, orbital: 14, dash: 4, dive: 9 },
+    cd: { shatter: 0, orbital: 0, dash: 0, dive: 0, glide: 0 },
+    cdMax: { shatter: 5, orbital: 14, dash: 4, dive: 9, glide: SKILLS.glide.cd },
+    // 원정 중 쌓임(무기 스킬 설계 1, 6장). stackN은 쌓임 id별 정수, uniqOn은 주운 전설 L1~L10, setMask는 주운 세트 부위 비트(SET_SLOTS 순서).
+    // sideT는 보조 무장 4종 타이머(SIDEARMS 칸 순서, 0이면 발사 가능), sideDmg는 보조 무장 누적 피해(측정용), glideT는 활공 남은 시간.
+    stackN: createStackCounts(),
+    uniqOn: { L1: false, L2: false, L3: false, L4: false, L5: false, L6: false, L7: false, L8: false, L9: false, L10: false },
+    setMask: { storm: 0, ash: 0 },
+    sideT: new Float32Array(4), sideDmg: 0, glideT: 0,
     shatterCharges: 1, shatterMax: 1,
     dashT: 0, dashDirX: 0, dashDirZ: 0, dashFromX: 0, dashFromZ: 0, invulnT: 0,
     slowT: 0, slowPct: 0, burnT: 0, burnDps: 0, burnTickT: 0, regenAcc: 0,
@@ -115,7 +133,7 @@ function createDrop() {
 }
 
 function createInteractable() {
-  return { active: false, kind: '', x: 0, y: 0, z: 0, cost: 0, category: null, used: false, claimed: false, sealAlive: 0, label: '' };
+  return { active: false, kind: '', x: 0, y: 0, z: 0, cost: 0, category: null, used: false, claimed: false, sealAlive: 0, label: '', known: false };
 }
 
 function createFxRecord() {
@@ -196,6 +214,8 @@ export function createRunState({ tier, seed, input, mode }) {
     prompt: { active: false, label: '', cost: 0, affordable: true, target: null },
     spawn: { timer: 0 },
     shieldElites: fillNull(ENEMY_CAP), shieldEliteCount: 0,
+    relicRng: createRng((seed ^ 0x2c1b3c6d) | 0),   // 탐사 신호기 굴림 전용 난수(전투 난수 순서를 바꾸지 않는다)
+    effectsDirty: false,                            // 주운 전설 등으로 효과 처리기를 다시 만들어야 하면 켠다(sim이 처리)
     effects: { onFire: [], onHit: [], onCrit: [], onKill: [], onSkillUse: [], onDamaged: [], onDash: [] },
     ev: {
       target: null, x: 0, y: 0, z: 0, kind: 0, procCoef: 0, isCrit: false, damage: 0,
