@@ -91,7 +91,7 @@ function useNest(run, mode, u, v) {
   const d = placeDeploy(run, DEPLOY.NEST, D.max, false);
   d.x = tx; d.z = tz; d.y = groundAt(run, tx, tz);
   d.t = D.life; d.period = D.period; d.tickT = D.period;
-  d.coef = D.coef; d.radius = S.radius; d.speed = S.speed; d.range = S.hoverH;
+  d.coef = D.coef * (p.stats.uniques.L4 ? 1.4 : 1); d.radius = S.radius; d.speed = S.speed; d.range = S.hoverH;
   pushFx(run, FX.KIT_RING, d.x, d.y + 0.2, d.z, 1.6, 0, 0, null);
   emitSkill(run, 'nest', null, S.procCoef, d.x, d.y, d.z);
 }

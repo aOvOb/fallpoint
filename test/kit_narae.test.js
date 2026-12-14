@@ -218,3 +218,17 @@ test('대기시간: 꿰는 깃 5초(충전 1), 회오리 13초, 깃 폭격 14초
   assert.ok(Math.abs(p.cd.strafe - 14) < 0.1);
   assert.ok(Math.abs(p.cd.gust - 5) < 0.1);
 });
+
+test('회오리: L4가 있으면 B칸 피해(놓을 때 계수)가 40% 오른다', () => {
+  const coefs = [];
+  for (const l4 of [false, true]) {
+    const run = newRun();
+    run.player.stats.uniques.L4 = l4;
+    put(run, 0, { x: 3, z: -10 });
+    run.input.skillB = true;
+    run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = 1;
+    frames(run, 1);
+    coefs.push(run.deploys.find((x) => x.active).coef);
+  }
+  assert.ok(Math.abs(coefs[1] / coefs[0] - 1.4) < 1e-9, `${coefs}`);
+});

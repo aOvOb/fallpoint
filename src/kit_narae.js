@@ -104,7 +104,7 @@ function useTwister(run, mode, u, v) {
   d.follow = false;
   d.x = tx; d.z = tz; d.y = groundAt(run, tx, tz);
   d.t = D.life; d.period = D.period; d.tickT = D.period;
-  d.coef = D.coef; d.radius = D.radius; d.procCoef = D.procCoef;
+  d.coef = D.coef * (p.stats.uniques.L4 ? 1.4 : 1); d.radius = D.radius; d.procCoef = D.procCoef;   // L4(별지기의 눈): B칸 스킬 피해 +40%
   d.slow = D.slow * (1 + 0.15 * p.cards.knot);
   pushFx(run, FX.KIT_RING, d.x, d.y + 0.2, d.z, D.radius * (1 + p.stats.aoePct / 100), 1, 0, null);
   emitSkill(run, 'twister', null, D.procCoef, d.x, d.y, d.z);

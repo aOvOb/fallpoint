@@ -193,3 +193,17 @@ test('대기시간: 물림 덫 6초(충전 3), 올무 줄 11초, 몰아 터뜨�
   assert.ok(Math.abs(p.cd.spring - 14) < 0.1);
   assert.ok(Math.abs(p.cd.roll - 5) < 0.1);
 });
+
+test('올무 줄: L4가 있으면 B칸 피해(놓을 때 계수)가 40% 오른다', () => {
+  const coefs = [];
+  for (const l4 of [false, true]) {
+    const run = newRun();
+    run.player.stats.uniques.L4 = l4;
+    put(run, 0, { x: 6, z: 0.8 });
+    run.input.skillB = true;
+    run.input.castModes[1] = 1; run.input.castUs[1] = 1; run.input.castVs[1] = 0;
+    frames(run, 1);
+    coefs.push(run.deploys.find((x) => x.active).coef);
+  }
+  assert.ok(Math.abs(coefs[1] / coefs[0] - 1.4) < 1e-9, `${coefs}`);
+});

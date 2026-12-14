@@ -104,7 +104,7 @@ function useWire(run, mode, u, v) {
   d.x = p.x; d.z = p.z; d.y = p.y;
   d.bx = SPOT.x; d.bz = SPOT.z;
   d.t = D.life; d.period = D.period; d.tickT = D.period;
-  d.radius = D.width; d.coef = D.coef; d.slow = D.slow * knotMult(p); d.procCoef = D.procCoef;
+  d.radius = D.width; d.coef = D.coef * (p.stats.uniques.L4 ? 1.4 : 1); d.slow = D.slow * knotMult(p); d.procCoef = D.procCoef;
   pushFx(run, FX.KIT_BEAM, d.x, p.y + 0.4, d.z, d.bx, groundAt(run, d.bx, d.bz) + 0.4, d.bz, null);
   emitSkill(run, 'wire', null, D.procCoef, d.bx, d.y, d.bz);
 }

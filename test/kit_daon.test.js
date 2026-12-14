@@ -164,3 +164,16 @@ test('대기시간: 달려드는 반디 7초(충전 1), 등지 18초, 지킴 고
   assert.ok(Math.abs(p.cd.lift - 6) < 0.1);
   assert.equal(CHARACTERS.daon.tune.dmg > 0, true);
 });
+
+test('등지: L4가 있으면 B칸 피해(놓을 때 계수)가 40% 오른다', () => {
+  const coefs = [];
+  for (const l4 of [false, true]) {
+    const run = newRun();
+    run.player.stats.uniques.L4 = l4;
+    put(run, 0, { x: 0, z: -9 });
+    run.input.skillB = true;
+    frames(run, 1);
+    coefs.push(run.deploys.find((x) => x.active && x.kind === DEPLOY.NEST).coef);
+  }
+  assert.ok(Math.abs(coefs[1] / coefs[0] - 1.4) < 1e-9, `${coefs}`);
+});
