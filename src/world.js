@@ -175,6 +175,8 @@ function buildTerrainGeo(stageDef, layout) {
   const strata = new Float32Array(baseV * 2);
   const look = stageDef.look;
   const sunDir = look.sun.dir;
+  const fields = layout.fields !== undefined && layout.fields.length > 0 ? layout.fields : undefined;
+  const fieldCol = new THREE.Color(fields === undefined ? '#ffffff' : look.palette[stageDef.gimmick.kind === 'tailwind' ? 'accent' : 'glow']);
   colA.set(look.ground[0]);
   colB.set(look.ground[1]);
   const dust = new THREE.Color(look.rim);
@@ -224,6 +226,15 @@ function buildTerrainGeo(stageDef, layout) {
         const d = Math.abs(Math.sqrt(x * x + z * z) - layout.craterRadius);
         const g = clamp(1 - d / 2.6, 0, 1);
         if (g > 0) tmpCol.lerp(ring, g * 0.85);
+      }
+      if (fields !== undefined && !edge) {
+        // 기믹 구역 바탕색과 테두리를 정점 색에 굽는다(별도 메시 없음)
+        for (let k = 0; k < fields.length; k += 4) {
+          const fd = Math.sqrt((x - fields[k]) * (x - fields[k]) + (z - fields[k + 1]) * (z - fields[k + 1]));
+          if (fd > fields[k + 2] + 0.5) continue;
+          const rimK = clamp(1 - Math.abs(fd - fields[k + 2]) / 0.7, 0, 1);
+          tmpCol.lerp(fieldCol, fd <= fields[k + 2] ? 0.38 + rimK * 0.4 : rimK * 0.5);
+        }
       }
       color[i * 3] = tmpCol.r;
       color[i * 3 + 1] = tmpCol.g;

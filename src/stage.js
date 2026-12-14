@@ -239,6 +239,7 @@ export function startStage(run, n) {
   run.stageIndex = stageIndex;
   run.stageDef = STAGES[stageIndex];
   run.arrange = arrangementOf(run.seed, n);
+  run.fieldSeen = false;
   run.layout = getLayout(stageIndex, mode.terrainVariantFor(n), run.arrange); // mode-ok
   run.qBonus = mode.depthQBonus(n); // mode-ok
   run.eliteCap = mode.eliteCap(n); // mode-ok

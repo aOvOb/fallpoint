@@ -186,6 +186,7 @@ export function createRunState({ tier, seed, input, mode }) {
     startSidearm: '',                   // 출격 때 장착 무기가 준 쌓임 id. 원정 끝 환산에서 뺀다
     runTime: 0, threatTime: 0, stageTime: 0, threat: 1, deadT: 0,
     flux: 0,
+    fieldSeen: false,                     // 이번 스테이지에서 기믹 구역 알림을 띄웠는가
     trapT: 0, trapX: 0, trapZ: 0,        // 가파른 면에 갇힌 시간과 그때 기준 위치(stage.stepTrap)
     lookoutOn: false,                   // 탑 꼭대기 전망대를 밟으면 이번 스테이지 동안 켜진다(상자가 멀리서도 표시된다)
     loot: { gold: 0, scrap: 0, dust: 0, shard: 0, glow: 0 },

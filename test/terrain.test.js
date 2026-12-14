@@ -315,3 +315,23 @@ test('소품은 아치 부품과 그 안쪽 통로에 겹치지 않는다', () =
   }
   assert.ok(arches > 0);
 });
+
+test('기믹 구역: 모든 테마와 배치 번호에서 개수, 간격, 구조물 비겹침을 지킨다(규칙 14)', async () => {
+  const { STAGES } = await import('../src/data.js');
+  for (const def of STAGES) {
+    for (let a = 0; a < 4; a++) {
+      const L = buildStageLayout(def, 0, a);
+      const F = L.fields;
+      assert.equal(F.length % 4, 0);
+      assert.ok(F.length / 4 >= Math.ceil(def.gimmick.count / 2) && F.length / 4 <= 8, `${def.id} a${a}: ${F.length / 4}개`);
+      assert.deepEqual(L.problems, []);
+      for (let i = 0; i < F.length; i += 4) {
+        assert.ok(F[i + 2] >= def.gimmick.radius[0] - 1e-6 && F[i + 2] <= def.gimmick.radius[1] + 1e-6);
+        for (const p of L.props) {
+          if (!p.structure) continue;
+          assert.ok(Math.hypot(p.x - F[i], p.z - F[i + 1]) >= F[i + 2] + p.foot - 1e-6, `${def.id}: 구조물 겹침`);
+        }
+      }
+    }
+  }
+});

@@ -238,6 +238,7 @@ export const BOSSES = deepFreeze({
 //   fog: 안개 색과 거리. ground: 바닥 두 색. cliff, low, rim: 절벽, 저지, 가장자리 색. scatter: 바닥 조각 두 색, scatterShape: 조각 모양
 //   seam: 바닥 이음새 간격(칸 수, 0이면 없음). hemi, sun: 반구광과 방향광. body: 천체 종류. stars: 별 수. wall: 가장자리 벽
 //   weather: 날씨 입자(kind, count 96 이하, color, size 상자 크기, vel 초당 속도). cliffStyle: 절벽 결(bands, diagonal, panels, ice, columns)
+//   gimmick: 기믹 구역 { kind, count, radius [최소, 최대], 효과 값, toast }. 구역은 높이를 바꾸지 않는다(terrain.js placeFields)
 //   spire: 풍경 첨탑 모양(ring, crystal, lean, mast, vane, chimney). enemyTint: 적 색조 { color, amount }(없으면 기준 색)
 //   palette: 구조물 부품 색(a, b, accent, glow). door: 아치 대신 그리는 문, overlay: 탑 윗면 덧씌움(theme_parts.js)
 // structures는 충돌이 있고 시야를 막는 큰 물체(반경 2.5 m 이상), props는 작은 장식(충돌이 없거나 반경 1.5 m 이하)이다.
@@ -279,6 +280,7 @@ export const STAGES = deepFreeze([
       door: 'ribDoor', overlay: { rim: 'ringRubble' },
     },
     weights: { crack: 50, spitter: 30, shell: 0, eye: 0, seed: 20 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
+    gimmick: { kind: 'tailwind', count: 5, radius: [5, 5], movePct: 15, toast: '순풍 물길에서는 더 빨리 달립니다.' },
     structures: [
       { kind: 'ringShard',  count: 10, radius: 2.5, height: 5,  blocksSight: true, on: 'field' },
       { kind: 'drillTower', count: 4,  radius: 2.5, height: 10, blocksSight: true, on: 'field' },
@@ -317,6 +319,7 @@ export const STAGES = deepFreeze([
       door: 'crystalDoor', overlay: { rim: 'crystalRim' },
     },
     weights: { crack: 35, spitter: 20, shell: 15, eye: 20, seed: 10 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
+    gimmick: { kind: 'bounce', count: 7, radius: [1.8, 1.8], jumpMult: 2, toast: '울림 수정판 위에서 뛰면 두 배 높이 오릅니다.' },
     structures: [
       { kind: 'crystalCluster', count: 6,  radius: 3,   height: 12, blocksSight: true },
       { kind: 'glassTree',      count: 6,  radius: 2.5, height: 9,  blocksSight: true },
@@ -349,6 +352,7 @@ export const STAGES = deepFreeze([
       door: null, overlay: { rim: 'controlRim', antenna: 'controlAntenna' },
     },
     weights: { crack: 25, spitter: 20, shell: 20, eye: 20, seed: 15 }, boss: 'eiron', beaconRadius: 40, fixedBeacon: true,
+    gimmick: { kind: 'lowgrav', count: 3, radius: [7, 7], gravMult: 0.7, toast: '이곳은 중력이 약해 높이 뜹니다.' },
     structures: [
       { kind: 'coolTank',     count: 4, radius: 3,   height: 6,  blocksSight: true },
       { kind: 'pipeWreck',    count: 4, radius: 2.5, height: 2,  blocksSight: true },

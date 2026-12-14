@@ -849,3 +849,81 @@ test('낙하 증폭기: 이동 시간과 무적은 실제 낙차를 따르고 �
   near(b.invulnT, a.invulnT, 1e-9);
   near(b.diveFall, a.diveFall, 1e-9);
 });
+
+// ---- 기믹 구역(테마 설계 3.6) ----
+import { STAGES } from '../src/data.js';
+import { fieldAt, FIELD } from '../src/terrain.js';
+
+// 원점에 반경 6 m 구역이 하나 있는 평지 배치와, 그 구역 종류에 맞는 스테이지 정의로 만든 런
+function fieldRun(kindName, x, z) {
+  const L = synth(() => 0);
+  L.fields = new Float32Array([0, 0, 6, FIELD[kindName]]);
+  const run = newRun(L, x, z);
+  run.stageDef = STAGES.find((s) => s.gimmick && s.gimmick.kind === kindName);
+  run.fieldSeen = false;
+  return run;
+}
+
+test('fieldAt: 구역 안은 종류, 밖은 0', () => {
+  const L = synth(() => 0);
+  L.fields = new Float32Array([10, 0, 5, 1, -20, 0, 3, 2]);
+  assert.equal(fieldAt(L, 12, 1), 1);
+  assert.equal(fieldAt(L, -21, 1), 2);
+  assert.equal(fieldAt(L, 0, 0), 0);
+  assert.equal(fieldAt({}, 0, 0), 0);
+});
+
+test('순풍 물길: 구역 안 지상 이동 속도가 15% 빠르고 밖은 같다', () => {
+  const inside = fieldRun('tailwind', -3, 0);
+  const outside = fieldRun('tailwind', -40, 0);
+  push(inside, 1); push(outside, 1);
+  stepPlayer(inside, DT); stepPlayer(outside, DT);
+  near(inside.player.vx, outside.player.vx * 1.15, 1e-6);
+  near(outside.player.vx, BASE_MOVE_SPEED, 1e-6);
+});
+
+test('울림 수정판: 위에서 뛰면 점프 높이가 2배이고 밖은 그대로다', () => {
+  const peak = (run) => {
+    run.input.jump = true;
+    let top = 0;
+    for (let i = 0; i < 120; i++) { stepPlayer(run, DT); if (run.player.y > top) top = run.player.y; }
+    return top;
+  };
+  const inside = peak(fieldRun('bounce', 0, 0));
+  const outside = peak(fieldRun('bounce', -40, 0));
+  assert.ok(Math.abs(inside / outside - 2) < 0.08, `${inside} / ${outside}`);
+});
+
+test('중력 고장: 구역 안에서 뛰면 중력 0.7배로 점프 높이가 1/0.7배다', () => {
+  const peak = (run) => {
+    run.input.jump = true;
+    let top = 0;
+    for (let i = 0; i < 120; i++) { stepPlayer(run, DT); if (run.player.y > top) top = run.player.y; }
+    return top;
+  };
+  const inside = peak(fieldRun('lowgrav', 0, 0));
+  const outside = peak(fieldRun('lowgrav', -40, 0));
+  assert.ok(Math.abs(inside / outside - 1 / 0.7) < 0.08, `${inside} / ${outside}`);
+});
+
+test('구역 알림은 스테이지당 한 번만 뜬다', () => {
+  const run = fieldRun('tailwind', -3, 0);
+  let toasts = 0;
+  for (let i = 0; i < 30; i++) {
+    stepPlayer(run, DT);
+    for (let k = 0; k < run.fx.count; k++) if (run.fx.list[k].type === FX.TOAST) toasts++;
+    run.fx.count = 0;
+  }
+  assert.equal(toasts, 1);
+});
+
+test('할당: 구역 판정 프레임이 실행 중 힙을 늘리지 않는다', () => {
+  const run = fieldRun('tailwind', -3, 0);
+  push(run, 1);
+  const cycle = () => { for (let i = 0; i < 60; i++) { stepPlayer(run, DT); run.fx.count = 0; run.player.x = -3; } };
+  for (let i = 0; i < 50; i++) cycle();
+  const before = process.memoryUsage().heapUsed;
+  for (let i = 0; i < 400; i++) cycle();
+  const grown = process.memoryUsage().heapUsed - before;
+  assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
+});

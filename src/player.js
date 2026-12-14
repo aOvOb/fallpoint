@@ -12,7 +12,7 @@ import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
 import { acquire } from './pool.js';
 import { pushFx } from './state.js';
 import { applyLook } from './camera.js';
-import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padIndexAt, padFlightFrom } from './terrain.js';
+import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padIndexAt, padFlightFrom, fieldAt, FIELD } from './terrain.js';
 import { attackInterval } from './stats.js';
 import { stepSidearms } from './sidearm.js';
 import {
@@ -237,6 +237,13 @@ function stepMovement(run, dt) {
   const wx = cy * mx - sy * my;     // 이동 방향(세계 좌표)
   const wz = -sy * mx - cy * my;
 
+  // 기믹 구역(테마 설계 3.6): 서 있는 자리의 종류. 처음 들어서면 스테이지당 한 번 알림을 띄운다
+  const fk = run.layout && run.stageDef && run.layout.fields !== undefined ? fieldAt(run.layout, p.x, p.z) : 0;
+  if (fk !== 0 && !run.fieldSeen) {
+    run.fieldSeen = true;
+    pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, run.stageDef.gimmick.toast);
+  }
+
   if (input.dash) {
     input.dash = false;
     if (p.cd.dash <= 0 && p.dashT <= 0) {
@@ -254,6 +261,7 @@ function stepMovement(run, dt) {
   } else {
     let speed = BASE_MOVE_SPEED * (1 + st.moveSpdPct / 100);
     if (p.slowT > 0) speed *= 1 - p.slowPct;
+    if (p.onGround && fk === FIELD.tailwind) speed *= 1 + run.stageDef.gimmick.movePct / 100; // 순풍 물길
     if (p.glideT > 0 && !p.onGround) {
       // 활공(스킬 설계 4.2): 이동 속도의 배수. 조이스틱 방향으로 가고, 놓으면 카메라 정면으로 간다.
       speed *= SKILLS.glide.speedMult;
@@ -279,7 +287,8 @@ function stepMovement(run, dt) {
       return;
     }
     if ((p.onGround || p.coyoteT > 0) && !p.sliding) {
-      p.vy = JUMP_SPEED; p.onGround = false; p.coyoteT = 0;
+      p.vy = fk === FIELD.bounce ? JUMP_SPEED * Math.sqrt(run.stageDef.gimmick.jumpMult) : JUMP_SPEED; // 울림 수정판 위에서는 점프 높이가 배(속도는 높이의 제곱근 비)
+      p.onGround = false; p.coyoteT = 0;
     } else if (p.glideT > 0) {
       p.glideT = 0;   // 한 번 더 누르면 접고 떨어진다
     } else if (!p.onGround && p.cd.glide <= 0) {
@@ -292,7 +301,7 @@ function stepMovement(run, dt) {
     if (!p.onGround) cam.wantDist = PAD_CAMERA_DIST;
   }
   if (!p.onGround) {
-    p.vy -= GRAVITY * dt;
+    p.vy -= (fk === FIELD.lowgrav ? GRAVITY * run.stageDef.gimmick.gravMult : GRAVITY) * dt;
     if (p.glideT > 0 && p.vy < -SKILLS.glide.fallSpeed) p.vy = -SKILLS.glide.fallSpeed;
     p.y += p.vy * dt;
     if (p.y > p.fallTop) p.fallTop = p.y;

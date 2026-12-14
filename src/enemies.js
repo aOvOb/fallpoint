@@ -7,7 +7,7 @@ import {
 import { ENEMIES, ELITES, ELITE_TYPES } from './data.js';
 import { pushFx } from './state.js';
 import { acquire, releaseAll } from './pool.js';
-import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padFlightFrom } from './terrain.js';
+import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padFlightFrom, fieldAt, FIELD } from './terrain.js';
 import { straightWalkable, flowDir, flowDist, nearestWalkable } from './nav.js';
 import { enemyHpScale, enemyDmgScale } from './runlogic.js';
 import { damagePlayer, lineOfSight } from './combat.js';
@@ -221,7 +221,9 @@ function stepBody(run, e, dt) {
 }
 
 function moveDir(run, e, ux, uz, speed, dt) {
-  const s = e.slowT > 0 ? speed * SLOW_MULT : speed;
+  let s = e.slowT > 0 ? speed * SLOW_MULT : speed;
+  // 순풍 물길(테마 설계 3.6): 지상 적도 구역 안에서 빨라진다. 뜬눈은 제외
+  if (e.type !== 'eye' && run.layout && run.stageDef && run.layout.fields !== undefined && fieldAt(run.layout, e.x, e.z) === FIELD.tailwind) s *= 1 + run.stageDef.gimmick.movePct / 100;
   e.vx = ux * s;
   e.vz = uz * s;
   return stepBody(run, e, dt);

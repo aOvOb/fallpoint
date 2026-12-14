@@ -5,7 +5,7 @@ import {
   PLAY_HALF, GRID_RES, TIER_H, FLOOR_H, STEP_H, SLOPE_WALK_MAX, AIR_LEDGE, SLIDE_SPEED,
   PAD_TIME_BASE, PAD_TIME_PER_M, PAD_APEX, PAD_COST_PER_S, PAD_MAX,
 } from './constants.js';
-import { createRng } from './rng.js';
+import { createRng, mix32 } from './rng.js';
 import { clamp, DEG, dist2XZ, segPointDist2 } from './mathx.js';
 import {
   buildNavWalk, buildNavEdges, createFlow, resetFlow, updateFlow, flowDist, nearestWalkable,
@@ -2043,6 +2043,66 @@ function buildSpires(L, comp, T, seed, starts, beacons, padPts) {
   return out;
 }
 
+// ---------- 기믹 구역(테마 설계 3.6) ----------
+// layout.fields는 Float32Array(x, z, 반경, 종류 순서 4칸씩)이고 8개 이하다. 구역은 높이를 바꾸지 않는다.
+export const FIELD = { none: 0, tailwind: 1, bounce: 2, lowgrav: 3 };
+const FIELD_MAX = 8;
+const FIELD_START_GAP = 12;       // 시작, 비컨과 구역 가장자리 사이
+const FIELD_PAD_GAP = 8;          // 부양구, 착지점
+const FIELD_SPOT_GAP = 4;         // 상자 후보
+const FIELD_SELF_GAP = 10;        // 구역 가장자리끼리
+const FIELD_AREA_MAX = 0.05;      // 구역 넓이 합 / 걷는 넓이
+const FIELD_FLAT = 1.0;           // 구역 안 높이 차 상한
+
+// @hot
+export function fieldAt(layout, x, z) {
+  const f = layout.fields;
+  if (f === undefined) return 0;
+  for (let i = 0; i < f.length; i += 4) {
+    const dx = x - f[i];
+    const dz = z - f[i + 1];
+    if (dx * dx + dz * dz <= f[i + 2] * f[i + 2]) return f[i + 3];
+  }
+  return 0;
+}
+// @endhot
+
+function placeFields(L, comp, def, seed, starts, beacons, padPts) {
+  const g = def.gimmick;
+  if (g === undefined) return new Float32Array(0);
+  const code = FIELD[g.kind];
+  const rng = createRng(mix32(seed ^ 0x6f1e1d)); // 다른 배치 뽑기와 섞이지 않게 따로 만든 난수
+  const out = [];
+  for (let tries = 0; tries < 8000 && out.length < g.count; tries++) {
+    const r = g.radius[0] + rng.next() * (g.radius[1] - g.radius[0]);
+    const x = rng.range(-(PLAY_HALF - 10), PLAY_HALF - 10);
+    const z = rng.range(-(PLAY_HALF - 10), PLAY_HALF - 10);
+    if (Math.abs(x) > WALL_START - r - 2 || Math.abs(z) > WALL_START - r - 2) continue;
+    let ok = true;
+    for (let i = 0; i < starts.length && ok; i++) if (dist2XZ(starts[i].x, starts[i].z, x, z) < (r + FIELD_START_GAP) * (r + FIELD_START_GAP)) ok = false;
+    for (let i = 0; i < beacons.length && ok; i++) if (dist2XZ(beacons[i].x, beacons[i].z, x, z) < (r + FIELD_START_GAP) * (r + FIELD_START_GAP)) ok = false;
+    for (let i = 0; i < padPts.length && ok; i++) if (dist2XZ(padPts[i].x, padPts[i].z, x, z) < (r + FIELD_PAD_GAP) * (r + FIELD_PAD_GAP)) ok = false;
+    for (let i = 0; i < L.spots.length && ok; i++) if (dist2XZ(L.spots[i].x, L.spots[i].z, x, z) < (r + FIELD_SPOT_GAP) * (r + FIELD_SPOT_GAP)) ok = false;
+    for (let i = 0; i < out.length && ok; i++) {
+      const m = r + out[i].r + FIELD_SELF_GAP;
+      if (dist2XZ(out[i].x, out[i].z, x, z) < m * m) ok = false;
+    }
+    for (let i = 0; i < L.props.length && ok; i++) {
+      const p = L.props[i];
+      if (p.structure && dist2XZ(p.x, p.z, x, z) < (r + p.foot) * (r + p.foot)) ok = false;
+    }
+    if (!ok) continue;
+    if (g.kind === 'lowgrav' && dist2XZ(0, 0, x, z) < (comp.craterRadius + r + 4) * (comp.craterRadius + r + 4)) continue;
+    if (inCorridor(comp, x, z, r + 2)) continue;
+    areaStats(L, x, z, r);
+    if (AS.steep > 0 || AS.ramp > 0 || AS.hi - AS.lo > FIELD_FLAT) continue;
+    out.push({ x, z, r });
+  }
+  const f = new Float32Array(out.length * 4);
+  for (let i = 0; i < out.length; i++) { f[i * 4] = out[i].x; f[i * 4 + 1] = out[i].z; f[i * 4 + 2] = out[i].r; f[i * 4 + 3] = code; }
+  return f;
+}
+
 function tryBuild(def, seed, variant, noArcs, arrange) {
   const T = def.terrain;
   const rng = createRng(seed);
@@ -2058,7 +2118,7 @@ function tryBuild(def, seed, variant, noArcs, arrange) {
     center: { x: 0, z: 0 }, craterRadius: comp.craterRadius, island: comp.island,
     ramps: comp.ramps, steps: comp.steps, arches: comp.arches, jumpRects: comp.steps, variant, arrange,
     spires: [], pads: [], navLinks: new Uint16Array(0), towers: comp.towers, arcRamps: comp.arcs, beaconR: comp.beaconR,
-    problems: [], stats: {},
+    problems: [], stats: {}, fields: new Float32Array(0), gimmickCount: def.gimmick === undefined ? 0 : def.gimmick.count,
   };
   const starts = buildStarts(L, comp);
   if (starts === null) { L.problems.push('시작 지점을 못 찾음(' + L.stats.startFail + ')'); return { L, comp }; }
@@ -2127,6 +2187,7 @@ function tryBuild(def, seed, variant, noArcs, arrange) {
   }
   L.spots = buildSpots(L, comp, rng, L.props, starts, beacons);
   L.sealSpots = buildSealSpots(L, comp, defs);
+  L.fields = placeFields(L, comp, def, seed, starts, beacons, padPts);
   L.stats.detourMax = comp.detourMax;
   L.stats.detourSpec = variant >= 2 ? DETOUR_V2 : DETOUR_MAX;
   L.problems = validateLayout(L);
@@ -2557,6 +2618,25 @@ export function validateLayout(L) {
     }
   }
   if (L.colliderCount > COLLIDER_MAX) bad.push('충돌체 ' + L.colliderCount + '개 > ' + COLLIDER_MAX);
+
+  // 14. 기믹 구역: 8개 이하, 지정 개수, 시작과 비컨 12 m 밖, 구조물과 겹치지 않음, 구역끼리 10 m 이상, 넓이 합 5% 이하
+  const F = L.fields === undefined ? new Float32Array(0) : L.fields;
+  if (F.length > FIELD_MAX * 4) bad.push('기믹 구역 ' + F.length / 4 + '개 > ' + FIELD_MAX);
+  if (F.length / 4 < Math.ceil(L.gimmickCount / 2)) bad.push('기믹 구역 ' + F.length / 4 + '개 < ' + Math.ceil(L.gimmickCount / 2));
+  let fieldArea = 0;
+  for (let i = 0; i < F.length; i += 4) {
+    fieldArea += Math.PI * F[i + 2] * F[i + 2];
+    for (let k = 0; k < L.starts.length; k++) if (dist2XZ(L.starts[k].x, L.starts[k].z, F[i], F[i + 1]) < (F[i + 2] + FIELD_START_GAP - 1e-6) ** 2) bad.push('기믹 구역 ' + i / 4 + '가 시작 ' + k + '에 가깝다');
+    for (let k = 0; k < L.beacons.length; k++) if (dist2XZ(L.beacons[k].x, L.beacons[k].z, F[i], F[i + 1]) < (F[i + 2] + FIELD_START_GAP - 1e-6) ** 2) bad.push('기믹 구역 ' + i / 4 + '가 비컨 ' + k + '에 가깝다');
+    for (let k = 0; k < L.props.length; k++) {
+      const p = L.props[k];
+      if (p.structure && dist2XZ(p.x, p.z, F[i], F[i + 1]) < (F[i + 2] + p.foot - 1e-6) ** 2) bad.push('기믹 구역 ' + i / 4 + '가 구조물 ' + k + '와 겹친다');
+    }
+    for (let k = i + 4; k < F.length; k += 4) {
+      if (dist2XZ(F[i], F[i + 1], F[k], F[k + 1]) < (F[i + 2] + F[k + 2] + FIELD_SELF_GAP - 1e-6) ** 2) bad.push('기믹 구역 ' + i / 4 + '와 ' + k / 4 + '가 가깝다');
+    }
+  }
+  if (fieldArea > FIELD_AREA_MAX * (WORLD - 2 * 12) * (WORLD - 2 * 12)) bad.push('기믹 구역 넓이 합 ' + fieldArea.toFixed(0) + ' m2가 너무 크다');
   return bad;
 }
 
