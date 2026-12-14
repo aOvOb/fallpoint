@@ -6,7 +6,7 @@ import { beginRun } from '../src/runlogic.js';
 import { buildStageLayout, steepAt, heightAt } from '../src/terrain.js';
 import { resetFlow, updateFlow } from '../src/nav.js';
 import { STAGES, ENEMIES, ELITES, ELITE_TYPES } from '../src/data.js';
-import { PLAY_HALF, ENEMY_CAP, ELITE_SCALE, OWNER, STRIKE, ZONE, COMPLETE_FADE_TIME, PHASE, FX, SPAWN_TICK, LEASH_DIST, EYE_CAP_BOSS } from '../src/constants.js';
+import { PLAY_HALF, ENEMY_CAP, ELITE_SCALE, OWNER, STRIKE, ZONE, COMPLETE_FADE_TIME, PHASE, FX, SPAWN_TICK, LEASH_DIST, EYE_CAP_BOSS, THREAT_DMG_FACTOR } from '../src/constants.js';
 import { killEnemy, spawnStrike, spawnZone } from '../src/combat.js';
 import {
   spawnEnemy, forceSpawn, stepEnemies, stepEnemyShots, fadeAllEnemies,
@@ -54,7 +54,7 @@ test('spawnEnemy: 등급, 위협도, 크기를 곱하고 serial을 올린다', (
   assert.equal(run.aliveCount, 1);
   near(e.maxHp, 60 * Math.pow(1.8, 2) * 2);
   near(e.hp, e.maxHp);
-  near(e.dmg, 8 * Math.pow(1.5, 2) * 1.5);
+  near(e.dmg, 8 * Math.pow(1.5, 2) * (1 + THREAT_DMG_FACTOR));
   assert.equal(e.isElite, false);
   assert.equal(e.variant, null);
   assert.equal(e.scale, 1);

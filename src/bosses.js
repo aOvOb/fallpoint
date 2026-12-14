@@ -10,7 +10,7 @@
 //   aimX       탄막 고리의 기준 각도, aimY 지금까지 소환한 졸개 수
 //   tele       예고 진행 0..1, teleKind는 예고 종류(4 소환, 5 탄막 고리). view가 읽는다
 //   beams      광선. angle은 xz 평면 Math.atan2(dz, dx), speed는 초당 라디안
-import { PHASE, FX, OWNER, STRIKE, PLAY_HALF, BEAM_HEIGHT_TOL } from './constants.js';
+import { PHASE, FX, OWNER, STRIKE, PLAY_HALF, BEAM_HEIGHT_TOL, BOSS_DMG_MULT } from './constants.js';
 import { BOSSES, ENEMY_TYPES, ELITE_TYPES } from './data.js';
 import { pushFx } from './state.js';
 import { acquire } from './pool.js';
@@ -99,7 +99,7 @@ export function spawnBoss(run, key, x, z) {
   e.maxHp = run.debug.fastClear ? hpMax * FAST_CLEAR_HP : hpMax;
   e.hp = e.maxHp;
   e.shield = 0; e.shieldMax = 0; e.shieldRegenT = 0;
-  e.dmg = enemyDmgScale(run.tier, fixedC);
+  e.dmg = enemyDmgScale(run.tier, fixedC) * BOSS_DMG_MULT;
   e.speed = def.speed;
   e.ai = 0; e.aiT = 0; e.attackT = 0; e.burstLeft = 0;
   e.tele = 0; e.teleKind = 0;

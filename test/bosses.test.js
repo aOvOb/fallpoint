@@ -5,7 +5,7 @@ import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
 import { BOSSES, STAGES } from '../src/data.js';
 import { buildStageLayout, heightAt } from '../src/terrain.js';
-import { FX, PHASE, STRIKE, OWNER } from '../src/constants.js';
+import { FX, PHASE, STRIKE, OWNER, BOSS_DMG_MULT, THREAT_DMG_FACTOR } from '../src/constants.js';
 import { spawnBoss, stepBoss } from '../src/bosses.js';
 
 const DT = 1 / 60;
@@ -81,7 +81,7 @@ test('spawnBoss: 체력 = 기본 x 등급 배수 x 고정 C, 피해 배수, 등�
   assert.equal(e.serial, 1);
   near(e.maxHp, 5000 * Math.pow(1.8, 2) * 2);
   near(e.hp, e.maxHp);
-  near(e.dmg, Math.pow(1.5, 2) * (1 + 0.5 * 1));
+  near(e.dmg, Math.pow(1.5, 2) * (1 + THREAT_DMG_FACTOR * 1) * BOSS_DMG_MULT);
   assert.equal(e.fixedC, 2);
   near(e.y, BOSSES.ormun.hover);
   assert.equal(run.aliveCount, 0);
@@ -164,12 +164,12 @@ test('오르문 광선: 지상에서 맞고, 점프로 넘으면 안 맞고, 0.5
   // 지면에서는 맞는다. 0.4초 동안 한 번, 0.6초면 두 번.
   standOnBeam(run, b, 10, 0);
   stepBoss(run, DT);
-  near(run.player.hp, hp0 - 30);
+  near(run.player.hp, hp0 - 30 * BOSS_DMG_MULT);
   const n = Math.round(0.4 / DT);
   for (let i = 0; i < n; i++) { standOnBeam(run, b, 10, 0); stepBoss(run, DT); }
-  near(run.player.hp, hp0 - 30);
+  near(run.player.hp, hp0 - 30 * BOSS_DMG_MULT);
   for (let i = 0; i < Math.round(0.2 / DT); i++) { standOnBeam(run, b, 10, 0); stepBoss(run, DT); }
-  near(run.player.hp, hp0 - 60);
+  near(run.player.hp, hp0 - 60 * BOSS_DMG_MULT);
 });
 
 test('오르문 광선: 사거리 35 밖, 각도 밖은 안 맞는다', () => {
@@ -200,7 +200,7 @@ test('오르문 광선 판정은 보스 중심 기준이다(보스가 원점이 
   const hp0 = run.player.hp;
   standOnBeam(run, e.beams[0], 12, 0);
   stepBoss(run, 0);
-  near(run.player.hp, hp0 - 30);
+  near(run.player.hp, hp0 - 30 * BOSS_DMG_MULT);
 });
 
 test('오르문 강화면 광선 2줄(반대 방향)이고 파편 5개, 아니면 1줄과 3개', () => {
@@ -227,7 +227,7 @@ test('오르문 강화면 광선 2줄(반대 방향)이고 파편 5개, 아니�
   const hp0 = b.player.hp;
   standOnBeam(b, eb.beams[1], 10, 0);
   stepBoss(b, 0);
-  near(b.player.hp, hp0 - 30);
+  near(b.player.hp, hp0 - 30 * BOSS_DMG_MULT);
 
   const shardsOf = (run, enhanced) => {
     run.bossEnhanced = enhanced;
@@ -260,7 +260,7 @@ test('오르문 파편: 하나는 플레이어 위치, 반경 4, 지연 1.2초, 
     assert.equal(s.kind, STRIKE.ENEMY_AREA);
     near(s.radius, 4);
     near(s.delay, 1.2);
-    near(s.dmg, 40);
+    near(s.dmg, 40 * BOSS_DMG_MULT);
     assert.equal(s.variant, 0);
   }
   // 나머지는 플레이어에서 5~9 m 떨어져 있다
@@ -349,7 +349,7 @@ test('에이론 탄막 고리: 12방향 3번, 0.8초 간격, 15도씩 돌려 쏜
   near(norm(ang(sh[1]) - ang(sh[0])), 30 * Math.PI / 180, 1e-6);
   for (let i = 0; i < 36; i++) {
     near(Math.hypot(sh[i].vx, sh[i].vz), 9, 1e-9);
-    near(sh[i].dmg, 25);
+    near(sh[i].dmg, 25 * BOSS_DMG_MULT);
     assert.equal(sh[i].variant, 0);
   }
 });
@@ -402,7 +402,7 @@ test('에이론 2단계: 소환 한 번(정예 2마리), 그 뒤 16방향, 광�
   run.debug.god = false;
   standOnBeam(run, e.beams[0], 10, 0);
   stepBoss(run, 0);
-  near(run.player.hp, hp0 - 35);
+  near(run.player.hp, hp0 - 35 * BOSS_DMG_MULT);
 });
 
 test('에이론 1단계에는 광선이 없다', () => {
@@ -428,7 +428,7 @@ test('에이론 궤도 포격: 플레이어 위치에 반경 5 경고 원 5개�
     assert.equal(s.owner, OWNER.ENEMY);
     assert.equal(s.kind, STRIKE.ENEMY_AREA);
     near(s.radius, 5);
-    near(s.dmg, 45);
+    near(s.dmg, 45 * BOSS_DMG_MULT);
     near(s.x, 20);
   }
 });

@@ -4,7 +4,7 @@ import { createRng } from '../src/rng.js';
 import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { equipFromBag } from '../src/inventory.js';
-import { BAG_SIZE, STASH_SIZE, LEVEL_CAP, XP_BASE, XP_STEP } from '../src/constants.js';
+import { BAG_SIZE, STASH_SIZE, LEVEL_CAP, XP_BASE, XP_STEP, THREAT_DMG_FACTOR } from '../src/constants.js';
 import { LEVEL_CARDS } from '../src/kits.js';
 import {
   threatValue, threatLabel, targetEnemyCount, eliteChance, tierHpMult, tierDmgMult, tierQ,
@@ -83,7 +83,7 @@ test('등급 배수와 최종 배율', () => {
   assert.equal(tierQ(1), 0);
   assert.equal(tierQ(6), 2.5);
   near(enemyHpScale(2, 2), 3.6, 1e-9);
-  near(enemyDmgScale(2, 3), 1.5 * 2, 1e-9);
+  near(enemyDmgScale(2, 3), 1.5 * (1 + THREAT_DMG_FACTOR * 2), 1e-9);
 });
 
 test('beginRun: 시작 장비 복사, 레벨 1, 체력 가득', () => {

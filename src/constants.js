@@ -54,7 +54,8 @@ export const CAPS = Object.freeze({
 // 난이도
 export const THREAT_PER_MIN = 0.08;
 export const THREAT_PER_STAGE = 0.25;
-export const THREAT_DMG_FACTOR = 0.5;
+export const THREAT_DMG_FACTOR = 0.35;
+export const BOSS_DMG_MULT = 0.75; // 보스 피해 배율(초보 기준 난이도, 부록 H)
 export const TIER_HP_BASE = 1.8;
 export const TIER_DMG_BASE = 1.5;
 export const TIER_Q_STEP = 0.5;
