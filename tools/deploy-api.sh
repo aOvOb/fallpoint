@@ -9,7 +9,7 @@ KEY="$HOME/.ssh/oci-owl.key"
 
 cd "$(dirname "$0")/.."
 D="/tmp/fallpoint-api-install.$$"
-git archive --format=tar.gz HEAD server/fallpoint_api.py deploy/install-api.sh | ssh -i "$KEY" "$HOST" \
+git -c core.autocrlf=false -c core.eol=lf archive --format=tar.gz HEAD server/fallpoint_api.py deploy/install-api.sh | ssh -i "$KEY" "$HOST" \
   "set -e; mkdir -p $D && tar xzf - -C $D && cp $D/server/fallpoint_api.py $D/deploy/fallpoint_api.py"
 # 인자는 그대로 넘긴다(공백이 없는 값만 쓴다).
 ssh -i "$KEY" "$HOST" "bash $D/deploy/install-api.sh $*; rc=\$?; rm -rf $D; exit \$rc"
