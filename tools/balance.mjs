@@ -243,7 +243,7 @@ function setup(modeId, tier, seed, opts) {
     startStats: { atk: run.player.stats.atk, maxHp: run.player.stats.maxHp, dr: run.player.stats.dr },
     onDamaged: null, orbTotal: 0, orbHit: 0,
     padUses: 0, hiTicks: 0, allTicks: 0, wasFlying: false, stuckEvents: 0, stuckN: 0, stuckX: 0, stuckZ: 0,
-    wasDiving: false, diveUses: 0, diveFall: 0, lastDiveT: -1e9, diveStuck: 0,
+    wasDiving: false, diveUses: 0, diveFall: 0, lastDiveT: -1e9, diveStuck: 0, landT: -1e9, landX: 0, landZ: 0,
   };
   ctx.onDamaged = (r, ev) => {
     const p = r.player;
@@ -293,14 +293,14 @@ function chestInfo(run) {
   return `${n} mincost ${cost} d ${d.toFixed(0)}`;
 }
 // DBG_STUCK=1일 때 끼인 위치, 목표, 지형을 찍는다(원인 분류용)
-function stuckReport(ctx) {
+function stuckReport(ctx, nearDive) {
   const run = ctx.run;
   const p = run.player;
   const L = run.layout;
   const g = AUTOPILOT_STATE;
   const wantB = g.wantBeacon ? 'beacon' : 'other';
   const gh = L && Number.isFinite(g.goalX) ? heightAt(L, g.goalX, g.goalZ).toFixed(1) : '?';
-  process.stderr.write(`stuck seed ${run.seed} depth ${run.depth} t ${run.stageTime.toFixed(0)} at ${p.x.toFixed(1)},${p.z.toFixed(1)} y ${p.y.toFixed(1)} h ${L ? heightAt(L, p.x, p.z).toFixed(1) : '?'} steep ${L && steepAt(L, p.x, p.z) ? 1 : 0} goal ${wantB} ${g.goalX.toFixed(1)},${g.goalZ.toFixed(1)} gh ${gh} boss ${run.boss.alive ? 1 : 0} ${enemyInfo(run)} tgt ${p.target !== null ? 1 : 0} flux ${run.flux} chests ${chestInfo(run)}\n`);
+  process.stderr.write(`stuck${nearDive ? ' NEARDIVE' : ''} seed ${run.seed} depth ${run.depth} t ${run.stageTime.toFixed(0)} at ${p.x.toFixed(1)},${p.z.toFixed(1)} y ${p.y.toFixed(1)} h ${L ? heightAt(L, p.x, p.z).toFixed(1) : '?'} steep ${L && steepAt(L, p.x, p.z) ? 1 : 0} goal ${wantB} ${g.goalX.toFixed(1)},${g.goalZ.toFixed(1)} gh ${gh} boss ${run.boss.alive ? 1 : 0} ${enemyInfo(run)} tgt ${p.target !== null ? 1 : 0} flux ${run.flux} chests ${chestInfo(run)}\n`);
 }
 
 // main의 RUN 프레임과 같은 순서로 한 단계(test/sim.test.js의 tick과 같다). 기록을 함께 한다.
@@ -322,6 +322,7 @@ function tick(ctx) {
   // 내리꽂기 지표: 시작 순간의 낙차를 모으고, 시작 시각을 기억해 사망과 끼임을 사용 직후로 가른다
   const diving = p.diveDur > 0;
   if (diving && !ctx.wasDiving) { ctx.diveUses++; ctx.diveFall += p.diveH; ctx.lastDiveT = run.runTime; }
+  if (!diving && ctx.wasDiving) { ctx.landT = run.runTime; ctx.landX = p.x; ctx.landZ = p.z; }   // 착지 지점과 시각
   ctx.wasDiving = diving;
   ctx.allTicks++;
   if (p.y >= HIGH_Y) ctx.hiTicks++;
@@ -330,7 +331,7 @@ function tick(ctx) {
     if (++ctx.stuckN >= STUCK_WINDOW) {
       const dx = p.x - ctx.stuckX;
       const dz = p.z - ctx.stuckZ;
-      if (dx * dx + dz * dz < STUCK_MOVE * STUCK_MOVE) { ctx.stuckEvents++; if (run.runTime - ctx.lastDiveT <= STUCK_WINDOW * SIM_DT + 3) ctx.diveStuck++; if (process.env.DBG_STUCK) stuckReport(ctx); }
+      if (dx * dx + dz * dz < STUCK_MOVE * STUCK_MOVE) { ctx.stuckEvents++; const nearDive = run.runTime - ctx.landT <= STUCK_WINDOW * SIM_DT && Math.hypot(p.x - ctx.landX, p.z - ctx.landZ) < 3; if (nearDive) ctx.diveStuck++; if (process.env.DBG_STUCK) stuckReport(ctx, nearDive); }
       ctx.stuckN = 0;
     }
   } else ctx.stuckN = 0;
@@ -628,7 +629,7 @@ function printDive(configs, label) {
       `${c.runs.reduce((a, r) => a + r.diveStuck, 0)}`,
     ];
   });
-  table(['등급', '장비', '조작', '판당 카드 범주별 장수', '카드별 장수', '판당 내리꽂기', '평균 낙차', '사용 뒤 3초 안 사망 / 전체 사망', '사용 뒤 5초 안 사망 / 전체 사망', '내리꽂기 직후 끼임'], rows);
+  table(['등급', '장비', '조작', '판당 카드 범주별 장수', '카드별 장수', '판당 내리꽂기', '평균 낙차', '사용 뒤 3초 안 사망 / 전체 사망', '사용 뒤 5초 안 사망 / 전체 사망', '내리꽂기 착지점에서 끼임(10초 창 안에 착지하고 3 m 안)'], rows);
 }
 
 function printGod(configs) {
