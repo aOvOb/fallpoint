@@ -13,6 +13,8 @@ ROOT="/srv/owl-web/fallpoint"
 cd "$(dirname "$0")/.."
 VER="$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD 2>/dev/null || echo local)"
 echo "[1/3] 파일 올리기: $VER"
+# /srv/owl-web은 root 소유라 처음 한 번만 sudo로 폴더를 만들고 ubuntu에게 넘긴다.
+ssh -i "$KEY" "$HOST" 'set -e; R='"$ROOT"'; if [ ! -w "$R" ]; then sudo -n mkdir -p "$R" && sudo -n chown "$(id -u):$(id -g)" "$R"; fi'
 tar czf - index.html src | ssh -i "$KEY" "$HOST" \
   "set -e; mkdir -p $ROOT/releases/$VER && tar xzf - -C $ROOT/releases/$VER"
 
@@ -25,8 +27,8 @@ ssh -i "$KEY" "$HOST" "bash -s" <<EOF
 set -e
 cd /srv/stack
 if ! grep -q '^$DOMAIN ' Caddyfile; then
-  cp Caddyfile Caddyfile.bak-\$(date +%Y%m%d%H%M)
-  cat >> Caddyfile <<'CADDY'
+  sudo -n cp Caddyfile Caddyfile.bak-\$(date +%Y%m%d%H%M)
+  sudo -n tee -a Caddyfile >/dev/null <<'CADDY'
 
 $DOMAIN {
 	encode zstd gzip
@@ -45,10 +47,11 @@ CADDY
 else
   echo "사이트 블록 이미 있음"
 fi
-C=\$(docker ps --format '{{.Names}}' | grep -i caddy | head -n1)
-docker exec "\$C" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-docker exec "\$C" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
-docker exec "\$C" ls $ROOT/current/index.html
+D="docker"; docker ps >/dev/null 2>&1 || D="sudo -n docker"
+C=\$(\$D ps --format '{{.Names}}' | grep -i caddy | head -n1)
+\$D exec "\$C" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+\$D exec "\$C" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+\$D exec "\$C" ls $ROOT/current/index.html
 EOF
 
 echo "완료: https://$DOMAIN/"
