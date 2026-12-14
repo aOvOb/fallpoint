@@ -528,7 +528,7 @@ test('끌어서 내리꽂기: 높은 단 쪽으로 끌어도 출발 높이 + 1.7
   const L = synth((x) => (x >= 4 ? 7 : 0));
   const run = diveRun(L, 0, 0, 0);
   run.camera.yaw = 0;
-  run.input.castMode = 1; run.input.castSlot = 2; run.input.castU = 1; run.input.castV = 0;   // +x 쪽 끝까지 끈다
+  run.input.castModes[2] = 1; run.input.castUs[2] = 1; run.input.castVs[2] = 0;   // +x 쪽 끝까지 끈다
   runDive(run);
   const p = run.player;
   assert.ok(p.x < 4 && p.x > 0, `x=${p.x}`);
@@ -545,7 +545,7 @@ test('끌어서 내리꽂기: 미리 보기의 착지점이 실제 착지점과 
   assert.equal(aimPreview(run, o), true);
   assert.equal(o.differs, true);   // 끈 곳(x=16)은 7 m 단 위라 착지점이 다르다
   run.input.aimSlot = -1;
-  run.input.castMode = 1; run.input.castSlot = 2; run.input.castU = 1; run.input.castV = 0;
+  run.input.castModes[2] = 1; run.input.castUs[2] = 1; run.input.castVs[2] = 0;
   runDive(run);
   near(run.player.x, o.lx, 1e-6);
   near(run.player.z, o.lz, 1e-6);

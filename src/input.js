@@ -261,9 +261,9 @@ export function createInput(root, input, canvas) {
     input.lookDY += e.movementY || 0;
   });
 
-  // 스킬 단추와 키보드 스킬 키: 뗄 때 시전한다(설계 5.1). 짧게 누르면 자동 조준(castMode 0),
-  // 끌면 지면 조준(castMode 1), 키를 길게 누르면 화면 중심 조준(castMode 2)이다.
-  // 입력 칸: castMode, castSlot, castU, castV(시전 요청), aimSlot, aimU, aimV, aimMode(조준 표시용, aimSlot -1이면 조준 아님)
+  // 스킬 단추와 키보드 스킬 키: 뗄 때 시전한다(설계 5.1). 짧게 누르면 자동 조준(mode 0),
+  // 드래그하면 지면 조준(mode 1), 키를 길게 누르면 화면 중심 조준(mode 2)이다.
+  // 입력 칸: castModes, castUs, castVs(칸별 시전 요청), aimSlot, aimU, aimV, aimMode(조준 표시용, aimSlot -1이면 조준 아님)
   const sk = {};        // 단추 이름 -> 누름 상태
   const keySk = {};     // 키 코드 -> 누름 상태
   const savedLabel = {};
@@ -278,8 +278,10 @@ export function createInput(root, input, canvas) {
   function clearAim() {
     aimName = '';
     clearAimFields();
-    cancelZone.hidden = true;
-    cancelZone.classList.remove('fp-on');
+    if (!cancelZone.hidden) {
+      cancelZone.hidden = true;
+      cancelZone.classList.remove('fp-on');
+    }
   }
   function setCancelLabel(name, flag) {
     const nm = nameEls[name];
@@ -292,26 +294,26 @@ export function createInput(root, input, canvas) {
     }
   }
   function fireSkill(name, mode, u, v) {
-    input.castMode = mode;
-    input.castSlot = SLOT_BUTTONS.indexOf(name);
-    input.castU = u;
-    input.castV = v;
+    const slot = SLOT_BUTTONS.indexOf(name);
+    input.castModes[slot] = mode;
+    input.castUs[slot] = u;
+    input.castVs[slot] = v;
     input[name] = true;
   }
-  function pxScale() {
+  function pxScale() {   // 누를 때 한 번만 읽는다. 움직임마다 읽지 않는다.
     const k = parseFloat(getComputedStyle(wrap).getPropertyValue('--fp-k'));
     return k > 0 ? k : 1;
   }
   // 조준 중인 모든 단추, 키를 지우고 시전하지 않는다. 카드 화면, 일시정지, 사망, 창 포커스 잃음에서 부른다.
   function cancelAim() {
-    for (const name of Object.keys(sk)) {
+    for (const name in sk) {   // 사망 중 매 프레임 불리므로 배열을 만들지 않는다
       const s = sk[name];
       if (s.captured && buttons[name].releasePointerCapture) { try { buttons[name].releasePointerCapture(s.id); } catch (err) { /* 무시 */ } }
       buttons[name].classList.remove('fp-down');
       setCancelLabel(name, false);
       delete sk[name];
     }
-    for (const code of Object.keys(keySk)) {
+    for (const code in keySk) {
       if (keySk[code].timer) clearTimeout(keySk[code].timer);
       delete keySk[code];
     }
@@ -334,7 +336,7 @@ export function createInput(root, input, canvas) {
     if (sk[name]) return;
     const b = buttons[name];
     const s = { id: e.pointerId, x0: e.clientX, y0: e.clientY, aiming: false, auto: false, cancel: false,
-      noAim: b.classList.contains('fp-cool'), captured: false, u: 0, v: 0 }; // alloc-ok: 입력 사건
+      noAim: b.classList.contains('fp-cool'), captured: false, u: 0, v: 0, k: pxScale() }; // alloc-ok: 입력 사건
     sk[name] = s;
     b.classList.add('fp-down');
     if (b.setPointerCapture) { try { b.setPointerCapture(e.pointerId); s.captured = true; } catch (err) { /* 무시 */ } }
@@ -342,7 +344,7 @@ export function createInput(root, input, canvas) {
   function skillMove(name, e) {
     const s = sk[name];
     if (!s || e.pointerId !== s.id || !input.enabled) return;
-    const k = pxScale();
+    const k = s.k;
     const dx = e.clientX - s.x0;
     const dy = e.clientY - s.y0;
     const d = Math.sqrt(dx * dx + dy * dy);
@@ -482,7 +484,7 @@ export function createInput(root, input, canvas) {
 
   function resetState() {
     cancelAim();
-    input.castMode = 0;
+    input.castModes[0] = 0; input.castModes[1] = 0; input.castModes[2] = 0;
     keys.up = keys.down = keys.left = keys.right = false;
     stickId = -1;
     lookId = -1;

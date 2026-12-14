@@ -692,10 +692,10 @@ test('끌어서 파쇄탄: 끈 곳의 지면 위 1 m로 날아가 거기서 터�
   stepPlayer(run, DT);
   const used = [];
   run.effects.onSkillUse.push((r, ev) => used.push([ev.skill, ev.x, ev.y, ev.z, ev.target]));
-  run.input.castMode = 1; run.input.castSlot = 0; run.input.castU = 0.5; run.input.castV = 0;
+  run.input.castModes[0] = 1; run.input.castUs[0] = 0.5; run.input.castVs[0] = 0;
   run.input.skillA = true;
   stepPlayer(run, DT);
-  assert.equal(run.input.castMode, 0, '시전 뒤 castMode는 0으로 돌아간다');
+  assert.equal(run.input.castModes[0], 0, '시전 뒤 castModes는 0으로 돌아간다');
   const shot = run.playerShots.find((s) => s.active);
   assert.ok(shot);
   near(shot.maxTravel, Math.sqrt(12 * 12 + (1 - 1.4) ** 2), 1e-6);
@@ -709,7 +709,7 @@ test('끌어서 파쇄탄: 끈 곳의 지면 위 1 m로 날아가 거기서 터�
 test('끌어서 궤도 낙하: 끈 곳에 타격이 생긴다', () => {
   const run = newRun();
   run.player.fireT = 100;
-  run.input.castMode = 1; run.input.castSlot = 1; run.input.castU = 0; run.input.castV = -1;
+  run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = -1;
   run.input.skillB = true;
   stepPlayer(run, DT);
   const s = run.strikes.find((q) => q.active);
@@ -721,7 +721,7 @@ test('끌어서 궤도 낙하: 끈 곳에 타격이 생긴다', () => {
 test('끌어서 내리꽂기: 끈 곳으로 착지점을 고른다(사거리 16)', () => {
   const run = newRun();
   run.player.fireT = 100;
-  run.input.castMode = 1; run.input.castSlot = 2; run.input.castU = -1; run.input.castV = 0;
+  run.input.castModes[2] = 1; run.input.castUs[2] = -1; run.input.castVs[2] = 0;
   run.input.skillC = true;
   stepPlayer(run, DT);
   assert.ok(run.player.diveDur > 0);
@@ -729,12 +729,12 @@ test('끌어서 내리꽂기: 끈 곳으로 착지점을 고른다(사거리 16)
   near(run.player.diveZ1, 0, 1e-9);
 });
 
-test('castMode 0이면 castU, castV가 남아 있어도 지금 결과와 같다(자동 조준)', () => {
+test('castModes가 0이면 castUs, castVs가 남아 있어도 지금 결과와 같다(자동 조준)', () => {
   const run = newRun();
   run.player.fireT = 100;
   const e = put(run, 0, { x: 0, z: -15, hp: 1000 });
   stepPlayer(run, DT);
-  run.input.castMode = 0; run.input.castSlot = 0; run.input.castU = 1; run.input.castV = 0;
+  run.input.castModes[0] = 0; run.input.castUs[0] = 1; run.input.castVs[0] = 0;
   run.input.skillA = true;
   stepPlayer(run, DT);
   const shot = run.playerShots.find((s) => s.active);
@@ -747,7 +747,7 @@ test('끌기 칸이 아닌 단추를 같은 프레임에 누르면 그 단추는
   run.player.fireT = 100;
   put(run, 0, { x: 0, z: -15, hp: 1000 });
   stepPlayer(run, DT);
-  run.input.castMode = 1; run.input.castSlot = 1; run.input.castU = 1; run.input.castV = 0;
+  run.input.castModes[1] = 1; run.input.castUs[1] = 1; run.input.castVs[1] = 0;
   run.input.skillA = true;   // 파쇄탄은 자동
   run.input.skillB = true;   // 궤도 낙하만 끌기
   stepPlayer(run, DT);
@@ -755,6 +755,21 @@ test('끌기 칸이 아닌 단추를 같은 프레임에 누르면 그 단추는
   assert.ok(shot.dz < -0.99);
   const strike = run.strikes.find((q) => q.active);
   near(strike.x, 24, 1e-9);
+});
+
+test('A를 드래그해 떼고 같은 프레임에 B를 탭해도 A의 드래그 목표는 남는다(칸별 시전 요청)', () => {
+  const run = newRun();
+  run.player.fireT = 100;
+  put(run, 0, { x: 0, z: -15, hp: 1000 });
+  stepPlayer(run, DT);
+  run.input.castModes[0] = 1; run.input.castUs[0] = 1; run.input.castVs[0] = 0;   // A: 오른쪽으로 드래그
+  run.input.skillA = true;
+  run.input.castModes[1] = 0;   // B: 탭(자동 조준)
+  run.input.skillB = true;
+  stepPlayer(run, DT);
+  const shot = run.playerShots.find((s) => s.active);
+  assert.ok(shot.dx > 0.5, 'A는 드래그한 오른쪽으로 간다');
+  assert.equal(run.input.castModes[0], 0);
 });
 
 test('aimPreview: 조준 중이 아니면 거짓, 조준 중이면 끈 곳과 반경(A10 적용)', () => {
@@ -788,7 +803,7 @@ test('할당 시험: 끌어서 시전과 미리 보기를 되풀이해도 힙이
     for (let i = 0; i < n; i++) {
       run.input.aimSlot = i % 3; run.input.aimMode = 1 + (i & 1); run.input.aimU = 0.3; run.input.aimV = 0.8;
       aimPreview(run, o);
-      run.input.castMode = 1; run.input.castSlot = 1; run.input.castU = 0.2; run.input.castV = 0.9;
+      run.input.castModes[1] = 1; run.input.castUs[1] = 0.2; run.input.castVs[1] = 0.9;
       run.input.skillB = true;
       run.player.cd.orbital = 0;
       stepPlayer(run, DT);

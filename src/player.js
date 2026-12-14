@@ -558,7 +558,7 @@ export function stepPlayer(run, dt) {
   if (p.hp <= 0) {
     p.vx = 0; p.vz = 0;
     input.jump = false; input.dash = false; input.skillA = false; input.skillB = false; input.skillC = false;
-    input.castMode = 0;
+    input.castModes[0] = 0; input.castModes[1] = 0; input.castModes[2] = 0;
     return;
   }
 
@@ -620,17 +620,16 @@ export function stepPlayer(run, dt) {
   stepSidearms(run, dt, target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
 
   // 스킬 입력. 단추 칸 순서대로 캐릭터 표의 스킬 id를 찾아 시전 함수를 부른다.
-  // 끌어서 시전이면 input.castMode, castU, castV가 그 단추 칸(castSlot)의 것이다. 다른 칸은 자동 조준으로 나간다.
+  // 끌어서 시전이면 input.castModes, castUs, castVs의 그 단추 칸 값을 쓴다. 칸마다 따로라서 다른 칸의 요청을 덮지 않는다.
   const ids = CHARACTERS[run.charId].skills;
   for (let i = 0; i < SKILL_INPUT.length; i++) {
     const key = SKILL_INPUT[i];
     if (input[key]) {
       input[key] = false;
-      const aimed = input.castSlot === i;
-      SKILL_CAST[ids[i]](run, aimed ? input.castMode : 0, aimed ? input.castU : 0, aimed ? input.castV : 0);
+      SKILL_CAST[ids[i]](run, input.castModes[i], input.castUs[i], input.castVs[i]);
     }
   }
-  input.castMode = 0;
+  input.castModes[0] = 0; input.castModes[1] = 0; input.castModes[2] = 0;
 }
 
 // 조준 표시용. 지금 조준 중이면(input.aimSlot 0 이상) 참을 돌려주고 out에 목표와 반경을 쓴다.
