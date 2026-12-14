@@ -20,11 +20,17 @@ const S_YAW_RATE = 27;
 const S_RECOIL = 28;
 const S_SHOTS = 29;
 const S_SQUASH = 30;
-const S_FLEX = 32;          // 나부낌 마디 각(최대 16칸)
-const S_TMP = 48;           // 목표 자세 작업 칸(3 x NJ + 2)
-const STATE_SIZE = 72;
+const S_SWING = 31;         // 베기 휘두르기 남은 시간(0이면 쉬는 중)
+const S_SWING_N = 33;       // 베기 횟수(왼쪽, 오른쪽 번갈아 휘두르고 세 번째는 한 바퀴 돈다)
+const S_SPIN = 34;          // 한 바퀴 도는 남은 시간
+const S_FLEX = 36;          // 나부낌 마디 각(최대 16칸)
+const S_TMP = 52;           // 목표 자세 작업 칸(3 x NJ + 2)
+const STATE_SIZE = 76;
 
 const CAST_LEN = [0.30, 0.35, 0.40];
+const SWING_LEN = 0.26;     // 베기 휘두르기 전체 시간(앞 0.10초가 휘두르는 구간)
+const SWING_HIT = 0.10;
+const SPIN_LEN = 0.22;
 const CAST_IN = 0.06;
 const CAST_OUT = 0.14;
 const POSE_RATE = 12;
@@ -184,6 +190,7 @@ function buildRig(id) {
   for (const type of Object.keys(m.weapon)) {
     const w = makeMesh(m.weapon[type], sh.lit);
     w.position.set(wa[1] - wj[1], wa[2] - wj[2], wa[3] - wj[3]);
+    if (def.weaponYaw) w.rotation.y = def.weaponYaw;
     w.visible = false;
     rig.joint[wa[0]].add(w);
     rig.weapons[type] = w;
@@ -295,8 +302,18 @@ function updateRig(rig, drv, dt, t) {
   if (st[S_LAND] > 0) st[S_LAND] = st[S_LAND] > dt ? st[S_LAND] - dt : 0;
   if (st[S_CAST_AGE] < st[S_CAST_LEN]) st[S_CAST_AGE] += dt;
   // 발사 반동
-  if (drv.fireShotCount !== st[S_SHOTS]) { st[S_SHOTS] = drv.fireShotCount; st[S_RECOIL] = RECOIL_TIME; }
+  if (drv.fireShotCount !== st[S_SHOTS]) {
+    st[S_SHOTS] = drv.fireShotCount;
+    st[S_RECOIL] = RECOIL_TIME;
+    if (G.swing > 0) {
+      st[S_SWING] = SWING_LEN;
+      st[S_SWING_N] += 1;
+      if (st[S_SWING_N] % 3 === 0) st[S_SPIN] = SPIN_LEN;
+    }
+  }
   if (st[S_RECOIL] > 0) st[S_RECOIL] = st[S_RECOIL] > dt ? st[S_RECOIL] - dt : 0;
+  if (st[S_SWING] > 0) st[S_SWING] = st[S_SWING] > dt ? st[S_SWING] - dt : 0;
+  if (st[S_SPIN] > 0) st[S_SPIN] = st[S_SPIN] > dt ? st[S_SPIN] - dt : 0;
   // 몸이 도는 속도
   let dy = drv.yaw - st[S_YAW];
   while (dy > Math.PI) dy -= Math.PI * 2;
@@ -317,13 +334,24 @@ function updateRig(rig, drv, dt, t) {
   const aimK = drv.aiming ? 1 : 0;
   const gaitK = drv.onGround && !drv.dead ? mv : 0;
   const J = rig.joint;
-  const rec = st[S_RECOIL] > 0 ? -0.18 * (st[S_RECOIL] / RECOIL_TIME) : 0;
-  J.torso.rotation.set(st[S_ROT], st[S_ROT + 1] + sw * G.sway * gaitK * (1 - aimK), st[S_ROT + 2]);
+  const rec = st[S_RECOIL] > 0 && !(G.swing > 0) ? -0.18 * (st[S_RECOIL] / RECOIL_TIME) : 0;
+  // 베기 휘두르기: 앞 구간에 오른팔을 swingTo까지 돌리고 몸통을 튼다. 뒤 구간에 제자리로 돌아온다. 번갈아 좌우로 튼다.
+  let swingK = 0;
+  if (st[S_SWING] > 0) {
+    const e = SWING_LEN - st[S_SWING];
+    if (e < SWING_HIT) { const u = e / SWING_HIT; swingK = u * u * (3 - 2 * u); }
+    else { const u = (e - SWING_HIT) / (SWING_LEN - SWING_HIT); swingK = 1 - u * u * (3 - 2 * u); }
+  }
+  const twist = swingK * G.swingTwist * (st[S_SWING_N] % 2 === 0 ? -1 : 1);
+  J.torso.rotation.set(st[S_ROT], st[S_ROT + 1] + sw * G.sway * gaitK * (1 - aimK) + (swingK > 0 ? twist : 0), st[S_ROT + 2]);
   J.head.rotation.set(st[S_ROT + 3], st[S_ROT + 4], st[S_ROT + 5]);
   J.armL.rotation.set(st[S_ROT + 6] - sw * G.armSwing * gaitK, st[S_ROT + 7], st[S_ROT + 8]);
-  const armRx = st[S_ROT + 9] + rec + Math.sin(ph * 2) * 0.06 * gaitK;
+  let armRx = st[S_ROT + 9] + rec + Math.sin(ph * 2) * 0.06 * gaitK;
+  if (swingK > 0) armRx += (G.swingTo - armRx) * swingK;
   J.armR.rotation.set(armRx, st[S_ROT + 10], st[S_ROT + 11]);
-  for (let n = 0; n < rig.weaponArr.length; n++) rig.weaponArr[n].rotation.x = -armRx - st[S_ROT];   // 총은 몸이 숙여도 수평을 지킨다
+  if (!m.def.weaponFollow) {
+    for (let n = 0; n < rig.weaponArr.length; n++) rig.weaponArr[n].rotation.x = -armRx - st[S_ROT];   // 총은 몸이 숙여도 수평을 지킨다
+  }
   J.legL.rotation.set(st[S_ROT + 12] + sw * G.legSwing * gaitK, st[S_ROT + 13], st[S_ROT + 14]);
   J.legR.rotation.set(st[S_ROT + 15] - sw * G.legSwing * gaitK, st[S_ROT + 16], st[S_ROT + 17]);
   // 몸 튀기(달리기), 착지 때 납작하게
@@ -332,7 +360,14 @@ function updateRig(rig, drv, dt, t) {
   const tc = m.centers.torso;
   J.torso.position.y = m.torsoY + bounce - 0.10 * landK;
   g.position.set(drv.x, drv.y, drv.z);
-  g.rotation.set(0, drv.yaw, drv.dead ? Math.min(1, drv.deadT * 2.5) * 1.45 : 0);
+  // 한 바퀴 도는 동작: 세 번째 베기, 스킬 자세 동안(castSpin 바퀴)
+  let spin = 0;
+  if (st[S_SPIN] > 0) spin = (1 - st[S_SPIN] / SPIN_LEN) * Math.PI * 2;
+  if (G.castSpin !== undefined && st[S_CAST_AGE] < st[S_CAST_LEN]) {
+    const turns = G.castSpin[st[S_CAST_SLOT]];
+    if (turns > 0) spin += st[S_CAST_AGE] / st[S_CAST_LEN] * turns * Math.PI * 2;
+  }
+  g.rotation.set(0, drv.yaw + spin, drv.dead ? Math.min(1, drv.deadT * 2.5) * 1.45 : 0);
   const sc = m.def.scale;
   g.scale.set(sc, sc * (1 - 0.14 * landK), sc);
 
@@ -376,6 +411,7 @@ function updateRig(rig, drv, dt, t) {
         const th = st[fi];
         let phi = 0.08 * Math.sin(3 * t + 0.9 * s + c) - 0.25 * st[S_YAW_RATE];
         if (phi > 0.6) phi = 0.6; else if (phi < -0.6) phi = -0.6;
+        if (ch.fan !== undefined) phi += ch.fan;   // 벌어짐: 조각이 늘 이만큼 옆으로 쏠린다(뒤에서 보여 주려는 값)
         const len = ch.segs[s][2];
         const sT = Math.sin(th);
         const dx = sT * Math.sin(phi);
@@ -432,7 +468,8 @@ export function createCharView(parent) {
     if (!cur) return;
     const st = cur.state;
     st[S_CAST_AGE] = 0;
-    st[S_CAST_LEN] = CAST_LEN[slot] === undefined ? 0.3 : CAST_LEN[slot];
+    const cl = GAIT[cur.id].castLen;
+    st[S_CAST_LEN] = cl !== undefined ? cl[slot] : (CAST_LEN[slot] === undefined ? 0.3 : CAST_LEN[slot]);
     st[S_CAST_SLOT] = slot;
   }
 

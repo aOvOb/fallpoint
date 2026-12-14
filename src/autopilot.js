@@ -5,10 +5,19 @@ import {
   ENEMY_CAP, INTERACT_RADIUS, PICKUP_RADIUS, PHASE, BEACON, BEACON_RADIUS, PLAY_HALF, PLAYER_RADIUS, OWNER, PAD_ENEMY_RADIUS,
   BASE_MOVE_SPEED, SCANNER_RANGE,
 } from './constants.js';
-import { WEAPONS, SKILLS, BOOSTS } from './data.js';
+import { SKILLS, BOOSTS } from './data.js';
+import { CHARACTERS } from './kits.js';
+import { SKILL_DEFS } from './skilldefs.js';
+import { skillReady } from './player.js';
 import { steepAt, slopeAt, heightAt } from './terrain.js';
 import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable, nearestWalkable } from './nav.js';
 
+const SLOT_KEY = ['skillA', 'skillB', 'skillC'];   // 스킬 칸 번호 -> 입력 이름
+// 근접형(brawl) 움직임(설계 4.3): 대상에게 keep까지 다가가 싸운다. 체력이 KITE_IN 아래면 거리 두기로 바꾸고 KITE_OUT을 넘으면 돌아온다.
+const BRAWL_KITE_IN = 0.35;
+const BRAWL_KITE_OUT = 0.6;
+const BRAWL_RANGED_MAX = 26;      // 이 안의 침꾼은 가까운 졸개보다 먼저 쫓는다
+const BRAWL_SLACK = 0.6;          // keep보다 이만큼 멀어지면 다시 다가간다
 const KITE_NEAR = 8;              // 이보다 가까우면 물러난다
 const KITE_FAR = 12;              // 이보다 멀면 다가간다
 const STRAFE_PERIOD = 2.5;        // 옆걸음 방향을 바꾸는 주기(초)
@@ -74,7 +83,7 @@ const TURN_SIN = [0.565, -0.565, 0.932, -0.932];
 const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
-const S = { zone: -1, zoneT: 0, zonePass: 0, run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null };
+const S = { zone: -1, zoneT: 0, zonePass: 0, run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, kite: false, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null };
 // 측정 도구가 --know로 바꾼다. 'seen'은 본 상자만 안다(새 기본), 'all'은 모든 상자를 처음부터 안다(옛 방식).
 export const AUTOPILOT_CONFIG = { know: 'seen' };
 const ZONE_MAX = 81;
@@ -89,6 +98,7 @@ export const AUTOPILOT_STATE = S; // 측정 도구가 끼임 위치의 목표를
 
 const V = { x: 0, z: 0 };         // 이동 방향 결과(세계 좌표)
 const K = { ax: 0, az: 0, w: 0, close: 0, look: null };  // scanThreats 결과
+const CNT = { n: 0, big: false };   // countAround 결과
 const H = { move: false, x: 0, z: 0, jump: false };      // scanHazards 결과
 const GF = createFlow();          // 목표 지점까지 걷는 거리 지도(봇 전용, 지형 설계 6.5)
 const FD = { x: 0, z: 0, link: -1 }; // flowDir 결과(link는 부양구 연결 번호, 없으면 -1)
@@ -108,6 +118,21 @@ function nearestEnemy(run, p) {
   for (let i = 0; i <= ENEMY_CAP; i++) {
     const e = i < ENEMY_CAP ? run.enemies[i] : run.boss;
     if (!e.alive || e.despawnT > 0) continue;
+    const dx = e.x - p.x;
+    const dz = e.z - p.z;
+    const d = dx * dx + dz * dz;
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best;
+}
+
+// 붙어서 싸우는 인양사가 먼저 쫓을 먼 거리 적(침꾼)의 가장 가까운 하나. 없으면 null.
+function nearestRanged(run, p) {
+  let best = null;
+  let bestD = BRAWL_RANGED_MAX * BRAWL_RANGED_MAX;
+  for (let i = 0; i < ENEMY_CAP; i++) {
+    const e = run.enemies[i];
+    if (!e.alive || e.despawnT > 0 || e.type !== 'spitter') continue;
     const dx = e.x - p.x;
     const dz = e.z - p.z;
     const d = dx * dx + dz * dz;
@@ -523,6 +548,7 @@ function resetState(run) {
   S.detourT = 0;
   S.detourSign = 1;
   S.stuckCount = 0;
+  S.kite = false;
   S.wantBeacon = false;
   S.flowX = NaN;
   S.flowZ = NaN;
@@ -556,6 +582,99 @@ function wantGlide(run, p, st, wx, wz, lowHp, stay, diving) {
   return true;
 }
 
+// 이동 끝점(방향 (dx, dz), 거리 dist)이 비컨 충전 반경의 STAY_FRAC 안이면 참
+function endInBeacon(run, p, dx, dz, dist) {
+  const bc = run.beacon;
+  const l = Math.sqrt(dx * dx + dz * dz);
+  if (l < 1e-4) return true;
+  const ex = p.x + dx / l * dist - bc.x;
+  const ez = p.z + dz / l * dist - bc.z;
+  const r = (bc.radius > 0 ? bc.radius : BEACON_RADIUS) * STAY_FRAC;
+  return ex * ex + ez * ez <= r * r;
+}
+
+// 플레이어 둘레 r 안의 적 수(표식 붙은 것만 세려면 marked를 참으로). 정예나 보스가 있으면 big이 켜진다.
+function countAround(run, p, r, marked) {
+  let n = 0;
+  let big = false;
+  for (let i = 0; i <= ENEMY_CAP; i++) {
+    const e = i < ENEMY_CAP ? run.enemies[i] : run.boss;
+    if (!e.alive || e.despawnT > 0) continue;
+    if (marked && !(e.markT > 0)) continue;
+    const dx = e.x - p.x;
+    const dz = e.z - p.z;
+    if (dx * dx + dz * dz > r * r) continue;
+    n++;
+    if (e.isElite || e.isBoss) big = true;
+  }
+  CNT.n = n;
+  CNT.big = big;
+  return n;
+}
+
+// 스킬 id의 bot 규칙(스킬 표)을 지금 쓸 때인가. 설계 4.3의 조건 이름 중 노을이 쓰는 것만 읽는다.
+function botWants(run, p, st, id, b, stay, enemy) {
+  if (b === undefined) return false;
+  const t = enemy;   // 근접 인양사의 조준 대상은 3 m 안뿐이라 가장 가까운 적(보스 포함)을 대상으로 본다
+  const hpLow = b.lowHp !== undefined && p.hp < st.maxHp * b.lowHp;
+  if (b.when === 'target') {
+    if (t === null) return false;
+    const dx = t.x - p.x;
+    const dz = t.z - p.z;
+    const d = Math.sqrt(dx * dx + dz * dz);
+    if (d > b.range || (b.min !== undefined && d < b.min)) return false;
+    if (stay && SKILL_DEFS[id].aim === 'dir' && !endInBeacon(run, p, dx, dz, SKILL_DEFS[id].reach)) return false;
+    return true;
+  }
+  if (b.when === 'marked') {
+    const n = countAround(run, p, SKILL_DEFS[id].range, true);
+    if (n >= b.n || (n > 0 && CNT.big) || (hpLow && n >= 1)) return true;
+    return false;
+  }
+  if (b.when === 'near') return countAround(run, p, b.r, false) >= b.n;
+  return false;
+}
+
+// 이동기(대시 칸)를 지금 쓸 때인가. flit: 대상이 min~range 안이거나, 체력이 낮고 가까운 곳에 적이 있을 때.
+function botWantsDash(run, p, st, b, stay, enemy) {
+  if (b === undefined) return false;
+  const t = enemy;
+  if (b.when === 'flit') {
+    if (p.hp < st.maxHp * b.lowHp && countAround(run, p, 4, false) >= 1) return true;
+    if (t === null) return false;
+    const dx = t.x - p.x;
+    const dz = t.z - p.z;
+    const d = Math.sqrt(dx * dx + dz * dz);
+    if (d < b.min || d > b.range) return false;
+    return !stay || endInBeacon(run, p, dx, dz, SKILL_DEFS.flit.dist);
+  }
+  return false;
+}
+
+// 스킬 입력(설계 4.3). 하람은 옛 규칙 그대로(파쇄탄, 궤도 낙하, 내리꽂기, 점멸). 다른 인양사는 스킬 표의 bot 칸을 읽는다.
+function botSkills(run, input, p, st, enemy, ed, lowHp, stay) {
+  if (run.charId === 'haram') {
+    const bc = run.beacon;
+    // 대상이 있고 사거리 안일 때만 쓴다
+    if (p.target !== null) {
+      if (p.charges.shatter > 0) input.skillA = true;
+      if (p.cd.orbital <= 0) input.skillB = true;
+    }
+    // 내리꽂기. 비컨 충전 중인지는 아래 목표 정하기와 같은 식으로 미리 본다. 부양구 비행 중에도 조건이 맞으면 쓴다.
+    if (p.cd.dive <= 0 && p.diveDur <= 0 && p.hp >= st.maxHp * DIVE_HP
+      && diveWanted(run, p, bc.state === BEACON.ARMING || bc.state === BEACON.ACTIVE)) input.skillC = true;
+    // 체력이 낮고 적이 가까우면 점멸
+    if (lowHp && enemy !== null && ed < DASH_ENEMY_DIST && p.cd.dash <= 0) input.dash = true;
+    return;
+  }
+  const ch = CHARACTERS[run.charId];
+  for (let i = 0; i < 3; i++) {
+    const id = ch.skills[i];
+    if (skillReady(p, id) && botWants(run, p, st, id, SKILL_DEFS[id].bot, stay, enemy)) input[SLOT_KEY[i]] = true;
+  }
+  if (skillReady(p, ch.dash) && botWantsDash(run, p, st, SKILL_DEFS[ch.dash].bot, stay, enemy)) input.dash = true;
+}
+
 export function autopilotStep(run, input, dt) {
   input.enabled = false;
   input.moveX = 0;
@@ -567,8 +686,18 @@ export function autopilotStep(run, input, dt) {
 
   const bc = run.beacon;
   const st = p.stats;
-  const weapon = WEAPONS[st.weaponType];
+  const weapon = st.atkDef;   // 하람은 WEAPONS의 같은 줄이다. 인양사의 기본 공격 표에는 근접(3.2 m)도 있다
+  const brawl = CHARACTERS[run.charId].bot.style === 'brawl';
+  if (brawl) {   // 체력이 낮으면 거리 두기로 바꾸고 많이 차면 돌아온다
+    if (S.kite) { if (p.hp >= st.maxHp * BRAWL_KITE_OUT) S.kite = false; }
+    else if (p.hp < st.maxHp * BRAWL_KITE_IN) S.kite = true;
+  }
+  const close = brawl && !S.kite;   // 붙어서 싸우는 중
   let enemy = nearestEnemy(run, p);
+  if (close) {
+    const far = nearestRanged(run, p);
+    if (far !== null && (enemy === null || enemy.type !== 'spitter')) enemy = far;
+  }
   let ed = Infinity;
   if (enemy !== null) {
     const ex = enemy.x - p.x;
@@ -576,17 +705,9 @@ export function autopilotStep(run, input, dt) {
     ed = Math.sqrt(ex * ex + ez * ez);
   }
 
-  // 스킬. 대상이 있고 사거리 안일 때만 쓴다
-  if (p.target !== null) {
-    if (p.charges.shatter > 0) input.skillA = true;
-    if (p.cd.orbital <= 0) input.skillB = true;
-  }
-  // 내리꽂기. 비컨 충전 중인지는 아래 목표 정하기와 같은 식으로 미리 본다. 부양구 비행 중에도 조건이 맞으면 쓴다.
-  if (p.cd.dive <= 0 && p.diveDur <= 0 && p.hp >= st.maxHp * DIVE_HP
-    && diveWanted(run, p, bc.state === BEACON.ARMING || bc.state === BEACON.ACTIVE)) input.skillC = true;
-  // 체력이 낮고 적이 가까우면 점멸
+  // 스킬 입력(인양사마다 규칙이 다르다)
   const lowHp = p.hp < st.maxHp * LOW_HP;
-  if (lowHp && enemy !== null && ed < DASH_ENEMY_DIST && p.cd.dash <= 0) input.dash = true;
+  botSkills(run, input, p, st, enemy, ed, lowHp, bc.state === BEACON.ARMING || bc.state === BEACON.ACTIVE);
 
   // 목표 정하기
   let goalX = 0;
@@ -668,7 +789,7 @@ export function autopilotStep(run, input, dt) {
     const reach = interactable ? INTERACT_RADIUS * 0.5 : PICKUP_RADIUS * 0.5;
     if (d > reach) { wx = V.x; wz = V.z; }
     // 가는 길에 적이 너무 가까우면 물러나는 성분을 섞는다
-    if (enemy !== null && ed < KITE_NEAR) {
+    if (enemy !== null && ed < KITE_NEAR && !close) {
       toward(p, enemy.x, enemy.z);
       const k = (KITE_NEAR - ed) / KITE_NEAR;
       wx -= V.x * k;
@@ -676,7 +797,12 @@ export function autopilotStep(run, input, dt) {
     }
   } else if (enemy !== null && ed < HUNT_RANGE) {
     toward(p, enemy.x, enemy.z);
-    if (ed > KITE_FAR) { wx = V.x; wz = V.z; }
+    if (close) {
+      // 붙어서 싸운다: keep보다 멀면 다가가고, 가까우면 옆으로 천천히 돈다
+      const keep = CHARACTERS[run.charId].bot.keep;
+      if (ed > keep + BRAWL_SLACK) { wx = V.x; wz = V.z; }
+      else { wx = -V.z * strafeSign * 0.5; wz = V.x * strafeSign * 0.5; }
+    } else if (ed > KITE_FAR) { wx = V.x; wz = V.z; }
     else if (ed < KITE_NEAR) { wx = -V.x; wz = -V.z; }
     else { wx = -V.z * strafeSign; wz = V.x * strafeSign; }
     if (lowHp && ed < KITE_FAR) { wx = -V.x; wz = -V.z; }
@@ -700,7 +826,7 @@ export function autopilotStep(run, input, dt) {
 
   // 거리 두기: 원래 이동을 절반만 남기고 가까운 적에게서 멀어지는 방향을 더한다. 충전 중에는 비컨 쪽으로 당긴다.
   scanThreats(run, p, weapon.range, chase && run.boss.alive);
-  if (K.w >= KITE_MIN_W && phase !== PHASE.COMPLETE) {
+  if (K.w >= KITE_MIN_W && phase !== PHASE.COMPLETE && !close) {
     const l0 = Math.sqrt(wx * wx + wz * wz);
     if (l0 > 1) { wx /= l0; wz /= l0; }
     wx = wx * KITE_GOAL_MIX + K.ax;

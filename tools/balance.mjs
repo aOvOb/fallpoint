@@ -10,6 +10,7 @@
 //   node tools/balance.mjs --inf-depth 15     심층 낙하 깊이 상한
 //   node tools/balance.mjs --pick attack      레벨 업 카드 봇 정책: balanced(기본), attack, survival, mobility(스킬 설계 1.5)
 //   node tools/balance.mjs --gears plus,max   일반 원정에서 측정할 장비 구성(기본: 등급 1은 start,fit / 그 밖은 start,entry,plus,fit)
+//   node tools/balance.mjs --char noeul      측정할 인양사(기본: 저장에서 고른 인양사, 곧 하람)
 //   node tools/balance.mjs --know all         봇이 상자를 처음부터 다 안다(옛 방식). 기본 seen은 본 상자만 안다(설계 3.5)
 //
 // 조작 모사 단계. src/autopilot.js가 사람에 가깝게 움직이므로(거리 두기, 뜬눈과 침꾼 우선 조준, 상자를 다 열고 비컨,
@@ -52,6 +53,7 @@ const AUTO_EQUIP = !args.includes('--no-equip');
 const GEARS = argOf('--gears', '');
 const PICK = argOf('--pick', 'balanced');
 const KNOW = argOf('--know', 'seen');
+const CHAR = argOf('--char', '');
 const SRC_DIR = resolve(argOf('--src', resolve(HERE, '..', 'src')));
 const SRC_URL = pathToFileURL(SRC_DIR).href + '/';
 const load = (name) => import(SRC_URL + name);
@@ -237,7 +239,7 @@ function setup(modeId, tier, seed, opts) {
   const save = createDefaultSave();
   applyGear(save, opts.gear, tier, seed);
   const input = createInputState();
-  const run = newRun(save, modeId, tier, seed, input);
+  const run = newRun(save, modeId, tier, seed, input, CHAR || undefined);
   if (opts.god) run.debug.god = true;
   run.pickPolicy = PICK;
   const ctx = {
