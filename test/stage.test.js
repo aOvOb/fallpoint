@@ -11,6 +11,7 @@ import {
 } from '../src/constants.js';
 import { killEnemy } from '../src/combat.js';
 import { startStage, stepStage, interactableLabel } from '../src/stage.js';
+import { heightAt, steepAt } from '../src/terrain.js';
 
 const DT = 1 / 60;
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
@@ -704,4 +705,29 @@ test('전망대: 탑 꼭대기에 오르면 켜지고 TOAST가 한 번 나오며
   assert.equal(fxCount(run, FX.TOAST), before, 'TOAST는 한 번만');
   startStage(run, 2);
   assert.equal(run.lookoutOn, false);
+});
+
+test('갇힘: 가파른 면에서 3초 넘게 못 움직이면 가까운 걷는 칸으로 옮겨진다', () => {
+  const run = newRun('normal');
+  const L = run.layout;
+  // 가파른 칸 하나를 찾는다
+  let sx = null;
+  let sz = null;
+  for (let iz = 4; iz < 124 && sx === null; iz++) {
+    for (let ix = 4; ix < 124; ix++) {
+      const x = -80 + (ix + 0.5) * L.cell;
+      const z = -80 + (iz + 0.5) * L.cell;
+      if (steepAt(L, x, z) && Math.abs(x) < 50 && Math.abs(z) < 50) { sx = x; sz = z; break; }
+    }
+  }
+  assert.ok(sx !== null, '가파른 칸');
+  standAt(run, sx, sz);
+  run.player.onGround = true;
+  run.player.y = heightAt(L, sx, sz);
+  stepStage(run, 1);
+  stepStage(run, 1);
+  assert.equal(steepAt(L, run.player.x, run.player.z), true, '아직 옮겨지지 않았다');
+  stepStage(run, 1.2);
+  assert.equal(steepAt(L, run.player.x, run.player.z), false, '걷는 칸으로 옮겨졌다');
+  assert.ok(fxCount(run, FX.TOAST) >= 1);
 });

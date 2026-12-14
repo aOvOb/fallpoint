@@ -63,6 +63,9 @@ const { createItem, baseStatValue } = await load('items.js');
 const { equipFromBag } = await load('inventory.js');
 
 const { PHASE, BEACON, FX, SIM_DT, OWNER, DMG_STYLE, PLAYER_RADIUS, ENEMY_CAP } = C;
+const HIGH_Y = 21;                 // 수직 지표: 이 높이 이상에 있는 시간 비율을 잰다(m)
+const STUCK_WINDOW = 600;          // 수직 지표: 탐색 국면에서 이 틱(10초) 동안 1 m도 못 움직이면 봇이 끼인 것으로 센다
+const STUCK_MOVE = 1;
 const DEPTH_TIME_CAP = 900;        // 깊이 하나의 모의 시간 상한(초). 넘으면 "시간 초과"로 센다
 const RARITY_ORDER = [0, 1, 2, 3, 4, 5]; // 일반, 고급, 희귀, 영웅, 전설, 세트
 
@@ -232,6 +235,7 @@ function setup(modeId, tier, seed, opts) {
     depths: [], cur: newDepthRec(), equipChanges: 0, lastPhase: PHASE.EXPLORE,
     startStats: { atk: run.player.stats.atk, maxHp: run.player.stats.maxHp, dr: run.player.stats.dr },
     onDamaged: null, orbTotal: 0, orbHit: 0,
+    padUses: 0, hiTicks: 0, allTicks: 0, wasFlying: false, stuckEvents: 0, stuckN: 0, stuckX: 0, stuckZ: 0,
   };
   ctx.onDamaged = (r, ev) => {
     const p = r.player;
@@ -268,6 +272,22 @@ function tick(ctx) {
   autopilotStep(run, input, SIM_DT);
   stepSim(run, SIM_DT);
   if (run.phase !== PHASE.DEAD) ctx.lastPhase = run.phase;
+  // 수직 지표: 부양구 사용 횟수(플레이어의 비행 시작), 21 m 이상에 머문 시간 비율, 끼임
+  const flying = p.flightPad >= 0;
+  if (flying && !ctx.wasFlying) ctx.padUses++;
+  ctx.wasFlying = flying;
+  ctx.allTicks++;
+  if (p.y >= HIGH_Y) ctx.hiTicks++;
+  if (run.phase === PHASE.EXPLORE && !flying) {
+    if (ctx.stuckN === 0) { ctx.stuckX = p.x; ctx.stuckZ = p.z; }
+    if (++ctx.stuckN >= STUCK_WINDOW) {
+      const dx = p.x - ctx.stuckX;
+      const dz = p.z - ctx.stuckZ;
+      if (dx * dx + dz * dz < STUCK_MOVE * STUCK_MOVE) { ctx.stuckEvents++; if (process.env.DBG_STUCK) process.stderr.write(`stuck seed ${ctx.run.seed} depth ${run.depth} t ${run.stageTime.toFixed(0)} at ${p.x.toFixed(0)},${p.z.toFixed(0)} y ${p.y.toFixed(1)} flux ${run.flux} beacon ${run.beacon.x.toFixed(0)},${run.beacon.z.toFixed(0)}
+`); }
+      ctx.stuckN = 0;
+    }
+  } else ctx.stuckN = 0;
 
   const cur = ctx.cur;
   const fx = run.fx;
@@ -381,6 +401,7 @@ function playRun(modeId, tier, seed, opts) {
   }
   return {
     orbTotal: ctx.orbTotal, orbHit: ctx.orbHit, endAt,
+    padUses: ctx.padUses, highShare: ctx.allTicks > 0 ? ctx.hiTicks / ctx.allTicks : 0, stuckEvents: ctx.stuckEvents,
     seed, outcome, depthsDone, runTime: run.runTime, kills: run.totalKills, level: run.player.level,
     drops: ctx.drops, rarity: ctx.rarity, picked: ctx.picked, rewardRarity,
     dmg: ctx.dmg, dmgTotal: ctx.dmgTotal, dmgElite: ctx.dmgElite, dmgAvoidable: ctx.dmgAvoidable, dodged: ctx.dodged,
@@ -589,6 +610,18 @@ function printInfinite(configs) {
   table(['조작', '깊이', '완료 판 수', '소요 시간', '보스 처치 시간', '완료 C', '완료 레벨'], rows2);
 }
 
+// 수직 지표(수직 설계 7장): 판당 부양구 사용 횟수, 21 m 이상에 머문 시간 비율, 끼인 판 비율
+function printVertical(configs, label) {
+  console.log(`### ${label} 수직 지표
+`);
+  const rows = configs.map((c) => [
+    `${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name,
+    f(mean(c.runs.map((r) => r.padUses)), 1), pct(mean(c.runs.map((r) => r.highShare))),
+    pct(c.runs.filter((r) => r.stuckEvents > 0).length / c.runs.length), f(mean(c.runs.map((r) => r.stuckEvents)), 2),
+  ]);
+  table(['등급', '장비', '조작', '판당 부양구 사용', '21 m 이상 시간 비율', '끼인 판 비율', '판당 끼임 횟수'], rows);
+}
+
 // ---------- 실행 ----------
 const t0 = Date.now();
 console.log(`# 밸런스 실측 결과\n`);
@@ -608,6 +641,7 @@ if (!ONLY || ONLY === 'normal') {
     }
   }
   printNormal(configs);
+  printVertical(configs, '1.7');
 }
 
 if (!ONLY || ONLY === 'god') {
@@ -622,6 +656,7 @@ if (!ONLY || ONLY === 'god') {
     }
   }
   printGod(configs);
+  printVertical(configs, '2.1');
 }
 
 if (!ONLY || ONLY === 'inf') {
@@ -632,6 +667,7 @@ if (!ONLY || ONLY === 'inf') {
     process.stderr.write(`완료: 심층 낙하 ${dodge.name} (${((Date.now() - t0) / 1000).toFixed(0)}초)\n`);
   }
   printInfinite(configs);
+  printVertical(configs, '3.2');
 }
 
 console.log(`실행 시간 ${((Date.now() - t0) / 1000).toFixed(0)}초`);

@@ -10,7 +10,7 @@ import { STAGES, CHESTS, CHEST_KINDS, ENEMY_TYPES, ELITE_TYPES } from './data.js
 import { dist2XZ } from './mathx.js';
 import { pushFx, resetStagePools } from './state.js';
 import { acquire } from './pool.js';
-import { buildStageLayout, heightAt, resolveCollision } from './terrain.js';
+import { buildStageLayout, heightAt, resolveCollision, steepAt } from './terrain.js';
 import { rollDrop } from './items.js';
 import { addToBag } from './runlogic.js';
 import { dropLoot, spawnDrop, healPlayer } from './combat.js';
@@ -33,6 +33,9 @@ const CATEGORIES = ['weapon', 'armor', 'trinket'];
 // 화면에 띄울 고정 문구(할당 없이 쓰려고 미리 만든다)
 const TOAST_NEED_FLUX = '섬광이 모자랍니다';
 const TOAST_LOOKOUT = '전망대: 열지 않은 상자가 모두 보입니다';
+const TRAP_TIME = 3;            // 가파른 면에서 이만큼 못 움직이면 가까운 걷는 칸으로 옮긴다(절벽 면 웅덩이에 떨어진 경우)
+const TRAP_MOVE = 0.6;
+const TOAST_TRAP = '갇혀서 가까운 길로 옮겨졌습니다';
 const LOOKOUT_DROP = 1.5;        // 탑 윗면보다 이만큼 이내로 낮으면 올라선 것으로 본다
 const LABEL_BEACON_ARM = '비컨 작동';
 const LABEL_BEACON_RESULT = '스테이지 결과';
@@ -530,6 +533,22 @@ function pickupDrops(run, dt) {
 }
 // @endhot
 
+// 절벽 면의 좁은 홈에 떨어져 사방이 더 높은 가파른 면이면 걸어 나올 수 없다. 3초 넘게 갇히면 가까운 걷는 칸으로 옮긴다.
+function stepTrap(run, dt) {
+  const p = run.player;
+  if (p.flightPad >= 0 || !p.onGround || !steepAt(run.layout, p.x, p.z)) { run.trapT = 0; return; }
+  if (run.trapT === 0) { run.trapX = p.x; run.trapZ = p.z; }
+  if (dist2XZ(p.x, p.z, run.trapX, run.trapZ) > TRAP_MOVE * TRAP_MOVE) { run.trapT = 0; return; }
+  run.trapT += dt;
+  if (run.trapT < TRAP_TIME) return;
+  run.trapT = 0;
+  if (!nearestWalkable(run.layout, p.x, p.z, WALK)) return;
+  p.x = WALK.x; p.z = WALK.z;
+  p.y = heightAt(run.layout, p.x, p.z);
+  p.vx = 0; p.vy = 0; p.vz = 0;
+  pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, TOAST_TRAP);
+}
+
 // 탑 꼭대기(21 m 이상)에 올라서면 전망대가 켜진다. 한 번 켜면 스테이지가 끝날 때까지 유지된다.
 function stepLookout(run) {
   if (run.lookoutOn) return;
@@ -569,6 +588,7 @@ export function stepStage(run, dt) {
   }
   stepBeacon(run, dt);
   stepLookout(run);
+  stepTrap(run, dt);
   stepSeals(run);
   updatePrompt(run);
   if (handleInteract(run)) {
