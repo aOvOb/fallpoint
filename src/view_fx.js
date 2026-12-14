@@ -23,6 +23,7 @@ const RED = 0xFF4D5E;
 const FLASH = 0xFFE66D;
 const GREEN = 0x9DFF8A;
 const ORANGE = 0xFF9A2E;
+const AMBER = 0xFFB347;
 const WHITE = 0xF2F4F7;
 const PURPLE = 0xB06CFF;
 
@@ -707,6 +708,19 @@ export function createFxView(scene) {
         case FX.DASH:
           addRing(x, y, z, 0.5, 2.6, 0.25, CYAN);
           burst(x, y + 0.8, z, 6, 3, 0, 0.3, 0.1, CYAN, 0);
+          break;
+        case FX.DIVE:
+          if (f.a < 0.5) {
+            // 출발: 발밑에서 솟는 호박색 고리와 먼지
+            addRing(x, y, z, 0.4, 2.2, 0.25, AMBER);
+            burst(x, y + 0.6, z, 8, 3, 5, 0.4, 0.12, AMBER, 2);
+          } else {
+            // 착지: 충격파 두 겹. f.b는 반경(m), f.c는 낙차(m)로 높을수록 크다.
+            addFlash(x, y + 0.6, z, f.b * 0.1, f.b * 0.45, 0.2, AMBER);
+            addRing(x, y, z, f.b * 0.2, f.b, 0.35, AMBER);
+            addRing(x, y, z, f.b * 0.1, f.b * 0.6, 0.28, WHITE);
+            burst(x, y + 0.4, z, 12 + (f.c > 14 ? 8 : 0), f.b * 1.6, 3, 0.55, 0.17, AMBER, 8);
+          }
           break;
         case FX.SHATTER:
           addFlash(x, y + 1, z, 0.5, 2, 0.18, CYAN);

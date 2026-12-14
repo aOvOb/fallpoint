@@ -4,7 +4,7 @@ import { FX } from './constants.js';
 import { RARITY, WEAPON_TYPES } from './data.js';
 
 export const SOUND_IDS = [
-  'fire_rifle', 'fire_shotgun', 'fire_rail', 'hit', 'crit', 'shatter', 'orbital', 'dash', 'hurt', 'enemy_die',
+  'fire_rifle', 'fire_shotgun', 'fire_rail', 'hit', 'crit', 'shatter', 'orbital', 'dash', 'dive', 'dive_hit', 'hurt', 'enemy_die',
   'flux', 'chest', 'drop', 'drop_rare', 'levelup', 'beacon_on', 'beacon_done', 'boss', 'ui', 'enhance',
 ];
 
@@ -160,6 +160,14 @@ const SYNTH = {
   dash(t) {
     noise(t, 0.16, 0.3, 'bandpass', 600, 3000);
   },
+  dive(t) {
+    noise(t, 0.3, 0.3, 'bandpass', 2500, 400);
+    osc('sine', 700, 180, t, 0.3, 0.2);
+  },
+  dive_hit(t) {
+    osc('sine', 150, 40, t, 0.3, 0.55);
+    noise(t, 0.25, 0.5, 'lowpass', 1400, 150);
+  },
   hurt(t) {
     osc('sawtooth', 240, 110, t, 0.2, 0.2);
     noise(t, 0.05, 0.2, 'lowpass', 900, 900);
@@ -242,6 +250,7 @@ export function consumeFx(run) {
       case FX.SHATTER: play('shatter'); break;
       case FX.ORBITAL: play('orbital'); break;
       case FX.DASH: play('dash'); break;
+      case FX.DIVE: play(r.a < 0.5 ? 'dive' : 'dive_hit'); break;
       case FX.PLAYER_HURT: play('hurt'); break;
       case FX.ENEMY_DIE: play('enemy_die'); break;
       case FX.FLUX: play('flux'); break;
