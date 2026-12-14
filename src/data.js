@@ -38,12 +38,15 @@ export const WEAPONS = deepFreeze({
 });
 
 export const SKILLS = deepFreeze({
-  shatter: { name: '파쇄탄',    cd: 5,  coef: 4.5, radius: 5, speed: 60, procCoef: 1.0 },
-  orbital: { name: '궤도 낙하', cd: 14, coef: 9.0, radius: 7, delay: 0.8, stun: 1.0, procCoef: 1.0 },
+  shatter: { name: '파쇄탄',    cd: 5,  coef: 4.5, radius: 5, speed: 60, procCoef: 1.0, aimRange: 24 },
+  orbital: { name: '궤도 낙하', cd: 14, coef: 9.0, radius: 7, delay: 0.8, stun: 1.0, procCoef: 1.0, aimRange: 24 },
   dash:    { name: '점멸 추진', cd: 4,  dist: 8, time: 0.2, invuln: 0.3 },
   // 내리꽂기(스킬 설계 2.2). 계수, 반경, 이동 시간은 낙차 H(m)에 따라 base + perM x H. hMax는 H의 상한, hitDy는 충격파가 닿는 지면 높이 차
   dive:    { name: '내리꽂기', cd: 9, coef: 3.0, coefPerM: 0.25, radius: 4, radiusPerM: 0.07, stun: 0.6, procCoef: 1.0,
              timeBase: 0.45, timePerM: 0.015, tail: 0.2, reach: 16, fallbackReach: 8, hop: 2.0, hMax: 28, hitDy: 4 },
+  // 활공(무기 스킬 설계 4.2). 공중에서 점프 입력. dur는 최대 지속(초), speedMult는 이동 속도 배수,
+  // fallSpeed는 고정 하강 속도(m/s), liftMin은 펴는 순간 수직 속도 하한(m/s)
+  glide:   { name: '활공',      cd: 6,  dur: 2.5, speedMult: 1.7, fallSpeed: 2.5, liftMin: 4 },
 });
 
 const ALL_ATK = ['weapon', 'core', 'module'];
@@ -102,6 +105,40 @@ export const LEGENDARIES = deepFreeze({ // name, slot, weaponType(무기 외 nul
          desc: '스킬을 쓰면 30% 확률로 0.5초 뒤 같은 스킬이 50% 피해로 한 번 더 나간다. 내리꽂기는 착지 0.5초 뒤 같은 자리에 충격파가 난다.',
          p: { chance: 0.30, delay: 0.5, dmgMult: 0.5 } },
 }); // L11, L12는 MVP 밖이라 넣지 않는다
+
+// 원정 중 쌓이는 아이템(무기 스킬 설계 1, 2장). 쌓임은 종류별 정수 n이다.
+// 단계 쌓임: n이 STACK_STEPS의 각 값 이상이면 한 칸씩 오른다(대상 수, 반경, 경직, 튐 수).
+export const STACK_STEPS = deepFreeze([3, 6]);
+// 보조 무장 공통 손잡이. 계수는 c1 x coefMult x (1 + perStack x (n - 1)). 처음 얻을 때 타이머는 주기 x startStagger x 종류 번호
+export const SIDEARM_TUNE = deepFreeze({ coefMult: 1.0, perStack: 0.3, startStagger: 0.25 });
+// 보조 무장 4종. 객체 칸 순서가 종류 번호다. 배열 값은 [기본, n 3 이상, n 6 이상].
+// arc(연쇄 방전)는 전격기 무기 종류가 들어가는 10단계 전까지 장비에서 얻을 수 없다.
+export const SIDEARMS = deepFreeze({
+  rifle:   { name: '갈래탄',    color: '#FFE14D', period: 1.2, c1: 0.30, range: 8, targets: [2, 3, 4] },
+  shotgun: { name: '파편 작렬', color: '#FF7A45', period: 2.4, c1: 0.60, radius: [3, 3.5, 4] },
+  rail:    { name: '관통 섬광', color: '#8FE8FF', period: 3.0, c1: 0.80, length: 40, stun: [0, 0.3, 0.5] },
+  arc:     { name: '연쇄 방전', color: '#B58CFF', period: 2.0, c1: 0.40, radius: 8, jumps: [2, 3, 4] },
+});
+// 부위 쌓임 5종과 탐사 신호기. formula는 1.3의 공식 종류.
+// linear: 효과 = per x n. diminish: 효과 = 1 - 1 / (1 + k x n). capped: linear이되 CAPS 상한을 함께 쓴다.
+// step: 단계 효과(신호기). n 3 이상은 하나마다 섬광 획득 flux %, 최대 fluxMax %.
+export const STACKS = deepFreeze({
+  head:    { name: '표적 렌즈',   slot: 'head',   stat: 'critDmgPct',   formula: 'linear',   per: 4 },
+  body:    { name: '반응 장갑',   slot: 'body',   stat: 'dmgTakenPct',  formula: 'diminish', k: 0.03 },
+  legs:    { name: '탄성 관절',   slot: 'legs',   stat: 'moveSpdPct',   formula: 'capped',   per: 1.5 },
+  core:    { name: '과급 코어',   slot: 'core',   stat: 'atkLevelMult', formula: 'linear',   per: 0.025 },
+  module:  { name: '수복 회로',   slot: 'module', stat: 'hpLevelMult',  formula: 'linear',   per: 0.025 },
+  scanner: { name: '탐사 신호기', slot: null,     stat: null,           formula: 'step',     flux: 5, fluxMax: 20 },
+});
+export const STACK_IDS = deepFreeze(['rifle', 'shotgun', 'rail', 'arc', 'head', 'body', 'legs', 'core', 'module', 'scanner']);
+export const STACK_WEIGHT = deepFreeze([1, 1, 2, 3, 3, 3]); // 인덱스 = 주운 장비 희귀도, 값 = 오르는 쌓임
+
+// 장비가 아닌 원정 한정 특수 아이템. chance는 드롭 출처별 확률이고 전용 난수(run.relicRng)로 굴린다.
+export const RELICS = deepFreeze({
+  scanner: { name: '탐사 신호기', rarity: RARITY.EPIC, color: '#B06CFF', stack: 'scanner',
+             chance: { large: 0.15, sealed: 0.20, boss: 0.15, elite: 0.02 },
+             desc: '상자와 비컨 표식이 보인다.' },
+});
 
 export const SETS = deepFreeze({
   storm: { name: '폭풍 전령',

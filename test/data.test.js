@@ -145,3 +145,44 @@ test('화면 문구에 가운뎃점과 긴 대시가 없다', () => {
   assert.ok(!text.includes(String.fromCharCode(0xB7)));
   assert.ok(!text.includes(String.fromCharCode(0x2014)));
 });
+
+test('보조 무장 키는 무기 종류에 arc를 더한 것과 같다', () => {
+  assert.deepEqual(Object.keys(D.SIDEARMS), [...D.WEAPON_TYPES, 'arc']);
+  for (const id of Object.keys(D.SIDEARMS)) {
+    const s = D.SIDEARMS[id];
+    assert.ok(s.period > 0 && s.c1 > 0, id);
+    assert.match(s.color, /^#[0-9A-F]{6}$/, id);
+  }
+  assert.deepEqual([D.SIDEARMS.rifle.period, D.SIDEARMS.shotgun.period, D.SIDEARMS.rail.period, D.SIDEARMS.arc.period], [1.2, 2.4, 3.0, 2.0]);
+  assert.deepEqual([D.SIDEARMS.rifle.c1, D.SIDEARMS.shotgun.c1, D.SIDEARMS.rail.c1, D.SIDEARMS.arc.c1], [0.30, 0.60, 0.80, 0.40]);
+  assert.deepEqual(D.SIDEARMS.rifle.targets, [2, 3, 4]);
+  assert.deepEqual(D.SIDEARMS.shotgun.radius, [3, 3.5, 4]);
+  assert.deepEqual(D.SIDEARMS.rail.stun, [0, 0.3, 0.5]);
+  assert.deepEqual(D.SIDEARMS.arc.jumps, [2, 3, 4]);
+  assert.deepEqual(D.STACK_STEPS, [3, 6]);
+  assert.deepEqual(D.SIDEARM_TUNE, { coefMult: 1.0, perStack: 0.3, startStagger: 0.25 });
+});
+
+test('쌓임 표는 무기 외 부위 5개와 신호기를 가진다', () => {
+  assert.deepEqual(Object.keys(D.STACKS), ['head', 'body', 'legs', 'core', 'module', 'scanner']);
+  assert.deepEqual(Object.keys(D.STACKS).slice(0, 5), D.SLOTS.filter((s) => s !== 'weapon'));
+  assert.deepEqual(D.STACK_IDS, [...Object.keys(D.SIDEARMS), ...Object.keys(D.STACKS)]);
+  assert.equal(D.STACKS.head.per, 4);
+  assert.equal(D.STACKS.body.k, 0.03);
+  assert.equal(D.STACKS.legs.per, 1.5);
+  assert.equal(D.STACKS.core.per, 0.025);
+  assert.equal(D.STACKS.module.per, 0.025);
+  assert.deepEqual(D.STACK_WEIGHT, [1, 1, 2, 3, 3, 3]);
+  assert.equal(D.STACK_WEIGHT.length, D.RARITIES.length);
+});
+
+test('탐사 신호기, 활공, 끌기 사거리 값', () => {
+  const r = D.RELICS.scanner;
+  assert.equal(r.rarity, D.RARITY.EPIC);
+  assert.deepEqual(r.chance, { large: 0.15, sealed: 0.20, boss: 0.15, elite: 0.02 });
+  assert.equal(D.STACKS.scanner.fluxMax, 20);
+  assert.deepEqual([D.SKILLS.glide.cd, D.SKILLS.glide.dur, D.SKILLS.glide.speedMult, D.SKILLS.glide.fallSpeed, D.SKILLS.glide.liftMin], [6, 2.5, 1.7, 2.5, 4]);
+  assert.equal(D.SKILLS.shatter.aimRange, 24);
+  assert.equal(D.SKILLS.orbital.aimRange, 24);
+  assert.equal(D.SKILLS.dive.reach, 16);
+});
