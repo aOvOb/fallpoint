@@ -959,3 +959,44 @@ test('쇳물 못: 안에 서 있으면 초당 최대 체력의 3% 화상이고, 
   assert.equal(p.hp, hpOff);
   assert.equal(p.burnT, 0);
 });
+
+test('상승 기류: 위치를 고정하지 않고 활공으로 지나가면 7 m 절벽 윗면에 오른다', () => {
+  const L = synth((x) => (x >= 4 ? 7 : 0));
+  L.fields = new Float32Array([0, 0, 4, FIELD.updraft]);
+  const run = newRun(L, -4, 0);
+  run.stageDef = STAGES.find((s) => s.gimmick && s.gimmick.kind === 'updraft');
+  run.fieldSeen = false;
+  const p = run.player;
+  p.y = 1; p.onGround = false; p.vy = 0; p.glideT = 30;
+  run.input.moveX = 1;
+  for (let i = 0; i < Math.round(6 / DT); i++) stepPlayer(run, DT);
+  assert.ok(p.onGround, `착지 못함 y=${p.y} x=${p.x}`);
+  near(p.y, 7, 0.2);
+  assert.ok(p.x > 4, `x=${p.x}`);
+});
+
+test('쇳물 못: 공중(점프, 활공, 낙하)에서 위를 지나가면 타지 않고 알림도 없다', () => {
+  const run = fieldRun('lava', 0, 0);
+  const p = run.player;
+  p.stats.maxHp = 200; p.hp = 200;
+  p.y = 3; p.onGround = false; p.vy = 0;
+  let toasted = false;
+  for (let i = 0; i < 20; i++) {
+    stepPlayer(run, DT);
+    p.y = 3; p.vy = 0; p.onGround = false;
+    if (run.fieldSeen) toasted = true;
+  }
+  assert.equal(p.hp, 200);
+  assert.equal(p.lavaT, 0);
+  assert.equal(toasted, false);
+});
+
+test('쇳물 못: 화상이 작열 정예 화상과 따로 세어져 큰 값이 섞이지 않는다', () => {
+  const run = fieldRun('lava', 0, 0);
+  const p = run.player;
+  p.stats.maxHp = 200; p.hp = 200;
+  p.burnT = 3; p.burnDps = 40; p.burnTickT = 0.5;
+  stepPlayer(run, DT);
+  assert.equal(p.burnDps, 40);
+  assert.ok(p.lavaT > 0 && p.lavaT <= 1);
+});

@@ -437,7 +437,7 @@ export const STAGES = deepFreeze([
       door: null, overlay: { rim: 'stoneRim' },
     },
     weights: { crack: 35, spitter: 20, shell: 15, eye: 20, seed: 10 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
-    gimmick: { kind: 'updraft', count: 6, radius: [4, 4], rise: 6, capAbove: 10, toast: '상승 기류 위에서 활공하면 위로 떠오릅니다.' },
+    gimmick: { kind: 'updraft', count: 6, radius: [4, 4], rise: 6, capAbove: 10, glideMult: 0.3, toast: '상승 기류 위에서 활공하면 위로 떠오릅니다.' },
     structures: [
       { kind: 'windVane',   count: 4, radius: 2.6, height: 11, blocksSight: true, on: 'field' },
       { kind: 'leanStones', count: 5, radius: 2.6, height: 6,  blocksSight: true },

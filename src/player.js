@@ -28,6 +28,7 @@ const SHATTER_HIT_RADIUS = 0.35;
 const HUNGER_ATK_SPD = 4;         // L5 쌓임당 공격 속도 %
 const TWO_PI = Math.PI * 2;
 const TICK_EPS = 1e-6;            // 부동소수 오차로 마지막 틱을 놓치지 않게 한다
+const LAVA_AIR_GAP = 0.3;         // 쇳물 못 위 이 높이 안이면 닿은 것으로 본다(m)
 // 적 탄과 타격의 variant 번호(0 없음) -> damagePlayer가 받는 변형 이름
 const VARIANT_NAME = [null, 'blaze', 'frost', 'shield'];
 
@@ -308,16 +309,17 @@ function stepMovement(run, dt) {
 
   // 기믹 구역(테마 설계 3.6): 서 있는 자리의 종류. 처음 들어서면 스테이지당 한 번 알림을 띄운다
   const fk = run.layout && run.stageDef && run.layout.fields !== undefined ? fieldAt(run.layout, p.x, p.z) : 0;
-  if (fk !== 0 && !run.fieldSeen) {
+  // 쇳물 못은 땅에 닿아 있을 때만 해당한다(점프, 활공, 낙하 중 위를 지나가면 안 탄다)
+  const onLava = fk === FIELD.lava && (p.onGround || p.y - heightAt(run.layout, p.x, p.z) <= LAVA_AIR_GAP);
+  if (fk !== 0 && !run.fieldSeen && (fk !== FIELD.lava || onLava)) {
     run.fieldSeen = true;
     pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, run.stageDef.gimmick.toast);
   }
 
-  // 쇳물 못: 닿아 있는 동안 초당 최대 체력의 일부가 화상으로 들어가고, 벗어나도 1초 더 탄다
-  if (fk === FIELD.lava) {
-    const dps = st.maxHp * run.stageDef.gimmick.burnPct;
-    if (p.burnDps < dps) p.burnDps = dps;
-    if (p.burnT < 1) p.burnT = 1;
+  // 쇳물 못: 닿아 있는 동안 초당 최대 체력의 일부가 들어가고, 벗어나도 1초 더 탄다. 작열 화상과 따로 센다.
+  if (onLava) {
+    if (p.lavaT <= 0) p.lavaTickT = BURN_TICK;
+    p.lavaT = 1;
   }
 
   if (input.dash) {
@@ -341,6 +343,7 @@ function stepMovement(run, dt) {
     if (p.glideT > 0 && !p.onGround) {
       // 활공(스킬 설계 4.2): 이동 속도의 배수. 조이스틱 방향으로 가고, 놓으면 카메라 정면으로 간다.
       speed *= SKILLS.glide.speedMult;
+      if (fk === FIELD.updraft) speed *= run.stageDef.gimmick.glideMult; // 상승 기류 안에서는 천천히 날아 구역을 벗어나기 전에 뜬다
       if (ml > 0.05) { p.vx = wx / ml * speed; p.vz = wz / ml * speed; }
       else { p.vx = -sy * speed; p.vz = -cy * speed; }
     } else {
@@ -696,6 +699,16 @@ export function stepPlayer(run, dt) {
       burnTick(run, p.burnDps * BURN_TICK);
     }
     if (p.burnT <= 0) { p.burnT = 0; p.burnDps = 0; p.burnTickT = BURN_TICK; }
+  }
+
+  if (p.lavaT > 0) {
+    p.lavaT -= dt;
+    p.lavaTickT -= dt;
+    if (p.lavaTickT <= TICK_EPS) {
+      p.lavaTickT += BURN_TICK;
+      burnTick(run, st.maxHp * run.stageDef.gimmick.burnPct * BURN_TICK);
+    }
+    if (p.lavaT <= 0) p.lavaT = 0;
   }
 
   // 조준: 현재 대상이 살아 있고 사거리 안이면 0.2초마다만 다시 고른다

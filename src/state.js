@@ -86,7 +86,7 @@ export function createPlayer() {
     wickLeft: 0,
     sideT: new Float32Array(4), sideDmg: 0, glideT: 0,
     dashT: 0, dashDirX: 0, dashDirZ: 0, dashFromX: 0, dashFromZ: 0, invulnT: 0,
-    slowT: 0, slowPct: 0, burnT: 0, burnDps: 0, burnTickT: 0, regenAcc: 0,
+    slowT: 0, slowPct: 0, burnT: 0, burnDps: 0, burnTickT: 0, lavaT: 0, lavaTickT: 0, regenAcc: 0,
     railStacks: 0, railShotCrit: false, hungerStacks: 0, hungerT: 0, stormHits: 0, ashBuffT: 0, thornsT: 0,
     fireShotCount: 0, hurtFlashT: 0,
     coyoteT: 0, sliding: false,

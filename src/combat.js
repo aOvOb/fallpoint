@@ -320,7 +320,7 @@ export function wickSave(run) {
   p.wickLeft--;
   p.hp = 1;
   p.invulnT = W.invuln;
-  p.burnT = 0; p.burnDps = 0; p.burnTickT = 0.5;   // 화상이 무적이 끝난 뒤 다시 죽이지 않게 지운다
+  p.burnT = 0; p.burnDps = 0; p.burnTickT = 0.5; p.lavaT = 0;   // 화상이 무적이 끝난 뒤 다시 죽이지 않게 지운다
   pushFx(run, FX.WICK, p.x, p.y, p.z, W.radius, 0, 0, null);
   explode(run, p.x, p.y, p.z, W.radius, W.coef, KIND.PROC, 0, 0, 0);
   return true;
