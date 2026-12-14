@@ -13,6 +13,8 @@ import { aimPreview } from './player.js';
 const CHEST_CAP = 24;
 const RING_CAP = 24;
 const FLASH_CAP = 16;
+const CHEST_BLINK_PERIOD = 2;   // 닫힌 상자 깜빡임 주기(초)
+const CHEST_BLINK_ON = 0.15;    // 주기 중 켜져 있는 비율
 const TRAIL_LIMIT = 130;     // 입자가 이 수를 넘으면 탄 꼬리를 더 만들지 않는다
 const LIGHTNING_TIME = 0.18;
 const PILLAR_H = 14;
@@ -208,7 +210,7 @@ export function createFxView(scene) {
   const mBeacon = makeInst(R.pillar, R.beam, 2, root);
   const mBeaconRing = makeInst(R.beaconRing, R.beaconGround, 1, root);
   const mShock = makeInst(R.ring, R.ground, RING_CAP, root);
-  const mFlash = makeInst(R.sphere, R.glow, FLASH_CAP, root);
+  const mFlash = makeInst(R.sphere, R.glow, FLASH_CAP + CHEST_CAP, root);   // 뒤쪽 칸은 닫힌 상자 깜빡임(상자당 1개)
   const mPart = makeInst(R.box, R.glow, PARTICLE_CAP + MOTE_COUNT, root);
   const mAim = makeInst(R.aim, R.ground, 3, root);   // 끌어서 시전 조준 표시: 목표 원판과 고리, 발밑에서 이어지는 띠, 내리꽂기의 끈 곳 표시
 
@@ -459,6 +461,28 @@ export function createFxView(scene) {
     finish(mFlash, fN);
   }
 
+  // 닫힌 상자 위의 작은 노란 깜빡임(무기 스킬 설계 3.2). 2초에 한 번 짧게 번쩍여 표식 없이도 멀리서 눈에 띈다.
+  // 상자마다 박자를 어긋나게 해서 한꺼번에 깜빡이지 않는다. 기존 섬광 메시의 뒤쪽 칸을 쓴다.
+  function blinkChests(run) {
+    const is = run.interactables;
+    let n = fN;
+    for (let i = 0; i < is.length && n < FLASH_CAP + CHEST_CAP; i++) {
+      const c = is[i];
+      if (!c.active || c.used) continue;
+      const k = chestKind(c.kind);
+      if (k > 2) continue;   // 소형, 대형, 지정 보급함만
+      let ph = (t + i * 0.37) % CHEST_BLINK_PERIOD;
+      ph /= CHEST_BLINK_PERIOD;
+      if (ph > CHEST_BLINK_ON) continue;
+      const a = Math.sin(ph / CHEST_BLINK_ON * Math.PI);
+      const r = 0.25 + 0.2 * a;
+      setM(mFlash, n, c.x, c.y + CHEST_H[k] + 0.7, c.z, r, r, r, 0);
+      setC(mFlash, n, 0xFFD84D, a * 0.85);
+      n++;
+    }
+    finish(mFlash, n);
+  }
+
   function syncShots(run) {
     const es = run.enemyShots;
     let n = 0;
@@ -700,6 +724,7 @@ export function createFxView(scene) {
     stepBeams(dt);
     stepRings(dt);
     stepFlashes(dt);
+    blinkChests(run);
     stepParticles(run, dt);
   }
 
