@@ -2062,6 +2062,7 @@ const FIELD_START_GAP = 12;       // 시작, 비컨과 구역 가장자리 사�
 const FIELD_PAD_GAP = 8;          // 부양구, 착지점
 const FIELD_SPOT_GAP = 4;         // 상자 후보
 const FIELD_SELF_GAP = 10;        // 구역 가장자리끼리
+const FIELD_COLLIDER_GAP = 1;      // 구역 가장자리와 충돌체 사이
 const FIELD_AREA_MAX = 0.05;      // 구역 넓이 합 / 걷는 넓이
 const FIELD_FLAT = 1.0;           // 구역 안 높이 차 상한
 
@@ -2101,6 +2102,11 @@ function placeFields(L, comp, def, seed, starts, beacons, padPts) {
     for (let i = 0; i < L.props.length && ok; i++) {
       const p = L.props[i];
       if (p.structure && dist2XZ(p.x, p.z, x, z) < (r + p.foot) * (r + p.foot)) ok = false;
+    }
+    // 충돌체(시야를 막는 소품, 아치 기둥, 안쪽 첨탑)와도 겹치지 않는다
+    for (let i = 0; i < L.colliderCount && ok; i++) {
+      const m = r + L.colliders[i * 3 + 2] + FIELD_COLLIDER_GAP;
+      if (dist2XZ(L.colliders[i * 3], L.colliders[i * 3 + 1], x, z) < m * m) ok = false;
     }
     if (!ok) continue;
     if ((g.kind === 'lowgrav' || g.kind === 'lava') && dist2XZ(0, 0, x, z) < (comp.craterRadius + r + 4) * (comp.craterRadius + r + 4)) continue;
@@ -2663,6 +2669,9 @@ export function validateLayout(L) {
     for (let k = 0; k < L.props.length; k++) {
       const p = L.props[k];
       if (p.structure && dist2XZ(p.x, p.z, F[i], F[i + 1]) < (F[i + 2] + p.foot - 1e-6) ** 2) bad.push('기믹 구역 ' + i / 4 + '가 구조물 ' + k + '와 겹친다');
+    }
+    for (let k = 0; k < L.colliderCount; k++) {
+      if (dist2XZ(L.colliders[k * 3], L.colliders[k * 3 + 1], F[i], F[i + 1]) < (F[i + 2] + L.colliders[k * 3 + 2] + FIELD_COLLIDER_GAP - 1e-6) ** 2) bad.push('기믹 구역 ' + i / 4 + '가 충돌체 ' + k + '와 겹친다');
     }
     for (let k = i + 4; k < F.length; k += 4) {
       if (dist2XZ(F[i], F[i + 1], F[k], F[k + 1]) < (F[i + 2] + F[k + 2] + FIELD_SELF_GAP - 1e-6) ** 2) bad.push('기믹 구역 ' + i / 4 + '와 ' + k / 4 + '가 가깝다');

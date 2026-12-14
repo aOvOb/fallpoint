@@ -332,6 +332,10 @@ test('기믹 구역: 모든 테마와 배치 번호에서 개수, 간격, 구조
           if (!p.structure) continue;
           assert.ok(Math.hypot(p.x - F[i], p.z - F[i + 1]) >= F[i + 2] + p.foot - 1e-6, `${def.id}: 구조물 겹침`);
         }
+        for (let k = 0; k < L.colliderCount; k++) {
+          const c = L.colliders;
+          assert.ok(Math.hypot(c[k * 3] - F[i], c[k * 3 + 1] - F[i + 1]) >= F[i + 2] + c[k * 3 + 2], `${def.id} a${a}: 충돌체 겹침`);
+        }
       }
     }
   }
