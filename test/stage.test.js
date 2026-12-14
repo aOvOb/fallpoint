@@ -83,18 +83,18 @@ function armBeacon(run) {
 test('startStage: 일반 원정 깊이마다 스테이지와 값이 mode에서 온다', () => {
   const run = newRun('normal');
   assert.equal(run.depth, 1);
-  assert.equal(run.stageIndex, 0);
-  assert.equal(run.stageDef, STAGES[0]);
+  assert.equal(run.stageDef.slot, 0);
+  assert.equal(run.stageDef, STAGES[run.stageIndex]);
   assert.equal(run.qBonus, 0);
   assert.equal(run.eliteCap, 0.35);
-  assert.equal(run.spawnWeights, STAGES[0].weights);
+  assert.equal(run.spawnWeights, run.stageDef.weights);
   assert.equal(run.bossEnhanced, false);
   startStage(run, 2);
-  assert.equal(run.stageIndex, 1);
+  assert.equal(run.stageDef.slot, 1);
   assert.equal(run.bossEnhanced, true);
-  assert.equal(run.spawnWeights, STAGES[1].weights);
+  assert.equal(run.spawnWeights, run.stageDef.weights);
   startStage(run, 3);
-  assert.equal(run.stageIndex, 2);
+  assert.equal(run.stageDef.slot, 2);
   assert.equal(run.stageDef.boss, 'eiron');
   assert.equal(run.beacon.radius, 40);
 });
@@ -102,7 +102,7 @@ test('startStage: 일반 원정 깊이마다 스테이지와 값이 mode에서 �
 test('startStage: 심층 낙하 깊이 4는 첫 스테이지 배치에 정거장 가중치와 강화 보스', () => {
   const run = newRun('infinite');
   startStage(run, 4);
-  assert.equal(run.stageIndex, 0);
+  assert.equal(run.stageDef.slot, 0);
   assert.equal(run.qBonus, 0.25);
   assert.equal(run.eliteCap, 0.5);
   assert.equal(run.spawnWeights, STAGES[2].weights);

@@ -364,7 +364,7 @@ export const STAGES = deepFreeze([
       { kind: 'cargoStack', count: 8,  radius: 1.4, height: 2.6, blocksSight: true },
       { kind: 'wirePost',   count: 12, radius: 0.3, height: 3,   clear: 0.8, blocksSight: false },
     ] },
-  // 얼음 닻터(자리 0의 신규 테마). STAGE_SLOTS에는 9단계에서 넣는다.
+  // 얼음 닻터(자리 0의 신규 테마). STAGE_SLOTS에 들어 있다.
   { id: 'anchor', name: '얼음 닻터', seed: 4409, maxHeight: 33, slot: 0,
     terrain: {
       kind: 'plains', ground: 0, undul: 0.3, spires: [2, 6],
@@ -409,7 +409,7 @@ export const STAGES = deepFreeze([
       { kind: 'icicle',    count: 20, radius: 0.4, height: 2.2, clear: 0.7, blocksSight: false },
       { kind: 'buoy',      count: 8,  radius: 0.7, height: 1.8, blocksSight: false },
     ] },
-  // 역풍 절벽(자리 1의 신규 테마). STAGE_SLOTS에는 9단계에서 넣는다.
+  // 역풍 절벽(자리 1의 신규 테마). STAGE_SLOTS에 들어 있다.
   { id: 'cliffs', name: '역풍 절벽', seed: 5171, maxHeight: 36, slot: 1,
     terrain: {
       kind: 'forest', ground: 0, undul: 0.6, spires: [3, 6],
@@ -449,7 +449,7 @@ export const STAGES = deepFreeze([
       { kind: 'wildflower', count: 24, radius: 0.3, height: 0.7, clear: 0.5, blocksSight: false },
       { kind: 'totem',      count: 8,  radius: 0.4, height: 3,   clear: 0.8, blocksSight: false },
     ] },
-  // 쇳물 가마(자리 2의 신규 테마). STAGE_SLOTS에는 9단계에서 넣는다.
+  // 쇳물 가마(자리 2의 신규 테마). STAGE_SLOTS에 들어 있다.
   { id: 'forge', name: '쇳물 가마', seed: 6029, maxHeight: 29, slot: 2,
     terrain: {
       kind: 'station', ground: 7, undul: 1.0, spires: [2, 6],
@@ -486,9 +486,8 @@ export const STAGES = deepFreeze([
       { kind: 'tongs',     count: 8,  radius: 0.5, height: 1.4, clear: 0.8, blocksSight: false },
     ] },
 ]);
-// 자리(slot)마다 고를 수 있는 테마 번호(STAGES의 인덱스). 새 테마를 STAGES에 넣어도 여기에 넣기 전에는 원정에 나오지 않는다.
-// 번호 0, 1, 2는 시험이 STAGES[0..2]를 직접 쓰므로 그대로 둔다.
-export const STAGE_SLOTS = deepFreeze([[0], [1], [2]]);
+// 자리(slot)마다 고를 수 있는 테마 번호(STAGES의 인덱스). 판 시드가 하나를 고르고 심층 낙하는 한 바퀴마다 교대한다.
+export const STAGE_SLOTS = deepFreeze([[0, 3], [1, 4], [2, 5]]);
 
 export const TIERS = deepFreeze([
   { tier: 1, name: '미풍' }, { tier: 2, name: '소나기' }, { tier: 3, name: '폭풍' },

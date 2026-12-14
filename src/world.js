@@ -218,8 +218,19 @@ function buildTerrainGeo(stageDef, layout) {
       if (panel) tmpCol.multiplyScalar(0.77);
       if (zone === 2) tmpCol.lerp(low, 0.64);
       if (foot) tmpCol.lerp(low, 0.44);
-      if (zone === 3) tmpCol.lerp(dust, 0.48);
-      if (rim) tmpCol.lerp(dust, zone === 4 ? 0.76 : 0.53);
+      // 경사로 색은 둘레 3x3 칸의 경사로 비율로 섞어, 사선 경사로 가장자리가 톱니로 켜지고 꺼지지 않게 한다
+      let rampK = 0;
+      if (layout.zone !== undefined) {
+        for (let oz = -1; oz <= 1; oz++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            const jx = ix + ox;
+            const jz = iz + oz;
+            if (jx >= 0 && jx <= n && jz >= 0 && jz <= n && layout.zone[jz * stride + jx] === 3) rampK += 1 / 9;
+          }
+        }
+      }
+      if (rampK > 0) tmpCol.lerp(dust, 0.48 * rampK);
+      if (rim) tmpCol.lerp(dust, (zone === 4 ? 0.76 : 0.53) * (1 - 0.85 * rampK));
       const edge = Math.abs(x) > PLAY_HALF || Math.abs(z) > PLAY_HALF;
       if (edge) tmpCol.multiplyScalar(0.7);
       if (layout.craterRadius > 0 && !edge) {

@@ -159,7 +159,7 @@ test('3. infinite 등급1 시드5 god fast: 깊이 1~10, 기록 보상 4/6/8/10,
   const times = [];
   for (let d = 1; d <= 10; d++) {
     assert.equal(run.depth, d);
-    stageSeq.push(run.stageIndex);
+    stageSeq.push(run.stageDef.slot);
     runDepth(ctx, 900);
     assert.equal(run.outcome, 'stageResult', `깊이 ${d} 실패: ${describe(run)}`);
     times.push(run.stageTime);

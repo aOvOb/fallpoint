@@ -178,9 +178,12 @@ test('길찾기: 돌등, 씨앗폭, 침꾼도 같은 규칙으로 닿는다', ()
 test('끼임: 무적 봇으로 스테이지마다 5분을 돌려도 4초 넘게 못 움직인 지상 적이 없다', () => {
   for (let s = 0; s < STAGES.length; s++) {
     const input = createInputState();
-    const run = newRun(createDefaultSave(), 'normal', 1, 5 + s, input);
+    // 이 스테이지가 나오는 시드를 찾는다(자리마다 테마 2개 중 시드가 고른다)
+    let seed = 5;
+    while (getMode('normal').stageIndexFor(STAGES[s].slot + 1, seed) !== s) seed++;
+    const run = newRun(createDefaultSave(), 'normal', 1, seed, input);
     run.debug.god = true;
-    startStage(run, s + 1);
+    startStage(run, STAGES[s].slot + 1);
     assert.equal(run.stageIndex, s);
     let worst = 0;
     for (let i = 0; i < 300 * 60; i++) {

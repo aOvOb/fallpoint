@@ -22,7 +22,7 @@ test('getMode와 이름', () => {
 });
 
 test('normal: 스테이지와 끝 판정', () => {
-  assert.deepEqual([1, 2, 3].map((d) => normal.stageIndexFor(d)), [0, 1, 2]);
+  assert.deepEqual([1, 2, 3].map((d) => STAGES[normal.stageIndexFor(d)].slot), [0, 1, 2]);
   assert.equal(normal.isFinalDepth(2), false);
   assert.equal(normal.isFinalDepth(3), true);
   assert.equal(normal.depthQBonus(3), 0);
@@ -71,10 +71,10 @@ test('normal: 깊이 완료는 빈 보고, 기록 불변', () => {
 });
 
 test('infinite: 스테이지 순환과 끝 판정', () => {
-  assert.equal(infinite.stageIndexFor(1), 0);
-  assert.equal(infinite.stageIndexFor(4), 0);
-  assert.equal(infinite.stageIndexFor(5), 1);
-  assert.equal(infinite.stageIndexFor(6), 2);
+  const slotOf = (d) => STAGES[infinite.stageIndexFor(d)].slot;
+  assert.deepEqual([1, 4, 5, 6].map(slotOf), [0, 0, 1, 2]);
+  assert.notEqual(infinite.stageIndexFor(1), infinite.stageIndexFor(4)); // 한 바퀴 돌면 같은 자리의 다른 테마
+  assert.equal(infinite.stageIndexFor(1), infinite.stageIndexFor(7));
   assert.equal(infinite.isFinalDepth(100), false);
   assert.equal(infinite.eliteCap(5), 0.5);
 });
@@ -200,7 +200,7 @@ test('previewNext', () => {
   infinite.onDepthComplete(save, run, createRng(1));
   let p = infinite.previewNext(save, run);
   assert.equal(p.depth, 4);
-  assert.equal(p.stageName, STAGES[0].name);
+  assert.equal(p.stageName, STAGES[infinite.stageIndexFor(4, run.seed)].name);
   assert.equal(p.qBonus, 0.25);
   assert.equal(p.bestDepth, 3);
   assert.equal(p.nextRewardDepth, 4);
@@ -218,7 +218,7 @@ test('previewNext', () => {
 
   const n = normal.previewNext(save, fakeRun(1, 1, 10, 0));
   assert.equal(n.depth, 2);
-  assert.equal(n.stageName, STAGES[1].name);
+  assert.equal(n.stageName, STAGES[normal.stageIndexFor(2, 0)].name);
   assert.equal(n.qBonus, 0);
   assert.equal(n.nextRewardDepth, null);
 });
