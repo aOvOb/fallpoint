@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRng } from '../src/rng.js';
 import { createInputState } from '../src/state.js';
+import { getMode } from '../src/modes.js';
 import { createDefaultSave } from '../src/save.js';
 import { equipFromBag } from '../src/inventory.js';
 import { BAG_SIZE, STASH_SIZE, LEVEL_CAP, XP_BASE, XP_STEP, THREAT_DMG_FACTOR } from '../src/constants.js';
@@ -882,4 +883,13 @@ test('깊이 완료에서 열린 인양사도 원정 종료 요약에 모인다'
   settleDepthComplete(save, run, createRng(1));
   const sum = settleRunEnd(save, run, 'death', createRng(2));
   assert.deepEqual(sum.newChars, ['noeul']);
+});
+
+test('심층 낙하 깊이 5를 마치면 정산 직후 다온이 열린다(flushTally가 방식 기록 뒤에 불린다)', () => {
+  const save = createDefaultSave();
+  assert.ok(!save.chars.unlocked.includes('daon'));
+  const run = beginRun(save, getMode('infinite'), 1, 7, createInputState());
+  run.depth = 5;
+  settleDepthComplete(save, run, createRng(1));
+  assert.ok(save.chars.unlocked.includes('daon'), JSON.stringify(save.chars.unlocked));
 });

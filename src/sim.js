@@ -13,6 +13,7 @@ import './kit_noeul.js';   // 인양사 시전 함수 등록(모듈 로드 때 S
 import './kit_garam.js';
 import './kit_yeoul.js';
 import './kit_narae.js';
+import './kit_daon.js';
 import { stepEnemies, stepEnemyShots } from './enemies.js';
 import { stepSpawner } from './spawner.js';
 import { stepBoss } from './bosses.js';

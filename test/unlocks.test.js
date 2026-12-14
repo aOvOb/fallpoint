@@ -51,6 +51,7 @@ test('applyUnlocks는 준비된 인양사만 열고 두 번 불러도 같다', (
   const s = createDefaultSave();
   s.chars.tally = { bossKills: 5, lookouts: 5, seals: 9 };
   s.stats.clears = 2;
+  s.infinite['1'] = { bestDepth: 5, bestTimeSec: 0, bestKills: 0, claimed: [] };
   const first = applyUnlocks(s);
   const snap = JSON.stringify(s.chars);
   assert.deepEqual(first.sort(), READY.slice().sort());
