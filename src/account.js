@@ -2,6 +2,7 @@
 // 게스트가 기본이다. /api가 없거나(정적 파일만 있는 환경) 서버가 닿지 않으면 조용히 게스트로 동작한다.
 // 구글 클라이언트 ID는 이 코드에 없다. 서버가 /api/auth/start 에서 처리한다.
 import { createDefaultSave, validateSave, writeSave } from './save.js';
+import { applyUnlocks } from './unlocks.js';
 
 export const ACCOUNT_KEY = 'nakhajeom.account.v1';
 export const BACKUP_KEY = 'nakhajeom.save.backup.v1';
@@ -26,6 +27,26 @@ export function progressOf(save) {
   const runs = isObj(save.stats) && typeof save.stats.runs === 'number' ? save.stats.runs : 0;
   const tier = typeof save.unlockedTier === 'number' ? save.unlockedTier : 1;
   return tier * 1000000 + depth * 1000 + runs;
+}
+
+// 인양사 해금 합치기(설계 CHARACTER_DESIGN 3.5). winner의 chars에 loser의 해금을 더한다. winner를 제자리에서 고친다.
+// unlocked와 seen은 합집합, tally는 값마다 큰 쪽, selected는 winner의 것이다. 해금은 줄지 않는 값이라 합쳐도 안전하다.
+export function mergeChars(winner, loser) {
+  if (!isObj(winner.chars) || !isObj(loser.chars)) return winner;
+  const w = winner.chars;
+  const l = loser.chars;
+  for (const key of ['unlocked', 'seen']) {
+    if (!Array.isArray(l[key])) continue;
+    for (let i = 0; i < l[key].length; i++) {
+      if (w[key].indexOf(l[key][i]) < 0) w[key].push(l[key][i]);
+    }
+  }
+  if (isObj(l.tally)) {
+    for (const k of Object.keys(w.tally)) {
+      if (typeof l.tally[k] === 'number' && l.tally[k] > w.tally[k]) w.tally[k] = l.tally[k];
+    }
+  }
+  return winner;
 }
 
 // 새 게임 그대로인가(올릴 가치가 없는 저장인가)
@@ -282,6 +303,8 @@ export function createAccount(opts) {
 
   function applyServerSave(serverSave) {
     const next = validateSave(serverSave);
+    mergeChars(next, save);   // 이 기기에서만 연 인양사가 사라지지 않게 합친다
+    applyUnlocks(next);
     for (const k of Object.keys(save)) delete save[k];
     Object.assign(save, next);
     writeSave(storage, save);
@@ -330,6 +353,7 @@ export function createAccount(opts) {
         }
         // upload
         if (d.backup === 'server') backup('server', server.save);
+        if (server) { mergeChars(save, validateSave(server.save)); applyUnlocks(save); writeSave(storage, save); }
         const mark = seq;
         const at = meta.localUpdatedAt || now();
         const p = await request('PUT', 'me/save', { baseVersion: d.base, updatedAt: at, save });

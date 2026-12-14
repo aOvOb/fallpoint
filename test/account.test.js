@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDefaultSave } from '../src/save.js';
-import { ACCOUNT_KEY, BACKUP_KEY, createAccount, decideSync, isPristine, progressOf } from '../src/account.js';
+import { ACCOUNT_KEY, BACKUP_KEY, createAccount, decideSync, isPristine, mergeChars, progressOf } from '../src/account.js';
 
 function memStorage() {
   const m = new Map();
@@ -255,4 +255,23 @@ test('오프라인이면 로그아웃과 삭제는 실패 문구를 돌려준다
   assert.equal((await acc.logout()).ok, false);
   assert.equal((await acc.deleteAccount()).ok, false);
   assert.equal(acc.status, 'online');
+});
+
+test('mergeChars: 해금과 본 연출은 합집합, 세는 값은 큰 쪽, 고른 인양사는 이기는 쪽', () => {
+  const win = createDefaultSave();
+  const lose = createDefaultSave();
+  win.chars.unlocked.push('noeul');
+  win.chars.selected = 'noeul';
+  win.chars.tally = { bossKills: 2, lookouts: 5, seals: 0 };
+  lose.chars.unlocked.push('garam');
+  lose.chars.seen.push('garam');
+  lose.chars.tally = { bossKills: 4, lookouts: 1, seals: 3 };
+  mergeChars(win, lose);
+  assert.deepEqual(win.chars.unlocked, ['haram', 'noeul', 'garam']);
+  assert.deepEqual(win.chars.seen, ['haram', 'garam']);
+  assert.deepEqual(win.chars.tally, { bossKills: 4, lookouts: 5, seals: 3 });
+  assert.equal(win.chars.selected, 'noeul');
+  const again = JSON.stringify(win.chars);
+  mergeChars(win, lose);
+  assert.equal(JSON.stringify(win.chars), again);
 });

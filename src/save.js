@@ -2,6 +2,8 @@
 import { TIER_MAX } from './constants.js';
 import { SLOTS, WEAPON_TYPES, AFFIX_IDS, AFFIXES, RARITIES, RARITY, LEGENDARIES, SETS, SET_SLOTS } from './data.js';
 import { affixValueRange } from './items.js';
+import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
+import { applyUnlocks } from './unlocks.js';
 
 export const SAVE_KEY = 'nakhajeom.save.v1';
 
@@ -55,6 +57,16 @@ function makeItem(id, slot, weaponType) {
   };
 }
 
+// 인양사 해금 진행(설계 CHARACTER_DESIGN 3.4). tally는 사건이 날 때마다 올라가는 누적 값이다.
+function createDefaultChars() {
+  return {
+    selected: DEFAULT_CHARACTER,
+    unlocked: [DEFAULT_CHARACTER],
+    seen: [DEFAULT_CHARACTER],
+    tally: { bossKills: 0, lookouts: 0, seals: 0 },
+  };
+}
+
 export function createDefaultSave() {
   return {
     version: 1,
@@ -79,6 +91,7 @@ export function createDefaultSave() {
     pendingReroll: null,
     tutorial: { controls: false, chest: false, beacon: false },
     hints: { autoSalvage: false, infiniteUnlocked: false },
+    chars: createDefaultChars(),
   };
 }
 
@@ -219,6 +232,35 @@ function validateInfRecord(raw) {
   };
 }
 
+// CHARACTERS에 있는 id만, 겹침 없이, 하람을 맨 앞에 넣어 돌려준다.
+function validateCharList(raw) {
+  const out = [DEFAULT_CHARACTER];
+  if (Array.isArray(raw)) {
+    for (let i = 0; i < raw.length; i++) {
+      const id = raw[i];
+      if (typeof id === 'string' && CHARACTERS[id] && out.indexOf(id) < 0) out.push(id);
+    }
+  }
+  return out;
+}
+
+function validateChars(raw) {
+  const c = isObj(raw) ? raw : {};
+  const unlocked = validateCharList(c.unlocked);
+  const seen = validateCharList(c.seen);
+  const t = isObj(c.tally) ? c.tally : {};
+  return {
+    selected: typeof c.selected === 'string' && unlocked.indexOf(c.selected) >= 0 && CHARACTERS[c.selected].ready ? c.selected : DEFAULT_CHARACTER,
+    unlocked,
+    seen,
+    tally: {
+      bossKills: num(t.bossKills, 0, 0, 1e9, true),
+      lookouts: num(t.lookouts, 0, 0, 1e9, true),
+      seals: num(t.seals, 0, 0, 1e9, true),
+    },
+  };
+}
+
 export function validateSave(obj) {
   const def = createDefaultSave();
   if (!isObj(obj)) return def;
@@ -304,6 +346,8 @@ export function validateSave(obj) {
     autoSalvage: bool(hi.autoSalvage, false),
     infiniteUnlocked: bool(hi.infiniteUnlocked, false),
   };
+  s.chars = validateChars(obj.chars);
+  applyUnlocks(s);   // 조건을 채운 인양사를 연다(옛 저장의 완주 기록과 심층 낙하 기록도 여기서 읽힌다)
   return s;
 }
 
