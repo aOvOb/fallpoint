@@ -155,6 +155,7 @@ function placeChest(run, kind, spot, category) {
   it.used = false;
   it.sealAlive = 0;
   it.claimed = false;
+  it.known = false;   // 봇의 본 상자만 알기(autopilot.js)가 쓴다. 풀을 다시 쓰므로 여기서 지운다
   it.label = interactableLabel(it);
   return it;
 }

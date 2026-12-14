@@ -3,10 +3,11 @@
 // 난수를 쓰지 않는다(시간 기반 옆걸음). 상태는 모듈 안 작은 객체 하나이고 run이 바뀌면 스스로 초기화한다.
 import {
   ENEMY_CAP, INTERACT_RADIUS, PICKUP_RADIUS, PHASE, BEACON, BEACON_RADIUS, PLAY_HALF, PLAYER_RADIUS, OWNER, PAD_ENEMY_RADIUS,
+  BASE_MOVE_SPEED, SCANNER_RANGE,
 } from './constants.js';
-import { WEAPONS } from './data.js';
+import { WEAPONS, SKILLS, BOOSTS } from './data.js';
 import { steepAt, slopeAt, heightAt } from './terrain.js';
-import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable } from './nav.js';
+import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable, nearestWalkable } from './nav.js';
 
 const KITE_NEAR = 8;              // 이보다 가까우면 물러난다
 const KITE_FAR = 12;              // 이보다 멀면 다가간다
@@ -32,6 +33,17 @@ const DIVE_HP = 0.6;              // 체력이 이 비율 이상일 때만
 const DIVE_REACH = 16;            // 대상이 수평 이 거리 안일 때만(SKILLS.dive.reach와 같다)
 const DIVE_CLUSTER_R = 4;         // 대상 둘레 이 안의 적 수를 센다(대상 포함)
 const DIVE_CLUSTER_N = 3;         // 정예와 보스가 아니면 이만큼 모여 있을 때만
+// 활공(설계 4.4)
+const GLIDE_FALL = 7;             // 공중에서 낙차(이번 공중 최고점 - 발밑 지면)가 이 이상이면 활공을 편다(m)
+const GLIDE_SWARM_N = 3;          // 체력이 낮고 점멸이 대기 중일 때 3 m 안 근접 적이 이만큼이면 점프해 활공으로 빠진다
+const GLIDE_CHARGE_FRAC = 0.8;    // 비컨 충전 중에는 예상 착지점이 충전 반경의 이 비율 안일 때만 편다
+// 본 상자만 알기(설계 3.5)
+const SEE_R = 25;                 // 이 수평 거리 안에 들어온 상자는 안다(한 번 알면 유지)
+const SEE_R2 = SEE_R * SEE_R;
+const SCAN_R2 = SCANNER_RANGE * SCANNER_RANGE;
+const ZONE_N = 3;                 // 탐색은 지도를 ZONE_N x ZONE_N 구역으로 나눈다
+const ZONE_ARRIVE = 12;           // 구역 중심 이 안에 들면 간 것으로 본다
+const ZONE_TIMEOUT = 40;          // 한 구역을 이 시간 안에 못 가면 간 것으로 친다(걷는 길이 없는 구역 포함)
 const TWO_PI = Math.PI * 2;
 // 거리 두기: 졸개에게서 멀어지는 방향을 이동에 섞는다
 const KITE_MELEE_R = 9;           // 근접형 적(깨진이, 돌등, 씨앗폭)을 의식하는 거리
@@ -61,7 +73,14 @@ const TURN_SIN = [0.565, -0.565, 0.932, -0.932];
 const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
-const S = { run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null };
+const S = { zone: -1, zoneT: 0, run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null };
+// 측정 도구가 --know로 바꾼다. 'seen'은 본 상자만 안다(새 기본), 'all'은 모든 상자를 처음부터 안다(옛 방식).
+export const AUTOPILOT_CONFIG = { know: 'seen' };
+const ZV = new Uint8Array(ZONE_N * ZONE_N);      // 구역별 간 여부
+const ZX = new Float64Array(ZONE_N * ZONE_N);    // 구역 중심(걷는 칸으로 맞춘 값)
+const ZZ = new Float64Array(ZONE_N * ZONE_N);
+const ZW = { x: 0, z: 0 };
+let unknownLeft = 0;                             // 아직 모르는 닫힌 상자 수(nearestChest가 센다)
 const SKIP = new Array(SKIP_MAX).fill(null); // 포기한 드롭 객체(풀 재사용에 대비해 포기 때의 age를 함께 둔다)
 const SKIP_AGE = new Float64Array(SKIP_MAX);
 export const AUTOPILOT_STATE = S; // 측정 도구가 끼임 위치의 목표를 찍을 때 읽는다
@@ -95,17 +114,39 @@ function nearestEnemy(run, p) {
   return best;
 }
 
-// 가장 가까운 열 수 있는 상자. 섬광이 모자란 것은 건너뛴다. 아직 안 연 상자 수는 chestsLeft에 센다.
+// 닫힌 상자의 known 표시를 갱신한다(설계 3.5). 25 m 안에 들어오면 켜진다. 탐사 신호기 1은 80 m 안의 상자,
+// 2 이상은 지도 전체(봉인함과 수리 기둥 포함), 조망 표지는 상자 전부다(hud.js의 표식 규칙과 같다). 'all'이면 처음부터 전부 안다.
+function updateKnown(run, p) {
+  const all = AUTOPILOT_CONFIG.know === 'all';
+  const scan = p.stackN.scanner;
+  const list = run.interactables;
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    if (!it.active || it.used || it.known) continue;
+    if (all) { it.known = true; continue; }
+    const dx = it.x - p.x;
+    const dz = it.z - p.z;
+    const d2 = dx * dx + dz * dz;
+    const k = it.kind;
+    const chest = k === 'small' || k === 'large' || k === 'typed';
+    if (d2 <= SEE_R2 || (chest && (run.lookoutOn || scan >= 2 || (scan === 1 && d2 <= SCAN_R2)))
+      || ((k === 'sealed' || k === 'repair') && scan >= 2)) it.known = true;
+  }
+}
+
+// 가장 가까운, 아는, 열 수 있는 상자. 섬광이 모자란 것은 건너뛴다. 안 연 상자 수는 chestsLeft, 그중 모르는 것은 unknownLeft에 센다.
 let chestsLeft = 0;
 function nearestChest(run, p) {
   let best = null;
   let bestD = Infinity;
   chestsLeft = 0;
+  unknownLeft = 0;
   const list = run.interactables;
   for (let i = 0; i < list.length; i++) {
     const it = list[i];
     if (!it.active || it.used) continue;
     chestsLeft++;
+    if (!it.known) { unknownLeft++; continue; }
     if (run.flux < it.cost) continue;
     const dx = it.x - p.x;
     const dz = it.z - p.z;
@@ -153,16 +194,25 @@ function skipDrop(d) {
   SKIP_AGE[i] = d.age;
 }
 
+function isRelic(d) {
+  return d !== null && d.item !== null && d.item.relic !== undefined && d.item.relic !== null;
+}
+
+// 가까운 드롭. 강화 아이템(relic)이 있으면 장비보다 먼저 고른다. 고른 드롭은 DROP_KEEP만큼 더 멀어져도 계속 쫓는다.
 function nearestDrop(run, p) {
   const lock = S.lock;
+  const keep = DROP_DETOUR + DROP_KEEP;
+  let lockOk = false;
   if (lock !== null && lock.active && !isSkipped(lock)) {
     const lx = lock.x - p.x;
     const lz = lock.z - p.z;
-    const keep = DROP_DETOUR + DROP_KEEP;
-    if (lx * lx + lz * lz < keep * keep) return lock;
+    lockOk = lx * lx + lz * lz < keep * keep;
+    if (lockOk && isRelic(lock)) return lock;
   }
   let best = null;
   let bestD = DROP_DETOUR * DROP_DETOUR;
+  let bestR = null;
+  let bestRD = DROP_DETOUR * DROP_DETOUR;
   const drops = run.drops;
   for (let i = 0; i < drops.length; i++) {
     const d = drops[i];
@@ -171,9 +221,61 @@ function nearestDrop(run, p) {
     const dz = d.z - p.z;
     const dd = dx * dx + dz * dz;
     if (dd < bestD) { bestD = dd; best = d; }
+    if (dd < bestRD && isRelic(d)) { bestRD = dd; bestR = d; }
   }
+  if (bestR !== null) { S.lock = bestR; return bestR; }
+  if (lockOk) return lock;
   S.lock = best;
   return best;
+}
+
+// ---- 탐색(설계 3.5): 아는 상자가 없고 모르는 상자가 남아 있으면 아직 안 간 구역 중 가장 가까운 구역 중심으로 간다 ----
+function zoneInit(run) {
+  const step = (PLAY_HALF * 2) / ZONE_N;
+  for (let i = 0; i < ZONE_N * ZONE_N; i++) {
+    const cx = -PLAY_HALF + ((i % ZONE_N) + 0.5) * step;
+    const cz = -PLAY_HALF + (((i / ZONE_N) | 0) + 0.5) * step;
+    ZX[i] = cx; ZZ[i] = cz; ZV[i] = 0;
+    // 걷는 칸으로 맞춘다. 걷는 칸이 없는 구역은 간 것으로 친다
+    if (run.layout) {
+      if (nearestWalkable(run.layout, cx, cz, ZW)) { ZX[i] = ZW.x; ZZ[i] = ZW.z; } else ZV[i] = 1;
+    }
+  }
+  S.zone = -1;
+  S.zoneT = 0;
+}
+
+// 갈 구역 중심을 ZW에 쓰고 true. 갈 구역이 없으면 false.
+function exploreGoal(run, p, dt) {
+  const n = ZONE_N * ZONE_N;
+  for (let i = 0; i < n; i++) {
+    if (ZV[i] === 1) continue;
+    const dx = ZX[i] - p.x;
+    const dz = ZZ[i] - p.z;
+    if (dx * dx + dz * dz <= ZONE_ARRIVE * ZONE_ARRIVE) ZV[i] = 1;   // 지나가며 닿은 구역도 간 것으로 본다
+  }
+  if (S.zone >= 0) {
+    S.zoneT += dt;
+    if (ZV[S.zone] === 1) S.zone = -1;
+    else if (S.zoneT > ZONE_TIMEOUT) { ZV[S.zone] = 1; S.zone = -1; }
+  }
+  if (S.zone < 0) {
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < n; i++) {
+      if (ZV[i] === 1) continue;
+      const dx = ZX[i] - p.x;
+      const dz = ZZ[i] - p.z;
+      const d = dx * dx + dz * dz;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best < 0) return false;
+    S.zone = best;
+    S.zoneT = 0;
+  }
+  ZW.x = ZX[S.zone];
+  ZW.z = ZZ[S.zone];
+  return true;
 }
 
 // (tx, tz) 쪽으로 가는 단위 방향을 V에 쓴다. 이미 ARRIVE 안이면 0.
@@ -416,7 +518,32 @@ function resetState(run) {
   S.flowZ = NaN;
   S.skipN = 0;
   S.lock = null;
+  zoneInit(run);
   resetFlow(GF);
+}
+
+// 활공을 펼 때인가. 공중에서 낙차가 GLIDE_FALL 이상이거나, 체력이 낮고 점멸이 대기 중인데 근접 적이 붙은 때다.
+// 비컨 충전 중에는 예상 착지점이 충전 반경 안일 때만 편다. 부양구 비행, 내리꽂기 중이거나 이번에 내리꽂기를 쓰면 안 편다.
+function wantGlide(run, p, st, wx, wz, lowHp, stay, diving) {
+  if (diving || p.glideT > 0 || p.cd.glide > 0 || p.flightDur > 0 || p.diveDur > 0 || !run.layout) return false;
+  const gy = heightAt(run.layout, p.x, p.z);
+  const swarm = lowHp && p.cd.dash > 0 && K.close >= GLIDE_SWARM_N;
+  if (p.fallTop - gy < GLIDE_FALL && !swarm) return false;
+  if (stay) {
+    const G = SKILLS.glide;
+    const bc = run.beacon;
+    const fuel = p.stackN.fuel * BOOSTS.fuel.per;
+    let t = (p.y - gy) / G.fallSpeed;
+    const dur = G.dur + (fuel > BOOSTS.fuel.max ? BOOSTS.fuel.max : fuel);
+    if (t > dur) t = dur;
+    const l = Math.sqrt(wx * wx + wz * wz);
+    const reach = l > 1e-4 ? BASE_MOVE_SPEED * (1 + st.moveSpdPct / 100) * G.speedMult * t / l : 0;
+    const lx = p.x + wx * reach - bc.x;
+    const lz = p.z + wz * reach - bc.z;
+    const r = (bc.radius > 0 ? bc.radius : BEACON_RADIUS) * GLIDE_CHARGE_FRAC;
+    if (lx * lx + lz * lz > r * r) return false;
+  }
+  return true;
 }
 
 export function autopilotStep(run, input, dt) {
@@ -470,18 +597,23 @@ export function autopilotStep(run, input, dt) {
     // 충전이 끝났는데 보스가 남았으면 보스를 쫓는다
     chase = bc.charge >= 1 && !bc.bossDead;
   } else {
+    updateKnown(run, p);
     const chest = nearestChest(run, p);
     if (!S.wantBeacon && (run.stageTime >= BEACON_WAIT || chestsLeft === 0 || run.debug.fastClear)) S.wantBeacon = true;
     if (S.wantBeacon) {
       hasGoal = true; goalX = bc.x; goalZ = bc.z; interactable = true;
-    } else if (chest !== null) {
-      hasGoal = true; goalX = chest.x; goalZ = chest.z; interactable = true;
-    }
-    if (!S.wantBeacon || !hasGoal) {
-      // 상자를 열 수 없는 동안에는 가까운 드롭을 줍는다
+    } else {
+      // 순서: 강화 아이템 드롭, 아는 상자, 그 밖의 드롭, 모르는 상자를 찾는 탐색
       const drop = nearestDrop(run, p);
-      if (drop !== null && (enemy === null || ed > KITE_NEAR)) {
+      const dropOk = drop !== null && (enemy === null || ed > KITE_NEAR);
+      if (dropOk && isRelic(drop)) {
         hasGoal = true; goalX = drop.x; goalZ = drop.z; interactable = false; goalDrop = drop;
+      } else if (chest !== null) {
+        hasGoal = true; goalX = chest.x; goalZ = chest.z; interactable = true;
+      } else if (dropOk) {
+        hasGoal = true; goalX = drop.x; goalZ = drop.z; interactable = false; goalDrop = drop;
+      } else if (unknownLeft > 0 && exploreGoal(run, p, dt)) {
+        hasGoal = true; goalX = ZW.x; goalZ = ZW.z; interactable = false;
       }
     }
   }
@@ -590,7 +722,7 @@ export function autopilotStep(run, input, dt) {
       if (S.stuckCount < STUCK_MAX) S.stuckCount++;
       if (S.stuckCount >= 2) S.detourSign = -S.detourSign;
       S.detourT = DETOUR_TIME * S.stuckCount;
-      if (!flowGoal) input.jump = true;
+      if (!flowGoal && p.onGround) input.jump = true;
     } else {
       S.stuckCount = 0;
     }
@@ -653,6 +785,10 @@ export function autopilotStep(run, input, dt) {
     const pz = p.z - pad.z;
     if (px * px + pz * pz <= PAD_ENEMY_RADIUS * PAD_ENEMY_RADIUS) input.jump = true;
   }
+
+  // 활공(설계 4.4). 방향은 위에서 정한 이동 입력 그대로다.
+  if (!p.onGround && wantGlide(run, p, st, wx, wz, lowHp, stay, input.skillC)) input.jump = true;
+  else if (p.onGround && lowHp && p.cd.dash > 0 && p.cd.glide <= 0 && K.close >= GLIDE_SWARM_N && p.flightDur <= 0 && !p.sliding) input.jump = true;
 
   // 시점: 사냥할 적이 있으면 적을, 아니면 목표를 본다
   if (K.look !== null) {
