@@ -62,7 +62,7 @@ export function refreshPlayerStats(run) {
   const p = run.player;
   const oldMax = p.stats.maxHp;
   const ratio = oldMax > 0 ? p.hp / oldMax : 1;
-  const s = computeStats(run.equipped, p.level, p.stats);
+  const s = computeStats(run.equipped, p.level, p.stats, p.cards);
   p.cdMax.shatter = skillCooldown(s, 'shatter');
   p.cdMax.orbital = skillCooldown(s, 'orbital');
   p.cdMax.dash = skillCooldown(s, 'dash');

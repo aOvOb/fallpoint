@@ -4,6 +4,7 @@ import {
   ARMOR_K, DR_CAP, LEVEL_STAT_STEP, XP_BASE, XP_STEP, CAPS, KIND,
 } from './constants.js';
 import { SLOTS, AFFIX_IDS, WEAPONS, SKILLS, SETS } from './data.js';
+import { LEVEL_CARDS } from './kits.js';
 import { createEmptyStats } from './state.js';
 import { baseStatValue } from './items.js';
 
@@ -24,6 +25,7 @@ const L3_CRIT_DAMAGE = 0.6;
 const STORM_2_ATK_SPD = 15;
 const ASH_2_SKILL_DMG = 20;
 const EPS = 1e-9;
+const CARD_IDS = Object.keys(LEVEL_CARDS);
 
 export function levelMult(L) {
   return 1 + LEVEL_STAT_STEP * (L - 1);
@@ -46,8 +48,30 @@ export function setCounts(equipped, out) {
   return o;
 }
 
-export function computeStats(equipped, level, out) {
+// cards는 카드 id별 장수(없으면 카드 0장으로 계산한다). 카드 효과는 한 줄로 합산해 아래 식에 넣는다.
+export function computeStats(equipped, level, out, cards) {
   const s = out || createEmptyStats();
+  let cAtkLv = 0, cHpLv = 0, cSkill = 0, cAtkSpd = 0, cTaken = 0, cRegen = 0, cMove = 0, cDashCdr = 0, cInvuln = 0;
+  if (cards) {
+    for (let i = 0; i < CARD_IDS.length; i++) {
+      const n = cards[CARD_IDS[i]] | 0;
+      if (n <= 0) continue;
+      const c = LEVEL_CARDS[CARD_IDS[i]];
+      const v = c.value * n;
+      switch (c.stat) {
+        case 'atkLevel': cAtkLv += v; break;
+        case 'hpLevel': cHpLv += v; break;
+        case 'skillDmgPct': cSkill += v; break;
+        case 'atkSpdPct': cAtkSpd += v; break;
+        case 'dmgTakenPct': cTaken += v; break;
+        case 'regenPct': cRegen += v; break;
+        case 'moveSpdPct': cMove += v; break;
+        case 'dashCdrPct': cDashCdr += v; break;
+        case 'dashInvulnBonus': cInvuln += v; break;
+        default: break;
+      }
+    }
+  }
   SUM.fill(0);
   let weaponBase = 0, headBase = 0, legsBase = 0, bodyBase = 0, corePct = 0, modulePct = 0;
   let weaponType = 'rifle';
@@ -77,20 +101,24 @@ export function computeStats(equipped, level, out) {
   const L3 = s.uniques.L3;
   const L8 = s.uniques.L8;
 
+  const atkLv = lm + cAtkLv;
+  const hpLv = lm + cHpLv;
   s.level = level;
   s.levelMult = lm;
+  s.atkLevelMult = atkLv;
+  s.hpLevelMult = hpLv;
   s.weaponType = weaponType;
-  s.atk = (BASE_ATK + weaponBase + SUM[I_A1]) * (1 + (corePct + SUM[I_A2]) / 100) * lm;
-  s.maxHp = (BASE_HP + headBase + legsBase + SUM[I_D1]) * (1 + (modulePct + SUM[I_D2]) / 100) * lm;
+  s.atk = (BASE_ATK + weaponBase + SUM[I_A1]) * (1 + (corePct + SUM[I_A2]) / 100) * atkLv;
+  s.maxHp = (BASE_HP + headBase + legsBase + SUM[I_D1]) * (1 + (modulePct + SUM[I_D2]) / 100) * hpLv;
   s.armor = BASE_ARMOR + bodyBase + SUM[I_D3];
   s.dr = damageReduction(s.armor);
   s.critChance = Math.min(CAPS.critChance, BASE_CRIT_CHANCE + SUM[I_A4] / 100);
   s.critDamage = BASE_CRIT_DAMAGE + SUM[I_A5] / 100 + (L3 ? L3_CRIT_DAMAGE : 0);
-  s.atkSpdPct = SUM[I_A3] + (s.setCounts.storm >= 2 ? STORM_2_ATK_SPD : 0);
-  s.moveSpdPct = Math.min(CAPS.moveSpdPct, SUM[I_D5]);
+  s.atkSpdPct = SUM[I_A3] + (s.setCounts.storm >= 2 ? STORM_2_ATK_SPD : 0) + cAtkSpd;
+  s.moveSpdPct = Math.min(CAPS.moveSpdPct, SUM[I_D5] + cMove);
   s.cdrPct = Math.min(CAPS.cdrPct, SUM[I_A7]);
-  s.dashCdrPct = Math.min(CAPS.dashCdrPct, SUM[I_A7] + SUM[I_D6]);
-  s.skillDmgPct = SUM[I_A6] + (s.setCounts.ash >= 2 ? ASH_2_SKILL_DMG : 0);
+  s.dashCdrPct = Math.min(CAPS.dashCdrPct, SUM[I_A7] + SUM[I_D6] + cDashCdr);
+  s.skillDmgPct = SUM[I_A6] + (s.setCounts.ash >= 2 ? ASH_2_SKILL_DMG : 0) + cSkill;
   s.eliteDmgPct = SUM[I_A8];
   s.procDmgPct = SUM[I_A9];
   s.aoePct = SUM[I_A10];
@@ -98,7 +126,9 @@ export function computeStats(equipped, level, out) {
   s.findPct = Math.min(CAPS.findPct, SUM[I_U2]);
   s.killHeal = SUM[I_A11];
   s.regenFlat = SUM[I_D4];
-  s.regenPct = BASE_REGEN_PCT;
+  s.regenPct = BASE_REGEN_PCT + cRegen;
+  s.dmgTakenPct = cTaken;
+  s.dashInvulnBonus = cInvuln;
   s.condDmgPct = L8 ? s.moveSpdPct : 0;
   return s;
 }

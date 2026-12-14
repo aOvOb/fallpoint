@@ -227,3 +227,57 @@ test('compareStats: 6줄과 세트 변화 줄', () => {
   compareStats(a, a, out);
   assert.equal(out.length, 6);
 });
+
+// ---- 레벨 업 카드(스킬 설계 1.3, 1.4) ----
+const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
+
+test('카드: cards 없이 불러도 카드 0장과 같고 새 능력치는 기본값이다', () => {
+  const a = computeStats(starter(), 7);
+  const b = computeStats(starter(), 7, undefined, {});
+  near(a.atk, b.atk); near(a.maxHp, b.maxHp);
+  assert.equal(a.dmgTakenPct, 0);
+  assert.equal(a.dashInvulnBonus, 0);
+  near(a.atkLevelMult, levelMult(7));
+  near(a.hpLevelMult, levelMult(7));
+  near(a.regenPct, 0.005);
+});
+
+test('카드: 날 세우기와 겹판은 자동 성장 배수에 장당 0.08을 더한다', () => {
+  const lm = levelMult(13);
+  const s = computeStats(starter(), 13, undefined, { edge: 6, plating: 6 });
+  near(s.atkLevelMult, lm + 0.48);
+  near(s.hpLevelMult, lm + 0.48);
+  near(s.atk, 23 * (lm + 0.48));
+  near(s.maxHp, 226 * (lm + 0.48));
+  near(s.levelMult, lm);
+});
+
+test('카드: 장수마다 합산 위치가 맞다', () => {
+  const s = computeStats(starter(), 1, undefined, {
+    overload: 5, rapid: 5, buffer: 5, mend: 4, stride: 4, thruster: 4, afterimage: 3,
+  });
+  near(s.skillDmgPct, 60);
+  near(s.atkSpdPct, 40);
+  near(s.dmgTakenPct, 30);
+  near(s.regenPct, 0.005 + 0.008);
+  near(s.moveSpdPct, 24);
+  near(s.dashCdrPct, 40);
+  near(s.dashInvulnBonus, 0.3);
+  near(skillCooldown(s, 'dash'), 4 * 0.6);
+});
+
+test('카드: 이동 속도 40, 점멸 대기시간 60, 공격 속도 150 상한이 카드에도 걸린다', () => {
+  const s = computeStats(starter(), 1, undefined, { stride: 20, thruster: 20, rapid: 40 });
+  assert.equal(s.moveSpdPct, 40);
+  assert.equal(s.dashCdrPct, 60);
+  near(attackInterval(s, 0), 0.25 / 2.5);
+});
+
+test('카드: 계산 결과가 out을 재사용해도 이전 카드 값이 남지 않는다', () => {
+  const out = createEmptyStats();
+  computeStats(starter(), 1, out, { buffer: 5, afterimage: 3, edge: 2 });
+  computeStats(starter(), 1, out, null);
+  assert.equal(out.dmgTakenPct, 0);
+  assert.equal(out.dashInvulnBonus, 0);
+  near(out.atkLevelMult, 1);
+});

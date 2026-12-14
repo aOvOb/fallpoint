@@ -5,7 +5,7 @@ import {
 } from './constants.js';
 import { createRng } from './rng.js';
 import { createPool, releaseAll } from './pool.js';
-import { DEFAULT_CHARACTER } from './kits.js';
+import { DEFAULT_CHARACTER, LEVEL_CARDS } from './kits.js';
 
 const INTERACTABLE_COUNT = 19;
 const NAV_CELLS = 64 * 64;
@@ -30,11 +30,20 @@ export function createEmptyStats() {
     atkSpdPct: 0, moveSpdPct: 0, cdrPct: 0, dashCdrPct: 0, skillDmgPct: 0,
     eliteDmgPct: 0, procDmgPct: 0, aoePct: 0, fluxPct: 0, findPct: 0,
     killHeal: 0, regenFlat: 0, regenPct: 0, condDmgPct: 0,
+    dmgTakenPct: 0, dashInvulnBonus: 0,   // 레벨 업 카드(스킬 설계 1.3)
     weaponType: 'rifle',
     uniques: { L1: false, L2: false, L3: false, L4: false, L5: false, L6: false, L7: false, L8: false, L9: false, L10: false },
     setCounts: { storm: 0, ash: 0 },
-    level: 1, levelMult: 1,
+    level: 1, levelMult: 1, atkLevelMult: 1, hpLevelMult: 1,
   };
+}
+
+// 카드 id별 장수 표(전부 0). 키는 LEVEL_CARDS에서 만든다.
+function createCardCounts() {
+  const o = {};
+  const ids = Object.keys(LEVEL_CARDS);
+  for (let i = 0; i < ids.length; i++) o[ids[i]] = 0;
+  return o;
 }
 
 export function createPlayer() {
@@ -42,6 +51,7 @@ export function createPlayer() {
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, onGround: true,
     hp: 0, stats: createEmptyStats(),
     level: 1, xp: 0, xpNext: XP_BASE,
+    cards: createCardCounts(), pendingPicks: 0, pickCount: 0,   // 레벨 업 카드: 고른 장수, 남은 선택, 지금까지 고른 횟수
     target: null, retargetT: 0, fireT: 0,
     cd: { shatter: 0, orbital: 0, dash: 0, dive: 0 },
     cdMax: { shatter: 5, orbital: 14, dash: 4, dive: 9 },
