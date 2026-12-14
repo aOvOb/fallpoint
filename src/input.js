@@ -1,12 +1,11 @@
-// 입력. 터치 조이스틱, 시점 끌기, 터치 단추, 키보드와 마우스, 포인터 잠금. 브라우저 전용 모듈.
+// 입력. 터치 조이스틱, 시점 드래그, 터치 단추, 키보드와 마우스, 포인터 잠금. 브라우저 전용 모듈.
 import { el, injectCss } from './dom.js';
 import { SKILLS } from './data.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 
 const STICK_RADIUS = 60; // 바탕 지름 120 px(기획 10.2)
 // 끌어서 시전(무기 스킬 설계 5장). 픽셀 값은 화면 배율 --fp-k를 곱해 쓴다.
-const AIM_START = 14;     // 누른 점에서 이만큼 넘게 움직이면 조준 상태
-const AIM_CANCEL = 22;    // 한 번 이 밖으로 나간 손가락이 이 안으로 돌아와 떼면 취소
+const AIM_START = 14;     // 누른 점에서 이만큼 넘게 움직이면 조준 상태. 조준 중 이 안으로 돌아와 떼면 탭처럼 자동 조준
 const AIM_RADIUS = 90;    // 끈 거리를 (u, v) 길이 1로 바꾸는 반경
 const KEY_HOLD_MS = 180;  // 키보드 스킬 키를 이만큼 넘게 누르면 조준 상태
 
@@ -51,6 +50,11 @@ const CSS = `
 .fp-in-interact{width:160px;height:56px;border-radius:14px;right:${R(16)};bottom:${B(190)}}
 .fp-in.fp-land .fp-in-interact{right:${R(172)};bottom:${B(24)}}
 .fp-in-pause{width:48px;height:48px;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top))}
+.fp-in-x{position:absolute;box-sizing:border-box;width:56px;height:56px;right:calc(8px + env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top));border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(30,34,44,.7);display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;transform-origin:100% 0;transition:transform .1s,background .1s}
+.fp-in-x svg{display:block;width:26px;height:26px}
+.fp-in-x.fp-on{transform:scale(1.25);background:rgba(229,72,77,.92);border-color:#fff}
+.fp-in:not(.fp-land) .fp-in-x{top:calc(140px + env(safe-area-inset-top))}
+@media (prefers-reduced-motion:reduce){.fp-in-x{transition:none}}
 `;
 
 // 스킬과 이동 단추의 아이콘(인라인 SVG), 이름, 데스크톱 키 표시
@@ -100,6 +104,11 @@ export function createInput(root, input, canvas) {
   stickZone.appendChild(base);
   wrap.appendChild(stickZone);
   wrap.appendChild(lookZone);
+  // 조준 중에만 나오는 취소 구역(우측 상단). 손가락이 이 위에 있으면 강조되고, 거기서 떼면 취소다.
+  const cancelZone = el('div', 'fp-in-x');
+  cancelZone.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg>'; // 고정 SVG
+  cancelZone.hidden = true;
+  wrap.appendChild(cancelZone);
 
   const buttons = {};
   const iconEls = {};
@@ -208,7 +217,7 @@ export function createInput(root, input, canvas) {
   on(stickZone, 'pointerup', stickEnd);
   on(stickZone, 'pointercancel', stickEnd);
 
-  // 시점 끌기와 마우스
+  // 시점 드래그와 마우스
   let lookId = -1;
   let lastX = 0;
   let lastY = 0;
@@ -269,6 +278,8 @@ export function createInput(root, input, canvas) {
   function clearAim() {
     aimName = '';
     clearAimFields();
+    cancelZone.hidden = true;
+    cancelZone.classList.remove('fp-on');
   }
   function setCancelLabel(name, flag) {
     const nm = nameEls[name];
@@ -316,12 +327,13 @@ export function createInput(root, input, canvas) {
     if (s.captured && buttons[name].releasePointerCapture) { try { buttons[name].releasePointerCapture(s.id); } catch (err) { /* 무시 */ } }
     if (!release || !input.enabled) return;
     if (!s.aiming) fireSkill(name, 0, 0, 0);
+    else if (s.auto) fireSkill(name, 0, 0, 0);
     else if (!s.cancel) fireSkill(name, 1, s.u, s.v);
   }
   function skillDown(name, e) {
     if (sk[name]) return;
     const b = buttons[name];
-    const s = { id: e.pointerId, x0: e.clientX, y0: e.clientY, aiming: false, beyond: false, cancel: false,
+    const s = { id: e.pointerId, x0: e.clientX, y0: e.clientY, aiming: false, auto: false, cancel: false,
       noAim: b.classList.contains('fp-cool'), captured: false, u: 0, v: 0 }; // alloc-ok: 입력 사건
     sk[name] = s;
     b.classList.add('fp-down');
@@ -338,23 +350,23 @@ export function createInput(root, input, canvas) {
       if (s.noAim || d <= AIM_START * k) return;
       if (aimName !== '' && aimName !== name) { s.noAim = true; return; } // 조준은 한 번에 하나
       s.aiming = true;
+      aimName = name;
+      cancelZone.hidden = false;
     }
-    if (d > AIM_CANCEL * k) s.beyond = true;
-    if (s.beyond && d <= AIM_CANCEL * k) {
-      s.cancel = true;
-      setCancelLabel(name, true);
-      if (aimName === name) clearAim();
-      return;
-    }
-    s.cancel = false;
-    setCancelLabel(name, false);
+    const zr = cancelZone.getBoundingClientRect();
+    const over = e.clientX >= zr.left && e.clientX <= zr.right && e.clientY >= zr.top && e.clientY <= zr.bottom;
+    s.cancel = over;
+    cancelZone.classList.toggle('fp-on', over);
+    setCancelLabel(name, over);
+    if (over) { clearAimFields(); return; }   // 취소 구역 위: 조준 표시를 지운다
+    s.auto = d <= AIM_START * k;               // 출발점 근처로 되돌려 떼면 탭처럼 자동 조준
+    if (s.auto) { clearAimFields(); return; }
     let u = dx / (AIM_RADIUS * k);
     let v = -dy / (AIM_RADIUS * k);
     const len = Math.sqrt(u * u + v * v);
     if (len > 1) { u /= len; v /= len; }
     s.u = u;
     s.v = v;
-    aimName = name;
     input.aimSlot = SLOT_BUTTONS.indexOf(name);
     input.aimU = u;
     input.aimV = v;

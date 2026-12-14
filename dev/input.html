@@ -62,7 +62,7 @@ function selfCheck() {
   const lx = window.innerWidth - 20;
   ptr(look, 'pointerdown', 2, lx, 300);
   ptr(look, 'pointermove', 2, lx - 10, 305);
-  check('시점 끌기', input.lookDX === -10 && input.lookDY === 5);
+  check('시점 드래그', input.lookDX === -10 && input.lookDY === 5);
   ptr(look, 'pointerup', 2, lx - 10, 305);
   input.lookDX = 0; input.lookDY = 0;
 
@@ -79,28 +79,58 @@ function selfCheck() {
   ptr(Cb, 'pointerup', 5, 100, 100);
   check('skillC 짧게 누름', input.skillC === true && input.castMode === 0 && input.castSlot === 2);
   input.skillC = false;
-  // 끌기: 오른쪽으로 90 px면 (u, v) = (1, 0), 위로 45 px면 v 0.5, 길이는 1로 자른다
+  // 드래그: 오른쪽으로 90 px면 (u, v) = (1, 0), 위로 45 px면 v 0.5, 길이는 1로 자른다
   ptr(B, 'pointerdown', 6, 100, 200);
   ptr(B, 'pointermove', 6, 190, 200);
-  check('끌기 조준 표시', input.aimSlot === 1 && input.aimMode === 1 && Math.abs(input.aimU - 1) < 0.01 && Math.abs(input.aimV) < 0.01);
+  check('드래그 조준 표시', input.aimSlot === 1 && input.aimMode === 1 && Math.abs(input.aimU - 1) < 0.01 && Math.abs(input.aimV) < 0.01);
   ptr(B, 'pointermove', 6, 190, 155);
-  check('끌기 위쪽이 v 양수', input.aimV > 0.2 && Math.hypot(input.aimU, input.aimV) <= 1.0001);
+  check('드래그 위쪽이 v 양수', input.aimV > 0.2 && Math.hypot(input.aimU, input.aimV) <= 1.0001);
   ptr(B, 'pointermove', 6, 400, 200);
-  check('끌기 길이 1로 자름', Math.abs(Math.hypot(input.aimU, input.aimV) - 1) < 0.01);
+  check('드래그 길이 1로 자름', Math.abs(Math.hypot(input.aimU, input.aimV) - 1) < 0.01);
   ptr(B, 'pointermove', 6, 100, 110);
   ptr(B, 'pointerup', 6, 100, 110);
-  check('끌어서 뗌', input.skillB === true && input.castMode === 1 && input.castSlot === 1 && Math.abs(input.castU) < 0.01 && Math.abs(input.castV - 1) < 0.01);
+  check('드래그해서 뗌', input.skillB === true && input.castMode === 1 && input.castSlot === 1 && Math.abs(input.castU) < 0.01 && Math.abs(input.castV - 1) < 0.01);
   check('뗀 뒤 조준 해제', input.aimSlot === -1 && input.aimMode === 0);
   input.skillB = false;
-  // 취소: 22 px 밖으로 나갔다가 안으로 돌아와 떼면 시전하지 않는다
+  // 취소: 조준하면 우측 상단에 X 구역이 나오고, 손가락이 그 위에서 떼면 시전하지 않는다
+  const X = document.querySelector('.fp-in-x');
+  check('조준 전에는 X 숨김', X.hidden === true);
   ptr(Cb, 'pointerdown', 7, 100, 100);
   ptr(Cb, 'pointermove', 7, 160, 100);
-  check('취소 전 조준 중', input.aimSlot === 2);
-  ptr(Cb, 'pointermove', 7, 110, 100);
-  check('취소 구역에서 조준 표시 사라짐', input.aimSlot === -1 && Cb.textContent.indexOf('취소') >= 0);
-  ptr(Cb, 'pointerup', 7, 110, 100);
-  check('취소 구역에서 떼면 안 나감', input.skillC === false);
-  check('취소 문구 복구', Cb.textContent.indexOf('내리꽂기') >= 0 && Cb.textContent.indexOf('취소') < 0);
+  check('취소 전 조준 중, X 보임', input.aimSlot === 2 && X.hidden === false && !X.classList.contains('fp-on'));
+  const xr = X.getBoundingClientRect();
+  const pr = document.querySelector('.fp-in-pause').getBoundingClientRect();
+  check('X 크기 56 px 이상', xr.width >= 56 && xr.height >= 56);
+  check('X는 일시정지 단추와 안 겹침', !(xr.left < pr.right && pr.left < xr.right && xr.top < pr.bottom && pr.top < xr.bottom));
+  check('X는 화면 안', xr.right <= window.innerWidth && xr.top >= 0);
+  ptr(Cb, 'pointermove', 7, xr.left + xr.width / 2, xr.top + xr.height / 2);
+  check('X 위에서 강조, 조준 표시 사라짐', input.aimSlot === -1 && X.classList.contains('fp-on') && Cb.textContent.indexOf('취소') >= 0);
+  ptr(Cb, 'pointerup', 7, xr.left + xr.width / 2, xr.top + xr.height / 2);
+  check('X에서 떼면 안 나감', input.skillC === false);
+  check('취소 문구 복구, X 사라짐', Cb.textContent.indexOf('내리꽂기') >= 0 && Cb.textContent.indexOf('취소') < 0 && X.hidden === true);
+  // X 위에 갔다가 다시 나오면 조준이 돌아오고, 거기서 떼면 시전한다
+  ptr(Cb, 'pointerdown', 14, 100, 100);
+  ptr(Cb, 'pointermove', 14, 160, 100);
+  ptr(Cb, 'pointermove', 14, xr.left + 10, xr.top + 10);
+  ptr(Cb, 'pointermove', 14, 160, 100);
+  check('X에서 나오면 조준 복귀', input.aimSlot === 2 && !X.classList.contains('fp-on'));
+  ptr(Cb, 'pointerup', 14, 160, 100);
+  check('X 밖에서 떼면 시전', input.skillC === true && input.castMode === 1);
+  input.skillC = false;
+  // 되돌려 떼기: 14 px 안이면 자동 조준, 밖이면 그 방향 가까운 지점
+  ptr(Cb, 'pointerdown', 15, 100, 100);
+  ptr(Cb, 'pointermove', 15, 160, 100);
+  ptr(Cb, 'pointermove', 15, 105, 100);
+  check('되돌아온 14 px 안은 조준 표시 없음', input.aimSlot === -1 && X.hidden === false);
+  ptr(Cb, 'pointerup', 15, 105, 100);
+  check('14 px 안에서 떼면 자동 조준', input.skillC === true && input.castMode === 0);
+  input.skillC = false;
+  ptr(Cb, 'pointerdown', 16, 100, 100);
+  ptr(Cb, 'pointermove', 16, 160, 100);
+  ptr(Cb, 'pointermove', 16, 125, 100);
+  ptr(Cb, 'pointerup', 16, 125, 100);
+  check('되돌려 떼면 가까운 지점에 시전', input.skillC === true && input.castMode === 1 && input.castU > 0.2 && input.castU < 0.4);
+  input.skillC = false;
   // pointercancel도 취소
   ptr(Cb, 'pointerdown', 8, 100, 100);
   ptr(Cb, 'pointermove', 8, 160, 100);
