@@ -9,7 +9,7 @@ import { LEVEL_CARDS } from '../src/kits.js';
 import {
   threatValue, threatLabel, targetEnemyCount, eliteChance, tierHpMult, tierDmgMult, tierQ,
   enemyHpScale, enemyDmgScale, beginRun, refreshPlayerStats, addToBag, grantXp,
-  settleDepthComplete, settleRunEnd, recoverPendingRun, secureStage, refreshRun, flushLoot,
+  settleDepthComplete, settleRunEnd, flushTally, recoverPendingRun, secureStage, refreshRun, flushLoot,
   rollChoice, applyPick, policyPick,
 } from '../src/runlogic.js';
 
@@ -831,4 +831,45 @@ test('pendingRun: 출격 직후는 완료한 깊이 0이고, 빈 채로 닫으�
   assert.equal(s.depth, 0);
   assert.deepEqual(s.items.map((i) => i.id), ['g1']);
   assert.ok(run);
+});
+
+// ---- 인양사 해금 값 정산(설계 CHARACTER_DESIGN 3.1, 3.4) ----
+test('flushTally: 세는 값을 저장에 더하고 0으로 되돌린다. 두 번 불러도 두 번 더하지 않는다', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  run.tally.bossKills = 2; run.tally.lookouts = 1; run.tally.seals = 3;
+  flushTally(save, run);
+  assert.deepEqual(save.chars.tally, { bossKills: 2, lookouts: 1, seals: 3 });
+  assert.deepEqual(run.tally, { bossKills: 0, lookouts: 0, seals: 0 });
+  assert.ok(!save.chars.unlocked.includes('noeul'));
+  flushTally(save, run);
+  assert.deepEqual(save.chars.tally, { bossKills: 2, lookouts: 1, seals: 3 });
+});
+
+test('깊이 완료에서 보스 3번째 처치가 쌓이면 노을이 열리고, 같은 값은 다시 열리지 않는다', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  save.chars.tally.bossKills = 2;
+  run.tally.bossKills = 1;
+  settleDepthComplete(save, run, createRng(1));
+  assert.ok(save.chars.unlocked.includes('noeul'));
+  assert.deepEqual(flushTally(save, run), []);
+});
+
+test('죽은 판과 포기한 판의 세는 값도 저장에 남고, 요약에 새 인양사가 들어간다', () => {
+  for (const how of ['death', 'abandon']) {
+    const { save, run } = newRun(fakeMode(), 1);
+    run.tally.bossKills = 3;
+    const sum = settleRunEnd(save, run, how, createRng(2));
+    assert.equal(save.chars.tally.bossKills, 3, how);
+    assert.ok(save.chars.unlocked.includes('noeul'), how);
+    assert.deepEqual(sum.newChars, ['noeul'], how);
+    assert.ok(!save.chars.seen.includes('noeul'), '연출은 거점에서 본다');
+  }
+});
+
+test('깊이 완료에서 열린 인양사도 원정 종료 요약에 모인다', () => {
+  const { save, run } = newRun(fakeMode(), 1);
+  run.tally.bossKills = 3;
+  settleDepthComplete(save, run, createRng(1));
+  const sum = settleRunEnd(save, run, 'death', createRng(2));
+  assert.deepEqual(sum.newChars, ['noeul']);
 });

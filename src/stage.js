@@ -433,6 +433,7 @@ function updatePrompt(run) {
 
 // 봉인함: 정예 SEALED_ELITES마리를 둘레에 세우고 sealRef로 잇는다. 씨앗폭은 뺀다.
 function openSealed(run, it) {
+  run.tally.seals++;   // 인양사 해금 조건(봉인함 연 수)
   const rng = run.rng;
   const w = run.spawnWeights;
   for (let i = 0; i < ENEMY_TYPES.length; i++) {
@@ -578,6 +579,7 @@ function stepLookout(run) {
     if (t.top < 21 || p.y < t.top - LOOKOUT_DROP) continue;
     if (dist2XZ(p.x, p.z, t.x, t.z) > t.r * t.r) continue;
     run.lookoutOn = true;
+    run.tally.lookouts++;   // 인양사 해금 조건(전망대, 스테이지당 한 번)
     pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, TOAST_LOOKOUT);
     return;
   }

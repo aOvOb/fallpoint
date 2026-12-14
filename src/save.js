@@ -347,6 +347,8 @@ export function validateSave(obj) {
     infiniteUnlocked: bool(hi.infiniteUnlocked, false),
   };
   s.chars = validateChars(obj.chars);
+  // 옛 저장(chars 없음) 소급: 일반 원정 한 번 완주는 보스 3마리를 쓰러뜨린 것이다. 완주 횟수 x 3을 보스 처치 수로 친다.
+  if (!isObj(obj.chars) && s.stats.clears > 0) s.chars.tally.bossKills = s.stats.clears * 3;
   applyUnlocks(s);   // 조건을 채운 인양사를 연다(옛 저장의 완주 기록과 심층 낙하 기록도 여기서 읽힌다)
   return s;
 }

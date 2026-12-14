@@ -111,7 +111,7 @@ export const CHARACTERS = deepFreeze({
     skills: ['cleave', 'burst', 'whirl'], dash: 'flit', air: 'glide',
     passive: { id: 'closeFight', p: { radius: 5, dmgTakenPct: 20, healPct: 1.5, markCrit: 0.15 } },
     cards: ['edge', 'overload', 'keen', 'plating', 'buffer', 'drain', 'stride', 'thruster', 'afterimage'],
-    look: 'noeul', fx: '#FF6AD5', bars: [4, 3, 4], tune: { dmg: 1, hp: 1.4 }, bot: { style: 'brawl', keep: 2.5 }, ready: false,
+    look: 'noeul', fx: '#FF6AD5', bars: [4, 3, 4], tune: { dmg: 1, hp: 1.4 }, bot: { style: 'brawl', keep: 2.5 }, ready: true,
   },
   garam: {
     name: '가람', title: '포수', concept: '인양포와 포대로 한 자리를 지킨다.',

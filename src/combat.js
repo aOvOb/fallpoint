@@ -270,6 +270,7 @@ export function killEnemy(run, enemy, chainDepth) {
 
   if (isBoss) {
     run.beacon.bossDead = true;
+    run.tally.bossKills++;   // 인양사 해금 조건(보스 처치 수). 죽은 판에서도 정산된다
     const count = run.mode ? run.mode.bossDrops(enemy.type) : def.drops;
     dropBoost(run, 'boss', ex, ez, count, 'high', null);
     dropLoot(run, 'boss', ex, ez, def.gear);

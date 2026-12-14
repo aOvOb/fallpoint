@@ -483,6 +483,7 @@ test('봉인함: 정예 3마리(씨앗폭 제외)가 sealRef로 이어지고 모
   run.flux = 0;
   press(run, sealed);
   assert.equal(sealed.used, true);
+  assert.equal(run.tally.seals, 1, '봉인함을 열면 해금 값이 오른다');
   assert.equal(sealed.sealAlive, SEALED_ELITES);
   const mine = [];
   for (let i = 0; i < ENEMY_CAP; i++) {
@@ -770,9 +771,11 @@ test('전망대: 탑 꼭대기에 오르면 켜지고 TOAST가 한 번 나오며
   run.player.y = t.top;
   stepStage(run, DT);
   assert.equal(run.lookoutOn, true);
+  assert.equal(run.tally.lookouts, 1);
   const before = fxCount(run, FX.TOAST);
   stepStage(run, DT);
   assert.equal(fxCount(run, FX.TOAST), before, 'TOAST는 한 번만');
+  assert.equal(run.tally.lookouts, 1, '스테이지당 한 번만 센다');
   startStage(run, 2);
   assert.equal(run.lookoutOn, false);
 });

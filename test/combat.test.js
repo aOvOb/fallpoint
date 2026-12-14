@@ -285,6 +285,7 @@ test('killEnemy: 보스는 bossDead를 켜고 mode.bossDrops 개수의 강화 �
   const b = put(run, 'boss', { type: 'ormun', boss: true, hp: 1 });
   killEnemy(run, b, 0);
   assert.equal(run.beacon.bossDead, true);
+  assert.equal(run.tally.bossKills, 1, '보스 처치가 해금 값에 오른다');
   assert.equal(run.flux, 100);
   assert.equal(activeDrops(run).length, 3);
   assert.equal(run.aliveCount, 0);

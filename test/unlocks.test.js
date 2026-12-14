@@ -75,3 +75,12 @@ test('쓰고 읽어도 chars가 그대로다', () => {
   writeSave(st, s);
   assert.deepEqual(loadSave(st).save.chars, s.chars);
 });
+
+test('옛 저장 소급: 완주 횟수 x 3을 보스 처치 수로 치고, 새 저장 형식이면 그대로 둔다', () => {
+  const old = validateSave({ stats: { clears: 2 } });
+  assert.equal(old.chars.tally.bossKills, 6);
+  assert.ok(old.chars.unlocked.includes('noeul'));
+  const fresh = validateSave({ stats: { clears: 2 }, chars: { tally: { bossKills: 1 } } });
+  assert.equal(fresh.chars.tally.bossKills, 1);
+  assert.ok(!fresh.chars.unlocked.includes('noeul'));
+});

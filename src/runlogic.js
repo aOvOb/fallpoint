@@ -12,6 +12,7 @@ import { computeStats, xpToNext, skillCooldown } from './stats.js';
 import { salvageYield, rollClearReward } from './items.js';
 import { CHARACTERS, DEFAULT_CHARACTER, CARD_CATEGORIES, LEVEL_CARDS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
+import { applyUnlocks } from './unlocks.js';
 
 // 기획 6.1, 13.3. 상한 없음
 export function threatValue(threatTimeSec, depth) {
@@ -400,9 +401,28 @@ function secureBag(run) {
   run.bagStage.length = 0;
 }
 
+// 이번 원정에서 센 해금 값(run.tally)을 저장에 더하고 조건을 채운 인양사를 연다. 설계 CHARACTER_DESIGN 3.1, 3.4.
+// 깊이 완료와 원정 종료(사망, 포기 포함)에서 부른다. 더한 값은 0으로 되돌리므로 두 번 불러도 같은 값을 두 번 더하지 않는다.
+// 이 원정에서 새로 열린 인양사는 run 단위로 모아 두었다가 원정 종료 요약(summary.newChars)에 넣는다. 새로 열린 id 목록을 돌려준다.
+const openedInRun = new WeakMap();
+export function flushTally(save, run) {
+  const t = run.tally;
+  const st = save.chars.tally;
+  st.bossKills += t.bossKills; st.lookouts += t.lookouts; st.seals += t.seals;
+  t.bossKills = 0; t.lookouts = 0; t.seals = 0;
+  const opened = applyUnlocks(save);
+  if (opened.length > 0) {
+    const list = openedInRun.get(run);
+    if (list) for (let i = 0; i < opened.length; i++) list.push(opened[i]);
+    else openedInRun.set(run, opened.slice());
+  }
+  return opened;
+}
+
 // 깊이 완료 정산. 골드와 확보 상태를 저장에 반영하고 방식 객체의 기록 갱신을 부른다.
 export function settleDepthComplete(save, run, rng) {
   save.gold += STAGE_CLEAR_GOLD * run.tier;
+  flushTally(save, run);
   moveLoot(save, run);
   bankedGold.delete(run);
   secureBag(run);
@@ -545,6 +565,7 @@ export function settleRunEnd(save, run, how, rng) {
     save.stats.deaths++;
   }
 
+  flushTally(save, run);   // 완주 기록(clears)이 오른 뒤에 부른다. 죽은 판과 포기한 판의 세는 값도 여기서 저장에 간다
   save.pendingRun = null;
   const summary = {
     how: kind, modeId: mode.id, tier,
@@ -554,6 +575,7 @@ export function settleRunEnd(save, run, how, rng) {
     recordUpdated: run.lastReport ? run.lastReport.recordUpdated : false,
     toOverflow, infiniteHint,
     boostCount: conv.count, boostMaterials: { scrap: conv.scrap, dust: conv.dust, shard: conv.shard },
+    newChars: openedInRun.get(run) || [],   // 이 원정에서 새로 합류한 인양사 id
   };
   settled.set(run, summary);
   return summary;
@@ -590,6 +612,6 @@ export function recoverPendingRun(save, rng, mode) {
     how, modeId: p.mode, tier: p.tier, depth: p.depth, timeSec: p.timeSec, kills: 0,
     items, lostItems: [], gold, fluxConverted: flux, rewardItem, unlockedTier,
     recordUpdated: false, toOverflow, infiniteHint,
-    boostCount: 0, boostMaterials: { scrap: 0, dust: 0, shard: 0 },
+    boostCount: 0, boostMaterials: { scrap: 0, dust: 0, shard: 0 }, newChars: [],
   };
 }
