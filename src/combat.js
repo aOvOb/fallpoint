@@ -319,6 +319,7 @@ export function wickSave(run) {
   p.wickLeft--;
   p.hp = 1;
   p.invulnT = W.invuln;
+  p.burnT = 0; p.burnDps = 0; p.burnTickT = 0.5;   // 화상이 무적이 끝난 뒤 다시 죽이지 않게 지운다
   pushFx(run, FX.WICK, p.x, p.y, p.z, W.radius, 0, 0, null);
   explode(run, p.x, p.y, p.z, W.radius, W.coef, KIND.PROC, 0, 0, 0);
   return true;
@@ -331,9 +332,11 @@ export function damagePlayer(run, amount, source, variant) {
   if (p.invulnT > 0 || run.debug.god || p.hp <= 0) return 0;
   const dmg = amount * (1 - p.stats.dr) * (1 - p.stats.dmgTakenPct / 100);   // 방어도 경감 뒤에 카드 경감을 곱한다
   p.hp -= dmg;
-  wickSave(run);
+  const saved = wickSave(run);
   if (p.hp < 0) p.hp = 0;
   p.hurtFlashT = 0.2;
+  // 심지가 터진 피해에는 작열과 서리를 걸지 않는다
+  if (saved) variant = null;
   if (variant === 'blaze') {
     const ed = ELITES.blaze;
     if (p.burnT < ed.burnTime) p.burnT = ed.burnTime;

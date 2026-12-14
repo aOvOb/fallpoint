@@ -657,3 +657,32 @@ test('불사 심지: 일반 피해에는 쓰지 않고, 새 스테이지에서 �
   startStage(run, 2);
   assert.equal(run.player.wickLeft, 3);
 });
+
+test('불사 심지: 작열 변형의 죽을 피해로 터져도 화상이 안 걸려 무적이 끝난 뒤 2.5초를 더 산다', async () => {
+  const { stepPlayer } = await import('../src/player.js');
+  const run = newRun();
+  const p = run.player;
+  gainStack(run, BOOSTS.wick.item);
+  p.hp = 50;
+  damagePlayer(run, 1e6, null, 'blaze');
+  assert.equal(p.hp, 1);
+  assert.equal(p.burnT, 0);
+  assert.equal(p.burnDps, 0);
+  for (let i = 0; i < 60 * 4.5; i++) stepPlayer(run, 1 / 60);
+  assert.ok(p.hp > 0, `hp ${p.hp}`);
+});
+
+test('불사 심지: 화상 틱으로 터지면 남은 화상과 서리 감속도 지운다', async () => {
+  const { stepPlayer } = await import('../src/player.js');
+  const run = newRun();
+  const p = run.player;
+  gainStack(run, BOOSTS.wick.item);
+  p.hp = 1;
+  p.burnT = 3; p.burnDps = 20; p.burnTickT = 0.01;
+  stepPlayer(run, 1 / 60);
+  stepPlayer(run, 1 / 60);
+  assert.equal(p.wickLeft, 0);
+  assert.equal(p.burnT, 0);
+  for (let i = 0; i < 60 * 4.5; i++) stepPlayer(run, 1 / 60);
+  assert.ok(p.hp > 0, `hp ${p.hp}`);
+});
