@@ -166,7 +166,7 @@ function buildRig(id) {
   const sh = shared();
   const m = buildModel(id);
   const def = m.def;
-  const rig = { id, m, group: new THREE.Group(), joint: {}, weapons: {}, weaponArr: [], state: new Float32Array(STATE_SIZE), flexMesh: null, extraGroups: [], silMeshes: [] };
+  const rig = { id, m, group: new THREE.Group(), joint: {}, weapons: {}, weaponArr: [], state: new Float32Array(STATE_SIZE), flexMesh: null, extraGroups: [], silMeshes: [], weaponZ0: 0 };
   rig.group.scale.setScalar(def.scale);
   for (let j = 0; j < NJ; j++) {
     const name = JOINT_ORDER[j];
@@ -190,6 +190,7 @@ function buildRig(id) {
   for (const type of Object.keys(m.weapon)) {
     const w = makeMesh(m.weapon[type], sh.lit);
     w.position.set(wa[1] - wj[1], wa[2] - wj[2], wa[3] - wj[3]);
+    rig.weaponZ0 = wa[3] - wj[3];
     if (def.weaponYaw) w.rotation.y = def.weaponYaw;
     w.visible = false;
     rig.joint[wa[0]].add(w);
@@ -343,7 +344,13 @@ function updateRig(rig, drv, dt, t) {
     else { const u = (e - SWING_HIT) / (SWING_LEN - SWING_HIT); swingK = 1 - u * u * (3 - 2 * u); }
   }
   const twist = swingK * G.swingTwist * (st[S_SWING_N] % 2 === 0 ? -1 : 1);
-  J.torso.rotation.set(st[S_ROT], st[S_ROT + 1] + sw * G.sway * gaitK * (1 - aimK) + (swingK > 0 ? twist : 0), st[S_ROT + 2]);
+  // 어깨 포가 무기인 인양사(weaponKick): 쏠 때 포신이 뒤로 밀리고 몸통이 조금 젖혀진다
+  let kick = 0;
+  if (m.def.weaponKick !== undefined) {
+    if (st[S_RECOIL] > 0) kick = st[S_RECOIL] / RECOIL_TIME;
+    for (let n = 0; n < rig.weaponArr.length; n++) rig.weaponArr[n].position.z = rig.weaponZ0 + m.def.weaponKick * kick;
+  }
+  J.torso.rotation.set(st[S_ROT] + 0.10 * kick, st[S_ROT + 1] + sw * G.sway * gaitK * (1 - aimK) + (swingK > 0 ? twist : 0), st[S_ROT + 2]);
   J.head.rotation.set(st[S_ROT + 3], st[S_ROT + 4], st[S_ROT + 5]);
   J.armL.rotation.set(st[S_ROT + 6] - sw * G.armSwing * gaitK, st[S_ROT + 7], st[S_ROT + 8]);
   let armRx = st[S_ROT + 9] + rec + Math.sin(ph * 2) * 0.06 * gaitK;

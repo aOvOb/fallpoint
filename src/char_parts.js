@@ -41,6 +41,9 @@ function blade(L, W) {
   ];
 }
 
+// ---- 가람 ----
+const G_IRON = '#5E6B4F', G_DARK = '#2E3A3A', G_AMBER = '#FFB02E', G_BARREL = '#8C949C', G_BARREL_DARK = '#4A5258', G_STRAP = '#3A3226', G_CLOTH = '#7A6A4F';
+
 export const CHAR_PARTS = deepFreeze({
   haram: {
     scale: 1.21,
@@ -200,6 +203,95 @@ export const CHAR_PARTS = deepFreeze({
       rail: blade(1.9, 0.12),
     },
   },
+
+  // 가람: 넓고 낮은 포수. 어깨에 인양포를 메고(무기 틀마다 포신이 바뀐다) 등에 가로 탄통을 진다.
+  garam: {
+    scale: 1.15,
+    joints: {
+      torso: [null, 0, 0.82, 0], head: ['torso', 0, 1.40, 0],
+      armL: ['torso', -0.52, 1.28, 0], armR: ['torso', 0.52, 1.28, 0],
+      legL: [null, -0.22, 0.70, 0], legR: [null, 0.22, 0.70, 0],
+    },
+    parts: [
+      // 몸통: 넓은 통, 배 판, 허리띠와 호박 걸쇠
+      { j: 'torso', s: 'box', p: [0, 1.05, 0], d: [0.62, 0.50, 0.40], c: G_IRON },
+      { j: 'torso', s: 'box', p: [0, 0.98, -0.21], d: [0.44, 0.30, 0.05], c: G_DARK },
+      { j: 'torso', s: 'box', p: [0, 0.79, 0], d: [0.60, 0.10, 0.44], c: G_DARK },
+      { j: 'torso', s: 'box', p: [0, 0.79, -0.23], d: [0.14, 0.08, 0.03], c: G_AMBER, glow: true },
+      { j: 'torso', s: 'box', p: [-0.16, 1.18, -0.205], d: [0.05, 0.40, 0.02], r: [0, 0, 0.5], c: G_STRAP },
+      { j: 'torso', s: 'box', p: [0.16, 1.18, -0.205], d: [0.05, 0.40, 0.02], r: [0, 0, -0.5], c: G_STRAP },
+      // 양 어깨 덩이와 호박 줄
+      { j: 'torso', s: 'box', p: [-0.52, 1.36, 0], d: [0.36, 0.26, 0.44], c: G_IRON },
+      { j: 'torso', s: 'box', p: [0.52, 1.36, 0], d: [0.36, 0.26, 0.44], c: G_IRON },
+      { j: 'torso', s: 'box', p: [-0.52, 1.50, 0], d: [0.30, 0.04, 0.46], c: G_AMBER },
+      { j: 'torso', s: 'box', p: [0.52, 1.50, 0], d: [0.30, 0.04, 0.46], c: G_AMBER },
+      // 어깨 포 받침(포는 무기 틀 지오메트리로 붙는다)
+      { j: 'torso', s: 'box', p: [0.46, 1.55, 0.02], d: [0.26, 0.10, 0.34], c: G_DARK },
+      // 등 탄통: 가로로 누운 통, 양 끝 호박 테, 받침 틀
+      { j: 'torso', s: 'box', p: [0, 1.12, 0.26], d: [0.46, 0.40, 0.10], c: G_DARK },
+      { j: 'torso', s: 'cyl', p: [0, 1.14, 0.38], d: [0.24, 0.46], r: [0, 0, Math.PI / 2], c: G_DARK },
+      { j: 'torso', s: 'cyl', p: [-0.23, 1.14, 0.38], d: [0.26, 0.05], r: [0, 0, Math.PI / 2], c: G_AMBER, glow: true },
+      { j: 'torso', s: 'cyl', p: [0.23, 1.14, 0.38], d: [0.26, 0.05], r: [0, 0, Math.PI / 2], c: G_AMBER, glow: true },
+      // 머리: 어깨 사이에 묻힌 투구, 챙, 외눈 창
+      { j: 'head', s: 'box', p: [0, 1.44, -0.04], d: [0.26, 0.20, 0.26], c: G_DARK },
+      { j: 'head', s: 'box', p: [0, 1.56, -0.04], d: [0.32, 0.05, 0.32], c: G_IRON },
+      { j: 'head', s: 'box', p: [0, 1.45, -0.18], d: [0.12, 0.08, 0.03], c: G_AMBER, glow: true },
+      { j: 'head', s: 'cyl', p: [-0.15, 1.64, 0.06], d: [0.012, 0.30], r: [0, 0, 0.12], c: G_BARREL },
+      // 팔: 굵은 위팔, 굽힌 아래팔(장갑), 손
+      { j: 'armL', s: 'box', p: [-0.52, 1.07, 0], d: [0.20, 0.30, 0.22], c: G_IRON },
+      { j: 'armL', s: 'box', p: [-0.52, 0.86, -0.10], d: [0.22, 0.26, 0.24], r: [0.9, 0, 0], c: G_DARK },
+      { j: 'armL', s: 'box', p: [-0.52, 0.79, -0.28], d: [0.17, 0.13, 0.17], c: G_STRAP },
+      { j: 'armR', s: 'box', p: [0.52, 1.07, 0], d: [0.20, 0.30, 0.22], c: G_IRON },
+      { j: 'armR', s: 'box', p: [0.52, 0.86, -0.10], d: [0.22, 0.26, 0.24], r: [0.9, 0, 0], c: G_DARK },
+      { j: 'armR', s: 'box', p: [0.52, 0.79, -0.28], d: [0.17, 0.13, 0.17], c: G_STRAP },
+      // 다리: 굵은 허벅지, 호박 무릎받이, 정강이, 큰 장화
+      { j: 'legL', s: 'box', p: [-0.22, 0.54, 0], d: [0.25, 0.30, 0.27], c: G_IRON },
+      { j: 'legL', s: 'ico', p: [-0.22, 0.38, -0.12], d: [0.10, 0.10, 0.10], c: G_AMBER },
+      { j: 'legL', s: 'box', p: [-0.22, 0.20, 0], d: [0.30, 0.26, 0.30], c: G_DARK },
+      { j: 'legL', s: 'box', p: [-0.22, 0.05, -0.07], d: [0.32, 0.12, 0.46], c: G_STRAP },
+      { j: 'legR', s: 'box', p: [0.22, 0.54, 0], d: [0.25, 0.30, 0.27], c: G_IRON },
+      { j: 'legR', s: 'ico', p: [0.22, 0.38, -0.12], d: [0.10, 0.10, 0.10], c: G_AMBER },
+      { j: 'legR', s: 'box', p: [0.22, 0.20, 0], d: [0.30, 0.26, 0.30], c: G_DARK },
+      { j: 'legR', s: 'box', p: [0.22, 0.05, -0.07], d: [0.32, 0.12, 0.46], c: G_STRAP },
+    ],
+    extras: [],
+    flex: [
+      // 허리 덮개 3장(짧고 뻣뻣함)
+      { j: 'torso', at: [-0.24, 0.80, 0.25], segs: [[0.20, 0.04, 0.28]], rest: 0.15, stiff: [18], c: G_CLOTH },
+      { j: 'torso', at: [0, 0.80, 0.26], segs: [[0.20, 0.04, 0.30]], rest: 0.15, stiff: [18], c: G_CLOTH },
+      { j: 'torso', at: [0.24, 0.80, 0.25], segs: [[0.20, 0.04, 0.28]], rest: 0.15, stiff: [18], c: G_CLOTH },
+      // 탄통 끈: 등에서 뒤로 날리는 호박 띠 두 마디
+      { j: 'torso', at: [0.16, 1.40, 0.44], segs: [[0.10, 0.03, 0.34], [0.08, 0.03, 0.28]], rest: 0.7, stiff: [9, 6], fan: 0.15, c: G_AMBER, cs: [G_AMBER, '#FFD98A'] },
+    ],
+    // 어깨 포가 무기다. 몸통에 붙고 몸과 함께 돈다. 원점은 포미(뒤쪽 상자) 중심이다.
+    weaponAt: ['torso', 0.46, 1.66, 0.02, 0],
+    weaponFollow: true,
+    weaponKick: 0.12,   // 쏠 때 포신이 이만큼 뒤로 밀렸다 돌아온다
+    weapons: {
+      // 연발포: 긴 포신 하나, 포구 테
+      rifle: [
+        { s: 'box', p: [0, 0, 0], d: [0.26, 0.24, 0.36], c: G_BARREL_DARK },
+        { s: 'cyl', p: [0, 0, -0.66], d: [0.11, 1.10], r: [Math.PI / 2, 0, 0], c: G_BARREL },
+        { s: 'cyl', p: [0, 0, -1.18], d: [0.15, 0.08], r: [Math.PI / 2, 0, 0], c: G_AMBER },
+        { s: 'box', p: [0, 0.15, -0.30], d: [0.06, 0.06, 0.30], c: G_AMBER },
+      ],
+      // 부채포: 짧고 굵은 포신 3개 묶음
+      shotgun: [
+        { s: 'box', p: [0, 0, 0], d: [0.34, 0.26, 0.36], c: G_BARREL_DARK },
+        { s: 'cyl', p: [-0.10, 0, -0.40], d: [0.08, 0.60], r: [Math.PI / 2, 0, 0], c: G_BARREL },
+        { s: 'cyl', p: [0.10, 0, -0.40], d: [0.08, 0.60], r: [Math.PI / 2, 0, 0], c: G_BARREL },
+        { s: 'cyl', p: [0, 0.14, -0.40], d: [0.08, 0.60], r: [Math.PI / 2, 0, 0], c: G_BARREL },
+        { s: 'cyl', p: [0, 0.05, -0.72], d: [0.20, 0.06], r: [Math.PI / 2, 0, 0], c: G_AMBER },
+      ],
+      // 관통포: 가늘고 긴 포신, 호박 줄
+      rail: [
+        { s: 'box', p: [0, 0, 0], d: [0.20, 0.22, 0.40], c: G_BARREL_DARK },
+        { s: 'cyl', p: [0, 0, -0.96], d: [0.07, 1.60], r: [Math.PI / 2, 0, 0], c: G_BARREL },
+        { s: 'box', p: [0, 0.09, -0.80], d: [0.04, 0.03, 1.20], c: G_AMBER },
+        { s: 'cyl', p: [0, 0, -1.78], d: [0.12, 0.06], r: [Math.PI / 2, 0, 0], c: G_AMBER },
+      ],
+    },
+  },
 });
 
 // 자세 표. 상태마다 마디별 회전 [x, y, z]와 fin(추진기 깃 벌어짐), flame(불꽃 세로 배율).
@@ -238,11 +330,30 @@ export const POSES = deepFreeze({
     castB: { torso: [0.12, 0, 0], head: [-0.2, 0, 0], armL: [0.5, 0, 0.6], armR: [3.1, 0, 0] },
     castC: { torso: [-0.2, 0, 0], head: [0.1, 0, 0], armL: [1.4, 0, -0.8], armR: [1.5, 0, 1.3] },
   },
+  garam: {
+    // 무겁게 서서 두 손으로 포를 받친다. 말뚝 박기(castB)는 다리를 벌리고 몸을 젖힌다.
+    stand: { torso: [0, 0, 0], head: [0, 0, 0], armL: [0.45, 0, 0.12], armR: [0.55, 0, -0.10], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0 },
+    run:   { torso: [-0.14, 0, 0], head: [0.10, 0, 0], armL: [0.7, 0, 0.14], armR: [0.7, 0, -0.12], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0 },
+    aim:   { torso: [0.0, 0.10, 0], head: [0, -0.1, 0], armL: [1.2, 0, 0.30], armR: [1.15, 0, -0.18], legL: [0, 0, -0.08], legR: [0, 0, 0.08], fin: 0, flame: 0 },
+    jump:  { torso: [-0.10, 0, 0], head: [-0.05, 0, 0], armL: [0.8, 0, 0.3], armR: [0.9, 0, -0.2], legL: [0.7, 0, 0], legR: [-0.2, 0, 0], fin: 0, flame: 0 },
+    fall:  { torso: [0.06, 0, 0], head: [0.12, 0, 0], armL: [1.6, 0, 0.4], armR: [1.4, 0, -0.3], legL: [0.3, 0, 0], legR: [0.4, 0, 0], fin: 0, flame: 0 },
+    land:  { torso: [-0.30, 0, 0], head: [0.15, 0, 0], armL: [0.7, 0, 0.4], armR: [0.7, 0, -0.3], legL: [0.7, 0, -0.2], legR: [0.7, 0, 0.2], fin: 0, flame: 0 },
+    dash:  { torso: [0.35, 0, 0], head: [-0.2, 0, 0], armL: [1.0, 0, 0.5], armR: [1.2, 0, -0.5], legL: [0.8, 0, 0], legR: [0.3, 0, 0], fin: 0, flame: 0 },
+    glide: { torso: [-0.8, 0, 0], head: [0.5, 0, 0], armL: [0.3, 0, -1.1], armR: [0.4, 0, 1.0], legL: [-0.3, 0, 0], legR: [-0.3, 0, 0], fin: 0, flame: 0 },
+    dive:  { torso: [-0.7, 0, 0], head: [0.4, 0, 0], armL: [0.6, 0, 0.3], armR: [2.2, 0, 0], legL: [1.1, 0, 0], legR: [0.9, 0, 0], fin: 0, flame: 0 },
+    dead:  { torso: [0, 0, 0], head: [0, 0, 0], armL: [0, 0, 0.1], armR: [0, 0, -0.1], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0 },
+    // 스킬 자세: 포대 세우기(몸을 숙여 두 손으로 바닥에 놓음), 말뚝 박기(다리를 벌리고 젖힘), 줄포격(두 팔을 하늘로, 몸을 젖힘)
+    castA: { torso: [-0.35, 0, 0], head: [0.2, 0, 0], armL: [1.3, 0, 0.2], armR: [1.3, 0, -0.2] },
+    castB: { torso: [0.10, 0, 0], head: [0, 0, 0], armL: [0.9, 0, 0.5], armR: [0.9, 0, -0.5], legL: [0.1, 0, -0.30], legR: [0.1, 0, 0.30] },
+    castC: { torso: [0.22, 0, 0], head: [-0.2, 0, 0], armL: [2.7, 0, 0.2], armR: [2.7, 0, -0.2] },
+  },
 });
 
 // 걸음과 나부낌 계수(문서 1.3)
 export const GAIT = deepFreeze({
   haram: { legSwing: 0.95, armSwing: 0.7, bounce: 0.06, sway: 0.10, windRun: 1 },
   // swing: 기본 공격 알림마다 오른팔을 swingTo까지 휘두른다(몸통은 swingTwist만큼 튼다). castLen: 스킬 자세 길이(초), castSpin: 스킬 자세 동안 도는 바퀴 수. 세 번째 베기는 한 바퀴 돈다
+  // 무거운 걸음(몸 튀기 크게, 흔들림 작게). 포가 쏠 때 포신이 밀린다(weaponKick).
+  garam: { legSwing: 0.72, armSwing: 0.28, bounce: 0.09, sway: 0.05, windRun: 0.8, castLen: [0.35, 0.5, 0.5] },
   noeul: { legSwing: 1.0, armSwing: 0.3, bounce: 0.05, sway: 0.14, windRun: 1.2, swing: 1, swingTo: 1.9, swingTwist: 0.5, castLen: [0.28, 0.40, 1.6], castSpin: [0, 0, 3] },
 });
