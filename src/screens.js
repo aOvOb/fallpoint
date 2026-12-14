@@ -9,6 +9,7 @@ import { getMode } from './modes.js';
 import { el, clear, injectCss, confirmDialog, fmt, fmtTime } from './dom.js';
 import { renderItemCell, openItemSheet, itemTitle, itemSubtitle } from './ui_item.js';
 import { withIcon } from './icons.js';
+import { boostIconArt, createItemIcon, gearIconArt } from './item_icons.js';
 import { installState, promptInstall, onInstallChange, IOS_GUIDE } from './install.js';
 
 const TOAST_MS = 1800;
@@ -65,6 +66,7 @@ function buildCss() {
 .fps-card{background:#20232b;border-radius:12px;padding:10px 12px}
 .fps-eq{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .fps-eq .fpi-cell{min-width:0;min-height:0}
+.fps-eq .fps-empty .fpi-icon{opacity:.55}
 .fps-list{display:flex;flex-direction:column;gap:8px}
 .fps-row{position:relative;display:flex;align-items:center;gap:10px;min-height:64px;padding:6px 10px 6px 6px;border-radius:12px;background:#20232b;border-left:5px solid #888;text-align:left}
 .fps-row.fps-tap{cursor:pointer;touch-action:manipulation}
@@ -112,7 +114,8 @@ function buildCss() {
 .fps-pause .fps-bw{grid-area:l;display:flex;flex-direction:column;gap:4px;margin-top:4px}
 .fps-bh{font-size:13px;color:#9aa3b2}
 .fps-bl{display:flex;flex-direction:column;gap:3px;max-height:max(84px,calc(100vh - 262px));overflow-y:auto}
-.fps-br{display:flex;gap:8px;align-items:baseline;padding:3px 8px;border-left:3px solid #888;border-radius:6px;background:#20232b;font-size:13px;line-height:1.35;text-align:left}
+.fps-boost-icon{width:24px;height:24px;flex:none}
+.fps-br{display:flex;gap:8px;align-items:center;padding:3px 8px;border-left:3px solid #888;border-radius:6px;background:#20232b;font-size:13px;line-height:1.35;text-align:left}
 .fps-bn{flex:0 0 auto;min-width:104px;font-weight:700;white-space:nowrap}
 .fps-be{flex:1 1 auto;min-width:0;color:#cfd5df}
 .fps-pause .fps-h1{grid-area:h}
@@ -212,9 +215,10 @@ function equippedCells(save, onOpen) {
     for (let k = 0; k < save.stash.length; k++) if (save.stash[k].id === id) { item = save.stash[k]; break; }
     if (item) box.appendChild(renderItemCell(item, { equipped: false, onClick: onOpen }));
     else {
-      const empty = el('div', 'fpi-cell');
-      empty.style.cssText = 'aspect-ratio:1/1;border-radius:10px;border:2px dashed #3a3f4d;display:flex;align-items:center;justify-content:center;color:#667;font-size:13px';
-      empty.textContent = '빈칸';
+      const empty = el('div', 'fpi-cell fps-empty');
+      empty.style.border = '2px dashed #3a3f4d';
+      empty.setAttribute('aria-label', '빈칸');
+      empty.appendChild(createItemIcon(gearIconArt(SLOTS[i]), 'fpi-icon'));
       box.appendChild(empty);
     }
   }
@@ -319,6 +323,7 @@ export function createScreens(root, app) {
       const b = BOOSTS[id];
       const row = el('div', 'fps-br');
       row.style.borderLeftColor = b.color;
+      row.appendChild(createItemIcon(boostIconArt(id), 'fps-boost-icon'));
       const nm = el('span', 'fps-bn', b.name + ' x' + n);
       nm.style.color = b.color;
       row.appendChild(nm);

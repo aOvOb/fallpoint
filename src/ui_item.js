@@ -5,6 +5,7 @@ import { computeStats, compareStats } from './stats.js';
 import { createEmptyStats } from './state.js';
 import { el, injectCss, openSheet, confirmDialog, fmt } from './dom.js';
 import { withIcon } from './icons.js';
+import { createItemIcon, gearIconArt, itemIconArt } from './item_icons.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const EPS = 0.05;
@@ -44,6 +45,7 @@ function buildCss() {
 .fpi-up{position:absolute;right:3px;top:40%;width:16px;height:16px}
 .fpi-sheet{color:#eee;font:15px/1.45 system-ui,sans-serif}
 .fpi-head{display:flex;align-items:flex-start;gap:10px}
+.fpi-detail-icon{box-sizing:border-box;flex:none;width:48px;height:48px;background:#20232b;border-radius:8px}
 .fpi-head .fpi-ttl{flex:1;min-width:0}
 .fpi-name{font-size:19px;font-weight:700;word-break:keep-all}
 .fpi-sub{font-size:14px;color:#aab}
@@ -80,32 +82,8 @@ function svg(tag, attrs, parent) {
   return n;
 }
 
-// 슬롯마다 다른 도형. 선은 현재 글자색(희귀도 색), 면은 같은 색의 옅은 채움.
-const ICON_SHAPES = {
-  // 총: 몸통, 총열, 손잡이
-  weapon: [['path', { d: 'M3 9h14l2-2h6v5h-5l-1 3h-4v6h-5v-6H8l-1-3H3z' }]],
-  // 투구: 둥근 윗부분과 바이저
-  head: [['path', { d: 'M5 20V13a7 7 0 0 1 14 0v7z' }], ['path', { d: 'M5 14h14' }], ['path', { d: 'M12 14v6' }]],
-  // 흉갑: 어깨가 넓은 몸통
-  body: [['path', { d: 'M3 6l5-3h8l5 3v6l-3 1v8H6v-8l-3-1z' }]],
-  // 다리: 두 다리와 발
-  legs: [['path', { d: 'M6 3h12l1 9-4 0-1 9h-5l-1-9H5z' }], ['path', { d: 'M12 3v9' }]],
-  // 코어: 육각 보석 안의 원
-  core: [['path', { d: 'M12 2l9 5v10l-9 5-9-5V7z' }], ['circle', { cx: 12, cy: 12, r: 3.5 }]],
-  // 모듈: 핀이 달린 칩
-  module: [
-    ['rect', { x: 6, y: 6, width: 12, height: 12, rx: 1.5 }],
-    ['path', { d: 'M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4' }],
-    ['rect', { x: 10, y: 10, width: 4, height: 4 }],
-  ],
-};
-
 export function createSlotIcon(slot, className) {
-  const root = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: className || 'fpi-icon' });
-  const g = svg('g', { fill: 'currentColor', 'fill-opacity': '0.25', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, root);
-  const list = ICON_SHAPES[slot] || ICON_SHAPES.weapon;
-  for (let i = 0; i < list.length; i++) svg(list[i][0], list[i][1], g);
-  return root;
+  return createItemIcon(gearIconArt(slot), className || 'fpi-icon');
 }
 
 function lockIcon() {
@@ -179,7 +157,7 @@ export function renderItemCell(item, opts) {
   const cell = el('button', 'fpi-cell fpi-r' + item.rarity);
   cell.type = 'button';
   cell.setAttribute('aria-label', itemTitle(item) + ', ' + itemSubtitle(item));
-  cell.appendChild(createSlotIcon(item.slot, 'fpi-icon'));
+  cell.appendChild(createItemIcon(itemIconArt(item), 'fpi-icon'));
   cell.appendChild(el('span', 'fpi-tag fpi-ilvl', String(item.ilvl)));
   if (item.enh > 0) cell.appendChild(el('span', 'fpi-tag fpi-enh', '+' + item.enh));
   if (o.equipped) cell.appendChild(el('span', 'fpi-tag fpi-eq', '장착'));
@@ -263,6 +241,7 @@ export function openItemSheet(item, ctx) {
   const ttl = el('div', 'fpi-ttl');
   ttl.appendChild(el('div', 'fpi-name fpi-c' + item.rarity, itemTitle(item)));
   ttl.appendChild(el('div', 'fpi-sub', itemSubtitle(item)));
+  head.appendChild(createItemIcon(itemIconArt(item), 'fpi-detail-icon fpi-r' + item.rarity));
   head.appendChild(ttl);
   const lockBtn = el('button', 'fpi-btn fpi-lockbtn');
   lockBtn.type = 'button';

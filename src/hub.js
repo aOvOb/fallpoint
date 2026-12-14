@@ -63,7 +63,7 @@ const CSS = `
 .fph-slotw .fpi-cell{max-width:96px;margin:0 auto}
 .fph-slotl{text-align:center;font-size:13px;color:#aab;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fph-empty{position:relative;box-sizing:border-box;display:block;width:100%;max-width:96px;margin:0 auto;aspect-ratio:1/1;min-width:56px;min-height:56px;padding:0;border:2px dashed #4a4f5e;border-radius:10px;background:#1b1d24;color:#6c7284}
-.fph-empty svg{position:absolute;left:50%;top:50%;width:50%;height:50%;transform:translate(-50%,-50%)}
+.fph-empty svg{position:absolute;left:50%;top:50%;width:56%;height:56%;transform:translate(-50%,-50%);opacity:.55}
 .fph-sum{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;padding:10px 12px;border-radius:12px;background:#1b1d24;border:1px solid #3a3f4d}
 .fph-kv{display:flex;justify-content:space-between;gap:8px;font-size:14px}
 .fph-kv span{color:#aab}

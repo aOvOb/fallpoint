@@ -25,6 +25,7 @@
 import { createEngine } from '../src/engine.js';
 import { createInput } from '../src/input.js';
 import { createHud } from '../src/hud.js';
+import { boostIconArt, createItemIcon } from '../src/item_icons.js';
 import { createRunState, createInputState, pushFx, clearFx } from '../src/state.js';
 import { getMode } from '../src/modes.js';
 import { STAGES, RARITY, BOOSTS } from '../src/data.js';
@@ -185,6 +186,10 @@ function stackOverlaps() {
 
 function chipCount() { return document.querySelectorAll('.fp-hud-chip:not([hidden])').length; }
 
+function hasBoostIcon(node, id) {
+  return node?.querySelector('g')?.innerHTML === createItemIcon(boostIconArt(id)).firstChild.innerHTML;
+}
+
 // 쌓임 줄과 줍기 이름표 확인
 function stackCheck() {
   const sp = run.player;
@@ -193,9 +198,10 @@ function stackCheck() {
   sp.stackN.rifle = 2; sp.stackN.rail = 3; sp.stackN.head = 4; sp.stackN.core = 1; sp.stackN.scanner = 1;
   hud.update(run, null);
   check('쌓임 칩 5개(' + chipCount() + ')', chipCount() === 5);
-  const chipText = document.querySelector('.fp-hud-stk').textContent;
-  check('칩 숫자와 글자', chipText.indexOf('갈2') >= 0 && chipText.indexOf('섬3') >= 0 && chipText.indexOf('렌4') >= 0 && chipText.indexOf('◎1') >= 0 && chipText.indexOf('★') < 0);
-  check('칩 순서: 보조 무장, 흔함, 신호기', chipText.indexOf('갈2') < chipText.indexOf('섬3') && chipText.indexOf('섬3') < chipText.indexOf('코1') && chipText.indexOf('코1') < chipText.indexOf('렌4') && chipText.indexOf('렌4') < chipText.indexOf('◎1'));
+  const chips = Array.from(document.querySelectorAll('.fp-hud-chip:not([hidden])'));
+  check('칩 숫자', chips.map(chip => chip.querySelector('.fp-hud-chn').textContent).join(',') === '2,3,1,4,1');
+  check('칩 아이콘 순서', ['rifle', 'rail', 'core', 'head', 'scanner'].every((id, i) =>
+    hasBoostIcon(chips[i], id)));
   const mo = new MutationObserver(() => {});
   mo.observe(document.getElementById('hud'), { subtree: true, attributes: true, childList: true, characterData: true });
   for (let i = 0; i < 30; i++) hud.update(run, null);
@@ -203,7 +209,7 @@ function stackCheck() {
   mo.disconnect();
   sp.stackN.rifle = 3;
   hud.update(run, null);
-  check('쌓임이 오르면 칩 숫자 갱신', document.querySelector('.fp-hud-stk').textContent.indexOf('갈3') >= 0);
+  check('쌓임이 오르면 칩 숫자 갱신', chips[0]?.querySelector('.fp-hud-chn').textContent === '3');
   check('쌓임이 오르면 칩이 커졌다 돌아온다', document.querySelectorAll('.fp-hud-chip.fp-pop').length >= 1);
   // 줍기 이름표에 이름과 쌓임, 새 보조 무장 알림
   const item = BOOSTS.rail.item;
@@ -212,11 +218,13 @@ function stackCheck() {
   hud.consumeFx(run);
   clearFx(run);
   const tags = document.querySelectorAll('.fp-hud-tag:not([hidden])');
-  check('이름표에 쌓임 글', tags.length >= 1 && tags[tags.length - 1].textContent === '관통 섬광 5');
+  const tag = tags[tags.length - 1];
+  check('이름표에 아이콘과 쌓임 글', tag?.textContent === '관통 섬광 5' && hasBoostIcon(tag, 'rail'));
   pushFx(run, FX.STACK_GAIN, 0, 0, 0, 1, 1, 3, 'arc');
   hud.consumeFx(run);
   clearFx(run);
-  check('새 보조 무장 알림', document.querySelector('.fp-hud-toast').textContent === '새 보조 무장: 연쇄 방전');
+  const toast = document.querySelector('.fp-hud-toast');
+  check('새 보조 무장 알림과 아이콘', toast.textContent === '새 보조 무장: 연쇄 방전' && hasBoostIcon(toast, 'arc'));
   pushFx(run, FX.STACK_GAIN, 0, 0, 0, 1, 1, 1, 'scanner');
   hud.consumeFx(run);
   clearFx(run);

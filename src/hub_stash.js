@@ -21,6 +21,7 @@ const CSS = `
 .fpt-count{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px;color:#aab;font-size:14px}
 .fpt-status{min-height:20px;margin:0 0 8px;color:#ffd24a;font-size:14px}
 .fpt-btn svg{width:1.2em;height:1.2em;margin-right:.38em;vertical-align:-.22em}
+.fpt-btn .fpt-ic{width:22px;height:22px;vertical-align:middle}
 .fpt-tool{min-width:0}
 .fpt-content{min-width:0}
 .fpt-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}

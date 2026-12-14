@@ -3,6 +3,7 @@
 import { el, injectCss, fmt, fmtTime } from './dom.js';
 import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE, FLOOR_H, BEACON_HINT_TIME, BEACON_MARK_NEAR, CHEST_MARK_NEAR, SCANNER_RANGE, INTERACTABLE_COUNT } from './constants.js';
 import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS, SLOT_INFO, SIDEARMS, BOOSTS, BOOST_IDS, BOOST_ORDER } from './data.js';
+import { boostIconArt, createItemIcon, itemIconArt, setItemIconArt } from './item_icons.js';
 import { itemName } from './items.js';
 import { heightAt } from './terrain.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
@@ -31,10 +32,6 @@ const MK_CHAR_W = 8;            // 글자 하나당 너비 어림(한글 12px �
 // 쌓임 줄(무기 스킬 설계 1.9). 칩 12칸, 넘으면 마지막 칸에 +n. 순서: 보조 무장 4, 전설, 드묾, 흔함, 신호기.
 const CHIP_CAP = 12;
 const CHIP_ORDER = BOOST_ORDER;
-const BOOST_GLYPH = Object.freeze({
-  rifle: '갈', shotgun: '파', rail: '섬', arc: '방', loader: '쌍', amp: '낙', wick: '심', eye: '눈', ring: '고', coolant: '냉', fuel: '료',
-  core: '코', head: '렌', spring: '태', module: '회', body: '장', sap: '액', legs: '관', magnet: '자', scanner: '◎',
-});
 const OB_BUTTONS = Object.freeze(['skillA', 'skillB', 'skillC', 'dash', 'jump', 'interact']);
 const OB_CAP = 10;              // 단추 6 + 안내 글 3 + 여유
 const OB_PAD = 2;               // 단추 둘레 여백(px)
@@ -86,7 +83,10 @@ const CSS = `
 .fp-hud.fp-land .fp-hud-mid{top:calc(8px + env(safe-area-inset-top))}
 .fp-hud-stk{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(150px + env(safe-area-inset-top));display:flex;flex-wrap:wrap;gap:4px;width:min(308px,calc(100vw - 16px));pointer-events:none}
 .fp-hud.fp-land .fp-hud-stk{top:calc(44px + env(safe-area-inset-top));width:min(308px,calc(50vw - 178px))}
-.fp-hud-chip{position:relative;flex:none;width:22px;height:22px;box-sizing:border-box;border-radius:6px;background:rgba(10,14,24,.7);border:2px solid var(--c,#fff);color:var(--c,#fff);font:800 11px/18px system-ui,sans-serif;text-align:center;text-shadow:none;pointer-events:none}
+.fp-hud-chip{position:relative;flex:none;width:26px;height:26px;box-sizing:border-box;border-radius:6px;background:rgba(10,14,24,.7);border:2px solid var(--c,#fff);color:var(--c,#fff);font:800 11px/18px system-ui,sans-serif;text-align:center;text-shadow:none;pointer-events:none}
+.fp-hud-chip-icon{display:block;width:100%;height:100%}
+.fp-hud-item-icon{width:22px;height:22px;vertical-align:middle;margin-right:4px}
+.fp-hud-toast .fp-hud-item-icon{box-sizing:border-box;width:26px;height:26px;border:2px solid var(--c,#fff);border-radius:6px;background:#101a32}
 .fp-hud-chn{position:absolute;right:-3px;bottom:-5px;font:800 10px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}
 .fp-hud-chip.fp-pop{animation:fp-chip-pop .3s ease-out}
 @keyframes fp-chip-pop{0%{transform:scale(1.4)}100%{transform:scale(1)}}
@@ -229,6 +229,10 @@ export function createHud(root, inputCtl, engine) {
   // 가운데 글: 안내, 알림, 레벨업
   const hintBox = el('div', 'fp-hud-banner fp-hud-hint', '');
   const toastBox = el('div', 'fp-hud-banner fp-hud-toast', '');
+  const toastIcon = createItemIcon('', 'fp-hud-item-icon');
+  const toastLabel = el('span', '');
+  toastBox.appendChild(toastIcon);
+  toastBox.appendChild(toastLabel);
   const lvupBox = el('div', 'fp-hud-banner fp-hud-lvup', '');
   const tagBox = el('div', 'fp-hud-tags');
   const stkBox = el('div', 'fp-hud-stk');
@@ -323,9 +327,15 @@ export function createHud(root, inputCtl, engine) {
 
   // 줍기 이름표 풀
   const tagEl = new Array(TAG_CAP);
+  const tagIcon = new Array(TAG_CAP);
+  const tagLabel = new Array(TAG_CAP);
   const tagEnd = new Array(TAG_CAP);
   for (let i = 0; i < TAG_CAP; i++) {
     const t = el('div', 'fp-hud-tag', '');
+    tagIcon[i] = createItemIcon('', 'fp-hud-item-icon');
+    tagLabel[i] = el('span', '');
+    t.appendChild(tagIcon[i]);
+    t.appendChild(tagLabel[i]);
     t.hidden = true;
     tagBox.appendChild(t);
     tagEl[i] = t; tagEnd[i] = 0;
@@ -334,19 +344,23 @@ export function createHud(root, inputCtl, engine) {
 
   // 쌓임 줄 칩 풀. 줄 내용은 쌓임이 바뀔 때만 다시 쓴다.
   const chipEl = new Array(CHIP_CAP);
-  const chipGlyph = new Array(CHIP_CAP);
+  const chipIcon = new Array(CHIP_CAP);
+  const chipPlus = new Array(CHIP_CAP);
   const chipNum = new Array(CHIP_CAP);
   const chipKey = new Array(CHIP_CAP);
   const chipVal = new Array(CHIP_CAP);
   for (let i = 0; i < CHIP_CAP; i++) {
     const c = el('div', 'fp-hud-chip', '');
-    const g = el('span', '', '');
+    const g = createItemIcon('', 'fp-hud-chip-icon');
+    const plus = el('span', '', '+');
+    plus.hidden = true;
     const n = el('span', 'fp-hud-chn', '');
     c.appendChild(g);
+    c.appendChild(plus);
     c.appendChild(n);
     c.hidden = true;
     stkBox.appendChild(c);
-    chipEl[i] = c; chipGlyph[i] = g; chipNum[i] = n; chipKey[i] = ''; chipVal[i] = -1;
+    chipEl[i] = c; chipIcon[i] = g; chipPlus[i] = plus; chipNum[i] = n; chipKey[i] = ''; chipVal[i] = -1;
   }
   stkBox.hidden = true;
   // 직전에 그린 쌓임. 하나라도 다르면 줄을 다시 쓴다. 칩 목록 작업 배열은 같은 길이로 고정한다.
@@ -354,12 +368,8 @@ export function createHud(root, inputCtl, engine) {
   for (let i = 0; i < STACK_IDS.length; i++) stkLast[i] = -1;
   const stkPrev = {};   // 칩 키별 직전 숫자(올랐는지 알아 커졌다 돌아오게 한다)
   const entKey = new Array(32);
-  const entGlyph = new Array(32);
-  const entColor = new Array(32);
   const entVal = new Array(32);   // 숫자. -1이면 숫자를 쓰지 않는다
-  for (let i = 0; i < 32; i++) { entKey[i] = ''; entGlyph[i] = ''; entColor[i] = ''; entVal[i] = -1; }
-  const tagBase = new Array(TAG_CAP);
-  for (let i = 0; i < TAG_CAP; i++) tagBase[i] = '';
+  for (let i = 0; i < 32; i++) { entKey[i] = ''; entVal[i] = -1; }
 
   // 단추 대기시간 덮개
   const cdOverlay = new Array(CD_BUTTONS.length);
@@ -519,19 +529,21 @@ export function createHud(root, inputCtl, engine) {
   function writeTag(i, item, ms) {
     const t = tagEl[i];
     const r = RARITIES[item ? item.rarity : 0] || RARITIES[0];
-    tagBase[i] = itemLabel(item);
-    t.textContent = tagBase[i];
+    setItemIconArt(tagIcon[i], itemIconArt(item));
+    tagLabel[i].textContent = itemLabel(item);
     t.style.color = r.color;
     t.style.borderLeftColor = r.color;
     t.hidden = false;
     tagEnd[i] = performance.now() + ms;
   }
-  function writeChip(i, key, glyph, color, val, pop) {
+  function writeChip(i, key, val, pop) {
     const c = chipEl[i];
     if (chipKey[i] !== key) {
       chipKey[i] = key;
-      chipGlyph[i].textContent = glyph;
-      c.style.setProperty('--c', color);
+      const boost = BOOSTS[key];
+      setItemIconArt(chipIcon[i], boostIconArt(key));
+      chipPlus[i].hidden = key !== '+';
+      c.style.setProperty('--c', boost ? boost.color : '#ffffff');
     }
     if (chipVal[i] !== val) {
       chipVal[i] = val;
@@ -543,6 +555,14 @@ export function createHud(root, inputCtl, engine) {
   function writeBanner(node, text) {
     node.textContent = text;
     node.hidden = false;
+    obDirty = true;
+  }
+
+  function writeToast(text, art = '', color = '') {
+    setItemIconArt(toastIcon, art);
+    if (art && toastIcon.style.getPropertyValue('--c') !== color) toastIcon.style.setProperty('--c', color);
+    toastLabel.textContent = text;
+    toastBox.hidden = false;
     obDirty = true;
   }
 
@@ -816,7 +836,7 @@ export function createHud(root, inputCtl, engine) {
     }
   }
 
-  // 쌓임 줄. 값이 바뀐 프레임에만 DOM을 쓴다. 순서는 CHIP_ORDER. 보조 무장 칩은 종류 색, 나머지는 등급 색이다.
+  // 쌓임 줄. 값이 바뀐 프레임에만 DOM을 쓴다. 순서는 CHIP_ORDER를, 테두리는 강화 등급 색을 따른다.
   function updateStacks(p) {
     const sn = p.stackN;
     let changed = false;
@@ -826,14 +846,14 @@ export function createHud(root, inputCtl, engine) {
     let m = 0;
     for (let i = 0; i < CHIP_ORDER.length; i++) {
       const id = CHIP_ORDER[i];
-      if (sn[id] > 0) { entKey[m] = id; entGlyph[m] = BOOST_GLYPH[id]; entColor[m] = SIDEARMS[id] ? SIDEARMS[id].color : BOOSTS[id].color; entVal[m] = sn[id]; m++; }
+      if (sn[id] > 0) { entKey[m] = id; entVal[m] = sn[id]; m++; }
     }
     const shown = m > CHIP_CAP ? CHIP_CAP - 1 : m;
     for (let i = 0; i < shown; i++) {
       const k = entKey[i];
-      writeChip(i, k, entGlyph[i], entColor[i], entVal[i], entVal[i] > (stkPrev[k] | 0));
+      writeChip(i, k, entVal[i], entVal[i] > (stkPrev[k] | 0));
     }
-    if (m > CHIP_CAP) writeChip(CHIP_CAP - 1, '+', '+', '#ffffff', m - shown, false);
+    if (m > CHIP_CAP) writeChip(CHIP_CAP - 1, '+', m - shown, false);
     const used = m > CHIP_CAP ? CHIP_CAP : m;
     for (let i = used; i < CHIP_CAP; i++) {
       if (!chipEl[i].hidden) { chipEl[i].hidden = true; chipKey[i] = ''; chipVal[i] = -1; }
@@ -1009,7 +1029,7 @@ export function createHud(root, inputCtl, engine) {
       }
       else if (type === FX.STACK_GAIN) { onStackGain(r.ref, r.a, r.c, tagIdx, now); tagIdx = -1; }
       else if (type === FX.LEVEL_UP) { lvupEnd = now + LEVELUP_MS; writeBanner(lvupBox, LV_TEXT[Math.min(LEVEL_CAP, run.player.level)]); }
-      else if (type === FX.TOAST && r.ref) { toastEnd = now + TOAST_MS; writeBanner(toastBox, r.ref); }
+      else if (type === FX.TOAST && r.ref) { toastEnd = now + TOAST_MS; writeToast(r.ref); }
     }
   }
 // @endhot
@@ -1032,7 +1052,7 @@ export function createHud(root, inputCtl, engine) {
 
   function onGearPickup(item, now) {
     toastEnd = now + GEAR_TOAST_MS;
-    writeBanner(toastBox, '장비 확보: ' + itemName(item));
+    writeToast('장비 확보: ' + itemName(item), itemIconArt(item), (RARITIES[item.rarity] || RARITIES[0]).color);
   }
 
   function stackName(id) {
@@ -1043,19 +1063,20 @@ export function createHud(root, inputCtl, engine) {
   function onStackGain(id, n, rings, tagIdx, now) {
     const b = BOOSTS[id];
     if (tagIdx >= 0 && b) {   // 이름표는 "과급 코어 3"처럼 이름과 새 쌓임만 쓴다. 색은 강화 아이템 등급 색이다
-      tagEl[tagIdx].textContent = b.name + ' ' + n;
+      setItemIconArt(tagIcon[tagIdx], boostIconArt(id));
+      tagLabel[tagIdx].textContent = b.name + ' ' + n;
       tagEl[tagIdx].style.color = b.color;
       tagEl[tagIdx].style.borderLeftColor = b.color;
     }
     if (id === 'scanner') {
       toastEnd = now + TOAST_MS;
-      writeBanner(toastBox, BOOSTS.scanner.name + ': 상자와 비컨이 표시됩니다');
+      writeToast(b.name + ': 상자와 비컨이 표시됩니다', boostIconArt(id), b.color);
     } else if (rings === 3) {
       toastEnd = now + TOAST_MS;
-      writeBanner(toastBox, '새 보조 무장: ' + stackName(id));
+      writeToast('새 보조 무장: ' + stackName(id), boostIconArt(id), b.color);
     } else if (b && b.tier === 'legend') {   // 전설은 이름과 효과를 가운데에 2초 낸다
       toastEnd = now + LEGEND_TOAST_MS;
-      writeBanner(toastBox, b.name + ': ' + b.desc);
+      writeToast(b.name + ': ' + b.desc, boostIconArt(id), b.color);
     }
   }
 
