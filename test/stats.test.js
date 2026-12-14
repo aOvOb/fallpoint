@@ -373,11 +373,11 @@ test('쌓임: 장착 세트 부위 수는 서로 다른 부위만 센다', () =>
   assert.equal(setCounts(eq).storm, 2);
 });
 
-// ---- 강화 아이템 효과 한 줄(일시정지 목록) ----
+// ---- 강화 아이템 효과 설명(일시정지 목록) ----
 import { boostEffectText } from '../src/stats.js';
 import { BOOST_ORDER } from '../src/data.js';
 
-test('boostEffectText: 20종 모두 비어 있지 않은 한 줄을 돌려주고 값이 쌓임을 따른다', () => {
+test('boostEffectText: 20종 모두 비어 있지 않은 설명을 돌려주고 값이 개수를 따른다', () => {
   assert.deepEqual([...BOOST_ORDER].sort(), [...BOOST_IDS].sort());
   assert.equal(BOOST_ORDER.length, 20);
   for (const id of BOOST_ORDER) {
@@ -385,12 +385,32 @@ test('boostEffectText: 20종 모두 비어 있지 않은 한 줄을 돌려주고
     assert.ok(t.length > 0 && !t.includes('NaN') && !t.includes('undefined'), id + ': ' + t);
     assert.ok(!t.includes(String.fromCharCode(0xB7)) && !t.includes(String.fromCharCode(0x2014)), id);
   }
-  assert.equal(boostEffectText('core', 4), '공격력 +10%');
-  assert.equal(boostEffectText('body', 8), '받는 피해 -19.4%');
-  assert.equal(boostEffectText('eye', 4), '치명타 확률 +18.5%');
-  assert.equal(boostEffectText('eye', 100), '치명타 확률 +60%');
-  assert.equal(boostEffectText('fuel', 9), '활공 지속 +1.5초');
-  assert.equal(boostEffectText('coolant', 500), '스킬 대기시간 -50%');
-  assert.equal(boostEffectText('rifle', 3), '1.2초마다 적 3명에게 42%씩');
-  assert.equal(boostEffectText('wick', 2), '죽을 피해를 스테이지마다 2번 막는다');
+  // 문구 개선: 메모 같은 한 줄 대신 무엇이 얼마나 일어나는지 완결된 문장으로 쓴다
+  assert.ok(boostEffectText('core', 4).startsWith('공격력이 10% 오른다.'));
+  assert.ok(boostEffectText('body', 8).startsWith('받는 피해가 19% 줄어든다.'));
+  assert.ok(boostEffectText('eye', 4).startsWith('치명타 확률이 19% 오른다.'));
+  assert.ok(boostEffectText('eye', 100).startsWith('치명타 확률이 60% 오른다.'));
+  assert.equal(boostEffectText('fuel', 9), '활공을 1.5초 더 오래 할 수 있다. 최대치에 닿아 더 모아도 늘지 않는다.');
+  assert.ok(boostEffectText('coolant', 500).includes('걸리는 시간이 50% 줄어든다.'));
+  assert.equal(boostEffectText('rifle', 2),
+    '1.2초마다 탄이 저절로 나가 조준한 적 근처의 적 2명을 맞힌다. 한 발에 공격력의 36% 피해를 준다. 더 모으면 한 개마다 피해가 공격력의 6%씩 늘어난다. 3개부터 3명을 맞힌다.');
+  assert.ok(boostEffectText('rail', 3).includes('맞은 적은 0.3초 동안 멈춘다'));
+  assert.ok(boostEffectText('wick', 2).includes('스테이지마다 2번 쓸 수 있고'));
+});
+
+test('boostEffectText: 개수 1, 2, 6에서 문장이 끊기지 않는다', () => {
+  for (const n of [1, 2, 6]) {
+    for (const id of BOOST_ORDER) {
+      const t = boostEffectText(id, n);
+      const at = id + ' x' + n + ': ' + t;
+      assert.equal(typeof t, 'string', at);
+      assert.ok(t.length >= 10, at);
+      assert.ok(!/NaN|undefined|null|Infinity/.test(t), at);
+      assert.ok(!/\d\.\d{2,}/.test(t), '소수점은 한 자리까지: ' + at);
+      assert.ok(t.endsWith('.'), '문장이 마침표로 끝난다: ' + at);
+      assert.ok(!/ {2}|\. \.|^ | $/.test(t),'빈 값이 끼어 공백이 겹치지 않는다: ' + at);
+      assert.ok(!t.includes(String.fromCharCode(0xB7)) && !t.includes(String.fromCharCode(0x2014)), at);
+      for (const w of ['보조 무장', '경직', '쌓임', '계수', '주기']) assert.ok(!t.includes(w), '내부 용어 ' + w + ': ' + at);
+    }
+  }
 });

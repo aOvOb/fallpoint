@@ -1042,17 +1042,17 @@ export function createHud(root, inputCtl, engine) {
   // 쌓임을 얻은 순간의 글. 줍기 이름표에 "→ 이름 n"을 붙이고, 처음 얻은 보조 무장과 신호기는 가운데 알림을 낸다.
   function onStackGain(id, n, rings, tagIdx, now) {
     const b = BOOSTS[id];
-    if (tagIdx >= 0 && b) {   // 이름표는 "과급 코어 3"처럼 이름과 새 쌓임만 쓴다. 색은 강화 아이템 등급 색이다
-      tagEl[tagIdx].textContent = b.name + ' ' + n;
+    if (tagIdx >= 0 && b) {   // 이름표는 "과급 코어 ×3"처럼 이름과 새 개수만 쓴다. 색은 강화 아이템 등급 색이다
+      tagEl[tagIdx].textContent = b.name + ' ×' + n;
       tagEl[tagIdx].style.color = b.color;
       tagEl[tagIdx].style.borderLeftColor = b.color;
     }
     if (id === 'scanner') {
       toastEnd = now + TOAST_MS;
-      writeBanner(toastBox, BOOSTS.scanner.name + ': 상자와 비컨이 표시됩니다');
+      writeBanner(toastBox, BOOSTS.scanner.name + ': 상자와 비컨 위치가 화면에 표시된다');
     } else if (rings === 3) {
       toastEnd = now + TOAST_MS;
-      writeBanner(toastBox, '새 보조 무장: ' + stackName(id));
+      writeBanner(toastBox, '새 자동 공격: ' + stackName(id));
     } else if (b && b.tier === 'legend') {   // 전설은 이름과 효과를 가운데에 2초 낸다
       toastEnd = now + LEGEND_TOAST_MS;
       writeBanner(toastBox, b.name + ': ' + b.desc);

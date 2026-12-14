@@ -234,41 +234,70 @@ export function compareStats(before, after, out) {
   return out;
 }
 
-// ---- 강화 아이템 효과 한 줄(일시정지 목록용). n은 쌓임이다. 계산식은 computeStats와 같다. ----
-const r1 = (v) => String(Math.round(v * 10) / 10);
+// ---- 강화 아이템 효과 설명(일시정지 목록용). n은 가진 개수다. 계산식은 computeStats, sidearm.js와 같다. ----
+// 문장마다 무엇이 언제, 누구에게, 얼마나 일어나는지를 쓰고, 마지막 문장에 더 모으면 무엇이 좋아지는지 쓴다.
+// 숫자는 10 이상이면 정수, 그 아래는 소수 한 자리까지 쓴다.
+const num = (v) => String(Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 10) / 10);
 function sideTier(n) {
   let t = 0;
   for (let i = 0; i < STACK_STEPS.length; i++) if (n >= STACK_STEPS[i]) t++;
   return t;
 }
+const DIMINISH_MORE = '더 모을수록 효과가 커지지만 늘어나는 폭은 점점 줄어든다.';
+function diminish(B, n) { return 100 * (1 - 1 / (1 + B.k * n)); }
+// 자동 공격 4종의 단계 변화 문장. 다음 단계가 있으면 그 개수와 바뀌는 값을 쓴다.
+function sideNext(id, t) {
+  const S = SIDEARMS[id];
+  if (t >= STACK_STEPS.length) return '';
+  const at = STACK_STEPS[t];
+  if (id === 'rifle') return ' ' + at + '개부터 ' + S.targets[t + 1] + '명을 맞힌다.';
+  if (id === 'shotgun') return ' ' + at + '개부터 반경이 ' + S.radius[t + 1] + ' m가 된다.';
+  if (id === 'rail') return ' ' + at + '개부터 맞은 적이 ' + S.stun[t + 1] + '초 동안 멈춘다.';
+  return ' ' + at + '개부터 ' + S.jumps[t + 1] + '번 튄다.';
+}
 export function boostEffectText(id, n) {
   const B = BOOSTS[id];
   switch (id) {
-    case 'core': return '공격력 +' + r1(B.per * n * 100) + '%';
-    case 'module': return '최대 체력 +' + r1(B.per * n * 100) + '%';
-    case 'head': return '치명타 피해 +' + r1(B.per * n) + '%';
-    case 'spring': return '공격 속도 +' + r1(B.per * n) + '%';
-    case 'body': return '받는 피해 -' + r1(100 * (1 - 1 / (1 + B.k * n))) + '%';
-    case 'sap': return '체력 재생 초당 +' + r1(B.per * n) + '%';
-    case 'legs': return '이동 속도 +' + r1(Math.min(CAPS.moveSpdPct, B.per * n)) + '%';
-    case 'magnet': return '섬광 획득 +' + r1(B.per * n) + '%';
-    case 'eye': return '치명타 확률 +' + r1(100 * Math.min(B.cap / 100, 1 - Math.pow(1 - B.p, n))) + '%';
-    case 'ring': return '스킬 피해 +' + r1(B.per * n) + '%';
-    case 'coolant': return '스킬 대기시간 -' + r1(Math.min(CAPS.cdrPct, 100 * (1 - 1 / (1 + B.k * n)))) + '%';
-    case 'fuel': return '활공 지속 +' + r1(Math.min(B.max, B.per * n)) + '초';
-    case 'loader': return '보조 무장 주기 -' + r1(100 * (1 - 1 / (1 + B.k * n))) + '%';
-    case 'amp': return '내리꽂기 낙차 +' + r1(B.per * n) + ' m (최대 28 m)';
-    case 'wick': return '죽을 피해를 스테이지마다 ' + n + '번 막는다';
+    case 'core': return '공격력이 ' + num(B.per * n * 100) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per * 100) + '%씩 더 오른다.';
+    case 'module': return '최대 체력이 ' + num(B.per * n * 100) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per * 100) + '%씩 더 오른다.';
+    case 'head': return '치명타 피해가 ' + num(B.per * n) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 오른다.';
+    case 'spring': return '공격 속도가 ' + num(B.per * n) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 오른다.';
+    case 'body': return '받는 피해가 ' + num(diminish(B, n)) + '% 줄어든다. ' + DIMINISH_MORE;
+    case 'sap': return '1초마다 최대 체력의 ' + num(B.per * n) + '%만큼 체력이 더 찬다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 찬다.';
+    case 'legs': return '이동 속도가 ' + num(Math.min(CAPS.moveSpdPct, B.per * n)) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 오르고, 이동 속도 증가는 모두 합쳐 ' + CAPS.moveSpdPct + '%까지다.';
+    case 'magnet': return '얻는 섬광이 ' + num(B.per * n) + '% 늘어난다. 섬광은 상자를 여는 데 쓴다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 늘어난다.';
+    case 'eye': return '치명타 확률이 ' + num(100 * Math.min(B.cap / 100, 1 - Math.pow(1 - B.p, n))) + '% 오른다. ' + DIMINISH_MORE + ' 이 아이템으로는 ' + B.cap + '%까지 오른다.';
+    case 'ring': return '스킬 피해가 ' + num(B.per * n) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 오른다.';
+    case 'coolant': return '스킬을 쓴 뒤 다시 쓸 수 있을 때까지 걸리는 시간이 ' + num(Math.min(CAPS.cdrPct, diminish(B, n))) + '% 줄어든다. ' + DIMINISH_MORE + ' 모두 합쳐 ' + CAPS.cdrPct + '%까지 줄어든다.';
+    case 'fuel': {
+      const v = Math.min(B.max, B.per * n);
+      return '활공을 ' + num(v) + '초 더 오래 할 수 있다. ' + (v < B.max ? '더 모으면 한 개마다 ' + num(B.per) + '초씩, 최대 ' + num(B.max) + '초까지 늘어난다.' : '최대치에 닿아 더 모아도 늘지 않는다.');
+    }
+    case 'loader': return '갈래탄, 파편 작렬, 관통 섬광, 연쇄 방전 같은 자동 공격이 더 자주 나간다. 쏘는 간격이 ' + num(diminish(B, n)) + '% 짧아진다. ' + DIMINISH_MORE;
+    case 'amp': {
+      const D = SKILLS.dive;
+      const h = Math.min(D.hMax, B.per * n);
+      return '내리꽂기가 ' + num(h) + ' m 더 높은 곳에서 떨어진 것처럼 세진다. 피해는 공격력의 ' + num(D.coefPerM * h * 100) + '%까지 더 늘고, 충격파 반경은 ' + num(D.radiusPerM * h) + ' m까지 더 넓어진다. 높이는 실제 낙차와 합쳐 ' + D.hMax + ' m까지만 친다.' + (h < D.hMax ? ' 더 모으면 한 개마다 ' + num(B.per) + ' m씩 더 높게 친다.' : '');
+    }
+    case 'wick': return '죽을 만큼 피해를 받아도 체력 1로 버틴다. 그때 ' + B.invuln + '초 동안 피해를 받지 않고, 둘레 ' + B.radius + ' m 안의 적에게 공격력의 ' + num(B.coef * 100) + '% 피해를 준다. 스테이지마다 ' + n + '번 쓸 수 있고, 더 모으면 횟수가 늘어난다.';
     case 'scanner':
-      return n >= 3 ? '지도 전체 표식, 섬광 획득 +' + r1(Math.min(B.fluxMax, B.flux * (n - 2))) + '%'
-        : n === 2 ? '지도 전체 상자 표식' : '비컨과 80 m 안 상자 표식';
+      if (n >= 3) {
+        const f = Math.min(B.fluxMax, B.flux * (n - 2));
+        return '비컨과 맵 전체의 상자, 봉인함, 수리 기둥 위치가 화면에 표시된다. 섬광을 ' + num(f) + '% 더 얻는다.' + (f < B.fluxMax ? ' 더 모으면 한 개마다 ' + num(B.flux) + '%씩, 최대 ' + B.fluxMax + '%까지 더 얻는다.' : '');
+      }
+      if (n === 2) return '비컨과 맵 전체의 상자, 봉인함, 수리 기둥 위치가 화면에 표시된다. 3개부터 섬광도 더 얻는다.';
+      return '비컨과 80 m 안의 닫힌 상자 위치가 화면에 표시된다. 2개면 맵 전체의 상자가 보인다.';
     default: break;
   }
   const S = SIDEARMS[id];
   const t = sideTier(n);
-  const pct = r1(S.c1 * SIDEARM_TUNE.coefMult * (1 + SIDEARM_TUNE.perStack * (n - 1)) * 100);
-  if (id === 'rifle') return S.period + '초마다 적 ' + S.targets[t] + '명에게 ' + pct + '%씩';
-  if (id === 'shotgun') return S.period + '초마다 반경 ' + S.radius[t] + ' m 폭발 ' + pct + '%';
-  if (id === 'rail') return S.period + '초마다 일직선 모든 적에게 ' + pct + '%' + (S.stun[t] > 0 ? ', 경직 ' + S.stun[t] + '초' : '');
-  return S.period + '초마다 번개가 ' + S.jumps[t] + '번 튀며 ' + pct + '%씩';
+  const pct = num(S.c1 * SIDEARM_TUNE.coefMult * (1 + SIDEARM_TUNE.perStack * (n - 1)) * 100);
+  const step = num(S.c1 * SIDEARM_TUNE.coefMult * SIDEARM_TUNE.perStack * 100);
+  const more = '더 모으면 한 개마다 피해가 공격력의 ' + step + '%씩 늘어난다.' + sideNext(id, t);
+  const p = num(S.period);
+  if (id === 'rifle') return p + '초마다 탄이 저절로 나가 조준한 적 근처의 적 ' + S.targets[t] + '명을 맞힌다. 한 발에 공격력의 ' + pct + '% 피해를 준다. ' + more;
+  if (id === 'shotgun') return p + '초마다 조준한 적 자리에서 파편이 저절로 터진다. 반경 ' + S.radius[t] + ' m 안의 모든 적에게 공격력의 ' + pct + '% 피해를 준다. ' + more;
+  if (id === 'rail') return p + '초마다 조준한 적 쪽으로 빛줄기가 저절로 나간다. 일직선 ' + S.length + ' m 안의 모든 적에게 공격력의 ' + pct + '% 피해를 준다.'
+    + (S.stun[t] > 0 ? ' 맞은 적은 ' + S.stun[t] + '초 동안 멈춘다(보스 제외).' : '') + ' ' + more;
+  return p + '초마다 번개가 저절로 나가 조준한 적을 맞히고 근처 적에게 ' + S.jumps[t] + '번 더 튄다. 맞은 적마다 공격력의 ' + pct + '% 피해를 준다. ' + more;
 }
