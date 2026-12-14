@@ -17,6 +17,7 @@ const DASH_ENEMY_DIST = 10;       // 점멸은 적이 이 안에 있을 때만
 const HUNT_RANGE = 45;            // 시점을 맞출 적의 최대 거리
 const DROP_DETOUR = 14;           // 이 안의 드롭은 주우러 간다
 const DROP_WALK_MAX = 36;         // 드롭까지 걷는 길이 이보다 길거나 없으면(절벽 위, 탑 꼭대기) 줍기를 포기한다(m)
+const DROP_KEEP = 4;              // 고른 드롭은 DROP_DETOUR보다 이만큼 더 멀어져도 계속 쫓는다(경계에서 상자와 번갈아 고르다 제자리에 서는 것을 막는다)
 const SKIP_MAX = 8;               // 포기한 드롭을 기억하는 수
 const ARRIVE = 1.5;               // 목표 지점에 닿았다고 보는 거리
 const STAY_FRAC = 0.7;            // 충전 중 비컨 반경의 이 비율 안쪽에서만 움직인다
@@ -55,7 +56,7 @@ const TURN_SIN = [0.565, -0.565, 0.932, -0.932];
 const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
-const S = { run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0 };
+const S = { run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null };
 const SKIP = new Array(SKIP_MAX).fill(null); // 포기한 드롭 객체(풀 재사용에 대비해 포기 때의 age를 함께 둔다)
 const SKIP_AGE = new Float64Array(SKIP_MAX);
 export const AUTOPILOT_STATE = S; // 측정 도구가 끼임 위치의 목표를 찍을 때 읽는다
@@ -121,6 +122,13 @@ function skipDrop(d) {
 }
 
 function nearestDrop(run, p) {
+  const lock = S.lock;
+  if (lock !== null && lock.active && !isSkipped(lock)) {
+    const lx = lock.x - p.x;
+    const lz = lock.z - p.z;
+    const keep = DROP_DETOUR + DROP_KEEP;
+    if (lx * lx + lz * lz < keep * keep) return lock;
+  }
   let best = null;
   let bestD = DROP_DETOUR * DROP_DETOUR;
   const drops = run.drops;
@@ -132,6 +140,7 @@ function nearestDrop(run, p) {
     const dd = dx * dx + dz * dz;
     if (dd < bestD) { bestD = dd; best = d; }
   }
+  S.lock = best;
   return best;
 }
 
@@ -374,6 +383,7 @@ function resetState(run) {
   S.flowX = NaN;
   S.flowZ = NaN;
   S.skipN = 0;
+  S.lock = null;
   resetFlow(GF);
 }
 
