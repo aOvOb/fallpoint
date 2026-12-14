@@ -23,6 +23,7 @@ import { createStageScene, createHubScene } from '../src/world.js';
 
 // ?stage=0,1,2 또는 hub. ?mode=infinite&depth=10은 실제 깊이의 지형을 고른다.
 // ?yaw=도 ?pitch=도 ?still=1 이면 카메라를 고정한다.
+// ?start=0~3은 그 시작 지점, ?at=x,z는 그 좌표를 보고(카메라는 지도 바깥쪽에서 안쪽을 본다), ?dist=m로 거리를 바꾼다.
 const params = new URLSearchParams(location.search);
 const stageParam = params.get('stage') || '0';
 const isHub = stageParam === 'hub';
@@ -32,8 +33,9 @@ const stageIndex = depth ? MODES.infinite.stageIndexFor(depth)
   : Math.max(0, Math.min(STAGES.length - 1, Number(stageParam) | 0));
 const stageDef = STAGES[stageIndex];
 const still = params.get('still') === '1';
-const startYaw = Number(params.get('yaw') || 0) * Math.PI / 180;
+const yawParam = params.get('yaw');
 const camPitch = Number(params.get('pitch') || 25) * Math.PI / 180;
+const camDist = Number(params.get('dist') || 0);
 
 const errors = [];
 window.addEventListener('error', (e) => { errors.push(String(e.message)); });
@@ -54,11 +56,21 @@ function make() {
 // 장면 만들기와 버리기를 10번 반복하고 geometries가 늘지 않는지 본다.
 const draw = () => engine.renderer.render(engine.scene, engine.camera);
 const pose = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
+let focusX = 0;
+let focusZ = 0;
+if (!isHub && params.has('start')) {
+  const st = layout.starts[Math.max(0, Math.min(layout.starts.length - 1, Number(params.get('start')) | 0))];
+  focusX = st.x; focusZ = st.z;
+} else if (!isHub && params.has('at')) {
+  const q = params.get('at').split(',').map(Number);
+  focusX = q[0] || 0; focusZ = q[1] || 0;
+}
+const autoYaw = Math.atan2(focusX, focusZ);
 function placeCamera(yaw) {
-  const cx = 0;
-  const cz = 0;
+  const cx = focusX;
+  const cz = focusZ;
   const ty = (isHub ? 7 : heightAt(layout, cx, cz) + 1.5);
-  const dist = isHub ? 34 : 14;
+  const dist = camDist || (isHub ? 34 : 14);
   pose.tx = cx; pose.ty = ty; pose.tz = cz;
   pose.x = cx + Math.sin(yaw) * Math.cos(camPitch) * dist;
   pose.y = ty + Math.sin(camPitch) * dist + (isHub ? 4 : 2);
@@ -66,6 +78,7 @@ function placeCamera(yaw) {
   engine.applyCameraPose(pose);
 }
 
+const startYaw = yawParam !== null ? Number(yawParam) * Math.PI / 180 : autoYaw;
 let current = make();
 engine.setScene(current.scene);
 placeCamera(startYaw);
