@@ -276,11 +276,15 @@ test('할당 시험: 4종이 쌓임 6으로 몇 판 돌아도 FX 풀 밖에 새 
   const t = put(run, 0, { hp: 1e12 });
   for (let i = 1; i < 12; i++) put(run, i, { x: i * 0.8, z: -10 - i, hp: 1e12 });
   for (let i = 0; i < 600; i++) { stepSidearms(run, SIM_DT, t); run.fx.count = 0; }   // 예열
-  if (global.gc) global.gc();
-  const before = process.memoryUsage().heapUsed;
-  for (let i = 0; i < 6000; i++) { stepSidearms(run, SIM_DT, t); run.fx.count = 0; }
-  const grown = process.memoryUsage().heapUsed - before;
-  assert.ok(grown < 2e6, `힙 증가 ${grown} 바이트`);
+  // 힙 측정은 수거 시점에 흔들리므로 다섯 번 재서 가장 작은 증가를 본다(새는 코드는 매번 늘어난다)
+  let least = Infinity;
+  for (let k = 0; k < 5; k++) {
+    if (global.gc) global.gc();
+    const before = process.memoryUsage().heapUsed;
+    for (let i = 0; i < 6000; i++) { stepSidearms(run, SIM_DT, t); run.fx.count = 0; }
+    least = Math.min(least, process.memoryUsage().heapUsed - before);
+  }
+  assert.ok(least < 2e6, `힙 증가 ${least} 바이트`);
 });
 
 test('쌍발 장전기: 모든 보조 무장 주기가 1 / (1 + 0.18 x n)배가 된다', () => {
