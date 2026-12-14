@@ -28,7 +28,7 @@ import { applyUnlocks } from '../src/unlocks.js';
 
 // ?inf=1 심층 낙하 기록이 있는 저장, ?inf=0 기록 없음(등급 1만 완주). ?mode=infinite ?tab=equip|stash|workshop ?tier=2
 // ?crew=new 노을이 막 합류한 저장(연출 전), ?crew=lock 보스 처치 2/3, ?crew=done 노을 합류와 연출을 본 저장. ?tab=crew
-// ?full=1 넘친 장비가 있는 저장. ?check=0 이면 자체 검사를 건너뛴다.
+// ?crew=garam|narae|yeoul|daon 그 인양사를 고른 저장(연출 본 뒤). ?full=1 넘친 장비가 있는 저장. ?check=0 이면 자체 검사를 건너뛴다.
 const params = new URLSearchParams(location.search);
 const withInf = params.get('inf') === '1';
 const errors = [];
@@ -72,6 +72,12 @@ const crew = params.get('crew');
 if (crew === 'lock') save.chars.tally.bossKills = 2;
 if (crew === 'new' || crew === 'done') { save.chars.tally.bossKills = 3; applyUnlocks(save); }
 if (crew === 'done') save.chars.seen.push('noeul');
+// ?crew=garam|narae|yeoul|daon 그 인양사가 열려 있고 연출을 본 저장(그 인양사를 고른 상태)
+if (crew && ['garam', 'narae', 'yeoul', 'daon'].indexOf(crew) >= 0) {
+  save.chars.unlocked.push('noeul', crew);
+  save.chars.seen.push('noeul', crew);
+  save.chars.selected = crew;
+}
 if (params.get('full') === '1') save.overflow.push(createItem(rng, { slot: 'legs', weaponType: null, rarity: 1, ilvl: 8, uniqueId: null, setId: null }));
 
 const app = {
