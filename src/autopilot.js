@@ -732,7 +732,8 @@ export function autopilotStep(run, input, dt) {
       if (S.stuckCount < STUCK_MAX) S.stuckCount++;
       if (S.stuckCount >= 2) S.detourSign = -S.detourSign;
       S.detourT = DETOUR_TIME * S.stuckCount;
-      if (!flowGoal && p.onGround) input.jump = true;
+      // 길이 없거나(흐름장이 이 칸에서 목표로 이어지지 않는 낮은 턱 안쪽) 흐름장 목표가 없으면 뛰어서 턱을 넘어 본다
+      if (p.onGround && (!flowGoal || !(flowDist(run.layout, GF, p.x, p.z) < Infinity))) input.jump = true;
     } else {
       S.stuckCount = 0;
     }
