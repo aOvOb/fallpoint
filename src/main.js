@@ -1,12 +1,14 @@
 // 진입점. 화면 상태(시작, 거점, 원정, 일시정지, 결과, 원정 종료)를 잇고 프레임 루프를 돌린다. 설계 4.30.
-// URL 질의: autoplay=1, mode=normal|infinite, tier, seed, god=1, fast=1, hold=1(자동 플레이가 결과 화면에서 멈춤), screen=hub(시작 화면 건너뛰기).
+// URL 질의: autoplay=1, mode=normal|infinite, tier, seed, god=1, fast=1, hold=1(자동 플레이가 결과 화면에서 멈춤), screen=hub(시작 화면 건너뛰기),
+// xp=숫자(원정 시작 때 경험치를 준다. 카드 화면 확인용), pick=ui(자동 플레이에서도 카드 화면을 열고 0.8초 뒤 자동으로 첫 카드를 고른다. 연결 확인용), pick=hold(열어 두기만 한다).
 import { SIM_DT, MAX_STEPS_PER_FRAME, BEACON, PHASE } from './constants.js';
 import { createRng } from './rng.js';
 import { createInputState, clearFx } from './state.js';
 import { createStorage, loadSave, writeSave, createDefaultSave } from './save.js';
 import { MODES } from './modes.js';
 import { canSortie, equipFromBag } from './inventory.js';
-import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun, flushLoot } from './runlogic.js';
+import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun, flushLoot, applyPick, grantXp } from './runlogic.js';
+import { CHARACTERS } from './kits.js';
 import { cameraPose } from './camera.js';
 import { newRun, nextDepth, stepSim, refreshRun } from './sim.js';
 import { autopilotStep } from './autopilot.js';
@@ -15,6 +17,7 @@ import { createStageScene, createHubScene } from './world.js';
 import { createRunView } from './view.js';
 import { createInput } from './input.js';
 import { createHud } from './hud.js';
+import { createChoiceUI } from './choice_ui.js';
 import { createHub } from './hub.js';
 import { createScreens } from './screens.js';
 import { initAudio, suspendAudio, setVolume, consumeFx as audioConsumeFx } from './audio.js';
@@ -35,6 +38,10 @@ const paramTier = Math.max(1, Math.min(6, Math.floor(Number(params.get('tier')) 
 const paramSeed = params.has('seed') && Number.isFinite(Number(params.get('seed'))) ? Math.floor(Number(params.get('seed'))) : null;
 const debugGod = params.get('god') === '1';
 const debugFast = params.get('fast') === '1';
+const debugPickUi = params.get('pick') === 'ui' || params.get('pick') === 'hold';
+const debugPickHold = params.get('pick') === 'hold';   // 카드를 자동으로 고르지 않고 열어 둔다(화면 확인용)
+const debugXp = Math.max(0, Math.floor(Number(params.get('xp')) || 0));
+const AUTO_PICK_WAIT = 0.8;   // pick=ui일 때 카드를 고르기까지 기다리는 시간(초)
 
 // ---- 보이는 영역 ----
 // #app을 visualViewport 크기에 고정한다. 레이아웃 뷰포트가 보이는 영역보다 넓어도 버튼이 화면 밖으로 나가지 않는다.
@@ -97,7 +104,8 @@ window.__fp = {
       calls: i.calls, geometries: i.geometries, textures: i.textures,
       alive: run ? run.aliveCount : 0, kills: run ? run.totalKills : 0,
       depth: run ? run.depth : lastDepth, phase: run ? run.phase : -1, outcome: run ? run.outcome : null,
-      hp: p ? Math.round(p.hp) : 0, state: STATE_NAMES[state], webgl, errors: errors.slice(),
+      hp: p ? Math.round(p.hp) : 0, level: p ? p.level : 0, picks: p ? p.pickCount : 0, choiceOpen: run ? run.choice.open : false,
+      state: STATE_NAMES[state], webgl, errors: errors.slice(),
     };
   },
 };
@@ -199,6 +207,8 @@ const canvas = document.getElementById('gl');
 const input = createInputState();
 let inputCtl = null;
 let hud = null;
+let choiceUI = null;
+let autoPickT = 0;
 let hub = null;
 let screens = null;
 let hubScene = null;
@@ -302,9 +312,31 @@ function updateRotateGuard() {
 }
 
 function setControls(on) {
+  if (!on) choiceUI.hide();   // 카드 화면은 멈춘 화면(일시정지, 결과, 종료)에 겹치지 않는다. 열린 상태(run.choice.open)는 남고 돌아오면 다시 띄운다.
   inputCtl.setEnabled(on);
   if (on && autoplay) input.enabled = false; // 자동 플레이는 사람 입력을 막는다
   hud.setVisible(on);
+}
+
+// ---- 레벨 업 카드 ----
+// 고른 순간 눌려 있던 단추 입력과 쌓인 시점 이동을 지운다(멈춘 동안 쌓인 값이 다음 단계에 한꺼번에 먹지 않게).
+function clearPickInput() {
+  input.jump = false; input.dash = false; input.skillA = false; input.skillB = false; input.skillC = false;
+  input.interact = false;
+  input.lookDX = 0; input.lookDY = 0;
+}
+
+function pickCard(slot) {
+  if (!run || !run.choice.open) return;
+  applyPick(run, slot);
+  clearPickInput();
+  acc = 0;
+  autoPickT = 0;
+}
+
+function showChoice() {
+  const p = run.player;
+  choiceUI.show(run.choice, p.cards, run.choice.level, p.pendingPicks - 1, pickCard);
 }
 
 // ---- 원정 시작과 끝 ----
@@ -330,6 +362,10 @@ function startRun(modeId, tier, seedOverride) {
   run = newRun(save, modeId, tier, seed, input);
   run.debug.god = debugGod;
   run.debug.fastClear = debugFast;
+  if (!autoplay || debugPickUi) run.pickPolicy = null;   // 사람이 직접 고른다. 자동 플레이는 기본 정책('balanced')으로 멈추지 않는다.
+  inputCtl.setKit(CHARACTERS[run.charId].skills);
+  if (debugXp > 0) grantXp(run, debugXp);
+  autoPickT = 0;
   worldScene = createStageScene(run.stageDef, run.layout);
   // RunView는 한 번만 만들고 원정마다 새 장면에 붙여 쓴다(원정을 반복해도 GPU 자원이 늘지 않게)
   if (view) view.attach(worldScene.scene);
@@ -484,11 +520,21 @@ function runFrame(dt) {
   while (acc >= SIM_DT && steps < maxSteps) {
     if (autoplay) autopilotStep(run, input, SIM_DT);
     stepSim(run, SIM_DT);
-    simTotal += SIM_DT;
+    if (!run.choice.open) simTotal += SIM_DT;   // 카드 선택으로 멈춘 단계는 진행 시간에 세지 않는다
+    if (run.choice.open) { acc = 0; break; }
     acc -= SIM_DT;
     steps++;
   }
   if (steps === maxSteps) acc = 0;
+
+  // 카드 화면: sim이 열면 띄우고, 고르면 닫힌다. 자동 플레이(pick=ui)는 기다린 뒤 첫 카드를 고른다.
+  if (run.choice.open) {
+    if (!choiceUI.isOpen()) showChoice();
+    if (autoplay && !debugPickHold) {
+      autoPickT += dt;
+      if (autoPickT >= AUTO_PICK_WAIT) { choiceUI.hide(); pickCard(0); }
+    }
+  }
 
   if (run.pendingSettle) {
     settleDepthComplete(save, run, app.rng);
@@ -572,6 +618,7 @@ function boot() {
   const screensRoot = document.getElementById('screens');
   inputCtl = createInput(controlsRoot, input, canvas);
   hud = createHud(hudRoot, inputCtl, engine);
+  choiceUI = createChoiceUI(hudRoot);
   screens = createScreens(screensRoot, app);
   hub = createHub(screensRoot, app);
   inputCtl.setEnabled(false);
