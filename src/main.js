@@ -5,6 +5,7 @@ import { SIM_DT, MAX_STEPS_PER_FRAME, BEACON, PHASE } from './constants.js';
 import { createRng } from './rng.js';
 import { createInputState, clearFx } from './state.js';
 import { createStorage, loadSave, writeSave, createDefaultSave } from './save.js';
+import { createAccount } from './account.js';
 import { MODES } from './modes.js';
 import { canSortie, equipFromBag } from './inventory.js';
 import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun, flushLoot, applyPick, grantXp } from './runlogic.js';
@@ -210,10 +211,23 @@ if (recovered) writeSave(storage, save);
 const app = {
   save, storage,
   rng: createRng(seedBase + 1000),
-  persist() { writeSave(storage, save); },
+  persist() { writeSave(storage, save); if (app.account) app.account.onSaved(); },
   startRun(modeId, tier) { startRun(modeId, tier, null); },
   openSettings() { screens.showSettings(app, () => applySettings(true)); },
 };
+// 계정(구글 로그인, 저장 동기화). 자동 플레이와 다른 탭이 열려 있을 때는 쓰지 않는다. 서버가 없으면 조용히 게스트다.
+if (!autoplay && !otherTabActive) {
+  app.account = createAccount({
+    save,
+    storage,
+    isBusy: () => state !== S.TITLE && state !== S.HUB,
+    onApplied: () => {
+      // 서버에서 내려받은 저장을 적용한 뒤 화면을 다시 그린다
+      applySettings(true);
+      if (state === S.HUB) toHub();
+    },
+  });
+}
 window.__fp.app = app;
 
 // ---- 화면 요소 ----
@@ -661,10 +675,10 @@ function boot() {
     window.addEventListener('pointerdown', wake, true);
     window.addEventListener('keydown', wake, true);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { pauseRun(); persistLoot(); suspendAudio(); }
+      if (document.hidden) { pauseRun(); persistLoot(); suspendAudio(); if (app.account) app.account.flush(); }
       else initAudio();
     });
-    window.addEventListener('pagehide', persistLoot);
+    window.addEventListener('pagehide', () => { persistLoot(); if (app.account) app.account.flush(); });
     document.addEventListener('pointerlockchange', () => {
       const on = !!document.pointerLockElement;
       if (lockWasOn && !on && state === S.RUN) pauseRun();
@@ -673,6 +687,16 @@ function boot() {
   }
 
   engine.start(onFrame);
+
+  if (app.account) {
+    const acct = app.account;
+    window.addEventListener('online', acct.onOnline);
+    window.addEventListener('offline', acct.onOffline);
+    acct.init().then(() => {
+      const n = acct.takeNotice();
+      if (n) screens.showNotice(n);
+    });
+  }
 
   if (autoplay) {
     state = S.HUB;

@@ -606,11 +606,9 @@ export function createScreens(root, app) {
             if (!r.ok) showNotice(r.error);
           }));
           btns.appendChild(button('계정 삭제', 'fps-danger fps-wide', async () => {
-            const first = await confirmDialog('계정을 삭제할까요?
-서버에 저장된 데이터가 지워집니다. 이 기기의 저장은 남습니다.', '계속', '취소');
+            const first = await confirmDialog('계정을 삭제할까요?\n서버에 저장된 데이터가 지워집니다. 이 기기의 저장은 남습니다.', '계속', '취소');
             if (!first) return;
-            const second = await confirmDialog('정말 삭제할까요?
-되돌릴 수 없습니다.', '삭제', '취소');
+            const second = await confirmDialog('정말 삭제할까요?\n되돌릴 수 없습니다.', '삭제', '취소');
             if (!second) return;
             const r = await acct.deleteAccount();
             showNotice(r.ok ? '계정을 삭제했어요. 이 기기에서는 계속 게스트로 플레이할 수 있어요.' : r.error);
