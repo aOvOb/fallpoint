@@ -473,15 +473,16 @@ function useDive(run, mode, u, v) {
   const top = grounded ? y0 : (p.fallTop > y0 ? p.fallTop : y0);   // 이번 공중 최고점
   diveLanding(run, dx, dz, LAND);
   const lx = LAND.x, ly = LAND.y, lz = LAND.z;
-  let h = top - ly;
-  if (h < 0) h = 0;
-  h += p.stackN.amp * BOOSTS.amp.per;   // 낙하 증폭기: 낙차를 더 높게 쳐 준다
+  let fall = top - ly;   // 실제 낙차. 이동 시간, 무적, 착지 연출은 이 값을 쓴다
+  if (fall < 0) fall = 0;
+  if (fall > D.hMax) fall = D.hMax;
+  let h = (top - ly > 0 ? top - ly : 0) + p.stackN.amp * BOOSTS.amp.per;   // 낙하 증폭기: 계수와 반경만 낙차를 더 높게 쳐 준다
   if (h > D.hMax) h = D.hMax;
-  const dur = D.timeBase + D.timePerM * h;
+  const dur = D.timeBase + D.timePerM * fall;
   // 부양구 비행과 점멸은 끊고 그 자리에서 시작한다
   p.flightDur = 0; p.flightT = 0; p.flightPad = -1; p.padIdx = -1;
   p.dashT = 0; p.sliding = false; p.glideT = 0;
-  p.diveT = 0; p.diveDur = dur; p.diveH = h; p.diveHop = hop; p.diveEcho = false;
+  p.diveT = 0; p.diveDur = dur; p.diveH = h; p.diveFall = fall; p.diveHop = hop; p.diveEcho = false;
   p.diveLayout = layout;
   p.diveStageT = run.stageTime;
   p.diveX0 = p.x; p.diveY0 = y0; p.diveZ0 = p.z;
@@ -490,7 +491,7 @@ function useDive(run, mode, u, v) {
   p.vx = 0; p.vy = 0; p.vz = 0;
   p.cd.dive = p.cdMax.dive;
   if (p.invulnT < dur + D.tail) p.invulnT = dur + D.tail;
-  pushFx(run, FX.DIVE, p.x, y0, p.z, 0, dur, h, null);
+  pushFx(run, FX.DIVE, p.x, y0, p.z, 0, dur, fall, null);
   emitSkill(run, 'dive', target, D.procCoef, lx, ly, lz);
 }
 
@@ -534,11 +535,12 @@ function stepDive(run, dt) {
   const h = p.diveH;
   const coef = D.coef + D.coefPerM * h;
   const radius = D.radius + D.radiusPerM * h;
-  if (h >= LAND_DIP_FALL) {
-    pushFx(run, FX.LAND, p.x, gy, p.z, h, 0, 0, null);
+  const fall = p.diveFall;
+  if (fall >= LAND_DIP_FALL) {
+    pushFx(run, FX.LAND, p.x, gy, p.z, fall, 0, 0, null);
     cam.dipT = LAND_DIP_TIME;
   }
-  pushFx(run, FX.DIVE, p.x, gy, p.z, 1, radius * (1 + p.stats.aoePct / 100), h, null);
+  pushFx(run, FX.DIVE, p.x, gy, p.z, 1, radius * (1 + p.stats.aoePct / 100), fall, null);
   explodeDive(run, p.x, gy, p.z, radius, coef, D.procCoef, D.stun, D.hitDy);
   if (p.diveEcho) {
     // L10: 착지 뒤 같은 자리에 충격파가 한 번 더 난다

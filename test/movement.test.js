@@ -833,3 +833,19 @@ test('추진 연료통: 활공 지속 +0.3초 x n, 최대 +1.5초', () => {
     near(run.player.glideT, GLIDE.dur + extra, 0.05);
   }
 });
+
+test('낙하 증폭기: 이동 시간과 무적은 실제 낙차를 따르고 계수와 반경만 늘어난다', () => {
+  const mk = (n) => {
+    const run = diveRun(diveWorld(0), 0, 5, 0);
+    run.player.stackN.amp = n;
+    run.input.skillC = true;
+    stepPlayer(run, DT);
+    return run.player;
+  };
+  const a = mk(0);
+  const b = mk(3);
+  assert.ok(b.diveH > a.diveH);
+  near(b.diveDur, a.diveDur, 1e-9);
+  near(b.invulnT, a.invulnT, 1e-9);
+  near(b.diveFall, a.diveFall, 1e-9);
+});
