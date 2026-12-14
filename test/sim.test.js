@@ -6,7 +6,7 @@ import { createInputState, clearFx } from '../src/state.js';
 import { createDefaultSave, getInfRecord } from '../src/save.js';
 import { createRng } from '../src/rng.js';
 import {
-  settleDepthComplete, secureStage, settleRunEnd, threatValue, grantXp, applyPick,
+  settleDepthComplete, secureStage, settleRunEnd, threatValue, grantXp, applyPick, addToBag,
 } from '../src/runlogic.js';
 import {
   PHASE, BEACON, FX, SIM_DT, ENEMY_CAP, ENEMY_SHOT_CAP, BAG_SIZE, DEATH_DELAY, INF_DEPTH_Q_STEP, XP_BASE,
@@ -385,4 +385,15 @@ test('봇 내리꽂기: 대기시간 동안은 다시 쓰지 않는다', () => {
   }
   assert.ok(starts.length >= 2, `내리꽂기 ${starts.length}회`);
   for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= p.cdMax.dive - 0.05, `간격 ${starts[i] - starts[i - 1]}`);
+});
+
+test('쌓임: 주운 전설의 처리기가 다음 단계에 등록된다', () => {
+  const { run } = setup('normal', 1, 7);
+  assert.equal(run.effects.onKill.length, 0);
+  addToBag(run, { id: 'l5', slot: 'head', weaponType: null, rarity: 4, ilvl: 1, affixes: [], uniqueId: 'L5', setId: null, enh: 0, locked: false });
+  assert.equal(run.effectsDirty, true);
+  assert.equal(run.effects.onKill.length, 0);
+  stepSim(run, SIM_DT);
+  assert.equal(run.effectsDirty, false);
+  assert.equal(run.effects.onKill.length, 1);
 });

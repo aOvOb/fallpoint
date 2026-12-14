@@ -44,6 +44,10 @@ export function isRunFinished(run) {
 //       stepStrikes, stepZones, stepEnemyStatus, stepStage. (설계 4.20과 메모의 합의 순서)
 export function stepSim(run, dt) {
   if (run.outcome !== null) return;
+  if (run.effectsDirty) {   // 주운 전설이나 세트 부위가 있으면 효과 처리기를 다시 만든다(runlogic은 effects를 import하지 못한다)
+    buildEffects(run.player.stats, run.effects);
+    run.effectsDirty = false;
+  }
   if (run.choice.open) return;   // 카드 선택 중에는 시뮬레이션이 멈춘다(시간도 흐르지 않는다)
   if (run.phase === PHASE.DEAD) {
     stepStage(run, dt);
