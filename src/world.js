@@ -2,7 +2,8 @@
 import { PLAY_HALF } from './constants.js';
 import { createRng } from './rng.js';
 import { clamp, lerp } from './mathx.js';
-import { heightAt, archBoxes } from './terrain.js';
+import { heightAt } from './terrain.js';
+import { partsFor, DOORS, OVERLAYS, KIND_INFO, overlayPlan } from './theme_parts.js';
 
 const WALL_BOTTOM = -4;
 const WALL_THICK = 8;
@@ -19,7 +20,7 @@ const colB = new THREE.Color();
 
 // parts: { geo, x, y, z, rx, ry, rz, sx, sy, sz, color(hex 또는 문자열), shade }
 // 부품을 한 BufferGeometry로 합친다. 정점 색은 부품 색에 높이 기울기(아래 어둡게, 위 밝게)를 곱한다.
-function bake(parts, gradTop, gradLo) {
+function bake(parts, gradTop, gradLo, facet) {
   const lo = gradLo === undefined ? 0.72 : gradLo;
   const top = gradTop === undefined ? 1.12 : gradTop;
   const posList = [];
@@ -64,6 +65,7 @@ function bake(parts, gradTop, gradLo) {
       o += 3;
     }
   }
+  if (facet !== undefined) facetLight(position, color, facet);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
@@ -71,95 +73,89 @@ function bake(parts, gradTop, gradLo) {
   return geo;
 }
 
-// ---------- 소품 모양 ----------
-
-function shadeOf(base, k) { // 같은 색에서 밝기만 조금 다른 색
-  tmpCol.set(base).multiplyScalar(k);
-  return tmpCol.getHex();
-}
-
-function ringShardGeo(def) {
-  const r = def.radius;
-  const h = def.height;
-  return bake([
-    { geo: new THREE.CylinderGeometry(r * 0.37, r * 0.76, h * 0.52, 5), y: h * 0.2, rz: 0.25, color: 0x454858 },
-    { geo: new THREE.TorusGeometry(r * 0.7, r * 0.23, 5, 12, Math.PI * 1.52), y: h * 0.52, rx: 0.54, rz: 0.35, color: 0x676772 },
-    { geo: new THREE.TorusGeometry(r * 0.78, r * 0.06, 4, 12, Math.PI * 1.45), y: h * 0.54, rx: 0.54, rz: 0.39, color: 0xe3ae78 },
-    { geo: new THREE.IcosahedronGeometry(r * 0.49, 0), x: r * 0.69, y: r * 0.18, z: r * 0.32, sy: 0.55, rz: -0.2, color: def.color },
-  ]);
-}
-
-function deadTreeGeo(def) {
-  const r = def.radius;
-  const h = def.height;
-  return bake([
-    { geo: new THREE.CylinderGeometry(r * 0.32, r * 1.05, h, 5), x: 0, y: h * 0.5, z: 0, color: def.color },
-    { geo: new THREE.CylinderGeometry(r * 0.06, r * 0.3, h * 0.5, 4), x: r * 0.7, y: h * 0.68, z: 0, rz: -0.9, color: shadeOf(def.color, 1.15) },
-    { geo: new THREE.CylinderGeometry(r * 0.05, r * 0.24, h * 0.4, 4), x: -r * 0.55, y: h * 0.8, z: r * 0.2, rz: 0.8, rx: 0.3, color: shadeOf(def.color, 0.9) },
-    { geo: new THREE.CylinderGeometry(r * 0.02, r * 0.16, h * 0.26, 4), x: r * 1.15, y: h * 0.82, rz: -0.15, color: 0x8d7870 },
-    { geo: new THREE.CylinderGeometry(r * 0.02, r * 0.2, h * 0.27, 4), y: h * 0.43, z: -r * 0.54, rx: -1.1, color: 0x4a444d },
-  ]);
-}
-
-function crystalGeo(def) {
-  const r = def.radius;
-  const h = def.height;
-  return bake([
-    { geo: new THREE.OctahedronGeometry(1, 0), x: 0, y: h * 0.5, z: 0, sx: r, sy: h * 0.5, sz: r, ry: 0.4, color: def.color },
-    { geo: new THREE.OctahedronGeometry(1, 0), x: r * 0.95, y: h * 0.2, z: r * 0.3, sx: r * 0.5, sy: h * 0.22, sz: r * 0.5, rz: -0.35, color: shadeOf(def.color, 0.85) },
-    { geo: new THREE.OctahedronGeometry(1, 0), x: -r * 0.8, y: h * 0.16, z: -r * 0.4, sx: r * 0.42, sy: h * 0.17, sz: r * 0.42, rz: 0.4, color: shadeOf(def.color, 1.1) },
-  ], 1.25, 0.6);
-}
-
-function rockStepGeo(def) {
-  const r = def.radius;
-  const h = def.height;
-  return bake([
-    { geo: new THREE.DodecahedronGeometry(1, 0), y: h * 0.31, sx: r, sy: h * 0.65, sz: r, ry: 0.3, color: def.color },
-    { geo: new THREE.DodecahedronGeometry(1, 0), x: r * 0.19, y: h * 0.68, z: -r * 0.15, sx: r * 0.72, sy: h * 0.4, sz: r * 0.63, ry: 0.9, rz: 0.22, color: shadeOf(def.color, 1.32) },
-  ]);
-}
-
-function platformGeo(def) {
-  const r = def.radius;
-  const h = def.height;
-  return bake([
-    { geo: new THREE.BoxGeometry(r * 2, h + 2, r * 2), x: 0, y: (h - 2) * 0.5, z: 0, color: def.color },
-    { geo: new THREE.BoxGeometry(r * 1.7, 0.12, r * 1.7), x: 0, y: h + 0.04, z: 0, color: shadeOf(def.color, 1.35) },
-    { geo: new THREE.BoxGeometry(r * 0.5, 0.5, r * 0.5), x: r * 0.55, y: h + 0.3, z: -r * 0.5, color: shadeOf(def.color, 0.8) },
-  ], 1.05, 0.7);
-}
-
-function glowLineGeo(def) {
-  return bake([
-    { geo: new THREE.BoxGeometry(def.radius * 2, 0.12 + def.height, 7), x: 0, y: 0, z: 0, color: def.color },
-  ], 1, 1);
-}
-
-function fallbackGeo(def) {
-  return bake([
-    { geo: new THREE.BoxGeometry(def.radius * 2, def.height, def.radius * 2), x: 0, y: def.height * 0.5, z: 0, color: def.color },
-  ]);
-}
-
-const PROP_SHAPES = {
-  ringShard: { make: ringShardGeo },
-  deadTree: { make: deadTreeGeo },
-  crystalA: { make: crystalGeo, glow: 0.45 },
-  crystalB: { make: crystalGeo, glow: 0.45 },
-  rockStep: { make: rockStepGeo },
-  platform: { make: platformGeo },
-  glowLine: { make: glowLineGeo, basic: true, lift: 0.12, tilt: true },
-};
-
-function makePropMaterial(def, shape) {
-  if (shape.basic) return new THREE.MeshBasicMaterial({ vertexColors: true });
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  if (shape.glow) {
-    m.emissive = new THREE.Color(def.color);
-    m.emissiveIntensity = shape.glow;
+// 조명 없는(Basic) 재질로 그리는 발광 물체의 면 밝기를 색에 미리 굽는다. 삼각형마다 법선과 빛 방향(facet, 길이 1)으로 밝기를 정한다.
+function facetLight(position, color, dir) {
+  for (let t = 0; t < position.length; t += 9) {
+    const ux = position[t + 3] - position[t];
+    const uy = position[t + 4] - position[t + 1];
+    const uz = position[t + 5] - position[t + 2];
+    const wx = position[t + 6] - position[t];
+    const wy = position[t + 7] - position[t + 1];
+    const wz = position[t + 8] - position[t + 2];
+    let nx = uy * wz - uz * wy;
+    let ny = uz * wx - ux * wz;
+    let nz = ux * wy - uy * wx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len; ny /= len; nz /= len;
+    const f = 0.62 + 0.38 * Math.max(0, nx * dir[0] + ny * dir[1] + nz * dir[2]) + 0.1 * ny;
+    for (let k = 0; k < 9; k++) color[t + k] *= f;
   }
-  return m;
+}
+
+// ---------- 부품 표를 지오메트리로 ----------
+
+function geoOfPart(p) {
+  const a = p.args;
+  switch (p.shape) {
+    case 'box': return new THREE.BoxGeometry(a[0], a[1], a[2]);
+    case 'cyl': return new THREE.CylinderGeometry(a[0], a[1], a[2], a[3]);
+    case 'cone': return new THREE.CylinderGeometry(0, a[0], a[1], a[2]);
+    case 'oct': return new THREE.OctahedronGeometry(1, 0);
+    case 'ico': return new THREE.IcosahedronGeometry(1, 0);
+    case 'dodeca': return new THREE.DodecahedronGeometry(1, 0);
+    case 'torus': return new THREE.TorusGeometry(a[0], a[1], a[2], a[3], a[4]);
+    case 'hemi': return new THREE.SphereGeometry(a[0], a[1], Math.max(1, a[1] >> 2), 0, Math.PI * 2, 0, Math.PI / 2);
+    default: return new THREE.PlaneGeometry(a[0], a[1]);
+  }
+}
+
+// theme_parts의 부품 목록을 bake()가 받는 꼴로 바꾼다. 색은 look.palette의 열쇠를 읽는다.
+function bakeParts(parts, palette, facet) {
+  const list = [];
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    const scaled = p.shape === 'oct' || p.shape === 'ico' || p.shape === 'dodeca';
+    list.push({
+      geo: geoOfPart(p), x: p.x, y: p.y, z: p.z, rx: p.rx, ry: p.ry, rz: p.rz,
+      sx: scaled ? p.args[0] : 1, sy: scaled ? p.args[1] : p.shape === 'hemi' ? p.args[2] : 1, sz: scaled ? p.args[2] : 1,
+      color: palette[p.color], shade: p.shade,
+    });
+  }
+  return bake(list, undefined, undefined, facet);
+}
+
+// 여러 조립품(위치와 y축 회전이 다른)을 지오메트리 하나로 합친다. items: { parts, x, y, z, ry }
+function bakeItems(items, palette) {
+  const geos = [];
+  let total = 0;
+  for (let i = 0; i < items.length; i++) {
+    const g = bakeParts(items[i].parts, palette);
+    geos.push(g);
+    total += g.attributes.position.array.length;
+  }
+  const position = new Float32Array(total);
+  const color = new Float32Array(total);
+  let o = 0;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const pos = geos[i].attributes.position.array;
+    const col = geos[i].attributes.color.array;
+    const c = Math.cos(it.ry);
+    const s = Math.sin(it.ry);
+    for (let k = 0; k < pos.length; k += 3) {
+      position[o + k] = pos[k] * c + pos[k + 2] * s + it.x;
+      position[o + k + 1] = pos[k + 1] + it.y;
+      position[o + k + 2] = -pos[k] * s + pos[k + 2] * c + it.z;
+      color[o + k] = col[k]; color[o + k + 1] = col[k + 1]; color[o + k + 2] = col[k + 2];
+    }
+    o += pos.length;
+    geos[i].dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // ---------- 지형과 벽 ----------
@@ -171,15 +167,12 @@ function buildTerrainGeo(stageDef, layout) {
   const half = (n * cell) / 2;
   const h = layout.heights;
   const rng = createRng(stageDef.seed + 17);
-  // 아치(기둥 2개와 가로대)는 지형 정점 뒤에 이어 붙여 그린다. 그리기 호출을 늘리지 않는다.
-  const arches = layout.arches === undefined ? [] : layout.arches;
   const baseV = stride * stride;
-  const archV = arches.length * 3 * 8;
-  const position = new Float32Array((baseV * 2 + archV) * 3);
+  const position = new Float32Array(baseV * 2 * 3);
   const color = new Float32Array(position.length);
   const cliffVertex = new Uint16Array(baseV);
   // 절벽 정점은 1. 지층 띠 셰이더가 절벽 면에만 줄무늬를 넣는다.
-  const strata = new Float32Array(baseV * 2 + archV);
+  const strata = new Float32Array(baseV * 2);
   const look = stageDef.look;
   const sunDir = look.sun.dir;
   colA.set(look.ground[0]);
@@ -237,7 +230,7 @@ function buildTerrainGeo(stageDef, layout) {
       color[i * 3 + 2] = tmpCol.b;
     }
   }
-  const index = new Uint16Array(n * n * 6 + arches.length * 3 * 36);
+  const index = new Uint16Array(n * n * 6);
   let o = 0;
   let v = baseV;
   for (let iz = 0; iz < n; iz++) {
@@ -291,79 +284,12 @@ function buildTerrainGeo(stageDef, layout) {
       index[j] = cliffVertex[src];
     }
   }
-  // 아치: 기둥 폭 1.6 m(충돌 반지름 0.8), 가로대는 밑면 높이 5.5 m. 가로대 높이는 점프 정점의 머리 높이보다 높다.
-  const stone = new THREE.Color(look.rim).multiplyScalar(0.75);
-  const lintel = new THREE.Color(look.rim).multiplyScalar(1.1);
-  for (let k = 0; k < arches.length; k++) {
-    const a = arches[k];
-    const dx = Math.cos(a.ang);
-    const dz = Math.sin(a.ang);
-    const boxes = archBoxes(layout, a);
-    for (let b = 0; b < boxes.length; b++) {
-      const q = boxes[b];
-      v = addBox(position, color, index, v, o, q.cx, q.cy, q.cz, dx, dz, q.hw, q.hh, q.hd, q.kind === 'lintel' ? lintel : stone);
-      o += 36;
-    }
-  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(position.subarray(0, v * 3), 3));
   geo.setAttribute('color', new THREE.BufferAttribute(color.subarray(0, v * 3), 3));
   geo.setAttribute('strata', new THREE.BufferAttribute(strata.subarray(0, v), 1));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   return geo;
-}
-
-// 상자 하나를 정점 8개와 삼각형 12개로 이어 붙인다. 폭은 방향(dx, dz)에 수직, 깊이는 방향 쪽이다.
-// 면이 바깥을 보도록 삼각형마다 감는 방향을 확인한다. 다음 정점 번호를 돌려준다.
-const BOX_FACES = [
-  [0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3],
-];
-function addBox(position, color, index, v0, o0, cx, cy, cz, dx, dz, hw, hh, hd, col) {
-  const px = -dz;
-  const pz = dx;
-  for (let c = 0; c < 8; c++) {
-    const sx = (c & 1) ? 1 : -1;
-    const sy = (c & 2) ? 1 : -1;
-    const sz = (c & 4) ? 1 : -1;
-    const i = (v0 + c) * 3;
-    position[i] = cx + px * hw * sx + dx * hd * sz;
-    position[i + 1] = cy + hh * sy;
-    position[i + 2] = cz + pz * hw * sx + dz * hd * sz;
-    color[i] = col.r; color[i + 1] = col.g; color[i + 2] = col.b;
-  }
-  let o = o0;
-  for (let f = 0; f < 6; f++) {
-    const q = BOX_FACES[f];
-    const a = (v0 + q[0]) * 3;
-    const b = (v0 + q[1]) * 3;
-    const c = (v0 + q[2]) * 3;
-    // 면 법선(삼각형 a, b, c)이 상자 중심에서 면 중심으로 향하는 쪽인지 본다
-    const ux = position[b] - position[a];
-    const uy = position[b + 1] - position[a + 1];
-    const uz = position[b + 2] - position[a + 2];
-    const wx = position[c] - position[a];
-    const wy = position[c + 1] - position[a + 1];
-    const wz = position[c + 2] - position[a + 2];
-    const nx = uy * wz - uz * wy;
-    const ny = uz * wx - ux * wz;
-    const nz = ux * wy - uy * wx;
-    const mx = position[a] - cx;
-    const my = position[a + 1] - cy;
-    const mz = position[a + 2] - cz;
-    const out = nx * mx + ny * my + nz * mz >= 0;
-    const i0 = v0 + q[0];
-    const i1 = v0 + q[1];
-    const i2 = v0 + q[2];
-    const i3 = v0 + q[3];
-    if (out) {
-      index[o++] = i0; index[o++] = i1; index[o++] = i2;
-      index[o++] = i0; index[o++] = i2; index[o++] = i3;
-    } else {
-      index[o++] = i0; index[o++] = i2; index[o++] = i1;
-      index[o++] = i0; index[o++] = i3; index[o++] = i2;
-    }
-  }
-  return v0 + 8;
 }
 
 function buildWallGeo(look) {
@@ -695,6 +621,37 @@ function addSky(scene, tk, look, seed) {
 
 const colDeep = new THREE.Color(0xab70bd);
 
+// ---------- 문과 탑 덧씌움 ----------
+
+// 아치 대신 그리는 문과 탑 윗면 덧씌움을 정적 메시 1개로 합친다. 문은 기둥 충돌 원(terrain의 arches)에 맞추고,
+// 덧씌움은 걷는 탑 윗면 가장자리 안쪽 띠에 얹는 그림 전용 장식이다(충돌 없음).
+function addDecor(scene, tk, litMat, stageDef, layout, look) {
+  const items = [];
+  const palette = look.palette;
+  const arches = layout.arches === undefined ? [] : layout.arches;
+  const door = look.door ? DOORS[look.door] : undefined;
+  if (door !== undefined) {
+    for (let i = 0; i < arches.length; i++) {
+      const a = arches[i];
+      const px = -Math.sin(a.ang);
+      const pz = Math.cos(a.ang);
+      const y = Math.min(heightAt(layout, a.x, a.z), heightAt(layout, a.x + px * a.span, a.z + pz * a.span),
+        heightAt(layout, a.x - px * a.span, a.z - pz * a.span));
+      // 문 지역 z축이 아치 방향(cos ang, sin ang)을 보게 한다
+      items.push({ parts: door(a.span), x: a.x, y, z: a.z, ry: Math.PI / 2 - a.ang });
+    }
+  }
+  const plan = overlayPlan(layout, look.overlay, stageDef.seed);
+  for (let i = 0; i < plan.length; i++) {
+    const it = plan[i];
+    items.push({ parts: OVERLAYS[it.kind](), x: it.x, y: it.y, z: it.z, ry: it.ry });
+  }
+  if (items.length === 0) return;
+  const mesh = tk.mesh(new THREE.Mesh(tk.geo(bakeItems(items, palette)), litMat));
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+}
+
 // ---------- 공개 함수 ----------
 
 export function createStageScene(stageDef, layout) {
@@ -778,8 +735,19 @@ export function createStageScene(stageDef, layout) {
   addSpires(scene, tk, layout, look);
   addLookouts(scene, tk, layout);
 
-  // 소품: kind마다 InstancedMesh 1개
+  // 구조물과 소품: kind마다 InstancedMesh 1개. 재질은 조명을 받는 것 하나, 발광 하나를 모두가 나눠 쓴다.
+  const palette = look.palette;
+  const shared = {
+    lit: tk.mat(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })),
+    glow: tk.mat(new THREE.MeshBasicMaterial({
+      vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    })),
+  };
+  const sunLen = Math.hypot(look.sun.dir[0], look.sun.dir[1], look.sun.dir[2]);
+  const facet = [look.sun.dir[0] / sunLen, look.sun.dir[1] / sunLen, look.sun.dir[2] / sunLen];
+  addDecor(scene, tk, shared.lit, stageDef, layout, look);
   const defs = new Map();
+  for (let i = 0; i < stageDef.structures.length; i++) defs.set(stageDef.structures[i].kind, stageDef.structures[i]);
   for (let i = 0; i < stageDef.props.length; i++) defs.set(stageDef.props[i].kind, stageDef.props[i]);
   const byKind = new Map();
   for (let i = 0; i < layout.props.length; i++) {
@@ -791,23 +759,24 @@ export function createStageScene(stageDef, layout) {
   for (const [kind, list] of byKind) {
     const def = defs.get(kind);
     if (!def) continue;
-    const shape = PROP_SHAPES[kind] || { make: fallbackGeo };
-    const geo = tk.geo(shape.make(def));
-    const mat = tk.mat(makePropMaterial(def, shape));
-    const mesh = tk.mesh(new THREE.InstancedMesh(geo, mat, list.length));
+    const info = KIND_INFO[kind] || {};
+    const parts = partsFor(kind, def.radius, def.height);
+    if (parts === null) continue;
+    const geo = tk.geo(bakeParts(parts, palette, info.glow ? facet : undefined));
+    const mesh = tk.mesh(new THREE.InstancedMesh(geo, info.glow ? shared.glow : shared.lit, list.length));
     mesh.frustumCulled = false; // r128은 인스턴스 위치를 컬링에 쓰지 않는다
     tmpObj.rotation.order = 'YXZ';
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
       let pitch = 0;
-      if (shape.tilt) { // 선 방향의 경사에 맞춰 눕힌다
+      if (info.tilt) { // 선 방향의 경사에 맞춰 눕힌다
         const hl = 3.5 * p.scale;
         const sx = Math.sin(p.rotY);
         const cz = Math.cos(p.rotY);
         const dy = heightAt(layout, p.x + sx * hl, p.z + cz * hl) - heightAt(layout, p.x - sx * hl, p.z - cz * hl);
         pitch = -Math.atan2(dy, hl * 2);
       }
-      tmpObj.position.set(p.x, heightAt(layout, p.x, p.z) + (shape.lift === undefined ? -SINK : shape.lift), p.z);
+      tmpObj.position.set(p.x, heightAt(layout, p.x, p.z) + (info.lift === undefined ? -SINK : info.lift), p.z);
       tmpObj.rotation.set(pitch, p.rotY, 0);
       tmpObj.scale.set(p.scale, p.scale, p.scale);
       tmpObj.updateMatrix();
