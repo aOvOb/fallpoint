@@ -9,7 +9,7 @@ import { KIND, FX, OWNER, STRIKE, ZONE, DMG_STYLE, ENEMY_CAP, DROP_CAP, ZONE_CAP
 import { createItem } from '../src/items.js';
 import {
   NO_EVENTS, emit, queryEnemies, raycastEnemies, lineOfSight, playerHit, explode, flatDamage, applyBurn,
-  killEnemy, damagePlayer, healPlayer, spawnDrop, dropLoot, spawnStrike, spawnZone, stepEnemyStatus,
+  explodeDive, killEnemy, damagePlayer, healPlayer, spawnDrop, dropLoot, spawnStrike, spawnZone, stepEnemyStatus,
 } from '../src/combat.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
@@ -450,4 +450,18 @@ test('damagePlayer: 충격 흡수 30%는 받는 피해를 0.7배로, 피해 경�
   near(run.player.hp, 79);
   run.player.stats.dmgTakenPct = 0;
   near(damagePlayer(run, 20, null, null), 10);
+});
+
+test('explodeDive: 중첩 한도로 일찍 반환해도 높이 제한이 다음 폭발에 남지 않는다', () => {
+  const run = newRun();
+  let early = -1;
+  run.effects.onKill.push((r, ev) => {
+    if (ev.chainDepth < 7) explode(r, ev.x, ev.y, ev.z, 3, 100, KIND.PROC, 1, 0, ev.chainDepth + 1);
+    else if (early < 0) early = explodeDive(r, ev.x, 100, ev.z, 3, 1, 1, 0, 1);   // nest가 한도라 바로 돌아온다
+  });
+  for (let i = 0; i < 8; i++) put(run, i, { x: 2 + i * 2, hp: 1 });
+  explode(run, 0, 0, 0, 3, 100, KIND.SKILL, 1, 0, 0);
+  assert.equal(early, 0);
+  put(run, 8, { x: -30, hp: 100 });
+  assert.equal(explode(run, -30, 0, 0, 3, 1, KIND.SKILL, 1, 0, 0), 1);
 });

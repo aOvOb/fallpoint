@@ -173,11 +173,11 @@ export function playerHit(run, target, coef, kind, procCoef, flags) {
 
 // 반경에 aoePct를 곱한다. 보스는 기절 면역. 맞은 수를 돌려준다.
 export function explode(run, x, y, z, radius, coef, kind, procCoef, stun, chainDepth) {
-  if (nest >= NEST_MAX) return 0;
-  const r = radius * (1 + run.player.stats.aoePct / 100);
   const lim = dyLimit;
   const ref = dyRef;
-  dyLimit = 0;   // 처치 연쇄로 중첩되는 폭발에는 걸지 않는다
+  dyLimit = 0;   // 처치 연쇄로 중첩되는 폭발에는 걸지 않는다. 일찍 반환해도 남지 않게 먼저 지운다.
+  if (nest >= NEST_MAX) return 0;
+  const r = radius * (1 + run.player.stats.aoePct / 100);
   pushFx(run, FX.EXPLODE, x, y, z, r, 0, 0, null);
   const buf = nest === 0 ? run.scratch.combat : EXTRA_BUFS[nest - 1];
   const savedChain = chainNow;
