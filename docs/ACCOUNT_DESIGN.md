@@ -2,6 +2,8 @@
 
 기준일 2026-12-14. 다른 게임(등불지기)의 계정 설계를 이 게임에 맞게 줄였다. 저장 데이터의 모양은 `src/save.js`를 따른다.
 
+**로그인 방식 갱신(2026-12-15):** 서버는 `AUTH_MODE`로 두 방식을 고른다. `google`(기본)은 아래 0, 5장대로 구글에 직접 로그인한다. `central`은 중앙 계정 서비스(accounts)에 로그인을 맡긴다. 인가 코드와 PKCE, 내부망 서명 교환, `/api/auth/events` 사건은 `CENTRAL_AUTH_DESIGN.md`를 따른다. 구현은 `server/fallpoint_api.py`의 `provider_begin`, `provider_finish`, 콜백 라우트에 있고, 클라이언트 경로(`/api/auth/start`, `/api/me`, 저장 API)는 두 모드가 같다. 전환은 `bash tools/deploy-api.sh --auth-mode central`이다.
+
 ---
 
 ## 0. 결정과 근거
