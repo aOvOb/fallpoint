@@ -75,6 +75,7 @@ const EYE_H = 2;                  // 규칙 12에서 눈이 지면에서 떨어�
 const LOOK_UP_DEG = 12;
 const LOOK_UP_TAN = Math.tan(LOOK_UP_DEG * DEG);
 const TOP_SKIP = 2.5;
+const SEAL_PROP_CLEAR = 2.7;         // 봉인 터와 시야를 막는 소품 사이 여유(소품 반지름에 더한다)
 const TOWER_PAD_NEAR = 7;         // 나선이 없는 방위에서 탑 부양구가 윗면 가장자리에서 떨어진 거리
 const TOWER_PAD_RING = [4.5, 7.5]; // 나선 바깥 반경에서 부양구가 떨어진 거리 후보
 const TOWER_LAND = 25;            // 나선 끝의 평평한 구간(도)
@@ -1793,11 +1794,36 @@ function buildNavLinks(pads) {
   return arr;
 }
 
-function buildSealSpots(L, comp) {
+// 시야를 막는 소품 둘레(반지름 + 길찾기 여유 0.9 + 칸 반대각선 1.8)는 걷는 칸이 아니므로 봉인 터로 쓰지 않는다.
+function sealClear(L, comp, defs, x, z) {
+  for (let i = 0; i < L.props.length; i++) {
+    const pr = L.props[i];
+    if (!defs.get(pr.kind).blocksSight) continue;
+    const m = pr.radius + SEAL_PROP_CLEAR;
+    if (dist2XZ(pr.x, pr.z, x, z) < m * m) return false;
+  }
+  // 아치 기둥과 안쪽 첨탑도 충돌체다
+  for (let i = 0; i < comp.arches.length; i++) {
+    const a = comp.arches[i];
+    const px = -Math.sin(a.ang);
+    const pz = Math.cos(a.ang);
+    const m = ARCH_PILLAR + SEAL_PROP_CLEAR;
+    if (dist2XZ(a.x + px * a.span, a.z + pz * a.span, x, z) < m * m || dist2XZ(a.x - px * a.span, a.z - pz * a.span, x, z) < m * m) return false;
+  }
+  for (let i = 0; i < L.spires.length; i++) {
+    const sp = L.spires[i];
+    if (!sp.inside) continue;
+    const m = sp.r + SEAL_PROP_CLEAR;
+    if (dist2XZ(sp.x, sp.z, x, z) < m * m) return false;
+  }
+  return true;
+}
+
+function buildSealSpots(L, comp, defs) {
   const out = [];
   for (let i = 0; i < comp.sealHints.length && out.length < 3; i++) {
     const h = comp.sealHints[i];
-    if (searchNear(h.x, h.z, 22, 3, (x, z) => farEnough(out, out.length, x, z, 30) && flatOK(L, comp, x, z, 10, 1.0) && farFromPads(L, x, z, 8))) {
+    if (searchNear(h.x, h.z, 22, 3, (x, z) => farEnough(out, out.length, x, z, 30) && flatOK(L, comp, x, z, 10, 1.0) && farFromPads(L, x, z, 8) && sealClear(L, comp, defs, x, z))) {
       out.push({ x: TMP.x, z: TMP.z });
     }
   }
@@ -2020,7 +2046,7 @@ function tryBuild(def, seed, variant, noArcs) {
     bakeNav();
   }
   L.spots = buildSpots(L, comp, rng, L.props, starts, beacons);
-  L.sealSpots = buildSealSpots(L, comp);
+  L.sealSpots = buildSealSpots(L, comp, defs);
   L.stats.detourMax = comp.detourMax;
   L.stats.detourSpec = variant >= 2 ? DETOUR_V2 : DETOUR_MAX;
   L.problems = validateLayout(L);
