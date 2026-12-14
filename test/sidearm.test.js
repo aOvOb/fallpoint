@@ -58,12 +58,12 @@ function fxCount(run, type, ref) {
 
 const lost = (e) => e.maxHp - e.hp;
 
-test('계수와 단계: c1 x (1 + 0.3 x (n - 1)), 단계는 3과 6에서 오른다', () => {
+test('계수와 단계: c1 x (1 + 0.2 x (n - 1)), 단계는 3과 6에서 오른다', () => {
   near(sidearmCoef('rifle', 1), 0.30);
-  near(sidearmCoef('rifle', 3), 0.48);
-  near(sidearmCoef('shotgun', 6), 1.5);
-  near(sidearmCoef('rail', 10), 0.8 * 3.7);
-  near(sidearmCoef('arc', 3), 0.64);
+  near(sidearmCoef('rifle', 3), 0.42);
+  near(sidearmCoef('shotgun', 6), 1.2);
+  near(sidearmCoef('rail', 10), 0.8 * 2.8);
+  near(sidearmCoef('arc', 3), 0.56);
   assert.deepEqual([1, 2, 3, 5, 6, 9].map(sidearmTier), [0, 0, 1, 1, 2, 2]);
 });
 

@@ -110,7 +110,7 @@ export const LEGENDARIES = deepFreeze({ // name, slot, weaponType(무기 외 nul
 // 단계 쌓임: n이 STACK_STEPS의 각 값 이상이면 한 칸씩 오른다(대상 수, 반경, 경직, 튐 수).
 export const STACK_STEPS = deepFreeze([3, 6]);
 // 보조 무장 공통 손잡이. 계수는 c1 x coefMult x (1 + perStack x (n - 1)). 처음 얻을 때 타이머는 주기 x startStagger x 종류 번호
-export const SIDEARM_TUNE = deepFreeze({ coefMult: 1.0, perStack: 0.3, startStagger: 0.25 });
+export const SIDEARM_TUNE = deepFreeze({ coefMult: 1.0, perStack: 0.2, startStagger: 0.25 });
 // 보조 무장 4종. 객체 칸 순서가 종류 번호다. 배열 값은 [기본, n 3 이상, n 6 이상].
 // arc(연쇄 방전)는 전격기 무기 종류가 들어가는 10단계 전까지 장비에서 얻을 수 없다.
 export const SIDEARMS = deepFreeze({
@@ -140,6 +140,76 @@ export const RELICS = deepFreeze({
              // 드롭 객체. 장비 모양을 흉내 낸 고정 객체라 가방에 들어가지 않고 쌓임만 올린다(runlogic의 addToBag).
              item: { relic: 'scanner', rarity: RARITY.EPIC, slot: null, name: '탐사 신호기' },
              desc: '상자와 비컨 표식이 보인다.' },
+});
+
+// 강화 아이템 20종(무기 스킬 설계 1.2). 원정 안에서만 쌓이고 원정이 끝나면 재료로 바뀐다. 객체 칸 순서가 표 순서다.
+// tier: common, rare, legend, special. cat: atk, def, util. 쌓임 n의 효과는 formula로 읽는다(1.3).
+//   linear: 값 = per x n. diminish: 1 - 1 / (1 + k x n). prob: 1 - (1 - p)^n, 상한 cap. step, count, sidearm: 아이템마다 다른 규칙.
+//   capped는 linear이되 CAPS 상한을 장비, 카드와 같이 쓴다는 표시다. sidearm은 SIDEARMS의 같은 id를 읽는다.
+// item은 바닥에 떨어지는 고정 드롭 객체다(rarity는 색을 맞추려는 장비 희귀도 번호).
+export const BOOST_TIER_IDS = deepFreeze(['common', 'rare', 'legend', 'special']);
+export const BOOST_COLORS = deepFreeze({ common: '#C8CCD0', rare: '#4AA3FF', legend: '#FF9A2E', special: '#B06CFF' });
+export const BOOST_RARITY = deepFreeze({ common: RARITY.COMMON, rare: RARITY.RARE, legend: RARITY.LEGENDARY, special: RARITY.EPIC });
+export const BOOST_CATS = deepFreeze({ atk: '공격', def: '생존', util: '보조' });
+const boost = (id, name, tier, cat, formula, extra, desc) => ({
+  name, tier, cat, formula, ...extra, desc,
+  color: BOOST_COLORS[tier],
+  item: { relic: id, rarity: BOOST_RARITY[tier], slot: null, name },
+});
+export const BOOSTS = deepFreeze({
+  core:    boost('core', '과급 코어', 'common', 'atk', 'linear', { stat: 'atkLevelMult', per: 0.025 }, '공격력이 조금 오른다.'),
+  head:    boost('head', '표적 렌즈', 'common', 'atk', 'linear', { stat: 'critDmgPct', per: 4 }, '치명타 피해가 오른다.'),
+  spring:  boost('spring', '속사 태엽', 'common', 'atk', 'capped', { stat: 'atkSpdPct', per: 2.5 }, '공격 속도가 오른다.'),
+  rifle:   boost('rifle', '갈래탄', 'common', 'atk', 'sidearm', {}, '여러 적에게 갈라지는 탄이 자동으로 나간다.'),
+  shotgun: boost('shotgun', '파편 작렬', 'common', 'atk', 'sidearm', {}, '적 자리에서 파편이 터진다.'),
+  module:  boost('module', '수복 회로', 'common', 'def', 'linear', { stat: 'hpLevelMult', per: 0.025 }, '최대 체력이 조금 오른다.'),
+  body:    boost('body', '반응 장갑', 'common', 'def', 'diminish', { stat: 'dmgTakenPct', k: 0.03 }, '받는 피해가 줄어든다.'),
+  sap:     boost('sap', '재생 수액', 'common', 'def', 'linear', { stat: 'regenPct', per: 0.1 }, '체력이 초마다 조금씩 돌아온다.'),
+  legs:    boost('legs', '탄성 관절', 'common', 'util', 'capped', { stat: 'moveSpdPct', per: 1.5 }, '이동 속도가 오른다.'),
+  magnet:  boost('magnet', '섬광 자석', 'common', 'util', 'linear', { stat: 'fluxPct', per: 4 }, '섬광을 더 얻는다.'),
+  rail:    boost('rail', '관통 섬광', 'rare', 'atk', 'sidearm', {}, '일직선의 모든 적을 꿰뚫는 빛이 나간다.'),
+  arc:     boost('arc', '연쇄 방전', 'rare', 'atk', 'sidearm', {}, '번개가 적에서 적으로 튄다.'),
+  eye:     boost('eye', '예리한 눈', 'rare', 'atk', 'prob', { stat: 'critPct', p: 0.05, cap: 60 }, '치명타 확률이 오른다. 이 아이템 몫은 60%까지다.'),
+  ring:    boost('ring', '증폭 고리', 'rare', 'atk', 'linear', { stat: 'skillDmgPct', per: 8 }, '스킬 피해가 오른다.'),
+  coolant: boost('coolant', '냉각 순환기', 'rare', 'util', 'diminish', { stat: 'cdrPct', k: 0.06 }, '스킬 대기시간이 줄어든다.'),
+  fuel:    boost('fuel', '추진 연료통', 'rare', 'util', 'linear', { stat: 'glideDur', per: 0.3, max: 1.5 }, '활공이 오래 간다. 최대 1.5초까지다.'),
+  loader:  boost('loader', '쌍발 장전기', 'legend', 'atk', 'diminish', { stat: 'sidePeriod', k: 0.18 }, '보조 무장이 더 자주 나간다.'),
+  amp:     boost('amp', '낙하 증폭기', 'legend', 'atk', 'linear', { stat: 'diveFall', per: 7 }, '내리꽂기가 낙차를 더 높게 쳐 준다. 28 m까지다.'),
+  wick:    boost('wick', '불사 심지', 'legend', 'def', 'count', { stat: 'wickCount', per: 1, radius: 8, coef: 5.0, invuln: 2 },
+                 '죽을 피해를 받으면 체력 1로 버티고 2초 동안 무적이 된다. 주변에 큰 피해를 준다. 스테이지마다 쌓임 수만큼 쓴다.'),
+  scanner: boost('scanner', '탐사 신호기', 'special', 'util', 'step', { flux: 5, fluxMax: 20 }, '상자와 비컨 표식이 보인다.'),
+});
+export const BOOST_IDS = deepFreeze(Object.keys(BOOSTS));
+// 굴림 때 등급 비율. normal은 보통 굴림, high는 드묾 이상 굴림. 특수 등급은 굴림에 넣지 않는다.
+export const BOOST_TIERS = deepFreeze({
+  normal: { common: 0.72, rare: 0.24, legend: 0.04 },
+  high:   { common: 0,    rare: 0.85, legend: 0.15 },
+});
+// 출처별 강화 아이템 드롭(1.5). chance는 한 번의 굴림 확률, count는 개수, first는 첫째의 등급 굴림(나머지는 normal).
+// large의 extraChance는 한 개 더 나올 확률이다. typed는 고른 범주 안에서 뽑는다.
+export const BOOST_DROP = deepFreeze({
+  enemy:  { chance: 0.02, count: 1, first: 'normal' },
+  elite:  { chance: 0.30, count: 1, first: 'normal' },
+  small:  { chance: 1,    count: 1, first: 'normal' },
+  large:  { chance: 1,    count: 2, first: 'high', extraChance: 0.30 },
+  typed:  { chance: 1,    count: 1, first: 'normal' },
+  sealed: { chance: 1,    count: 1, first: 'high' },
+  boss:   { chance: 1,    count: 2, first: 'high' },
+  last:   { chance: 1,    count: 2, first: 'high' },
+});
+// 출처별 장비 드롭(1.5). count가 없으면 1개. clear(완주 보상 상자)는 지금 규칙 그대로다.
+export const GEAR_DROP = deepFreeze({
+  enemy: { chance: 0.002 }, elite: { chance: 0.03 }, large: { chance: 0.10 },
+  sealed: { chance: 1, count: 1 }, boss: { chance: 1, count: 1 }, last: { chance: 1, count: 2 }, clear: { chance: 1, count: 1 },
+});
+export const GEAR_TOP_MULT = 2.5; // 장비 굴림에서 전설과 세트 가중치에 곱한다(완주 보상 상자는 빼고)
+// 원정이 끝날 때 강화 아이템을 재료로 바꾸는 표(1.7). scrap은 T를 곱하는 계수.
+// dust, shard는 [분자, 분모]. 그 등급의 개수 x 분자 / 분모를 내림한다.
+export const BOOST_CONVERT = deepFreeze({
+  common:  { scrap: 2,  dust: [0, 1], shard: [0, 1] },
+  rare:    { scrap: 3,  dust: [1, 3], shard: [0, 1] },
+  legend:  { scrap: 10, dust: [2, 1], shard: [1, 2] },
+  special: { scrap: 5,  dust: [1, 1], shard: [0, 1] },
 });
 
 export const SETS = deepFreeze({

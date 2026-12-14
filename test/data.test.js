@@ -160,7 +160,7 @@ test('보조 무장 키는 무기 종류에 arc를 더한 것과 같다', () => 
   assert.deepEqual(D.SIDEARMS.rail.stun, [0, 0.3, 0.5]);
   assert.deepEqual(D.SIDEARMS.arc.jumps, [2, 3, 4]);
   assert.deepEqual(D.STACK_STEPS, [3, 6]);
-  assert.deepEqual(D.SIDEARM_TUNE, { coefMult: 1.0, perStack: 0.3, startStagger: 0.25 });
+  assert.deepEqual(D.SIDEARM_TUNE, { coefMult: 1.0, perStack: 0.2, startStagger: 0.25 });
 });
 
 test('쌓임 표는 무기 외 부위 5개와 신호기를 가진다', () => {
@@ -185,4 +185,65 @@ test('탐사 신호기, 활공, 끌기 사거리 값', () => {
   assert.equal(D.SKILLS.shatter.aimRange, 24);
   assert.equal(D.SKILLS.orbital.aimRange, 24);
   assert.equal(D.SKILLS.dive.reach, 16);
+});
+
+test('강화 아이템 BOOSTS는 20종이고 등급별 수가 맞다', () => {
+  const ids = Object.keys(D.BOOSTS);
+  assert.equal(ids.length, 20);
+  assert.deepEqual(D.BOOST_IDS, ids);
+  const count = (t) => ids.filter((id) => D.BOOSTS[id].tier === t).length;
+  assert.deepEqual(D.BOOST_TIER_IDS.map(count), [10, 6, 3, 1]);
+  for (const id of Object.keys(D.SIDEARMS)) assert.ok(D.BOOSTS[id], id);
+  for (const id of ids) {
+    const b = D.BOOSTS[id];
+    assert.equal(b.item.relic, id);
+    assert.equal(b.item.rarity, D.BOOST_RARITY[b.tier]);
+    assert.equal(b.item.name, b.name);
+    assert.equal(b.item.slot, null);
+    assert.equal(b.color, D.BOOST_COLORS[b.tier]);
+    assert.ok(D.BOOST_CATS[b.cat], id);
+    assert.ok(b.desc.length > 0, id);
+  }
+  assert.equal(D.BOOSTS.scanner.tier, 'special');
+});
+
+test('강화 아이템 값은 기존 쌓임 표와 같고 새 값이 설계대로다', () => {
+  for (const id of ['head', 'body', 'legs', 'core', 'module']) {
+    const o = D.STACKS[id], n = D.BOOSTS[id];
+    assert.equal(n.stat, o.stat, id);
+    assert.equal(n.per, o.per, id);
+    assert.equal(n.k, o.k, id);
+    assert.equal(n.formula, o.formula, id);
+  }
+  assert.equal(D.BOOSTS.scanner.flux, D.STACKS.scanner.flux);
+  assert.equal(D.BOOSTS.scanner.fluxMax, D.STACKS.scanner.fluxMax);
+  assert.equal(D.BOOSTS.spring.per, 2.5);
+  assert.equal(D.BOOSTS.sap.per, 0.1);
+  assert.equal(D.BOOSTS.magnet.per, 4);
+  assert.deepEqual([D.BOOSTS.eye.p, D.BOOSTS.eye.cap], [0.05, 60]);
+  assert.equal(D.BOOSTS.ring.per, 8);
+  assert.equal(D.BOOSTS.coolant.k, 0.06);
+  assert.deepEqual([D.BOOSTS.fuel.per, D.BOOSTS.fuel.max], [0.3, 1.5]);
+  assert.equal(D.BOOSTS.loader.k, 0.18);
+  assert.equal(D.BOOSTS.amp.per, 7);
+  assert.deepEqual([D.BOOSTS.wick.radius, D.BOOSTS.wick.coef, D.BOOSTS.wick.invuln], [8, 5.0, 2]);
+});
+
+test('강화 아이템 등급 비율과 드롭 표, 환산 표', () => {
+  for (const k of Object.keys(D.BOOST_TIERS)) {
+    const sum = Object.values(D.BOOST_TIERS[k]).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(sum - 1) < 1e-9, k);
+  }
+  assert.deepEqual(D.BOOST_TIERS.normal, { common: 0.72, rare: 0.24, legend: 0.04 });
+  assert.deepEqual(D.BOOST_TIERS.high, { common: 0, rare: 0.85, legend: 0.15 });
+  assert.deepEqual([D.BOOST_DROP.enemy.chance, D.BOOST_DROP.elite.chance], [0.02, 0.30]);
+  assert.equal(D.BOOST_DROP.large.count, 2);
+  assert.equal(D.BOOST_DROP.large.extraChance, 0.30);
+  assert.deepEqual([D.GEAR_DROP.enemy.chance, D.GEAR_DROP.elite.chance, D.GEAR_DROP.large.chance], [0.002, 0.03, 0.10]);
+  assert.deepEqual([D.GEAR_DROP.boss.count, D.GEAR_DROP.last.count], [1, 2]);
+  assert.equal(D.GEAR_TOP_MULT, 2.5);
+  assert.deepEqual(D.BOOST_CONVERT.common, { scrap: 2, dust: [0, 1], shard: [0, 1] });
+  assert.deepEqual(D.BOOST_CONVERT.legend, { scrap: 10, dust: [2, 1], shard: [1, 2] });
+  assert.equal(D.BOOST_CONVERT.special.scrap, 5);
+  assert.throws(() => { D.BOOSTS.core.per = 1; }, TypeError);
 });
