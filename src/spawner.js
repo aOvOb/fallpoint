@@ -2,7 +2,7 @@
 // 무리 구성원은 enemies.js의 spawnEnemy로 만든다(spawner는 enemies 위 층, 설계 1.3).
 import {
   ENEMY_CAP, SPAWN_TICK, SPAWN_DIST_MIN, SPAWN_DIST_MAX, SPAWN_TRIES, LEASH_DIST,
-  PLAY_HALF, PHASE, FX, NAV_SPAWN_MAX, NAV_LEASH,
+  PLAY_HALF, PHASE, FX, NAV_SPAWN_MAX, NAV_LEASH, EYE_CAP_BOSS,
 } from './constants.js';
 import { ENEMIES, ENEMY_TYPES, ELITE_TYPES } from './data.js';
 import { pushFx } from './state.js';
@@ -12,6 +12,7 @@ import { targetEnemyCount, eliteChance } from './runlogic.js';
 import { spawnEnemy } from './enemies.js';
 
 const PACK_SPREAD = 2.5;
+const EYE_REROLLS = 4;
 const FOV_PAD = 0.2;
 const OUT = { x: 0, z: 0 };
 const POINT = { x: 0, z: 0 };
@@ -95,11 +96,33 @@ function placeMember(run, type, x, z, variant) {
 }
 
 // 중심점 둘레에 무리를 만든다.
+// 보스가 살아 있는 동안 뜬눈 동시 수를 EYE_CAP_BOSS로 묶는다(정예와 소환된 뜬눈도 센다).
+// 뜬눈이 뽑혔는데 남은 자리가 없으면 최대 EYE_REROLLS번 다시 뽑고, 그래도 뜬눈이면 깨진이로 바꾼다.
+// 남은 자리가 무리 크기보다 적으면 무리 크기를 남은 자리로 줄인다.
+function countEyes(run) {
+  const enemies = run.enemies;
+  let n = 0;
+  for (let i = 0; i < ENEMY_CAP; i++) {
+    const e = enemies[i];
+    if (e.alive && e.type === 'eye') n++;
+  }
+  return n;
+}
+
 function spawnPack(run, cx, cz) {
   const rng = run.rng;
-  const type = rng.weightedKeys(run.spawnWeights, ENEMY_TYPES);
+  let type = rng.weightedKeys(run.spawnWeights, ENEMY_TYPES);
   if (type === null) return;
-  const size = Math.min(ENEMIES[type].pack, ENEMY_CAP - run.aliveCount);
+  let eyeRoom = ENEMY_CAP;
+  if (run.boss.alive) {
+    eyeRoom = EYE_CAP_BOSS - countEyes(run);
+    if (type === 'eye' && eyeRoom <= 0) {
+      for (let i = 0; i < EYE_REROLLS && type === 'eye'; i++) type = rng.weightedKeys(run.spawnWeights, ENEMY_TYPES);
+      if (type === 'eye') type = 'crack';
+    }
+  }
+  let size = Math.min(ENEMIES[type].pack, ENEMY_CAP - run.aliveCount);
+  if (type === 'eye' && size > eyeRoom) size = eyeRoom;
   const chance = eliteChance(run.threat, run.tier, run.eliteCap);
   for (let i = 0; i < size; i++) {
     const a = rng.next() * Math.PI * 2;

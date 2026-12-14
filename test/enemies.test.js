@@ -6,7 +6,7 @@ import { beginRun } from '../src/runlogic.js';
 import { buildStageLayout, steepAt, heightAt } from '../src/terrain.js';
 import { resetFlow, updateFlow } from '../src/nav.js';
 import { STAGES, ENEMIES, ELITES, ELITE_TYPES } from '../src/data.js';
-import { PLAY_HALF, ENEMY_CAP, ELITE_SCALE, OWNER, STRIKE, ZONE, COMPLETE_FADE_TIME, PHASE, FX, SPAWN_TICK, LEASH_DIST } from '../src/constants.js';
+import { PLAY_HALF, ENEMY_CAP, ELITE_SCALE, OWNER, STRIKE, ZONE, COMPLETE_FADE_TIME, PHASE, FX, SPAWN_TICK, LEASH_DIST, EYE_CAP_BOSS } from '../src/constants.js';
 import { killEnemy, spawnStrike, spawnZone } from '../src/combat.js';
 import {
   spawnEnemy, forceSpawn, stepEnemies, stepEnemyShots, fadeAllEnemies,
@@ -473,6 +473,55 @@ test('스포너: 무리 크기는 남은 칸을 넘지 않고 가중치 0인 종
     const e = run.enemies[i];
     if (e.alive) assert.equal(e.type, 'eye');
   }
+});
+
+function eyeCount(run) {
+  let n = 0;
+  for (let i = 0; i < ENEMY_CAP; i++) if (run.enemies[i].alive && run.enemies[i].type === 'eye') n++;
+  return n;
+}
+// 뜬눈이 아닌 적을 치워 생성기가 계속 무리를 만들게 한다
+function clearNonEyes(run) {
+  for (let i = 0; i < ENEMY_CAP; i++) {
+    const e = run.enemies[i];
+    if (e.alive && e.type !== 'eye') { e.alive = false; run.aliveCount--; }
+  }
+}
+
+test('스포너: 보스가 살아 있으면 200번 생성해도 뜬눈은 EYE_CAP_BOSS 이하이고 다른 종류가 대신 나온다', () => {
+  const run = newRun(6, 3);
+  run.spawnWeights = weights({ eye: 1, crack: 0.01 });
+  run.boss.alive = true;
+  let max = 0;
+  let others = 0;
+  for (let k = 0; k < 200; k++) {
+    clearNonEyes(run);
+    const before = run.aliveCount;
+    stepSpawner(run, SPAWN_TICK);
+    max = Math.max(max, eyeCount(run));
+    others += run.aliveCount - before;
+  }
+  assert.ok(max <= EYE_CAP_BOSS, `뜬눈 최대 ${max}`);
+  assert.ok(max >= 1 && others > 0);
+});
+
+test('스포너: 남은 자리가 무리 크기보다 적으면 남은 자리만큼만 뜬눈을 만든다', () => {
+  const run = newRun(6, 3);
+  run.spawnWeights = weights({ eye: 1 });
+  run.boss.alive = true;
+  for (let k = 0; k < 10; k++) {
+    clearNonEyes(run);
+    stepSpawner(run, SPAWN_TICK);
+    assert.ok(eyeCount(run) <= EYE_CAP_BOSS);
+  }
+  assert.equal(eyeCount(run), EYE_CAP_BOSS);
+});
+
+test('스포너: 보스가 없으면 뜬눈 상한이 없다', () => {
+  const run = newRun(6, 3);
+  run.spawnWeights = weights({ eye: 1 });
+  for (let k = 0; k < 10; k++) stepSpawner(run, SPAWN_TICK);
+  assert.ok(eyeCount(run) > EYE_CAP_BOSS, `뜬눈 ${eyeCount(run)}`);
 });
 
 test('스포너: 무리 위치는 플레이어에게서 25~40 m 둘레', () => {
