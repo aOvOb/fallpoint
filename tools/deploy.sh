@@ -15,8 +15,9 @@ VER="$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD 2>/dev/null || echo loc
 echo "[1/3] 파일 올리기: $VER"
 # /srv/owl-web은 root 소유라 처음 한 번만 sudo로 폴더를 만들고 ubuntu에게 넘긴다.
 ssh -i "$KEY" "$HOST" 'set -e; R='"$ROOT"'; if [ ! -w "$R" ]; then sudo -n mkdir -p "$R" && sudo -n chown "$(id -u):$(id -g)" "$R"; fi'
-tar czf - index.html src | ssh -i "$KEY" "$HOST" \
-  "set -e; mkdir -p $ROOT/releases/$VER && tar xzf - -C $ROOT/releases/$VER"
+# sw.js의 __VERSION__을 판 이름으로 바꿔 판마다 서비스 워커 저장소 이름이 달라지게 한다.
+tar czf - index.html manifest.webmanifest sw.js icons src | ssh -i "$KEY" "$HOST" \
+  "set -e; mkdir -p $ROOT/releases/$VER && tar xzf - -C $ROOT/releases/$VER && sed -i 's/__VERSION__/$VER/' $ROOT/releases/$VER/sw.js"
 
 echo "[2/3] current 전환, 오래된 판 정리(최근 5개 유지)"
 ssh -i "$KEY" "$HOST" "set -e; cd $ROOT; ln -sfn releases/$VER current.tmp && mv -Tf current.tmp current;
