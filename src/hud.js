@@ -1,9 +1,11 @@
 // 원정 HUD. 체력, 경험치, 시간, 위협도, 깊이, 보스 체력, 비컨 충전, 방향 표시, 피해 숫자,
 // 줍기 이름표, 단추 대기시간, 안내 글. 브라우저 전용 모듈. 설계 4.27, 기획 10.2와 13.7.
 import { el, injectCss, fmt, fmtTime } from './dom.js';
-import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE } from './constants.js';
+import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE, FLOOR_H } from './constants.js';
 import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS } from './data.js';
 import { itemName } from './items.js';
+import { heightAt } from './terrain.js';
+import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 
 const MARKER_CAP = 12;          // 방향 표시 요소 풀(비컨 1 + 상자 11)
 const TAG_CAP = 4;              // 줍기 이름표 풀
@@ -13,8 +15,8 @@ const MARKER_FAR_LOOKOUT = 6;   // 전망대가 켜졌을 때의 최대 개수
 const MK_HH = 12;               // 방향 표시 높이의 절반(px)
 const MK_BASE_W = 44;           // 표시 너비 어림: 안쪽 여백, 테두리, 아이콘, 간격
 const MK_CHAR_W = 8;            // 글자 하나당 너비 어림(한글 12px 글꼴 기준)
-const OB_BUTTONS = Object.freeze(['skillA', 'skillB', 'dash', 'jump', 'interact']);
-const OB_CAP = 10;              // 단추 5 + 안내 글 3 + 여유
+const OB_BUTTONS = Object.freeze(['skillA', 'skillB', 'skillC', 'dash', 'jump', 'interact']);
+const OB_CAP = 10;              // 단추 6 + 안내 글 3 + 여유
 const OB_PAD = 2;               // 단추 둘레 여백(px)
 const DMG_LIFE = 800;           // 피해 숫자 수명(ms)
 const DMG_RISE = 46;            // 피해 숫자가 떠오르는 높이(px)
@@ -26,7 +28,7 @@ const LEVELUP_MS = 1800;
 const HINT_MS = 6000;
 const HINT_MS_LONG = 9000;      // 줄이 여럿인 조작 안내
 const HINTS = Object.freeze({
-  controls: '왼쪽을 끌어 이동하고, 오른쪽을 끌어 시점을 돌린다. 가까운 적은 자동으로 조준한다.\n파쇄탄: 조준한 적에게 폭발탄을 쏜다.\n궤도 낙하: 조준한 곳에 빛기둥을 내려꽂고 적을 기절시킨다.',
+  controls: '왼쪽을 끌어 이동하고, 오른쪽을 끌어 시점을 돌린다. 가까운 적은 자동으로 조준한다.\n파쇄탄: 조준한 적에게 폭발탄을 쏜다.\n궤도 낙하: 조준한 곳에 빛기둥을 내려꽂고 적을 기절시킨다.\n내리꽂기: 조준한 곳으로 뛰어들어 충격파를 낸다. 높은 곳에서 쓸수록 세다.',
   chest: '상자 앞에서 상호작용을 누르면 섬광을 써서 연다.',
   beacon: '비컨 둘레 안에서 충전한다. 충전과 보스 처치를 끝내면 스테이지가 끝난다.',
 });
@@ -80,6 +82,7 @@ const CSS = `
 .fp-hud.fp-land .fp-hud-lvup{top:28%}
 .fp-hud.fp-land .fp-hud-tags{top:42%}
 .fp-in-btn.fp-unaff{opacity:.55;color:#ff9a9a}
+.fp-in-btn.fp-high{border-color:#ffb347;box-shadow:0 0 0 3px rgba(255,179,71,.55),0 0 16px 5px rgba(255,179,71,.8)}
 .fp-in-btn.fp-pad{border-color:#7df9ff;background:rgba(40,120,140,.7);animation:fp-pad .8s ease-in-out infinite}
 @keyframes fp-pad{0%,100%{box-shadow:0 0 0 2px rgba(125,249,255,.55),0 0 8px 2px rgba(125,249,255,.5)}50%{box-shadow:0 0 0 6px rgba(125,249,255,.25),0 0 18px 6px rgba(125,249,255,.85)}}
 @media (prefers-reduced-motion:reduce){.fp-in-btn.fp-pad{animation:none;box-shadow:0 0 0 4px rgba(125,249,255,.8)}}
@@ -93,7 +96,10 @@ const BEACON_TEXT_DONE = '비컨으로 돌아가 상호작용';
 
 const LV_TEXT = [];
 for (let i = 0; i <= LEVEL_CAP; i++) LV_TEXT.push('레벨 업 Lv' + i);
-const CD_BUTTONS = Object.freeze([['skillA', 'shatter'], ['skillB', 'orbital'], ['dash', 'dash']]);
+// 대기시간 덮개를 붙일 단추와 스킬 id. 스킬 칸은 캐릭터 표의 순서를 따른다.
+const KIT = CHARACTERS[DEFAULT_CHARACTER].skills;
+const CD_BUTTONS = Object.freeze([['skillA', KIT[0]], ['skillB', KIT[1]], ['dash', 'dash'], ['skillC', KIT[2]]]);
+const DIVE_BTN = 3;             // CD_BUTTONS에서 내리꽂기 단추 번호
 
 function itemLabel(item) {
   if (!item) return '장비';
@@ -329,6 +335,7 @@ export function createHud(root, inputCtl, engine) {
   let lastPromptLabel = null;
   let lastPromptCost = -1;
   let lastAffordable = true;
+  let diveGlow = false;           // 내리꽂기 단추가 높이 강조 중인가
   let padGlow = false;            // 점프 단추가 부양구 강조 중인가
   let hintEnd = 0;
   let toastEnd = 0;
@@ -795,6 +802,19 @@ export function createHud(root, inputCtl, engine) {
     if (onPad !== padGlow) {
       padGlow = onPad;
       if (inputCtl.buttons.jump) inputCtl.buttons.jump.classList.toggle('fp-pad', onPad);
+    }
+
+    // 예상 낙차가 한 층(7 m) 이상이면 내리꽂기 단추가 호박색으로 빛난다. 대상이 없으면 이번 공중 최고점 기준.
+    let high = false;
+    if (run.layout && p.hp > 0 && p.cd.dive <= 0 && p.diveDur <= 0) {
+      const tg = p.target;
+      const top = p.onGround || p.y > p.fallTop ? p.y : p.fallTop;
+      const gy = tg !== null ? heightAt(run.layout, tg.x, tg.z) : heightAt(run.layout, p.x, p.z);
+      high = top - gy >= FLOOR_H;
+    }
+    if (high !== diveGlow) {
+      diveGlow = high;
+      if (cdBtn[DIVE_BTN]) cdBtn[DIVE_BTN].classList.toggle('fp-high', high);
     }
 
     updateCooldowns(p, now);

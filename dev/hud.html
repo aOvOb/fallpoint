@@ -84,7 +84,7 @@ for (let i = 0; i < 4; i++) {
   it.x = Math.cos(i * 1.6) * 25; it.z = Math.sin(i * 1.6) * 25; it.y = 0; it.cost = 30;
 }
 run.prompt.active = true; run.prompt.label = '소형 보급함'; run.prompt.cost = 30; run.prompt.affordable = true;
-run.player.shatterCharges = 0; run.player.cd.shatter = 2.5; run.player.cd.orbital = 9; run.player.cd.dash = 0.4;
+run.player.shatterCharges = 0; run.player.cd.shatter = 2.5; run.player.cd.orbital = 9; run.player.cd.dash = 0.4; run.player.cd.dive = 5;
 
 const pose = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 };
 function setPose(t) {
@@ -106,7 +106,7 @@ function markerOverlaps() {
   const mk = document.querySelectorAll('.fp-hud-mk:not([hidden])');
   const rects = [];
   for (let i = 0; i < mk.length; i++) rects.push({ name: mk[i].textContent, r: mk[i].getBoundingClientRect(), marker: true });
-  const names = ['skillA', 'skillB', 'dash', 'jump', 'interact'];
+  const names = ['skillA', 'skillB', 'skillC', 'dash', 'jump', 'interact'];
   const obs = [];
   for (let i = 0; i < names.length; i++) {
     const b = ctl.buttons[names[i]];
@@ -181,7 +181,7 @@ function selfCheck() {
   run.prompt.active = true;
   hud.update(run, null);
   check('상호작용 단추 다시 보임', ctl.buttons.interact.hidden === false);
-  check('대기시간 덮개 3개', document.querySelectorAll('.fp-cd:not([hidden])').length === 3);
+  check('대기시간 덮개 4개', document.querySelectorAll('.fp-cd:not([hidden])').length === 4);
   const markers = document.querySelectorAll('.fp-hud-mk:not([hidden])');
   check('방향 표시 비컨과 상자 2개 이상', markers.length >= 3 && markers.length <= 4);
 
@@ -235,6 +235,21 @@ function selfCheck() {
   }
   if (!keepCrowd) { restoreScene(); setPose(0.3); hud.update(run, null); }
   check('안내 글', root().textContent.indexOf('자동으로 조준') >= 0);
+  check('내리꽂기 안내 글', root().textContent.indexOf('내리꽂기: 조준한 곳으로 뛰어들어') >= 0);
+  // 내리꽂기 높이 강조: 7 m 이상 높이에서 쓸 수 있으면 켜지고, 평지이거나 대기 중이면 꺼진다.
+  const flat = { res: 64, cell: 2.5, heights: new Float32Array(65 * 65) };
+  const p0 = run.player;
+  run.layout = flat; p0.cd.dive = 0; p0.y = 8; p0.fallTop = 8; p0.onGround = false;
+  hud.update(run, null);
+  check('높이 강조 켜짐', ctl.buttons.skillC.classList.contains('fp-high'));
+  p0.y = 3; p0.fallTop = 3;
+  hud.update(run, null);
+  check('낮으면 강조 꺼짐', !ctl.buttons.skillC.classList.contains('fp-high'));
+  p0.y = 8; p0.fallTop = 8; p0.cd.dive = 4;
+  hud.update(run, null);
+  check('대기 중에는 강조 꺼짐', !ctl.buttons.skillC.classList.contains('fp-high'));
+  run.layout = null; p0.y = 0; p0.fallTop = 0; p0.onGround = true; p0.cd.dive = 5;
+  hud.update(run, null);
   check('레벨업 글', root().textContent.indexOf('레벨 업') >= 0);
 }
 window.addEventListener('resize', layoutNow);
