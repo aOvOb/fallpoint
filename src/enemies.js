@@ -223,7 +223,10 @@ function stepBody(run, e, dt) {
 function moveDir(run, e, ux, uz, speed, dt) {
   let s = e.slowT > 0 ? speed * SLOW_MULT : speed;
   // 순풍 물길, 깊은 눈(테마 설계 3.6): 지상 적도 구역 안에서 빨라지거나 느려진다. 뜬눈은 제외
-  if (e.type !== 'eye' && run.layout && run.stageDef && run.layout.fields !== undefined && (fieldAt(run.layout, e.x, e.z) === FIELD.tailwind || fieldAt(run.layout, e.x, e.z) === FIELD.drift)) s *= 1 + run.stageDef.gimmick.movePct / 100;
+  if (e.type !== 'eye' && run.layout && run.stageDef && run.layout.fields !== undefined) {
+    const fk = fieldAt(run.layout, e.x, e.z);
+    if (fk === FIELD.tailwind || fk === FIELD.drift) s *= 1 + run.stageDef.gimmick.movePct / 100;
+  }
   e.vx = ux * s;
   e.vz = uz * s;
   return stepBody(run, e, dt);
