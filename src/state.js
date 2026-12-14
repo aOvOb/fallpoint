@@ -89,7 +89,7 @@ export function createPlayer() {
     slowT: 0, slowPct: 0, burnT: 0, burnDps: 0, burnTickT: 0, lavaT: 0, lavaTickT: 0, regenAcc: 0,
     railStacks: 0, railShotCrit: false, hungerStacks: 0, hungerT: 0, stormHits: 0, ashBuffT: 0, thornsT: 0,
     fireShotCount: 0, hurtFlashT: 0,
-    coyoteT: 0, sliding: false,
+    coyoteT: 0, sliding: false, hoverUsed: false,   // hoverUsed: 이번 공중에서 체공을 이미 폈다(땅에 닿으면 풀린다)
     // 부양구 비행(수직 설계 2장). flightDur가 0보다 크면 비행 중이다. padIdx는 지금 서 있는 부양구(없으면 -1).
     flightT: 0, flightDur: 0, flightPad: -1, flightX0: 0, flightY0: 0, flightZ0: 0, padIdx: -1, fallTop: 0,
     // 내리꽂기(스킬 설계 2.3). diveDur가 0보다 크면 이동 중이다. diveH는 계수와 반경에 쓰는 낙차(m, 낙하 증폭기 포함), diveFall은 실제 낙차(m), diveEcho는 L10 되풀이 예약

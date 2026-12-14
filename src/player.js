@@ -369,6 +369,7 @@ function stepMovement(run, dt) {
 
   // 지금 서 있는 부양구(HUD의 점프 단추 강조도 이 값을 읽는다)
   p.padIdx = layout && p.onGround && !p.sliding && p.dashT <= 0 ? padIndexAt(layout, p.x, p.y, p.z, PAD_RADIUS) : -1;
+  if (p.onGround) p.hoverUsed = false;
   if (input.jump) {
     input.jump = false;
     if (p.padIdx >= 0) {
@@ -380,7 +381,7 @@ function stepMovement(run, dt) {
       p.onGround = false; p.coyoteT = 0;
     } else if (p.glideT > 0) {
       p.glideT = 0;   // 한 번 더 누르면 접고 떨어진다
-    } else if (!p.onGround && p.cd[CHARACTERS[run.charId].air] <= 0) {
+    } else if (!p.onGround && p.cd[CHARACTERS[run.charId].air] <= 0 && !(p.hoverUsed && CHARACTERS[run.charId].air === 'hover')) {
       startGlide(run);
     }
   }
@@ -474,6 +475,7 @@ function startGlide(run) {
   const air = CHARACTERS[run.charId].air;
   const G = SKILL_DEFS[air];
   p.glideT = glideDuration(run);
+  p.hoverUsed = true;
   p.cd[air] = p.cdMax[air];
   if (p.vy < G.liftMin) p.vy = G.liftMin;
   pushFx(run, FX.GLIDE, p.x, p.y, p.z, 0, 0, 0, null);

@@ -1117,7 +1117,7 @@ export function autopilotStep(run, input, dt) {
     }
     if (ok) {
       if (p.onGround) { if (ed <= HOVER_RANGE) input.jump = true; }
-      else if (p.glideT <= 0 && p.vy <= 0 && p.cd.hover <= 0) input.jump = true;
+      else if (p.glideT <= 0 && p.vy <= 0 && p.cd.hover <= 0 && !p.hoverUsed) input.jump = true;
     }
   }
 

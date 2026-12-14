@@ -93,6 +93,30 @@ test('체공: 공중에서 점프를 누르면 4초, 하강 0.5 m/s, 대기시�
   assert.ok(p.vy >= -0.51 && p.vy <= -0.45, `하강 ${p.vy}`);
 });
 
+test('체공: 끝난 뒤 땅에 닿기 전에는 다시 펼 수 없고, 닿은 뒤에는 다시 펼 수 있다', () => {
+  const run = newRun();
+  const p = run.player;
+  lift(run);
+  run.input.jump = true;
+  frames(run, 1);
+  assert.ok(p.glideT > 3.9);
+  p.y = 30;   // 높은 곳에서 떠 있다
+  frames(run, Math.round(4.2 / DT));
+  assert.equal(p.glideT, 0, '체공이 끝났다');
+  assert.ok(p.cd.hover <= 0, '대기시간도 끝났다');
+  assert.ok(!p.onGround);
+  run.input.jump = true;
+  frames(run, 1);
+  assert.equal(p.glideT, 0, '땅에 닿기 전에는 다시 펴지지 않는다');
+  p.y = 0.5; p.vy = 0;
+  frames(run, 60);
+  assert.ok(p.onGround);
+  lift(run);
+  run.input.jump = true;
+  frames(run, 1);
+  assert.ok(p.glideT > 3.9, '땅에 닿은 뒤에는 다시 펼 수 있다');
+});
+
 test('체공: 평지에서 닿는 최고 높이가 2.52 m 이하', () => {
   const run = newRun();
   const p = run.player;
