@@ -282,13 +282,14 @@ test('카드: 계산 결과가 out을 재사용해도 이전 카드 값이 남�
 });
 
 // ---- 강화 아이템 쌓임(무기 스킬 설계 1.2, 1.3) ----
-import { BOOST_IDS } from '../src/data.js';
+import { BOOST_IDS, BOOST_TUNE } from '../src/data.js';
 function stacks(over) {
   const stackN = {};
   for (const id of BOOST_IDS) stackN[id] = 0;
   return { stackN: { ...stackN, ...(over && over.stackN) } };
 }
 const withN = (over, cards) => computeStats(EMPTY, 1, undefined, cards, stacks({ stackN: over }));
+const T = BOOST_TUNE;   // 능력치 강화 아이템 10종의 공통 배수(1.0이 아니면 아래 기대값에 곱한다)
 
 test('쌓임: stacks 없이, 또는 전부 0이면 지금과 같은 값', () => {
   const a = computeStats(starter(), 3, undefined, { edge: 1, buffer: 2 });
@@ -296,27 +297,28 @@ test('쌓임: stacks 없이, 또는 전부 0이면 지금과 같은 값', () => 
   assert.deepEqual(b, a);
 });
 
-test('쌓임: core 4면 공격력 레벨 배수 +0.10, module 4면 체력 +0.10', () => {
+test('쌓임: core 4면 공격력 레벨 배수 +0.10 x 배수, module 4면 체력 같다', () => {
   const base = computeStats(EMPTY, 1);
   const s = withN({ core: 4, module: 4 });
-  near(s.atkLevelMult, 1.10);
-  near(s.hpLevelMult, 1.10);
-  near(s.atk, base.atk * 1.10);
-  near(s.maxHp, base.maxHp * 1.10);
+  const m = 1 + 0.10 * T;
+  near(s.atkLevelMult, m);
+  near(s.hpLevelMult, m);
+  near(s.atk, base.atk * m);
+  near(s.maxHp, base.maxHp * m);
 });
 
-test('쌓임: body 8이면 받는 피해 0.806배, 카드 buffer와 곱으로 합친다', () => {
+test('쌓임: body 8이면 받는 피해 1 / (1 + 0.24 x 배수)배, 카드 buffer와 곱으로 합친다', () => {
   const s = withN({ body: 8 });
-  near(1 - s.dmgTakenPct / 100, 1 / 1.24);
+  near(1 - s.dmgTakenPct / 100, 1 / (1 + 0.24 * T));
   const c = withN({ body: 8 }, { buffer: 5 });
-  near(1 - c.dmgTakenPct / 100, 0.7 / 1.24);
+  near(1 - c.dmgTakenPct / 100, 0.7 / (1 + 0.24 * T));
   assert.ok(c.dmgTakenPct < 100);
 });
 
 test('쌓임: legs는 1.5%씩이고 이동 속도 상한 40을 넘지 않는다. head는 치명타 피해 +4%p씩', () => {
   const a = withN({ legs: 10, head: 5 });
-  near(a.moveSpdPct, 15);
-  near(a.critDamage, 1.5 + 0.2);
+  near(a.moveSpdPct, 15 * T);
+  near(a.critDamage, 1.5 + 0.2 * T);
   const b = withN({ legs: 60 }, { stride: 4 });
   assert.equal(b.moveSpdPct, 40);
 });
@@ -333,22 +335,21 @@ test('쌓임: 신호기는 3부터 하나마다 섬광 +5%, 최대 +20%', () => 
 test('쌓임: spring 공격 속도 2.5%, sap 재생 0.1%, magnet 섬광 4%, ring 스킬 피해 8%씩', () => {
   const base = computeStats(EMPTY, 1);
   const s = withN({ spring: 4, sap: 10, magnet: 5, ring: 3 });
-  near(s.atkSpdPct, 10);
-  near(s.regenPct - base.regenPct, 0.01);
+  near(s.atkSpdPct, 10 * T);
+  near(s.regenPct - base.regenPct, 0.01 * T);
   near(s.fluxPct, 20);
-  near(s.skillDmgPct, 24);
+  near(s.skillDmgPct, 24 * T);
 });
 
 test('쌓임: eye는 4면 치명타 확률 +18.5%p, 100개여도 이 아이템 몫은 +60%p', () => {
   const base = computeStats(EMPTY, 1);
-  near(withN({ eye: 1 }).critChance - base.critChance, 0.05);
-  near(withN({ eye: 4 }).critChance - base.critChance, 1 - Math.pow(0.95, 4));
-  near(withN({ eye: 4 }).critChance - base.critChance, 0.1855, 1e-3);
+  near(withN({ eye: 1 }).critChance - base.critChance, 0.05 * T);
+  near(withN({ eye: 4 }).critChance - base.critChance, 1 - Math.pow(1 - 0.05 * T, 4));
   near(withN({ eye: 100 }).critChance - base.critChance, 0.60);
 });
 
 test('쌓임: coolant는 체감하고 대기시간 감소 상한 50을 넘지 않는다', () => {
-  near(withN({ coolant: 5 }).cdrPct, 100 * (1 - 1 / 1.30));
+  near(withN({ coolant: 5 }).cdrPct, 100 * (1 - 1 / (1 + 0.30 * T)));
   assert.equal(withN({ coolant: 500 }).cdrPct, 50);
   assert.equal(withN({ coolant: 500 }).dashCdrPct, 0);
 });
@@ -386,9 +387,10 @@ test('boostEffectText: 20종 모두 비어 있지 않은 설명을 돌려주고 
     assert.ok(!t.includes(String.fromCharCode(0xB7)) && !t.includes(String.fromCharCode(0x2014)), id);
   }
   // 문구 개선: 메모 같은 한 줄 대신 무엇이 얼마나 일어나는지 완결된 문장으로 쓴다
-  assert.ok(boostEffectText('core', 4).startsWith('공격력이 10% 오른다.'));
-  assert.ok(boostEffectText('body', 8).startsWith('받는 피해가 19% 줄어든다.'));
-  assert.ok(boostEffectText('eye', 4).startsWith('치명타 확률이 19% 오른다.'));
+  const r1 = (v) => String(Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 10) / 10);
+  assert.ok(boostEffectText('core', 4).startsWith('공격력이 ' + r1(10 * T) + '% 오른다.'));
+  assert.ok(boostEffectText('body', 8).startsWith('받는 피해가 ' + r1(100 * (1 - 1 / (1 + 0.24 * T))) + '% 줄어든다.'));
+  assert.ok(boostEffectText('eye', 4).startsWith('치명타 확률이 ' + r1(100 * (1 - Math.pow(1 - 0.05 * T, 4))) + '% 오른다.'));
   assert.ok(boostEffectText('eye', 100).startsWith('치명타 확률이 60% 오른다.'));
   assert.equal(boostEffectText('fuel', 9), '활공을 1.5초 더 오래 할 수 있다. 최대치에 닿아 더 모아도 늘지 않는다.');
   assert.ok(boostEffectText('coolant', 500).includes('걸리는 시간이 50% 줄어든다.'));

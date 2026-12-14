@@ -194,14 +194,20 @@ test('강화 아이템 BOOSTS는 20종이고 등급별 수가 맞다', () => {
 });
 
 test('강화 아이템 값이 설계대로다', () => {
-  assert.deepEqual([D.BOOSTS.head.per, D.BOOSTS.core.per, D.BOOSTS.module.per, D.BOOSTS.legs.per, D.BOOSTS.body.k], [4, 0.025, 0.025, 1.5, 0.03]);
+  // 능력치를 주는 10종은 BOOST_TUNE(공통 배수)을 곱한 값이다. 그 밖의 값은 배수가 없다.
+  const T = D.BOOST_TUNE;
+  const nearT = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} != ${b}`);
+  nearT(D.BOOSTS.head.per, 4 * T); nearT(D.BOOSTS.core.per, 0.025 * T); nearT(D.BOOSTS.module.per, 0.025 * T);
+  nearT(D.BOOSTS.legs.per, 1.5 * T); nearT(D.BOOSTS.body.k, 0.03 * T);
+  assert.ok(T > 0 && T <= 1);
   assert.deepEqual([D.BOOSTS.scanner.flux, D.BOOSTS.scanner.fluxMax], [5, 20]);
-  assert.equal(D.BOOSTS.spring.per, 2.5);
-  assert.equal(D.BOOSTS.sap.per, 0.1);
+  nearT(D.BOOSTS.spring.per, 2.5 * T);
+  nearT(D.BOOSTS.sap.per, 0.1 * T);
   assert.equal(D.BOOSTS.magnet.per, 4);
-  assert.deepEqual([D.BOOSTS.eye.p, D.BOOSTS.eye.cap], [0.05, 60]);
-  assert.equal(D.BOOSTS.ring.per, 8);
-  assert.equal(D.BOOSTS.coolant.k, 0.06);
+  nearT(D.BOOSTS.eye.p, 0.05 * T);
+  assert.equal(D.BOOSTS.eye.cap, 60);
+  nearT(D.BOOSTS.ring.per, 8 * T);
+  nearT(D.BOOSTS.coolant.k, 0.06 * T);
   assert.deepEqual([D.BOOSTS.fuel.per, D.BOOSTS.fuel.max], [0.3, 1.5]);
   assert.equal(D.BOOSTS.loader.k, 0.18);
   assert.equal(D.BOOSTS.amp.per, 7);
