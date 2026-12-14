@@ -113,7 +113,7 @@ class TestServer:
     def __init__(self, jwks=None, dev=False):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.clock = FakeClock()
-        cfg = fallpoint_api.Config(client_id=CLIENT_ID, data=self.tmp.name, dev=dev)
+        cfg = fallpoint_api.Config(client_id=CLIENT_ID, data=self.tmp.name, dev=dev, login_ready=True)
         self.cfg = cfg
         self.jwks = jwks or FakeJwks()
         self.app = fallpoint_api.App(cfg, clock=self.clock, jwks_fetch=self.jwks)

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # 낙하점 계정 서버(fallpoint-api) 설치와 갱신. 서버에서 실행한다. 여러 번 실행해도 안전하다.
 #
-#   bash install-api.sh [--client-id <ID>.apps.googleusercontent.com]
+#   bash install-api.sh [--client-id <ID>.apps.googleusercontent.com] [--enable-login | --disable-login]
 #
 # 권한이 필요한 일은 sudo -n 으로 한다(비밀번호를 묻지 않는다). root로 실행해도 된다.
 # fallpoint_api.py 는 이 스크립트와 같은 폴더(또는 ../server/)에 있어야 한다. tools/deploy-api.sh 가 올려서 실행한다.
 #
 # 하는 일(순서대로)
 #   1. 폴더 만들기: /srv/stack/fallpoint-api(코드, 읽기 전용 마운트), /srv/stack/fallpoint-data(DB, pepper)
-#   2. /srv/stack/fallpoint.env 만들기: GOOGLE_CLIENT_ID, PUBLIC_ORIGIN
+#   2. /srv/stack/fallpoint.env 만들기: GOOGLE_CLIENT_ID, PUBLIC_ORIGIN, LOGIN_READY
+#      LOGIN_READY 는 처음엔 0이다(로그인 단추가 안내만 보여 주고 게임은 그대로 돈다). 구글 콘솔에 주소를 등록한 뒤
+#      --enable-login 으로 1로 바꾼다. 한 번 정한 값은 다음 실행에서도 유지된다.
 #      GOOGLE_CLIENT_ID 우선순위: --client-id, 이미 적힌 값, /srv/stack/game.env 의 값(다른 게임과 같은 ID 재사용)
 #   3. 서버 코드 두기(바뀐 때만)
 #   4. docker-compose.yml 에 fallpoint-api 서비스가 없으면 그 블록만 덧붙이기(백업 후, 검사 후)
@@ -68,6 +70,7 @@ fi
 
 # ---------------------------------------------------------------- 인자
 CLIENT_ID=
+LOGIN_FLAG=
 while [ $# -gt 0 ]; do
   case $1 in
     --client-id)
@@ -79,6 +82,8 @@ while [ $# -gt 0 ]; do
       CLIENT_ID=${1#*=}
       shift
       ;;
+    --enable-login) LOGIN_FLAG=1; shift ;;
+    --disable-login) LOGIN_FLAG=0; shift ;;
     -h | --help)
       awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$SELF"
       exit 0
@@ -121,7 +126,11 @@ elif [ -n "$GAME_ID" ] && [[ $GAME_ID =~ $ID_RE ]]; then
 else
   NEW_ID=$PLACEHOLDER_ID; SOURCE="아직 없음"
 fi
-WANT_ENV=$(printf 'GOOGLE_CLIENT_ID=%s\nPUBLIC_ORIGIN=%s\n' "$NEW_ID" "$ORIGIN")
+CURRENT_READY=0
+if [ -f "$ENVF" ] && [ "$(run_root sed -n 's/^LOGIN_READY=//p' "$ENVF" | tail -n 1 | tr -d '\r')" = 1 ]; then CURRENT_READY=1; fi
+READY=${LOGIN_FLAG:-$CURRENT_READY}
+[ "$NEW_ID" != "$PLACEHOLDER_ID" ] || READY=0
+WANT_ENV=$(printf 'GOOGLE_CLIENT_ID=%s\nPUBLIC_ORIGIN=%s\nLOGIN_READY=%s\n' "$NEW_ID" "$ORIGIN" "$READY")
 ENV_CHANGED=0
 if [ -f "$ENVF" ] && [ "$(run_root cat "$ENVF" | tr -d '\r')" = "$WANT_ENV" ]; then
   echo "fallpoint.env 그대로(GOOGLE_CLIENT_ID: $SOURCE)."
@@ -132,7 +141,7 @@ else
   # 클라이언트 ID와 공개 주소만 들어 있다(비밀 아님). docker를 일반 계정으로 돌려도 읽도록 644로 둔다.
   run_root install -m 644 "$tmp" "$ENVF"
   echo "fallpoint.env 를 적었습니다(GOOGLE_CLIENT_ID: $SOURCE)."
-  if [ -n "$CURRENT_ID" ]; then ENV_CHANGED=1; fi
+  if [ -n "$CURRENT_ID" ] || [ -n "$LOGIN_FLAG" ]; then ENV_CHANGED=1; fi
 fi
 
 # ---------------------------------------------------------------- 3. 서버 코드
@@ -252,6 +261,12 @@ done
 echo "응답: $body"
 
 say "완료"
+if [ "$READY" = 1 ]; then
+  echo "구글 로그인: 켜짐(LOGIN_READY=1)"
+else
+  echo "구글 로그인: 꺼짐. 단추를 눌러도 안내만 나옵니다. 구글 콘솔 설정을 끝낸 뒤 아래 명령으로 켭니다."
+  echo "  bash tools/deploy-api.sh --enable-login"
+fi
 if [ "$NEW_ID" = "$PLACEHOLDER_ID" ]; then
   echo "구글 클라이언트 ID가 없어 로그인은 아직 안 됩니다. ID를 받으면:"
   echo "  bash install-api.sh --client-id <ID>.apps.googleusercontent.com"

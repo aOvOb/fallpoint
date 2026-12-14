@@ -73,8 +73,8 @@
 
 | 메서드, 경로 | 로그인 | 설명 |
 |---|---|---|
-| `GET /api/health` | X | `{ "ok": true, "version": "1.0.0" }` |
-| `GET /api/auth/start` | X | 302로 구글 인증 주소. 상태 쿠키 발급 |
+| `GET /api/health` | X | `{ "ok": true, "version": "1.0.0", "login": true }`. `login`은 `LOGIN_READY`가 켜졌는지 |
+| `GET /api/auth/start` | X | 302로 구글 인증 주소. 상태 쿠키 발급. `LOGIN_READY`가 꺼져 있으면 303 `/?login=fail&r=unavailable` |
 | `POST /api/auth/callback` | X | 구글이 form으로 `id_token`, `state`를 보냄. 성공 시 303 `/?login=ok`, 실패 시 `/?login=fail&r=<state, token, aud, exp, nonce, google, rate>` |
 | `GET /api/dev/login?name=` | X | `--dev`에서만. 아니면 404 |
 | `POST /api/auth/logout` | O | 세션 삭제 |
@@ -94,6 +94,8 @@
 5. 서버가 상태 쿠키와 `state`를 비교하고, `alg`가 RS256인지, 서명(JWKS), `iss`, `aud`, `azp`, `exp`, `iat`, `nonce`를 확인한다. 통과하면 사용자를 찾거나 만들고 세션 쿠키 `__Host-fp_s`(180일, HttpOnly, Secure, SameSite=Lax)를 내린다.
 6. 303으로 `/?login=ok`로 돌아가고 클라이언트가 `/api/me`와 저장을 맞춘다. 돌아갈 주소는 고정이라 오픈 리디렉션이 없다.
 
+구글과 맞닿는 코드는 서버의 `provider_begin`, `provider_finish` 두 함수(와 ID 토큰 검증)에 모여 있다. 나중에 중앙 계정 서비스로 옮길 때 이 둘만 바꾸면 되고, 세션, 사용자 행, 저장, 클라이언트가 쓰는 경로(`/api/auth/start`, `/api/me`)는 그대로다.
+
 세션 값은 무작위 32바이트이고 DB에는 SHA-256 해시만 둔다. `--dev`에서는 쿠키 이름의 `__Host-`와 `Secure`를 뺀다.
 
 ## 6. 요청 제한과 보안
@@ -110,7 +112,11 @@
 - 승인된 JavaScript 원본: `https://fallpoint.aovob7.duckdns.org`
 - 승인된 리디렉션 URI: `https://fallpoint.aovob7.duckdns.org/api/auth/callback`
 
-## 8. 후속
+## 8. 구글 콘솔 설정 전의 동작
+
+`LOGIN_READY`는 처음 설치 때 0이다. 이때 로그인 단추를 누르면 서버가 구글로 보내지 않고 게임으로 되돌려 보내며, 화면에는 "로그인을 준비 중이에요"만 나온다. 구글 콘솔에 위 두 주소를 등록한 뒤 `bash tools/deploy-api.sh --enable-login`으로 켠다.
+
+## 9. 후속
 
 - 심층 낙하 최고 깊이 순위표(판 요약 제출, 검증, 닉네임).
 - 충돌 때 사용자가 고르는 화면(지금은 규칙과 백업).

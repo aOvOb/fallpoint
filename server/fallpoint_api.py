@@ -4,7 +4,8 @@
 설계는 docs/ACCOUNT_DESIGN.md를 따른다.
   serve [--dev] [--static <폴더>] [--host H] [--port N]   (`--dev ...`만 써도 serve)
   stats
-환경 변수: GOOGLE_CLIENT_ID(serve 필수, --dev는 없어도 됨), PUBLIC_ORIGIN, DATA
+환경 변수: GOOGLE_CLIENT_ID(serve 필수, --dev는 없어도 됨), PUBLIC_ORIGIN, DATA,
+  LOGIN_READY(1이면 구글 로그인을 연다. 구글 콘솔에 주소를 등록한 뒤에 켠다)
 """
 import base64
 import hashlib
@@ -74,6 +75,7 @@ class Config:
         self.client_id = ""
         self.origin = DEFAULT_ORIGIN
         self.data = "/data"
+        self.login_ready = False        # 구글 콘솔 설정 전에는 /api/auth/start 가 게임으로 되돌려 보낸다
         self.dev = False
         self.static = None
         self.host = "0.0.0.0"
@@ -96,6 +98,7 @@ def config_from_env(dev=False, static=None, host=None, port=None):
     env = os.environ
     cfg = Config(dev=dev, static=static)
     cfg.client_id = env.get("GOOGLE_CLIENT_ID", "")
+    cfg.login_ready = env.get("LOGIN_READY", "") in ("1", "true")
     if port:
         cfg.port = port
     if host:
@@ -358,7 +361,7 @@ def route(method, path, login="none", form_post=False):
 
 @route("GET", "/api/health")
 def h_health(app, req):
-    return Resp(200, {"ok": True, "version": VERSION})
+    return Resp(200, {"ok": True, "version": VERSION, "login": app.cfg.login_ready})
 
 
 WRITE_METHODS = ("POST", "PUT", "DELETE")
@@ -867,8 +870,12 @@ def create_session(app, user_id):
     return token
 
 
-@route("GET", "/api/auth/start")
-def h_auth_start(app, req):
+# ---- 신원 제공자 연결부(구글). 중앙 계정 서비스로 옮길 때는 이 두 함수만 바꾼다.
+#   provider_begin(app)       -> (이동할 주소, 같이 내릴 쿠키 헤더 목록)
+#   provider_finish(app, req) -> 사용자 식별 값(sub). 실패하면 TokenError(사유 코드)
+# 세션, 사용자 행(login_user), 저장은 이 아래 라우트가 맡고 제공자와 무관하다.
+
+def provider_begin(app):
     cfg = app.cfg
     c = secrets.token_urlsafe(32)
     params = urllib.parse.urlencode({
@@ -881,31 +888,43 @@ def h_auth_start(app, req):
         "nonce": sha256_hex(c),
         "prompt": "select_account",
     })
-    return Resp(302, headers=[login_cookie_header(cfg, c, LOGIN_COOKIE_TTL)],
-                location=GOOGLE_AUTH_URL + "?" + params)
+    return GOOGLE_AUTH_URL + "?" + params, [login_cookie_header(cfg, c, LOGIN_COOKIE_TTL)]
 
 
-@route("POST", "/api/auth/callback", form_post=True)
-def h_auth_callback(app, req):
+def provider_finish(app, req):
     cfg = app.cfg
-    clear = login_cookie_header(cfg, "", 0)
-
-    def fail(reason):
-        return Resp(303, headers=[clear], location="/?login=fail&r=" + reason)
-
     if req.ctype != "application/x-www-form-urlencoded":
-        return fail("state")
+        raise TokenError("state")
     form = urllib.parse.parse_qs(req.body.decode("utf-8", "replace"), max_num_fields=10,
                                  keep_blank_values=True)
     state = first_value(form, "state")
     c = req.cookies.get(cfg.login_cookie)
     # 로그인 CSRF 방지: 우리가 이 브라우저에 내린 상태 값과 같아야 한다.
     if not c or not state or not hmac.compare_digest(c.encode("utf-8"), state.encode("utf-8")):
-        return fail("state")
+        raise TokenError("state")
     if "error" in form:
-        return fail("google")
+        raise TokenError("google")
+    return verify_id_token(app, first_value(form, "id_token"), sha256_hex(c))
+
+
+@route("GET", "/api/auth/start")
+def h_auth_start(app, req):
+    if not app.cfg.login_ready:
+        # 구글 쪽 설정이 끝나기 전에 사용자가 구글 오류 화면으로 가지 않게, 안내와 함께 게임으로 돌려보낸다.
+        return Resp(303, location="/?login=fail&r=unavailable")
+    location, cookies = provider_begin(app)
+    return Resp(302, headers=cookies, location=location)
+
+
+@route("POST", "/api/auth/callback", form_post=True)
+def h_auth_callback(app, req):
+    clear = login_cookie_header(app.cfg, "", 0)
+
+    def fail(reason):
+        return Resp(303, headers=[clear], location="/?login=fail&r=" + reason)
+
     try:
-        sub = verify_id_token(app, first_value(form, "id_token"), sha256_hex(c))
+        sub = provider_finish(app, req)
     except TokenError as e:
         return fail(e.code)
     try:
@@ -913,7 +932,7 @@ def h_auth_callback(app, req):
     except ApiError:
         return fail("rate")
     token = create_session(app, user_id)
-    return Resp(303, headers=[clear, session_cookie_header(cfg, token, SESSION_TTL)],
+    return Resp(303, headers=[clear, session_cookie_header(app.cfg, token, SESSION_TTL)],
                 location="/?login=ok")
 
 

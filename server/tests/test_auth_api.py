@@ -53,6 +53,15 @@ class AuthTest(unittest.TestCase):
         state = urllib.parse.parse_qs(urllib.parse.urlparse(r.header("location")).query)["state"][0]
         self.assertEqual(sc, ["__Host-fp_login=%s; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=None" % state])
 
+    def test_start_before_login_ready_returns_to_game_without_cookie(self):
+        self.srv.cfg.login_ready = False
+        r = self.c.get("/api/auth/start")
+        self.assertEqual((r.status, r.header("location")), (303, "/?login=fail&r=unavailable"))
+        self.assertEqual(r.all_headers("set-cookie"), [])
+        self.assertIs(self.c.get("/api/health").json["login"], False)
+        self.srv.cfg.login_ready = True
+        self.assertIs(self.c.get("/api/health").json["login"], True)
+
     # -- 성공
     def test_success_sets_fp_session_cookie_and_clears_login_cookie(self):
         r = self.srv.login(self.c)
@@ -225,7 +234,7 @@ class AuthTest(unittest.TestCase):
     # -- 기타
     def test_health_and_unknown_and_method(self):
         r = self.c.get("/api/health")
-        self.assertEqual(r.json, {"ok": True, "version": fallpoint_api.VERSION})
+        self.assertEqual(r.json, {"ok": True, "version": fallpoint_api.VERSION, "login": True})
         self.assertEqual(r.header("cache-control"), "no-store")
         self.assertEqual(self.c.get("/api/nope").status, 404)
         r = self.c.request("POST", "/api/health", {})
