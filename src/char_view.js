@@ -23,10 +23,12 @@ const S_SQUASH = 30;
 const S_SWING = 31;         // 베기 휘두르기 남은 시간(0이면 쉬는 중)
 const S_SWING_N = 33;       // 베기 횟수(왼쪽, 오른쪽 번갈아 휘두르고 세 번째는 한 바퀴 돈다)
 const S_SPIN = 34;          // 한 바퀴 도는 남은 시간
+const S_ROLL = 75;          // 구르는 동안 지난 시간(rollSpin이 있는 인양사)
 const S_FLEX = 36;          // 나부낌 마디 각(최대 16칸)
 const S_TMP = 52;           // 목표 자세 작업 칸(3 x NJ + 2)
 const STATE_SIZE = 76;
 
+const ROLL_PIVOT = 0.9;     // 구르기 회전 중심 높이(모델 단위)
 const CAST_LEN = [0.30, 0.35, 0.40];
 const SWING_LEN = 0.26;     // 베기 휘두르기 전체 시간(앞 0.10초가 휘두르는 구간)
 const SWING_HIT = 0.10;
@@ -168,6 +170,7 @@ function buildRig(id) {
   const def = m.def;
   const rig = { id, m, group: new THREE.Group(), joint: {}, weapons: {}, weaponArr: [], state: new Float32Array(STATE_SIZE), flexMesh: null, extraGroups: [], silMeshes: [], weaponZ0: 0, silhouette: false };
   rig.group.scale.setScalar(def.scale);
+  rig.group.rotation.order = 'YXZ';   // 방향(y)을 먼저 돌리고 몸 앞뒤 축(x)으로 구른다. 지금 쓰는 값은 x가 0이라 결과가 같다
   for (let j = 0; j < NJ; j++) {
     const name = JOINT_ORDER[j];
     const o = new THREE.Object3D();
@@ -374,7 +377,22 @@ function updateRig(rig, drv, dt, t) {
     const turns = G.castSpin[st[S_CAST_SLOT]];
     if (turns > 0) spin += st[S_CAST_AGE] / st[S_CAST_LEN] * turns * Math.PI * 2;
   }
-  g.rotation.set(0, drv.yaw + spin, drv.dead ? Math.min(1, drv.deadT * 2.5) * 1.45 : 0);
+  // 구르기(rollSpin): 이동기 동안 몸 중심(높이 ROLL_PIVOT)을 축으로 앞으로 한 바퀴 돈다
+  let roll = 0;
+  if (G.rollSpin !== undefined) {
+    if (drv.dashT > 0) {
+      st[S_ROLL] += dt;
+      const u = st[S_ROLL] / G.rollTime;
+      roll = -(u < 1 ? u : 1) * Math.PI * 2 * G.rollSpin;
+    } else st[S_ROLL] = 0;
+  }
+  g.rotation.set(roll, drv.yaw + spin, drv.dead ? Math.min(1, drv.deadT * 2.5) * 1.45 : 0);
+  if (roll !== 0) {
+    const off = -ROLL_PIVOT * Math.sin(roll) * m.def.scale;   // 몸 앞뒤 방향으로 밀어 중심이 제자리에 있게 한다
+    g.position.x += off * Math.sin(drv.yaw);
+    g.position.z += off * Math.cos(drv.yaw);
+    g.position.y += ROLL_PIVOT * (1 - Math.cos(roll)) * m.def.scale;
+  }
   const sc = m.def.scale;
   g.scale.set(sc, sc * (1 - 0.14 * landK), sc);
 
