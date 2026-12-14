@@ -777,8 +777,8 @@ export function createFxView(scene) {
           break;
         case FX.SIDE_HIT:
           // 보조 무장 적중 입자 3개(기본 적중은 6개). a가 0보다 크면 흰 고리(관통 섬광 3부터)
+          // 섬광 칸은 적중마다 쓰지 않는다. 파편 작렬이 10명을 맞히면 총구와 궤도 낙하 섬광이 빠진다.
           GX = sideHex(f.ref);
-          addFlash(x, y, z, 0.12, 0.35, 0.06, GX);
           burst(x, y, z, 3, 4, 1, 0.25, 0.09, GX, 9);
           if (f.a > 0.5) addRing(x, y - 0.2, z, 0.2, 1.4, 0.25, WHITE);
           break;
