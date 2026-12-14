@@ -752,6 +752,31 @@ function jitter(rng, amt) {
 
 // ---------- 재의 평원 ----------
 
+const EXTRA_TRIES = 80;            // 혼합(v 3 이상) 외딴 고원 자리 뽑기 횟수
+const EXTRA_RAMP_REACH = 7;        // 외딴 고원 경사로가 고원 가장자리 밖으로 뻗는 길이(m)
+const TOWER_RETRY = 24;            // 탑이 경사로와 겹칠 때 자리를 다시 뽑는 횟수
+const TOWER_RAMP_GAP = 3;          // 탑 바깥 반경과 경사로 가장자리 사이 여유(m)
+
+// 중심 (x, z), 바깥 반경 ro인 탑이 경사로나 계단의 직사각형(길이와 폭)에 닿는가
+function towerHitsRamps(comp, x, z, ro) {
+  const lists = [comp.ramps, comp.steps];
+  for (let q = 0; q < 2; q++) {
+    const list = lists[q];
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      const rx = x - r.x;
+      const rz = z - r.z;
+      const u = -rx * r.dz + rz * r.dx;
+      const au = Math.abs(u) - r.w * 0.5;
+      const du = au > 0 ? au : 0;
+      const along = rx * r.dx + rz * r.dz;
+      const dl = along < -RAMP_EXT ? -RAMP_EXT - along : along > r.len ? along - r.len : 0;
+      if (Math.sqrt(du * du + dl * dl) < ro + TOWER_RAMP_GAP) return true;
+    }
+  }
+  return false;
+}
+
 function composePlains(T, rng, v, noArcs, ctx) {
   const G = T.ground;
   const comp = newComp();
@@ -807,26 +832,30 @@ function composePlains(T, rng, v, noArcs, ctx) {
   const chPts = T.channel === null ? [] : T.channel.pts.map((p) => [p[0] + jitter(rng, jp), p[1] + jitter(rng, jp)]);
   // 구멍(pits): 음수 언덕. 깊이 0.6 m가 넘는 정점은 저지 구역이다
   const pits = (T.pits === undefined ? [] : T.pits).map((q) => ({ x: q.x + jitter(rng, jp), z: q.z + jitter(rng, jp), r: q.r, depth: q.depth }));
-  if (v >= 3) {
-    const e = plateaus[plateaus.length - 1];
-    for (let tries = 0; tries < 80; tries++) {
-      const x = rng.range(-50, 50);
-      const z = rng.range(-50, 50);
-      let ok = Math.hypot(x, z) > 20;
-      for (let k = 0; k < plateaus.length - 1 && ok; k++) {
-        const q = plateaus[k];
-        if (Math.hypot(x - q.x, z - q.z) < Math.max(q.rx, q.rz) + 20) ok = false;
-      }
-      for (let k = 0; k < tws.length && ok; k++) if (Math.hypot(x - tws[k].x, z - tws[k].z) < tws[k].td.ro + 20) ok = false;
-      for (let k = 0; k < chPts.length && ok; k++) if (Math.hypot(x - chPts[k][0], z - chPts[k][1]) < 22) ok = false;
-      for (let k = 0; k < hills.length && ok; k++) if (Math.hypot(x - hills[k].x, z - hills[k].z) < 24) ok = false;
-      for (let k = 0; k < T.starts.length && ok; k++) if (Math.hypot(x - T.starts[k][0], z - T.starts[k][1]) < 26) ok = false;
-      if (ok) { e.x = x; e.z = z; break; }
-      if (tries === 79) { e.x = 0; e.z = 0; }
-    }
-  }
   for (let i = 0; i < plateaus.length; i++) {
     const p = plateaus[i];
+    if (p.extra) {
+      const e = p;
+      let placed = false;
+      for (let tries = 0; tries < EXTRA_TRIES; tries++) {
+        const x = rng.range(-50, 50);
+        const z = rng.range(-50, 50);
+        let ok = Math.hypot(x, z) > 20;
+        for (let k = 0; k < plateaus.length - 1 && ok; k++) {
+          const q = plateaus[k];
+          if (Math.hypot(x - q.x, z - q.z) < Math.max(q.rx, q.rz) + e.rx + 4) ok = false;
+        }
+        for (let k = 0; k < tws.length && ok; k++) if (Math.hypot(x - tws[k].x, z - tws[k].z) < tws[k].td.ro + 20) ok = false;
+        for (let k = 0; k < chPts.length && ok; k++) if (Math.hypot(x - chPts[k][0], z - chPts[k][1]) < 22) ok = false;
+        for (let k = 0; k < hills.length && ok; k++) if (Math.hypot(x - hills[k].x, z - hills[k].z) < 24) ok = false;
+        for (let k = 0; k < T.starts.length && ok; k++) if (Math.hypot(x - T.starts[k][0], z - T.starts[k][1]) < 26) ok = false;
+        // 이미 놓인 경사로와 계단(그 고원의 경사로 7 m 포함)에 닿지 않는다
+        if (ok && towerHitsRamps(comp, x, z, e.rx + EXTRA_RAMP_REACH)) ok = false;
+        if (ok) { e.x = x; e.z = z; placed = true; break; }
+      }
+      // 자리가 없으면 이 판은 외딴 고원 없이 간다(억지로 놓으면 다른 경사로를 덮어 검증에 실패한다)
+      if (!placed) { plateaus.pop(); break; }
+    }
     for (let k = 0; k < p.ramps.length; k++) {
       ellipseEdge(p.x, p.z, p.rx, p.rz, p.ramps[k], edge);
       rampFrom(comp, edge.x, edge.z, edge.dx, edge.dz, G + p.top, G + p.low);
@@ -836,6 +865,15 @@ function composePlains(T, rng, v, noArcs, ctx) {
       stepFrom(comp, edge.x, edge.z, edge.dx, edge.dz, G + p.low + STEP_H, Math.round((p.top - p.low) / STEP_H) - 1);
     }
     if (p.top + G > comp.topH) comp.topH = G + p.top;
+  }
+  // 탑이 경사로나 계단과 겹치면(탑 윗면이 경사로 위를 덮어 오르는 길이 끊긴다) 자리를 다시 뽑는다
+  for (let i = 0; i < tws.length; i++) {
+    const tw = tws[i];
+    for (let tries = 0; tries < TOWER_RETRY && towerHitsRamps(comp, tw.x, tw.z, tw.td.ro); tries++) {
+      const lim = Math.min(PLAY_HALF - TOWER_EDGE, WALL_START - WALL_NEAR - tw.td.ro);
+      tw.x = clamp(tw.td.x + jitter(rng, 10), -lim, lim);
+      tw.z = clamp(tw.td.z + jitter(rng, 10), -lim, lim);
+    }
   }
   {
     // 부양구: 고원마다 하나(겹단은 아래 단과 위 단에 하나씩)
@@ -854,6 +892,7 @@ function composePlains(T, rng, v, noArcs, ctx) {
           const q = plateaus[k];
           if (Math.hypot(x - q.x, z - q.z) < Math.max(q.rx, q.rz) + TWIN_RO - 4) return false;
         }
+        if (towerHitsRamps(comp, x, z, TWIN_RO)) return false;
         for (let k = 0; k < hills.length; k++) if (Math.hypot(x - hills[k].x, z - hills[k].z) < TWIN_RO + hills[k].r + 4) return false;
         for (let k = 0; k < T.starts.length; k++) if (Math.hypot(x - T.starts[k][0], z - T.starts[k][1]) < TWIN_RO + 10) return false;
         return true;
@@ -1476,9 +1515,15 @@ function inRect(r, x, z, pad) {
   return t >= t0 - pad && t <= r.len + pad && Math.abs(u) <= r.w * 0.5 + pad;
 }
 
-function inCorridor(comp, x, z, pad) {
+const ARC_END_CLEAR = 3;           // 호 경사로 끝 칸 둘레 비움(m)
+function inCorridor(comp, x, z, pad, endClear = ARC_END_CLEAR) {
   for (let i = 0; i < comp.nopr.length; i++) if (inRect(comp.nopr[i], x, z, pad)) return true;
-  for (let i = 0; i < comp.arcs.length; i++) if (inArc(comp.arcs[i], x, z, pad)) return true;
+  for (let i = 0; i < comp.arcs.length; i++) {
+    const a = comp.arcs[i];
+    if (inArc(a, x, z, pad)) return true;
+    // 호 경사로가 윗면에 내리는 끝 칸 둘레도 비운다(소품이 끝 칸을 막으면 오르는 길이 끊긴다)
+    if (a.end !== undefined && dist2XZ(a.end.x, a.end.z, x, z) < (pad + endClear) * (pad + endClear)) return true;
+  }
   return false;
 }
 
@@ -2116,7 +2161,7 @@ function placeFields(L, comp, def, seed, starts, beacons, padPts) {
       for (let i = 0; i < L.sealSpots.length && !nearSeal; i++) if (dist2XZ(L.sealSpots[i].x, L.sealSpots[i].z, x, z) < (r + 3) * (r + 3)) nearSeal = true;
       if (nearSeal) continue;
     }
-    if (inCorridor(comp, x, z, r + 2)) continue;
+    if (inCorridor(comp, x, z, r + 2, 0)) continue;
     areaStats(L, x, z, r);
     if (AS.steep > 0 || AS.ramp > 0 || AS.hi - AS.lo > FIELD_FLAT) continue;
     if (g.kind === 'updraft') {
@@ -2158,12 +2203,27 @@ function tryBuild(def, seed, variant, noArcs, arrange) {
     spires: [], pads: [], navLinks: new Uint16Array(0), towers: comp.towers, arcRamps: comp.arcs, beaconR: comp.beaconR,
     problems: [], stats: {}, fields: new Float32Array(0), gimmickCount: def.gimmick === undefined ? 0 : def.gimmick.count,
   };
+  // 소품 없이 걷는 칸을 먼저 계산한다. 경사로 중심선이 가파른 칸에 막히면(겹친 고원 벽, 탑 나선) 뒤 단계를 하지 않고 바로 실패시킨다.
+  const noCol = { res: RES, steep: L.steep, colliders: new Float32Array(0), colliderCount: 0 };
+  const walk0 = buildNavWalk(noCol);
+  for (let i = 0; i < comp.ramps.length; i++) {
+    const r = comp.ramps[i];
+    if (r.trench === true) continue;
+    let prev = -1; // 검증 규칙 7과 같게 첫 칸(경사로 아래 끝)은 보지 않는다
+    for (let t = r.len; t >= 0; t -= 1.25) {
+      const c = navCellOf(r.x + r.dx * t, r.z + r.dz * t);
+      if (c === prev) continue;
+      const first = prev < 0;
+      prev = c;
+      if (!first && walk0[c] === 0) {
+        L.problems.push('경사로 ' + i + ' 오르는 길이 끊김(t=' + t.toFixed(1) + ')');
+        return { L, comp };
+      }
+    }
+  }
   const starts = buildStarts(L, comp);
   if (starts === null) { L.problems.push('시작 지점을 못 찾음(' + L.stats.startFail + ')'); return { L, comp }; }
   L.starts = starts;
-  // 소품 없이 먼저 걷는 칸을 계산해 비컨을 고른다
-  const noCol = { res: RES, steep: L.steep, colliders: new Float32Array(0), colliderCount: 0 };
-  const walk0 = buildNavWalk(noCol);
   const beacons = buildBeacons(L, comp, starts, walk0);
   if (beacons === null) { L.problems.push('비컨 후보를 못 찾음(힌트 ' + L.stats.beaconFail + ')'); return { L, comp }; }
   L.beacons = beacons;
@@ -2624,7 +2684,7 @@ export function validateLayout(L) {
     }
     if (found) feet.push({ ax, az, bx, bz });
   }
-  const sampleN = Math.min(20, feet.length);
+  const sampleN = bad.length > 0 ? 0 : Math.min(20, feet.length); // 이미 실패했으면 비싼 표본 길찾기는 건너뛴다(다시 만들 배치다)
   let worst = 0;
   let unreachable = 0;
   for (let i = 0; i < sampleN; i++) {
