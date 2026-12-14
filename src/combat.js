@@ -309,7 +309,7 @@ export function killEnemy(run, enemy, chainDepth) {
 export function damagePlayer(run, amount, source, variant) {
   const p = run.player;
   if (p.invulnT > 0 || run.debug.god || p.hp <= 0) return 0;
-  const dmg = amount * (1 - p.stats.dr);
+  const dmg = amount * (1 - p.stats.dr) * (1 - p.stats.dmgTakenPct / 100);   // 방어도 경감 뒤에 카드 경감을 곱한다
   p.hp -= dmg;
   if (p.hp < 0) p.hp = 0;
   p.hurtFlashT = 0.2;

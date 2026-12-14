@@ -82,7 +82,8 @@ function startDash(run, dirX, dirZ) {
   p.dashDirX = dirX; p.dashDirZ = dirZ;
   p.dashFromX = p.x; p.dashFromZ = p.z;
   p.cd.dash = p.cdMax.dash;
-  if (p.invulnT < SKILLS.dash.invuln) p.invulnT = SKILLS.dash.invuln;
+  const inv = SKILLS.dash.invuln + p.stats.dashInvulnBonus;   // 잔상 카드가 늘린다
+  if (p.invulnT < inv) p.invulnT = inv;
   pushFx(run, FX.DASH, p.x, p.y, p.z, 0, 0, 0, null);
   const ev = run.ev;
   ev.target = null;

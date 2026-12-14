@@ -438,3 +438,16 @@ test('화상 틱: 사라지는 중인 적은 건너뛴다', () => {
   for (let i = 0; i < 90; i++) stepEnemyStatus(run, 1 / 60);
   assert.equal(e.hp, 10);
 });
+
+test('damagePlayer: 충격 흡수 30%는 받는 피해를 0.7배로, 피해 경감과는 곱으로 적용한다', () => {
+  const run = newRun();
+  run.player.hp = 100;
+  run.player.stats.dmgTakenPct = 30;
+  near(damagePlayer(run, 20, null, null), 14);
+  near(run.player.hp, 86);
+  run.player.stats.dr = 0.5;
+  near(damagePlayer(run, 20, null, null), 7);
+  near(run.player.hp, 79);
+  run.player.stats.dmgTakenPct = 0;
+  near(damagePlayer(run, 20, null, null), 10);
+});

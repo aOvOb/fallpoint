@@ -572,3 +572,12 @@ test('내리꽂기 데이터: 대기시간 9초, 계수 3.0 + 0.25 x H, 반경 4
   assert.deepEqual([D.cd, D.coef, D.coefPerM, D.radius, D.radiusPerM, D.stun], [9, 3.0, 0.25, 4, 0.07, 0.6]);
   assert.deepEqual([D.timeBase, D.timePerM, D.tail, D.reach, D.fallbackReach, D.hop, D.hMax], [0.45, 0.015, 0.2, 16, 8, 2.0, 28]);
 });
+
+test('점멸: 잔상 카드 3장이면 무적이 0.6초다', () => {
+  const run = newRun();
+  run.player.stats.dashInvulnBonus = 0.3;
+  run.input.dash = true;
+  run.input.moveY = 1;
+  stepPlayer(run, DT);
+  near(run.player.invulnT, 0.6, 1e-9);
+});
