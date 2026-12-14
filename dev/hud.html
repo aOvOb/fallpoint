@@ -149,6 +149,81 @@ function chestArrowCount() {
   return document.querySelectorAll('.fp-hud-mk.fp-chest:not([hidden])').length;
 }
 
+// 쌓임 줄 칩 사각형이 다른 HUD 요소(가운데 줄, 단추)와 겹치는지 본다. 겹침 설명 또는 ''을 돌려준다.
+function stackOverlaps() {
+  const chips = document.querySelectorAll('.fp-hud-chip:not([hidden])');
+  const others = [];
+  const mid = document.querySelectorAll('.fp-hud-mid > *:not([hidden]), .fp-hud-tl > *');
+  for (let i = 0; i < mid.length; i++) others.push({ name: mid[i].className, r: mid[i].getBoundingClientRect() });
+  const names = ['skillA', 'skillB', 'skillC', 'dash', 'jump', 'interact'];
+  for (let i = 0; i < names.length; i++) {
+    const b = ctl.buttons[names[i]];
+    if (!b.hidden) others.push({ name: names[i], r: b.getBoundingClientRect() });
+  }
+  const out = [];
+  for (let i = 0; i < chips.length; i++) {
+    const a = chips[i].getBoundingClientRect();
+    for (let j = 0; j < others.length; j++) {
+      const b = others[j].r;
+      if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) out.push('칩' + i + ' x ' + others[j].name);
+    }
+  }
+  return out.join(', ');
+}
+
+function chipCount() { return document.querySelectorAll('.fp-hud-chip:not([hidden])').length; }
+
+// 쌓임 줄과 줍기 이름표 확인
+function stackCheck() {
+  const sp = run.player;
+  hud.update(run, null);
+  check('쌓임 0이면 줄 숨김', document.querySelector('.fp-hud-stk').hidden === true);
+  sp.stackN.rifle = 2; sp.stackN.rail = 3; sp.stackN.head = 4; sp.stackN.core = 1; sp.stackN.scanner = 1;
+  sp.stats.uniques.L1 = true; sp.stats.uniques.L5 = true;
+  hud.update(run, null);
+  check('쌓임 칩 7개(' + chipCount() + ')', chipCount() === 7);
+  const chipText = document.querySelector('.fp-hud-stk').textContent;
+  check('칩 숫자와 글자', chipText.indexOf('갈2') >= 0 && chipText.indexOf('관3') >= 0 && chipText.indexOf('▲4') >= 0 && chipText.indexOf('◎1') >= 0 && chipText.indexOf('★') >= 0);
+  const mo = new MutationObserver(() => {});
+  mo.observe(document.getElementById('hud'), { subtree: true, attributes: true, childList: true, characterData: true });
+  for (let i = 0; i < 30; i++) hud.update(run, null);
+  check('쌓임이 같으면 DOM 쓰기 없음', mo.takeRecords().length === 0);
+  mo.disconnect();
+  sp.stackN.rifle = 3;
+  hud.update(run, null);
+  check('쌓임이 오르면 칩 숫자 갱신', document.querySelector('.fp-hud-stk').textContent.indexOf('갈3') >= 0);
+  check('쌓임이 오르면 칩이 커졌다 돌아온다', document.querySelectorAll('.fp-hud-chip.fp-pop').length >= 1);
+  // 줍기 이름표에 쌓임 글, 새 보조 무장 알림
+  const item = createItem(rng, { slot: 'weapon', weaponType: 'rail', rarity: 2, ilvl: 5, uniqueId: null, setId: null });
+  pushFx(run, FX.ITEM_PICKUP, 0, 0, 0, item.rarity, 0, 0, item);
+  pushFx(run, FX.STACK_GAIN, 0, 0, 0, 5, 2, 1, 'rail');
+  hud.consumeFx(run);
+  clearFx(run);
+  const tags = document.querySelectorAll('.fp-hud-tag:not([hidden])');
+  check('이름표에 쌓임 글', tags.length >= 1 && tags[tags.length - 1].textContent.indexOf('→ 관통 섬광 5') >= 0);
+  pushFx(run, FX.STACK_GAIN, 0, 0, 0, 1, 1, 3, 'arc');
+  hud.consumeFx(run);
+  clearFx(run);
+  check('새 보조 무장 알림', document.querySelector('.fp-hud-toast').textContent === '새 보조 무장: 연쇄 방전');
+  pushFx(run, FX.STACK_GAIN, 0, 0, 0, 1, 1, 1, 'scanner');
+  hud.consumeFx(run);
+  clearFx(run);
+  check('신호기 알림', document.querySelector('.fp-hud-toast').textContent.indexOf('탐사 신호기') >= 0);
+  check('칩이 단추, 가운데 줄과 겹치지 않음(' + stackOverlaps() + ')', stackOverlaps() === '');
+  // 12칸 넘으면 마지막 칸에 +n
+  for (const id of Object.keys(sp.stackN)) sp.stackN[id] = 2;
+  for (const id of Object.keys(sp.stats.uniques)) sp.stats.uniques[id] = true;
+  hud.update(run, null);
+  check('칩 12칸 상한(' + chipCount() + ')', chipCount() === 12);
+  check('넘치면 +9', document.querySelector('.fp-hud-stk').textContent.indexOf('+9') >= 0);
+  check('칩 12칸이 단추, 가운데 줄과 겹치지 않음(' + stackOverlaps() + ')', stackOverlaps() === '');
+  for (const id of Object.keys(sp.stackN)) sp.stackN[id] = 0;
+  for (const id of Object.keys(sp.stats.uniques)) sp.stats.uniques[id] = false;
+  hud.update(run, null);
+  check('쌓임을 비우면 줄 숨김', document.querySelector('.fp-hud-stk').hidden === true);
+}
+let stackDemo = params.get('stacks') === '1';
+
 function selfCheck() {
   layoutNow();
   setPose(0.3);
@@ -184,6 +259,8 @@ function selfCheck() {
   check('대기시간 덮개 4개', document.querySelectorAll('.fp-cd:not([hidden])').length === 4);
   const markers = document.querySelectorAll('.fp-hud-mk:not([hidden])');
   check('방향 표시 비컨과 상자 2개 이상', markers.length >= 3 && markers.length <= 4);
+
+  stackCheck();
 
   // 3. 풀 상한
   for (let i = 0; i < 100; i++) pushFx(run, FX.DMG_NUM, (i % 7) - 3, 1, (i % 5) - 2, 1000 * (i + 1) * 13.7, i % 4, 0, null);
@@ -255,6 +332,11 @@ function selfCheck() {
 window.addEventListener('resize', layoutNow);
 try { selfCheck(); } catch (e) { errors.push('selfcheck 예외: ' + e.message); }
 if (keepCrowd) setCrowd();
+if (stackDemo) {   // ?stacks=1 이면 쌓임 줄을 켠 채로 둔다(화면 확인용)
+  const sp = run.player;
+  sp.stackN.rifle = 3; sp.stackN.shotgun = 1; sp.stackN.rail = 6; sp.stackN.head = 4; sp.stackN.body = 7; sp.stackN.legs = 2; sp.stackN.core = 5; sp.stackN.module = 3; sp.stackN.scanner = 1;
+  sp.stats.uniques.L2 = true; sp.stats.uniques.L5 = true; sp.stats.setCounts.storm = 3;
+}
 let crowdBad = false;
 
 // 화면 확인용으로 한 번 더 상태를 채운다. 이름표와 피해 숫자는 시간이 지나면 사라진다.
