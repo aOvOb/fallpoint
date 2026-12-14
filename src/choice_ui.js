@@ -93,14 +93,20 @@ export function createChoiceUI(root) {
     card.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (guarded()) return;
+      // 터치는 처음 누른 요소가 포인터를 암묵적으로 잡는다. 풀어야 다른 카드 위에서 뗄 수 있다.
+      try { if (card.releasePointerCapture) card.releasePointerCapture(e.pointerId); } catch (err) { /* 잡고 있지 않으면 무시 */ }
       release();
       pressed = pos;
       card.classList.add('fp-down');
     });
-    // 누른 카드 안에서 뗄 때만 고른다. 포인터 포획을 쓰지 않으므로 다른 카드 위에서 떼면 pos가 다르다.
+    // 누른 카드 안에서 뗄 때만 고른다. 포획이 남아 있어도 뗀 좌표가 카드 밖이면 고르지 않는다.
     card.addEventListener('pointerup', (e) => {
       e.preventDefault();
-      const ok = pressed === pos;
+      let ok = pressed === pos;
+      if (ok && card.getBoundingClientRect) {
+        const r = card.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) ok = false;
+      }
       release();
       if (ok) pick(pos);
     });
