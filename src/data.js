@@ -409,6 +409,46 @@ export const STAGES = deepFreeze([
       { kind: 'icicle',    count: 20, radius: 0.4, height: 2.2, clear: 0.7, blocksSight: false },
       { kind: 'buoy',      count: 8,  radius: 0.7, height: 1.8, blocksSight: false },
     ] },
+  // 역풍 절벽(자리 1의 신규 테마). STAGE_SLOTS에는 9단계에서 넣는다.
+  { id: 'cliffs', name: '역풍 절벽', seed: 5171, maxHeight: 36, slot: 1,
+    terrain: {
+      kind: 'forest', ground: 0, undul: 0.6, spires: [3, 6],
+      // 유리 숲 구성기를 쓴다. 굽이 폭 6.5(설계 9는 적이 길을 못 찾는 쌍이 생겨 줄였다), 넓은 바람골(폭 14), 큰 외딴 봉우리(반경 14), 경계마다 경사로 2개와 징검 단 1곳, 문 없음
+      bounds: [-40, -12, 18], wiggle: 6.5, rampsPerLine: 2, stepsPerLine: 1,
+      canyon: { u: 14, s0: -12, w: 14, neckW: 6, basinS: 3, basinR: 8 },
+      island: { x: 8, z: -44, r: 14, gap: 8, causeW: 6, causeLen: 10 },
+      // 바람개비 탑: 나선 없이 부양구로만 오른다
+      towers: [{ x: 42, z: -42, r: 7, ro: 7, base: 21, top: 35, span: 170, a0: 100, spiral: false }],
+      arches: 0,
+      starts: [[-35, 35], [56, -10], [-8, -24], [18, -24]],
+      beacons: [[0, -60, 60], [1, -4, 24], [1, -42, -5], [2, 15, 15], [2, -20, -26], [3, 6, -52]],
+      seals: [[-30, -50], [60, 40]],
+    },
+    look: {
+      zenith: '#3E86C8', horizon: '#CFE9F2', skyline: '#8FB7C9', skylineStyle: 'mesa',
+      fog: { color: '#CFE9F2', near: 60, far: 190 },
+      ground: ['#86A85A', '#B8B36A'], cliff: '#D8D2C0', low: '#5E7F6A', rim: '#F1ECD8',
+      cliffStyle: 'bands', scatter: ['#6F9248', '#B8B36A'], scatterShape: 'ash', seam: 0,
+      hemi: { sky: '#DDF0FF', ground: '#6F8A5A', intensity: 1.0 },
+      sun: { color: '#FFF6DC', intensity: 1.25, dir: [0.35, 0.85, -0.3] },
+      body: 'sun', stars: 0, wall: { top: 22, ridge: 0.5, steps: 0 }, spire: 'vane',
+      weather: { kind: 'wind', count: 60, color: '#FFFFFF', size: [1.4, 0.025, 0.025], vel: [9.0, 0, 2.2] },
+      palette: { a: '#C9C3B0', b: '#EEE9D8', accent: '#7FA650', glow: '#FFF6DC' },
+      door: null, overlay: { rim: 'stoneRim' },
+    },
+    weights: { crack: 35, spitter: 20, shell: 15, eye: 20, seed: 10 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
+    gimmick: { kind: 'updraft', count: 6, radius: [4, 4], rise: 6, capAbove: 10, toast: '상승 기류 위에서 활공하면 위로 떠오릅니다.' },
+    structures: [
+      { kind: 'windVane',   count: 4, radius: 2.6, height: 11, blocksSight: true, on: 'field' },
+      { kind: 'leanStones', count: 5, radius: 2.6, height: 6,  blocksSight: true },
+      { kind: 'flagPole',   count: 4, radius: 2.5, height: 9,  blocksSight: true, on: 'field' },
+      { kind: 'whiteRocks', count: 8, radius: 2.5, height: 3,  blocksSight: true },
+    ],
+    props: [
+      { kind: 'grassTuft',  count: 30, radius: 0.4, height: 0.9, clear: 0.6, blocksSight: false },
+      { kind: 'wildflower', count: 24, radius: 0.3, height: 0.7, clear: 0.5, blocksSight: false },
+      { kind: 'totem',      count: 8,  radius: 0.4, height: 3,   clear: 0.8, blocksSight: false },
+    ] },
 ]);
 // 자리(slot)마다 고를 수 있는 테마 번호(STAGES의 인덱스). 새 테마를 STAGES에 넣어도 여기에 넣기 전에는 원정에 나오지 않는다.
 // 번호 0, 1, 2는 시험이 STAGES[0..2]를 직접 쓰므로 그대로 둔다.

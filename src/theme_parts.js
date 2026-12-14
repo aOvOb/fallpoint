@@ -148,6 +148,45 @@ export const PARTS = {
     P('cone', [0.4, 0.8, 5], { y: 1.75, color: 'accent' }),
   ],
 
+  // 역풍 절벽
+  windVane: (r, h) => {
+    const out = [P('cyl', [0.35, 0.85, h + 1.0, 4], { y: (h - 1.0) * 0.5, ry: PI / 4, color: 'a' })];
+    for (let k = 0; k < 4; k++) {
+      const a = k * PI / 2 + 0.3;
+      out.push(P('box', [2.0, 0.08, 0.7], { x: Math.cos(a) * 1.2, y: h - 0.2 + (k % 2) * 0.3, z: -Math.sin(a) * 1.2, ry: a, rz: 0.3, color: k % 2 ? 'b' : 'accent' }));
+    }
+    out.push(P('cyl', [0.18, 0.18, 0.6, 5], { y: h + 0.1, color: 'b' }));
+    return out;
+  },
+  leanStones: (r, h) => [
+    P('box', [1.6, h + 1.0, 0.5], { x: -0.9, y: (h - 1.0) * 0.5, rz: -0.16, color: 'a' }),
+    P('box', [1.6, h + 1.0, 0.5], { x: 0.9, y: (h - 1.0) * 0.5 + 0.05, z: 0.1, rz: 0.16, color: 'b', shade: 0.9 }),
+  ],
+  flagPole: (r, h) => [
+    P('cyl', [0.12, 0.17, h + 1.0, 5], { y: (h - 1.0) * 0.5, color: 'a' }),
+    P('box', [1.1, 0.7, 0.05], { x: 0.65, y: h - 0.5, color: 'accent' }),
+    P('box', [1.1, 0.7, 0.05], { x: 0.65, y: h - 1.5, z: 0.1, color: 'b' }),
+    P('box', [1.1, 0.7, 0.05], { x: 0.65, y: h - 2.5, z: 0.2, color: 'accent', shade: 0.9 }),
+  ],
+  whiteRocks: (r, h) => [
+    P('dodeca', [r * 0.8, h * 0.6, r * 0.75], { y: h * 0.1, ry: 0.5, color: 'b' }),
+    P('dodeca', [r * 0.5, h * 0.5, r * 0.45], { x: r * 0.45, y: h * 0.0, z: r * 0.25, ry: 1.1, color: 'a', shade: 1.1 }),
+    P('dodeca', [r * 0.4, h * 0.4, r * 0.4], { x: -r * 0.4, y: -h * 0.1, z: -r * 0.3, ry: 0.2, color: 'b', shade: 0.9 }),
+  ],
+  grassTuft: (r, h) => [
+    P('cone', [0.2, h + 1.0, 5], { x: 0.0, y: h * 0.5 - 0.5, color: 'accent' }),
+    P('cone', [0.16, h * 0.8 + 1.4, 5], { x: 0.2, y: h * 0.4 - 0.6, rz: -0.35, color: 'accent', shade: 1.15 }),
+    P('cone', [0.16, h * 0.8 + 1.4, 5], { x: -0.2, y: h * 0.4 - 0.6, rz: 0.35, color: 'accent', shade: 0.85 }),
+  ],
+  wildflower: (r, h) => [
+    P('cyl', [0.03, 0.04, h + 1.0, 4], { y: (h - 1.0) * 0.5, color: 'accent', shade: 0.9 }),
+    P('ico', [0.17, 0.17, 0.17], { y: h, color: 'glow' }),
+  ],
+  totem: (r, h) => [
+    P('cyl', [0.07, 0.1, h + 1.0, 5], { y: (h - 1.0) * 0.5, color: 'a' }),
+    P('cone', [0.26, 0.6, 3], { x: 0.22, y: h, rz: -PI / 2, color: 'accent' }),
+  ],
+
   // 가라앉은 정거장
   coolTank: (r, h) => [
     P('cyl', [r * 0.9, r * 0.9, h + 1.0, 10], { y: (h - 1.0) * 0.5 - 0.05, color: 'a' }),
@@ -216,6 +255,10 @@ export const DOORS = {
 // ---------- 탑 덧씌움 ----------
 // 걷는 탑 윗면 가장자리 안쪽 띠에 얹는 그림 전용 장식. 충돌이 없다. 지역 좌표의 z가 탑 바깥쪽이다.
 export const OVERLAYS = {
+  stoneRim: () => [
+    P('box', [0.5, 1.2, 0.5], { x: -0.6, y: 0.3, color: 'a' }),
+    P('box', [0.45, 0.9, 0.45], { x: 0.5, y: 0.15, ry: 0.4, color: 'b' }),
+  ],
   iceRim: () => [
     P('box', [1.6, 0.8, 0.5], { y: 0.15, color: 'b', shade: 1.1 }),
     P('ico', [0.45, 0.4, 0.45], { x: 0.4, y: 0.7, ry: 0.5, color: 'a' }),

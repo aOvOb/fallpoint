@@ -1086,7 +1086,7 @@ function composeForest(T, rng, v, noArcs, ctx) {
       }
     }
     const tdr = raisedTower(td, v);
-    addTower(comp, prng, tdr, tw.x, tw.z, tw.a0, v !== 2 && !noArcs, 0);
+    addTower(comp, prng, tdr, tw.x, tw.z, tw.a0, td.spiral !== false && v !== 2 && !noArcs, 0);
     const twin = twinTower(comp, rng, tw, tdr, noArcs ? 0 : v, (x, z) => {
       for (let k = 0; k < T.starts.length; k++) if (Math.hypot(x - T.starts[k][0], z - T.starts[k][1]) < TWIN_RO + 10) return false;
       return !inCorridor(comp, x, z, TWIN_RO + 4) && Math.hypot(x - isl.x, z - isl.z) > isl.r + TWIN_RO + 6;
@@ -1126,7 +1126,7 @@ function composeForest(T, rng, v, noArcs, ctx) {
   }
   // 아치: 1단 경사로 입구 하나, 협곡 입구 하나
   const rampLine0 = comp.ramps.slice(0, lines[0].ramps.length);
-  if (rampLine0.length > 0) {
+  if (T.arches !== 0 && rampLine0.length > 0) {
     const r = rampLine0[Math.floor(rampLine0.length / 2)];
     comp.arches.push({ x: r.x + r.dx * (r.len - 0.6), z: r.z + r.dz * (r.len - 0.6), ang: Math.atan2(r.dz, r.dx), span: r.w * 0.5 + 0.9 + ARCH_PILLAR });
   }
@@ -1134,7 +1134,7 @@ function composeForest(T, rng, v, noArcs, ctx) {
     // 협곡 입구는 1단 쪽: s가 경계보다 작은 자리의 중앙
     const c = canyons[0];
     toXZ(T.bounds[1] - 16, c.u, pt);
-    comp.arches.push({ x: pt.x, z: pt.z, ang: Math.atan2(dirZ * -1, dirX * -1), span: T.canyon.w * 0.5 + 0.9 + ARCH_PILLAR });
+    if (T.arches !== 0) comp.arches.push({ x: pt.x, z: pt.z, ang: Math.atan2(dirZ * -1, dirX * -1), span: T.canyon.w * 0.5 + 0.9 + ARCH_PILLAR });
     comp.nopr.push({ x: pt.x, z: pt.z, dx: -dirX, dz: -dirZ, len: 14, w: T.canyon.w + 6, t0: -14 });
   }
   const cdef = T.canyon;
@@ -2107,6 +2107,21 @@ function placeFields(L, comp, def, seed, starts, beacons, padPts) {
     if (inCorridor(comp, x, z, r + 2)) continue;
     areaStats(L, x, z, r);
     if (AS.steep > 0 || AS.ramp > 0 || AS.hi - AS.lo > FIELD_FLAT) continue;
+    if (g.kind === 'updraft') {
+      // 절벽 밑: 둘레 r + 1.5~r + 4 m 어딘가가 가파른 칸이고 3.5 m 넘게 높아야 한다
+      const h0 = heightAt(L, x, z);
+      let foot = false;
+      for (let q = 0; q < 8 && !foot; q++) {
+        const dxq = Math.cos(q * Math.PI / 4);
+        const dzq = Math.sin(q * Math.PI / 4);
+        for (let d = r + 1.5; d <= r + 4 && !foot; d += 1) {
+          const px = x + dxq * d;
+          const pz = z + dzq * d;
+          if (steepAt(L, px, pz) && heightAt(L, px + dxq * 3, pz + dzq * 3) - h0 >= 3.5) foot = true;
+        }
+      }
+      if (!foot) continue;
+    }
     out.push({ x, z, r });
   }
   const f = new Float32Array(out.length * 4);

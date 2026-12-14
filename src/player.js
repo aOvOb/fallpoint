@@ -372,6 +372,12 @@ function stepMovement(run, dt) {
   if (!p.onGround) {
     p.vy -= (fk === FIELD.lowgrav ? GRAVITY * run.stageDef.gimmick.gravMult : GRAVITY) * dt;
     if (p.glideT > 0 && p.vy < -SKILLS.glide.fallSpeed) p.vy = -SKILLS.glide.fallSpeed;
+    // 상승 기류(테마 설계 3.6): 구역 안에서 활공하면 위로 뜬다. 상한은 그 자리 지면 + 절벽 한 단(7 m) + 3 m
+    if (p.glideT > 0 && fk === FIELD.updraft) {
+      const cap = heightAt(layout, p.x, p.z) + run.stageDef.gimmick.capAbove;
+      if (p.y < cap) p.vy = run.stageDef.gimmick.rise;
+      else if (p.vy > 0) p.vy = 0;
+    }
     p.y += p.vy * dt;
     if (p.y > p.fallTop) p.fallTop = p.y;
   }

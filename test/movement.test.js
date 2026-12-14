@@ -927,3 +927,20 @@ test('할당: 구역 판정 프레임이 실행 중 힙을 늘리지 않는다',
   const grown = process.memoryUsage().heapUsed - before;
   assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
 });
+
+test('상승 기류: 구역 안에서 활공하면 초당 6 m로 뜨고 지면 + 10 m에서 멈춘다, 밖은 천천히 내려온다', () => {
+  const glideRun = (x) => {
+    const run = fieldRun('updraft', x, 0);
+    const p = run.player;
+    p.y = 3; p.onGround = false; p.vy = -1; p.glideT = 30;
+    return run;
+  };
+  const inside = glideRun(0);
+  const outside = glideRun(-40);
+  let top = 0;
+  for (let i = 0; i < 20; i++) { stepPlayer(inside, DT); stepPlayer(outside, DT); inside.player.x = 0; inside.player.z = 0; }
+  near(inside.player.y, 3 + 6 * 20 * DT, 0.05);
+  assert.ok(outside.player.y < 3, `밖 y=${outside.player.y}`);
+  for (let i = 0; i < 400; i++) { stepPlayer(inside, DT); inside.player.x = 0; inside.player.z = 0; inside.player.glideT = 30; top = Math.max(top, inside.player.y); }
+  assert.ok(top <= 10 + 0.5 && top >= 10 - 0.5, `상한 ${top}`);
+});
