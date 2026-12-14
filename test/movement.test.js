@@ -5,7 +5,8 @@ import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
 import { getMode } from '../src/modes.js';
-import { SIM_DT, SLOPE_WALK_MAX, COYOTE_TIME, FX, PAD_CAMERA_DIST, CAMERA_DIST, LAND_DIP_TIME } from '../src/constants.js';
+import { startStage } from '../src/stage.js';
+import { BASE_MOVE_SPEED, SIM_DT, SLOPE_WALK_MAX, COYOTE_TIME, FX, PAD_CAMERA_DIST, CAMERA_DIST, LAND_DIP_TIME } from '../src/constants.js';
 import { heightAt, steepAt, makePad, padFlightAt } from '../src/terrain.js';
 import { damagePlayer } from '../src/combat.js';
 import { stepPlayer, aimPreview } from '../src/player.js';
@@ -725,6 +726,62 @@ test('활공: 부양구 비행 중 점프를 누르면 비행을 끊고 활공�
   assert.equal(p.flightPad, -1);
   assert.ok(p.glideT > 0);
   assert.ok(Math.abs(p.y - y) < 1);
+});
+
+test('활공: 비행을 끊고 활공해도 부양구 정점보다 높이 오르지 못하고 높은 단에 못 올라선다', () => {
+  for (const cut of [3, 10, 20, 30]) {
+    const L = wall(10.5);
+    L.pads = [makePad(-6, 0, 0, 4.5, 0, 7)];
+    const run = newRun(L, -6, 0);
+    const p = run.player;
+    stepPlayer(run, DT);
+    press(run);
+    for (let i = 0; i < cut; i++) stepPlayer(run, DT);
+    push(run, 1);
+    press(run);
+    assert.ok(p.glideT > 0, `cut ${cut}`);
+    let top = p.y;
+    for (let i = 0; i < 600 && (!p.onGround || p.glideT > 0 || i < 5); i++) {
+      stepPlayer(run, DT);
+      if (p.y > top) top = p.y;
+    }
+    assert.ok(top <= 7 + 2.5 + 0.05, `cut ${cut} 최고 ${top}`);
+    assert.ok(!(p.onGround && p.y > 10), `cut ${cut} 10.5 m 단에 올라섬 y=${p.y}`);
+  }
+});
+
+test('활공: 비행을 끊은 활공은 3.5 m 턱에도 오르지 못한다', () => {
+  const L = wall(3.5);
+  L.pads = [makePad(-6, 0, 0, -2, 0, 0.5)];
+  const run = newRun(L, -6, 0);
+  const p = run.player;
+  stepPlayer(run, DT);
+  press(run);
+  for (let i = 0; i < 4; i++) stepPlayer(run, DT);
+  push(run, 1);
+  press(run);
+  for (let i = 0; i < 400; i++) stepPlayer(run, DT);
+  assert.ok(p.x < 0 || p.y < 3.4, `x=${p.x} y=${p.y}`);
+});
+
+test('활공: 스테이지가 바뀌면 활공 상태가 지워진다', () => {
+  const run = airRun(30);
+  const p = run.player;
+  press(run);
+  assert.ok(p.glideT > 0);
+  startStage(run, 2);
+  assert.equal(p.glideT, 0);
+});
+
+test('활공: 지상에서는 glideT가 남아 있어도 1.7배 이동하지 않는다', () => {
+  const run = newRun(synth(() => 0), 0, 0);
+  const p = run.player;
+  p.glideT = 2;
+  push(run, 1);
+  stepPlayer(run, DT);
+  assert.equal(p.onGround, true);
+  near(Math.abs(p.vx), BASE_MOVE_SPEED, 1e-6);
+  assert.equal(run.camera.wantDist, CAMERA_DIST);
 });
 
 test('활공: 대기시간 중에는 비행 중 점프가 무시된다', () => {

@@ -253,7 +253,7 @@ function stepMovement(run, dt) {
   } else {
     let speed = BASE_MOVE_SPEED * (1 + st.moveSpdPct / 100);
     if (p.slowT > 0) speed *= 1 - p.slowPct;
-    if (p.glideT > 0) {
+    if (p.glideT > 0 && !p.onGround) {
       // 활공(스킬 설계 4.2): 이동 속도의 배수. 조이스틱 방향으로 가고, 놓으면 카메라 정면으로 간다.
       speed *= SKILLS.glide.speedMult;
       if (ml > 0.05) { p.vx = wx / ml * speed; p.vz = wz / ml * speed; }
@@ -288,7 +288,7 @@ function stepMovement(run, dt) {
   if (p.glideT > 0) {
     p.glideT -= dt;
     if (p.glideT < 0) p.glideT = 0;
-    cam.wantDist = PAD_CAMERA_DIST;
+    if (!p.onGround) cam.wantDist = PAD_CAMERA_DIST;
   }
   if (!p.onGround) {
     p.vy -= GRAVITY * dt;
@@ -569,6 +569,7 @@ export function stepPlayer(run, dt) {
       p.flightDur = 0; p.flightT = 0; p.flightPad = -1; p.padIdx = -1;
       p.coyoteT = 0;
       p.onGround = false;
+      p.vy = Math.min(p.vy, SKILLS.glide.liftMin);   // 비행 중 상승 속도를 들고 나가면 정점보다 높이 오른다
       stepMovement(run, dt);
     } else stepFlight(run, dt);
   } else stepMovement(run, dt);

@@ -268,7 +268,7 @@ export function startStage(run, n) {
   p.y = heightAt(layout, start.x, start.z);
   p.vx = 0; p.vy = 0; p.vz = 0;
   p.onGround = true;
-  p.dashT = 0;
+  p.dashT = 0; p.glideT = 0;
   p.coyoteT = 0; p.sliding = false;
   p.flightT = 0; p.flightDur = 0; p.flightPad = -1; p.padIdx = -1; p.fallTop = p.y;
   run.padCd.fill(0);
