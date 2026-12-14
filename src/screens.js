@@ -317,7 +317,7 @@ export function createScreens(root, app) {
     const bw = el('div', 'fps-bw');
     bw.appendChild(el('div', 'fps-bh', kinds > 0 ? '강화 아이템 ' + kinds + '종' : '강화 아이템'));
     const bl = el('div', 'fps-bl');
-    if (kinds === 0) bl.appendChild(el('div', 'fps-empty', '아직 얻은 강화 아이템이 없습니다'));
+    if (kinds === 0) bl.appendChild(el('div', 'fps-empty', '아직 얻은 강화 아이템이 없습니다.'));
     for (let i = 0; i < BOOST_ORDER.length; i++) {
       const id = BOOST_ORDER[i];
       const n = run.player.stackN[id];
@@ -406,9 +406,9 @@ export function createScreens(root, app) {
       if (mode.showDepth) {
         const C = threatValue(run.threatTime, pv.depth);
         c.appendChild(kv('시작 위협도', threatLabel(C) + ' (' + C.toFixed(2) + ')', 'fps-gold'));
-        c.appendChild(kv('깊이 보정', pv.qBonus > 0 ? '품질 +' + pv.qBonus.toFixed(2) : '없음', 'fps-cyan'));
+        c.appendChild(kv('깊이 보너스', pv.qBonus > 0 ? '장비 품질 +' + pv.qBonus.toFixed(2) : '없음', 'fps-cyan'));
         c.appendChild(kv('이 등급 최고 기록', pv.bestDepth > 0 ? '깊이 ' + pv.bestDepth : '없음'));
-        c.appendChild(kv('다음 기록 보상', pv.nextRewardDepth === null ? '남은 보상 없음' : '깊이 ' + pv.nextRewardDepth + ' (' + pv.remaining + '깊이 남음)', 'fps-teal'));
+        c.appendChild(kv('다음 기록 보상', pv.nextRewardDepth === null ? '남은 보상 없음' : '깊이 ' + pv.nextRewardDepth + ' (앞으로 ' + pv.remaining + '깊이)', 'fps-teal'));
       }
       side.appendChild(c);
     }
@@ -439,7 +439,7 @@ export function createScreens(root, app) {
         save, mode: 'bag', level: run.player ? run.player.level : 1, cards: run.player ? run.player.cards : null,
         onEquip: equipFrom,
         onLock: (it) => { it.locked = !it.locked; if (app.persist) app.persist(); paint(); },
-        onSalvage: () => toast(n, '분해는 거점의 보관함에서 할 수 있습니다'),
+        onSalvage: () => toast(n, '분해는 거점의 보관함에서 할 수 있습니다.'),
       });
     };
     function paint() {
@@ -447,7 +447,7 @@ export function createScreens(root, app) {
       eqBox.appendChild(equippedCells(save, isFinal ? null : (it) => openSheet(it)));
       listHead.textContent = '확보한 장비 ' + run.bagSecured.length + '개';
       clear(listBox);
-      if (run.bagSecured.length === 0) listBox.appendChild(el('div', 'fps-empty', '확보한 장비가 없습니다'));
+      if (run.bagSecured.length === 0) listBox.appendChild(el('div', 'fps-empty', '확보한 장비가 없습니다.'));
       else listBox.appendChild(itemList(run.bagSecured, isFinal ? {} : { onOpen: openSheet }));
     }
     paint();
@@ -498,7 +498,7 @@ export function createScreens(root, app) {
     if (summary.infiniteHint) {
       const b = el('div', 'fps-banner fps-unlock');
       b.appendChild(el('div', 'fps-bt', MODE_NAMES.infinite + ' 열림'));
-      b.appendChild(el('div', 'fps-sub', '거점의 출격 탭에서 "' + MODE_NAMES.infinite + '"으로 바꿀 수 있습니다.'));
+      b.appendChild(el('div', 'fps-sub', '거점의 출격 탭에서 "' + MODE_NAMES.infinite + '"로 바꿀 수 있습니다.'));
       side.appendChild(b);
     }
     if (summary.modeId === 'infinite') {
@@ -530,7 +530,7 @@ export function createScreens(root, app) {
 
     const total = summary.items.length + (summary.rewardItem ? 1 : 0);
     mainc.appendChild(el('div', 'fps-h2', '가져가는 장비 ' + total + '개'));
-    if (total === 0) mainc.appendChild(el('div', 'fps-empty', '가져가는 장비가 없습니다'));
+    if (total === 0) mainc.appendChild(el('div', 'fps-empty', '가져가는 장비가 없습니다.'));
     else {
       const list = el('div', 'fps-list');
       if (summary.rewardItem) list.appendChild(itemRow(summary.rewardItem, { tag: '완주 보상' }));
@@ -558,10 +558,10 @@ export function createScreens(root, app) {
 
   function showRecovered(summary, onClose) {
     if (summary.how === 'clear') {
-      summaryLayer(summary, '이전 원정 완주', '완주한 원정이 정산 전에 끝나 지금 정산했습니다. 완주 보상을 받았습니다.', '확인', onClose);
+      summaryLayer(summary, '이전 원정 완주', '원정을 완주했지만 보상을 받기 전에 게임이 꺼져서 지금 정산했습니다. 완주 보상을 받았습니다.', '확인', onClose);
       return;
     }
-    summaryLayer(summary, '이전 원정 복구', '원정이 중간에 끝나 귀환으로 처리했습니다. 주운 장비와 섬광 환전분을 받았습니다.', '확인', onClose);
+    summaryLayer(summary, '이전 원정 복구', '원정 도중에 게임이 꺼져서 귀환한 것으로 처리했습니다. 주운 장비와, 남은 섬광을 바꾼 골드를 받았습니다.', '확인', onClose);
   }
 
   function showSettings(appArg, onClose) {
@@ -672,7 +672,7 @@ export function createScreens(root, app) {
         box.hidden = !acct.visible();
         clear(btns);
         if (acct.status === 'online') {
-          info.textContent = '로그인됨. 저장이 자동으로 서버에 맞춰집니다.';
+          info.textContent = '로그인했습니다. 저장 데이터가 서버와 자동으로 맞춰집니다.';
           btns.appendChild(button('로그아웃', 'fps-wide', async () => {
             const r = await acct.logout();
             if (!r.ok) showNotice(r.error);
@@ -683,13 +683,13 @@ export function createScreens(root, app) {
             const second = await confirmDialog('정말 삭제할까요?\n되돌릴 수 없습니다.', '삭제', '취소');
             if (!second) return;
             const r = await acct.deleteAccount();
-            showNotice(r.ok ? '계정을 삭제했어요. 이 기기에서는 계속 게스트로 플레이할 수 있어요.' : r.error);
+            showNotice(r.ok ? '계정을 삭제했습니다. 이 기기에서는 게스트로 계속 플레이할 수 있습니다.' : r.error);
           }));
         } else if (acct.status === 'guest') {
           info.textContent = '게스트로 플레이 중입니다. 저장은 이 기기에만 있습니다.';
           btns.appendChild(button('구글로 로그인', 'fps-wide', () => {
             if (acct.login()) return;
-            showNotice(acct.takeNotice() || '원정 중에는 로그인할 수 없어요. 거점에서 다시 눌러 주세요.');
+            showNotice(acct.takeNotice() || '원정 중에는 로그인할 수 없습니다. 거점에서 다시 눌러 주세요.');
           }));
         } else {
           info.textContent = '서버에 연결할 수 없어 이 기기에만 저장합니다.';
@@ -703,7 +703,7 @@ export function createScreens(root, app) {
     const ins = installButton('fps-wide');
     const insBox = el('div', 'fps-col');
     insBox.appendChild(el('div', 'fps-h2', '앱으로 설치'));
-    insBox.appendChild(el('div', 'fps-hint', '홈 화면에 넣으면 전체 화면으로 바로 켜집니다.'));
+    insBox.appendChild(el('div', 'fps-hint', '홈 화면에 추가하면 주소창 없이 전체 화면으로 바로 켜집니다.'));
     insBox.appendChild(ins.node);
     const syncBox = () => { insBox.hidden = ins.node.hidden; };
     syncBox();

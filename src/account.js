@@ -102,8 +102,8 @@ function makeRequest(fetchFn) {
 }
 
 const NOTICES = {
-  unavailable: '로그인을 준비 중이에요. 지금은 이 기기에만 저장돼요.',
-  default: '로그인하지 못했어요. 다시 시도해 주세요.',
+  unavailable: '로그인 기능을 준비 중입니다. 지금은 이 기기에만 저장합니다.',
+  default: '로그인하지 못했습니다. 다시 시도해 주세요.',
 };
 
 // opts: { save, storage, isBusy(), onChange(), onApplied(), fetchFn, now(), location }
@@ -256,8 +256,8 @@ export function createAccount(opts) {
   A.logout = async () => {
     if (A.status === 'online' && meta.dirty) await A.flush();
     const r = await request('POST', 'auth/logout', {});
-    if (r.netError) return { ok: false, error: '오프라인이라 로그아웃할 수 없어요' };
-    if (!r.ok && r.status !== 401) return { ok: false, error: '로그아웃하지 못했어요. 다시 시도해 주세요' };
+    if (r.netError) return { ok: false, error: '인터넷에 연결되지 않아 로그아웃할 수 없습니다.' };
+    if (!r.ok && r.status !== 401) return { ok: false, error: '로그아웃하지 못했습니다. 다시 시도해 주세요.' };
     toGuest();
     return { ok: true };
   };
@@ -265,8 +265,8 @@ export function createAccount(opts) {
   // 서버의 계정과 저장을 지운다. 이 기기의 저장은 남는다.
   A.deleteAccount = async () => {
     const r = await request('DELETE', 'me', { confirm: 'DELETE' });
-    if (r.netError) return { ok: false, error: '오프라인이라 삭제할 수 없어요' };
-    if (!r.ok && r.status !== 401) return { ok: false, error: '삭제하지 못했어요. 다시 시도해 주세요' };
+    if (r.netError) return { ok: false, error: '인터넷에 연결되지 않아 계정을 삭제할 수 없습니다.' };
+    if (!r.ok && r.status !== 401) return { ok: false, error: '계정을 삭제하지 못했습니다. 다시 시도해 주세요.' };
     toGuest();
     return { ok: true };
   };

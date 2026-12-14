@@ -249,7 +249,7 @@ export function createHub(root, app) {
       mid.appendChild(el('div', 'fph-tt', TIERS[i].name));
       const hp = Math.pow(TIER_HP_BASE, T - 1).toFixed(2);
       const dmg = Math.pow(TIER_DMG_BASE, T - 1).toFixed(2);
-      mid.appendChild(el('div', 'fph-ts', '적 체력 x' + hp + ', 피해 x' + dmg + ', 드롭 ilvl ' + (5 * T - 4) + '~' + 5 * T));
+      mid.appendChild(el('div', 'fph-ts', '적 체력 ×' + hp + ', 적 피해 ×' + dmg + ', 장비 레벨 ' + (5 * T - 4) + '~' + 5 * T));
       if (!open) {
         mid.appendChild(el('div', 'fph-ts fph-tlock', id === 'infinite' ? '이 등급 원정을 완주하면 열림' : '앞 등급 원정을 완주하면 열림'));
         row.setAttribute('aria-disabled', 'true');
@@ -275,7 +275,7 @@ export function createHub(root, app) {
 
     const blocked = !canSortie(s);
     if (blocked) {
-      const warn = el('div', 'fph-warn', '넘친 장비 ' + s.overflow.length + '개가 있다. 보관함에서 정리해야 출격할 수 있다.');
+      const warn = el('div', 'fph-warn', '보관함에 못 들어간 장비가 ' + s.overflow.length + '개 있습니다. 보관함을 정리해야 출격할 수 있습니다.');
       const go = el('button', '', '보관함 열기');
       go.type = 'button';
       withIcon(go, 'stash');
@@ -288,7 +288,7 @@ export function createHub(root, app) {
     if (curTier === 0) {
       btn.disabled = true;
       btn.appendChild(withIcon(el('b', '', '출격'), 'sortie'));
-      btn.appendChild(el('span', '', '열린 등급이 없다'));
+      btn.appendChild(el('span', '', '열린 등급이 없습니다'));
     } else {
       btn.disabled = blocked;
       btn.appendChild(withIcon(el('b', '', '출격'), 'sortie'));
@@ -307,7 +307,7 @@ export function createHub(root, app) {
       ['공격력', fmt(st.atk)],
       ['최대 체력', fmt(st.maxHp)],
       ['방어도', fmt(st.armor) + ' (' + pct0(st.dr) + ')'],
-      ['치명', pct0(st.critChance) + ' / ' + pct0(st.critDamage)],
+      ['치명타 확률 / 피해', pct0(st.critChance) + ' / ' + pct0(st.critDamage)],
       ['공격 속도', pct1(st.atkSpdPct)],
       ['이동 속도', pct1(st.moveSpdPct)],
     ];
@@ -317,16 +317,16 @@ export function createHub(root, app) {
     const box = el('div', 'fph-sheet');
     box.appendChild(el('h3', '', '전체 능력치'));
     const rows = statRows(st).concat([
-      ['재사용 단축', pct1(st.cdrPct)],
-      ['점멸 재사용 단축', pct1(st.dashCdrPct)],
+      ['스킬 대기시간 감소', pct1(st.cdrPct)],
+      ['점멸 추진 대기시간 감소', pct1(st.dashCdrPct)],
       ['스킬 피해', pct1(st.skillDmgPct)],
       ['정예와 보스 피해', pct1(st.eliteDmgPct)],
       ['특수 효과 피해', pct1(st.procDmgPct)],
-      ['범위', pct1(st.aoePct)],
+      ['범위 공격 반경', pct1(st.aoePct)],
       ['섬광 획득', pct1(st.fluxPct)],
-      ['드롭 품질', pct1(st.findPct)],
-      ['처치 회복', fmt(st.killHeal)],
-      ['초당 회복', fmt(st.regenFlat)],
+      ['장비 발견', pct1(st.findPct)],
+      ['처치 시 체력 회복', fmt(st.killHeal)],
+      ['초당 체력 재생', fmt(st.regenFlat)],
     ]);
     for (let i = 0; i < rows.length; i++) {
       const r = el('div', 'fph-kv');
@@ -396,7 +396,7 @@ export function createHub(root, app) {
     withIcon(more, 'list');
     more.addEventListener('click', () => openAllStats(st));
     scroll.appendChild(more);
-    scroll.appendChild(el('div', 'fph-hint', '능력치는 원정 시작 레벨 1 기준이다. 칸을 누르면 그 슬롯의 보관함이 열린다.'));
+    scroll.appendChild(el('div', 'fph-hint', '능력치는 원정을 시작할 때(레벨 1) 값입니다. 칸을 누르면 그 부위의 장비 목록이 열립니다.'));
     pane.appendChild(scroll);
   }
 
@@ -422,7 +422,7 @@ export function createHub(root, app) {
       stashTab.refresh();
     }).catch(() => {
       loading.stash = false;
-      soon(panes.stash, '보관함은 준비 중이다.');
+      soon(panes.stash, '보관함은 준비 중입니다.');
     });
   }
 
@@ -436,7 +436,7 @@ export function createHub(root, app) {
       workshopTab.refresh();
     }).catch(() => {
       loading.workshop = false;
-      soon(panes.workshop, '공방은 준비 중이다.');
+      soon(panes.workshop, '공방은 준비 중입니다.');
     });
   }
 

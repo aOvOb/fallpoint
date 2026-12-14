@@ -124,7 +124,7 @@ const CSS = `
 
 // 비컨 안내 글. 값이 바뀔 때만 쓰므로 한 번 만들어 둔다.
 const BEACON_TEXT_ARMING = '비컨 가동 중';
-const BEACON_TEXT_DONE = '비컨으로 돌아가 상호작용';
+const BEACON_TEXT_DONE = '비컨으로 돌아가 상호작용을 누르세요';
 
 const LV_TEXT = [];
 for (let i = 0; i <= LEVEL_CAP; i++) LV_TEXT.push('레벨 업 Lv' + i);
@@ -1049,7 +1049,7 @@ export function createHud(root, inputCtl, engine) {
     }
     if (id === 'scanner') {
       toastEnd = now + TOAST_MS;
-      writeBanner(toastBox, BOOSTS.scanner.name + ': 상자와 비컨 위치가 화면에 표시된다');
+      writeBanner(toastBox, BOOSTS.scanner.name + ': 상자와 비컨 위치가 화면에 표시됩니다');
     } else if (rings === 3) {
       toastEnd = now + TOAST_MS;
       writeBanner(toastBox, '새 자동 공격: ' + stackName(id));
