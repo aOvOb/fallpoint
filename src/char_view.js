@@ -160,7 +160,7 @@ function buildRig(id) {
   const sh = shared();
   const m = buildModel(id);
   const def = m.def;
-  const rig = { id, m, group: new THREE.Group(), joint: {}, weapons: {}, state: new Float32Array(STATE_SIZE), flexMesh: null, extraGroups: [], silMeshes: [] };
+  const rig = { id, m, group: new THREE.Group(), joint: {}, weapons: {}, weaponArr: [], state: new Float32Array(STATE_SIZE), flexMesh: null, extraGroups: [], silMeshes: [] };
   rig.group.scale.setScalar(def.scale);
   for (let j = 0; j < NJ; j++) {
     const name = JOINT_ORDER[j];
@@ -184,10 +184,10 @@ function buildRig(id) {
   for (const type of Object.keys(m.weapon)) {
     const w = makeMesh(m.weapon[type], sh.lit);
     w.position.set(wa[1] - wj[1], wa[2] - wj[2], wa[3] - wj[3]);
-    w.rotation.x = wa[4];
     w.visible = false;
     rig.joint[wa[0]].add(w);
     rig.weapons[type] = w;
+    rig.weaponArr.push(w);
     rig.silMeshes.push(w);
   }
   // 나부낌 조각 InstancedMesh(상자 하나, 칸마다 색)
@@ -196,8 +196,7 @@ function buildRig(id) {
     let k = 0;
     const col = new THREE.Color();
     for (let i = 0; i < def.flex.length; i++) {
-      col.set(def.flex[i].c);
-      for (let s = 0; s < def.flex[i].segs.length; s++) im.setColorAt(k++, col);
+      for (let s = 0; s < def.flex[i].segs.length; s++) { col.set(def.flex[i].cs ? def.flex[i].cs[s] : def.flex[i].c); im.setColorAt(k++, col); }
     }
     im.frustumCulled = false;
     rig.joint.torso.add(im);
@@ -322,7 +321,9 @@ function updateRig(rig, drv, dt, t) {
   J.torso.rotation.set(st[S_ROT], st[S_ROT + 1] + sw * G.sway * gaitK * (1 - aimK), st[S_ROT + 2]);
   J.head.rotation.set(st[S_ROT + 3], st[S_ROT + 4], st[S_ROT + 5]);
   J.armL.rotation.set(st[S_ROT + 6] - sw * G.armSwing * gaitK, st[S_ROT + 7], st[S_ROT + 8]);
-  J.armR.rotation.set(st[S_ROT + 9] + rec + Math.sin(ph * 2) * 0.06 * gaitK, st[S_ROT + 10], st[S_ROT + 11]);
+  const armRx = st[S_ROT + 9] + rec + Math.sin(ph * 2) * 0.06 * gaitK;
+  J.armR.rotation.set(armRx, st[S_ROT + 10], st[S_ROT + 11]);
+  for (let n = 0; n < rig.weaponArr.length; n++) rig.weaponArr[n].rotation.x = -armRx - st[S_ROT];   // 총은 몸이 숙여도 수평을 지킨다
   J.legL.rotation.set(st[S_ROT + 12] + sw * G.legSwing * gaitK, st[S_ROT + 13], st[S_ROT + 14]);
   J.legR.rotation.set(st[S_ROT + 15] - sw * G.legSwing * gaitK, st[S_ROT + 16], st[S_ROT + 17]);
   // 몸 튀기(달리기), 착지 때 납작하게

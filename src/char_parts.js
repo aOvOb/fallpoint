@@ -17,7 +17,7 @@ function deepFreeze(o) {
 export const JOINT_ORDER = deepFreeze(['torso', 'head', 'armL', 'armR', 'legL', 'legR']);
 export const POSE_STATES = deepFreeze(['stand', 'run', 'aim', 'jump', 'fall', 'land', 'dash', 'glide', 'dive', 'dead', 'castA', 'castB', 'castC']);
 
-const BONE = '#F2F4F7', GRAPHITE = '#29364D', ORANGE = '#FFB347', DEEP_ORANGE = '#E08A2E', SCARF = '#2EC4D6', VISOR = '#7DF9FF', FLAME = '#FFE66D', GUN = '#9AA3AE';
+const BONE = '#F2F4F7', GRAPHITE = '#29364D', ORANGE = '#FFB347', DEEP_ORANGE = '#E08A2E', SCARF = '#1F8FA0', SCARF_TIP = '#7DF9FF', NAVY = '#1B2538', VISOR = '#7DF9FF', FLAME = '#FFE66D', GUN = '#9AA3AE';
 
 export const CHAR_PARTS = deepFreeze({
   haram: {
@@ -75,27 +75,31 @@ export const CHAR_PARTS = deepFreeze({
     // 나부낌 조각 사슬. j 붙는 마디, at 시작점, segs 마디별 [폭, 두께, 길이], rest 쉬는 들림 각(0이면 아래로 늘어짐),
     // stiff 마디별 굳기, c 색, side 좌우 흔들림 부호
     flex: [
-      { j: 'torso', at: [-0.10, 1.44, 0.16], segs: [[0.16, 0.03, 0.30], [0.14, 0.03, 0.28], [0.11, 0.03, 0.24]], rest: 0.2, stiff: [14, 9, 6], c: SCARF },
+      { j: 'torso', at: [-0.07, 1.42, 0.17], segs: [[0.07, 0.03, 0.26], [0.07, 0.03, 0.24], [0.06, 0.03, 0.20]], rest: 0.45, stiff: [14, 9, 6], c: SCARF, cs: [SCARF, SCARF, SCARF_TIP] },
+      { j: 'torso', at: [0.07, 1.42, 0.17], segs: [[0.07, 0.03, 0.22], [0.07, 0.03, 0.20], [0.06, 0.03, 0.16]], rest: 0.6, stiff: [12, 8, 5], c: SCARF, cs: [SCARF, SCARF, SCARF_TIP] },
       { j: 'torso', at: [-0.13, 0.84, 0.17], segs: [[0.20, 0.03, 0.42]], rest: 0.25, stiff: [10], c: DEEP_ORANGE },
       { j: 'torso', at: [0.13, 0.84, 0.17], segs: [[0.20, 0.03, 0.42]], rest: 0.25, stiff: [10], c: DEEP_ORANGE },
     ],
     // 무기는 오른팔 마디의 손 앞에 붙는다. [마디, x, y, z, 붙임 x 회전]. 팔이 올라간 만큼 되돌려 총이 앞을 본다.
-    weaponAt: ['armR', 0.40, 0.80, -0.36, -1.35],
+    weaponAt: ['armR', 0.40, 0.80, -0.36, 0],   // 붙임 회전은 매 프레임 팔 회전의 반대로 계산해 총을 수평으로 둔다
     weapons: {
       rifle: [
-        { s: 'box', p: [0, 0, -0.35], d: [0.10, 0.12, 0.90], c: GUN },
-        { s: 'box', p: [0, -0.10, 0.05], d: [0.09, 0.20, 0.20], c: ORANGE },
+        { s: 'box', p: [0, -0.01, 0.12], d: [0.09, 0.17, 0.17], c: NAVY },
+        { s: 'box', p: [0, 0, -0.10], d: [0.11, 0.13, 0.30], c: GRAPHITE },
+        { s: 'box', p: [0, 0.01, -0.34], d: [0.05, 0.05, 0.22], c: NAVY },
+        { s: 'box', p: [0, 0.10, -0.08], d: [0.05, 0.05, 0.18], c: ORANGE },
       ],
       shotgun: [
-        { s: 'box', p: [0.06, 0.02, -0.25], d: [0.10, 0.10, 0.62], c: GUN },
-        { s: 'box', p: [-0.06, 0.02, -0.25], d: [0.10, 0.10, 0.62], c: GUN },
-        { s: 'box', p: [0, -0.08, 0.10], d: [0.20, 0.20, 0.30], c: ORANGE },
+        { s: 'box', p: [0.05, 0.02, -0.17], d: [0.08, 0.08, 0.34], c: NAVY },
+        { s: 'box', p: [-0.05, 0.02, -0.17], d: [0.08, 0.08, 0.34], c: NAVY },
+        { s: 'box', p: [0, -0.06, 0.10], d: [0.16, 0.16, 0.20], c: GRAPHITE },
+        { s: 'box', p: [0, 0.07, -0.08], d: [0.14, 0.03, 0.16], c: ORANGE },
       ],
       rail: [
-        { s: 'box', p: [0, 0, -0.50], d: [0.10, 0.10, 1.30], c: GUN },
-        { s: 'box', p: [0, 0.09, -0.55], d: [0.04, 0.05, 1.00], c: VISOR, glow: true },
-        { s: 'box', p: [0, -0.10, 0.10], d: [0.12, 0.20, 0.30], c: ORANGE },
-        { s: 'box', p: [0, 0, -0.95], d: [0.26, 0.04, 0.10], c: GUN },
+        { s: 'box', p: [0, 0, -0.22], d: [0.10, 0.10, 0.66], c: GRAPHITE },
+        { s: 'box', p: [0, 0.09, -0.26], d: [0.04, 0.05, 0.52], c: VISOR, glow: true },
+        { s: 'box', p: [0, -0.05, 0.14], d: [0.11, 0.18, 0.20], c: NAVY },
+        { s: 'box', p: [0, 0, -0.58], d: [0.20, 0.04, 0.08], c: ORANGE },
       ],
     },
   },
@@ -105,24 +109,24 @@ export const CHAR_PARTS = deepFreeze({
 // 달리기의 다리 흔들기, 팔 흔들기, 몸 튀기는 char_view가 걸음 주기로 더한다. 스킬 자세(castA, B, C)는 팔과 몸통만 덮는다.
 export const POSES = deepFreeze({
   haram: {
-    stand: { torso: [0, 0, 0], head: [0, 0, 0], armL: [0.95, 0, 0.30], armR: [1.15, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0.45 },
-    run:   { torso: [-0.22, 0, 0], head: [0.13, 0, 0], armL: [1.0, 0, 0.25], armR: [1.25, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0.1, flame: 0.7 },
-    aim:   { torso: [0, 0.18, 0], head: [0, 0, 0], armL: [1.20, 0, 0.35], armR: [1.45, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0.45 },
-    jump:  { torso: [-0.10, 0, 0], head: [-0.10, 0, 0], armL: [0.6, 0, 0.3], armR: [1.25, 0, 0], legL: [0.9, 0, 0], legR: [-0.3, 0, 0], fin: 0.5, flame: 1.2 },
-    fall:  { torso: [0.08, 0, 0], head: [0.15, 0, 0], armL: [2.4, 0, 0.2], armR: [1.0, 0, 0], legL: [0.3, 0, 0], legR: [0.5, 0, 0], fin: 0.5, flame: 1.2 },
-    land:  { torso: [-0.35, 0, 0], head: [0.2, 0, 0], armL: [0.5, 0, 0.3], armR: [0.9, 0, 0], legL: [0.6, 0, 0], legR: [0.6, 0, 0], fin: 0.2, flame: 0.45 },
+    stand: { torso: [0, 0, 0], head: [0, 0, 0], armL: [0.15, 0, 0.12], armR: [0.70, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0.45 },
+    run:   { torso: [-0.22, 0, 0], head: [0.13, 0, 0], armL: [0.2, 0, 0.12], armR: [0.80, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0.1, flame: 0.7 },
+    aim:   { torso: [0, 0.18, 0], head: [0, 0, 0], armL: [0.95, 0, 0.45], armR: [1.0, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0.45 },
+    jump:  { torso: [-0.10, 0, 0], head: [-0.10, 0, 0], armL: [0.6, 0, 0.3], armR: [0.8, 0, 0], legL: [0.9, 0, 0], legR: [-0.3, 0, 0], fin: 0.5, flame: 1.2 },
+    fall:  { torso: [0.08, 0, 0], head: [0.15, 0, 0], armL: [2.4, 0, 0.2], armR: [0.8, 0, 0], legL: [0.3, 0, 0], legR: [0.5, 0, 0], fin: 0.5, flame: 1.2 },
+    land:  { torso: [-0.35, 0, 0], head: [0.2, 0, 0], armL: [0.5, 0, 0.3], armR: [0.7, 0, 0], legL: [0.6, 0, 0], legR: [0.6, 0, 0], fin: 0.2, flame: 0.45 },
     dash:  { torso: [-0.75, 0, 0], head: [0.4, 0, 0], armL: [-0.5, 0, 0.3], armR: [0.6, 0, 0], legL: [-0.6, 0, 0], legR: [-0.8, 0, 0], fin: 0.2, flame: 2.2 },
     glide: { torso: [-1.0, 0, 0], head: [0.7, 0, 0], armL: [0.2, 0, -1.2], armR: [0.4, 0, 0.9], legL: [-0.35, 0, 0], legR: [-0.35, 0, 0], fin: 1.1, flame: 1.2 },
     dive:  { torso: [-0.9, 0, 0], head: [0.5, 0, 0], armL: [0.3, 0, 0.3], armR: [2.2, 0, 0], legL: [1.2, 0, 0], legR: [1.0, 0, 0], fin: 0.3, flame: 1.6 },
     dead:  { torso: [0, 0, 0], head: [0, 0, 0], armL: [0, 0, 0.1], armR: [0, 0, -0.1], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0 },
     // 스킬 자세: 왼손을 내뻗음(A), 왼손으로 하늘을 가리킴(B), 총을 치켜듦(C)
-    castA: { torso: [0.10, -0.35, 0], head: [0, 0, 0], armL: [1.6, 0, 0], armR: [1.25, 0, 0] },
-    castB: { torso: [0.12, 0, 0], head: [0.3, 0, 0], armL: [3.0, 0, 0.1], armR: [1.25, 0, 0] },
+    castA: { torso: [0.10, -0.35, 0], head: [0, 0, 0], armL: [1.6, 0, 0], armR: [0.8, 0, 0] },
+    castB: { torso: [0.12, 0, 0], head: [0.3, 0, 0], armL: [3.0, 0, 0.1], armR: [0.8, 0, 0] },
     castC: { torso: [-0.9, 0, 0], head: [0.5, 0, 0], armL: [0.3, 0, 0.3], armR: [2.2, 0, 0] },
   },
 });
 
 // 걸음과 나부낌 계수(문서 1.3)
 export const GAIT = deepFreeze({
-  haram: { legSwing: 0.95, armSwing: 0.25, bounce: 0.06, sway: 0.10, windRun: 1 },
+  haram: { legSwing: 0.95, armSwing: 0.7, bounce: 0.06, sway: 0.10, windRun: 1 },
 });
