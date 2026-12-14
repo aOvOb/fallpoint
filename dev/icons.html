@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>낙하점 아이콘</title>
+<style>
+  body{margin:20px auto;padding:0 16px;max-width:1320px;background:#101623;color:#edf3ff;font:14px system-ui,sans-serif}
+  h1{font-size:25px;margin:0 0 8px}
+  h2{font-size:17px;margin:12px 0 6px}
+  p{margin:0;color:#bbc7db}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px}
+  figure{margin:0;padding:4px 3px 7px;background:#1a2333;border:1px solid #39475d;border-radius:8px}
+  .samples{display:flex;align-items:center;justify-content:center;gap:2px;height:66px}
+  .samples img{display:block;box-shadow:inset 0 0 0 1px var(--rarity,transparent);border-radius:5px}
+  figcaption{text-align:center}
+</style>
+<h1>낙하점 아이콘</h1>
+<p>왼쪽부터 64 px, 32 px, 24 px</p>
+<main></main>
+<script type="module">
+  import { BOOST_ORDER, BOOSTS, SLOTS, SLOT_INFO, WEAPON_TYPES, WEAPONS } from '../src/data.js';
+
+  function group(title, icons) {
+    const heading = document.createElement('h2');
+    heading.textContent = title;
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    for (const [name, path, color] of icons) {
+      const tile = document.createElement('figure');
+      const samples = document.createElement('div');
+      samples.className = 'samples';
+      if (color) samples.style.setProperty('--rarity', color);
+      for (const size of [64, 32, 24]) {
+        const img = document.createElement('img');
+        img.width = img.height = size;
+        img.alt = '';
+        img.src = '../icons/' + path + '.svg';
+        samples.appendChild(img);
+      }
+      const label = document.createElement('figcaption');
+      label.textContent = name;
+      tile.append(samples, label);
+      grid.appendChild(tile);
+    }
+    document.querySelector('main').append(heading, grid);
+  }
+
+  group('게임', [['낙하점', 'icon'], ['낙하점 마스커블', 'icon-maskable']]);
+  group('강화 아이템', BOOST_ORDER.map(id => [BOOSTS[id].name, 'items/' + id, BOOSTS[id].color]));
+  group('장비', [
+    ...SLOTS.map(id => [SLOT_INFO[id].name, 'gear/' + id]),
+    ...WEAPON_TYPES.map(id => [WEAPONS[id].name, 'gear/' + id]),
+  ]);
+</script>
+</html>
