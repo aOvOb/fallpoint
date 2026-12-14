@@ -19,6 +19,7 @@ const EDGE_LIM = PLAY_HALF - 0.6; // 이 밖의 칸은 걷지 못한다
 const SAMPLE_GAP = 0.625;
 const DROP_OK = 0.5;              // 이만큼 낮아지는 길은 가파른 면이 있어도 내려갈 수 있다
 const UPHILL_EPS = 0.02;
+const PIT_DEPTH = 0.6;            // 내리막 간선 도중 지면이 도착 칸 높이보다 이만큼 넘게 낮으면 구덩이를 가로지르는 것이다
 const STRAIGHT_STEP = 1.25;
 const STRAIGHT_MAX = 12;
 const STRAIGHT_BODY = 0.8;        // 직진 선이 소품 원기둥에서 이만큼(몸 반지름 + 여유) 더 떨어져야 한다
@@ -155,11 +156,21 @@ export function buildNavEdges(layout) {
       const len = Math.sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
       const steps = Math.ceil(len / SAMPLE_GAP);
       let steepSeen = false;
-      for (let s = 1; s <= steps && !steepSeen; s++) {
+      let lowest = hB;
+      for (let s = 1; s < steps; s++) {
         const t = s / steps;
-        if (layout.steep[steepIdx(layout, ax + (bx - ax) * t, az + (bz - az) * t)] !== 0) steepSeen = true;
+        const sx = ax + (bx - ax) * t;
+        const sz = az + (bz - az) * t;
+        if (layout.steep[steepIdx(layout, sx, sz)] !== 0) {
+          steepSeen = true;
+          const hs = groundAt(layout, sx, sz);
+          if (hs < lowest) lowest = hs;
+        }
       }
+      if (layout.steep[steepIdx(layout, bx, bz)] !== 0) steepSeen = true;
       if (steepSeen && !(hB < hA - DROP_OK)) continue;
+      // 내리막 가파른 면을 지나는 간선은 중간에 도착 칸보다 깊이 패이면 안 된다(절벽 사이 구덩이를 가로지르면 떨어져 못 나온다)
+      if (steepSeen && lowest < hB - PIT_DEPTH) continue;
       if (walk[b] === 0) {
         // 걷는 칸이 아닌 칸은 가파른 면을 품은 칸을 내리막으로 지나는 길로만 쓴다(절벽에서 뛰어내리는 길)
         if (!cellHasSteep(layout, b) || !(hB < hA - DROP_OK * 0.6)) continue;

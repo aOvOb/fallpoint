@@ -5,7 +5,7 @@ import {
   ENEMY_CAP, INTERACT_RADIUS, PICKUP_RADIUS, PHASE, BEACON, BEACON_RADIUS, PLAY_HALF, PLAYER_RADIUS, OWNER, PAD_ENEMY_RADIUS,
 } from './constants.js';
 import { WEAPONS } from './data.js';
-import { steepAt, slopeAt } from './terrain.js';
+import { steepAt, slopeAt, heightAt } from './terrain.js';
 import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable } from './nav.js';
 
 const KITE_NEAR = 8;              // 이보다 가까우면 물러난다
@@ -49,6 +49,9 @@ const WALL_LOOK_FAR = 1.8;
 const DETOUR_RATIO = 1.4;         // 걷는 거리가 직선의 이 배수(+DETOUR_PAD m)를 넘으면 직진 대신 흐름장을 따른다
 const DETOUR_PAD = 4;
 const STRAIGHT_NEAR = 12;         // 직선 검사(straightWalkable)가 보는 거리. 이보다 먼 목표는 직진을 믿지 않고 흐름장을 따른다
+const TURN_PROBE = 0.9;           // 흐름장 방향 앞 이 거리에 오르막 벽이 있으면 방향을 비튼다
+const TURN_COS = [0.825, 0.825, 0.362, 0.362];   // 비트는 각도 0.6 rad, 1.2 rad의 코사인과 사인(부호는 아래 순서)
+const TURN_SIN = [0.565, -0.565, 0.932, -0.932];
 const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
@@ -188,6 +191,36 @@ function wallAdjust(run, p, wx, wz, sign) {
     V.x = -gz * sign;
     V.z = gx * sign;
   }
+}
+
+// 흐름장 방향 (wx, wz) 앞이 오르막 가파른 면이면 V에 좌우로 비튼 방향을 쓰고 true. 벽이 없거나 비틀 길이 없으면 false.
+// 칸 중심이 절벽 모서리에 붙어 있으면 방향이 벽을 향한 채 몸이 모서리에 걸린다. 접선 미끄러짐은 거꾸로 밀릴 수 있어
+// 벽이 없는 쪽 중 원래 방향과 가장 가까운 쪽을 직접 고른다.
+function turnFromWall(run, p, wx, wz) {
+  const layout = run.layout;
+  if (!layout) return false;
+  const l = Math.sqrt(wx * wx + wz * wz);
+  if (l < 1e-4) return false;
+  const ux = wx / l;
+  const uz = wz / l;
+  if (!steepAt(layout, p.x + ux * TURN_PROBE, p.z + uz * TURN_PROBE)) return false;
+  // 내리막 벽(뛰어내리는 길)은 흐름장이 일부러 고른 것이므로 그대로 둔다
+  if (heightAt(layout, p.x + ux * TURN_PROBE, p.z + uz * TURN_PROBE) < p.y - 0.5) return false;
+  // 같은 각도 두 쪽이 다 비어 있으면 목표가 있는 쪽을 고른다
+  let gx = S.goalX - p.x;
+  let gz = S.goalZ - p.z;
+  const gl = Math.sqrt(gx * gx + gz * gz);
+  if (gl > 1e-4) { gx /= gl; gz /= gl; } else { gx = 0; gz = 0; }
+  let best = -1;
+  let bestScore = -Infinity;
+  for (let i = 0; i < 4; i++) {
+    const rx = ux * TURN_COS[i] - uz * TURN_SIN[i];
+    const rz = ux * TURN_SIN[i] + uz * TURN_COS[i];
+    if (steepAt(layout, p.x + rx * TURN_PROBE, p.z + rz * TURN_PROBE)) continue;
+    const score = (i < 2 ? 2 : 0) + rx * gx + rz * gz;
+    if (score > bestScore) { bestScore = score; best = i; V.x = rx; V.z = rz; }
+  }
+  return best >= 0;
 }
 
 // 세계 방향(wx, wz)을 조이스틱 값으로 바꿔 쓴다(stepPlayer의 변환의 역).
@@ -559,6 +592,11 @@ export function autopilotStep(run, input, dt) {
   // 벽 앞에서 꺾는다. 흐름장 방향은 내리막 절벽도 지나므로 그대로 둔다.
   if (!usedFlow || H.move) {
     wallAdjust(run, p, wx, wz, strafeSign);
+    wx = V.x;
+    wz = V.z;
+  }
+
+  if (usedFlow && !H.move && turnFromWall(run, p, wx, wz)) {
     wx = V.x;
     wz = V.z;
   }
