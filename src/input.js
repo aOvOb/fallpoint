@@ -121,9 +121,14 @@ function artKey(name, ids) {
   const slot = SLOT_BUTTONS.indexOf(name);
   return slot >= 0 ? ids[slot] : name;
 }
+// 단추에 쓰는 이름. 긴 이름은 단추(60 px 안팎)에 들어가도록 짧은 이름(short)이 있으면 그것을 쓴다.
+function labelOf(id) {
+  const d = SKILL_DEFS[id];
+  return d.short !== undefined ? d.short : d.name;
+}
 function artName(name, ids) {
   const slot = SLOT_BUTTONS.indexOf(name);
-  return slot >= 0 ? SKILL_DEFS[ids[slot]].name : NAMES[name];
+  return slot >= 0 ? labelOf(ids[slot]) : NAMES[name];
 }
 
 const LABELS = { interact: '상호작용', pause: 'II' };
@@ -584,14 +589,14 @@ export function createInput(root, input, canvas) {
         const id = skillIds[i];
         if (!SKILL_DEFS[id]) continue;
         iconEls[name].innerHTML = iconOf(id); // 위 상수의 고정 SVG만 넣는다
-        nameEls[name].textContent = SKILL_DEFS[id].name;
+        nameEls[name].textContent = labelOf(id);
         buttons[name].setAttribute('aria-label', SKILL_DEFS[id].name);
         slotAim[i] = aimKindOf(id);
       }
       if (!Array.isArray(ch)) {
         if (SKILL_DEFS[ch.dash]) {
           iconEls.dash.innerHTML = ch.dash === 'dash' ? ICONS.dash : iconOf(ch.dash); // 위 상수의 고정 SVG만 넣는다
-          nameEls.dash.textContent = ch.dash === 'dash' ? NAMES.dash : SKILL_DEFS[ch.dash].name;
+          nameEls.dash.textContent = ch.dash === 'dash' ? NAMES.dash : labelOf(ch.dash);
           buttons.dash.setAttribute('aria-label', nameEls.dash.textContent);
         }
         if (airIcon && SKILL_DEFS[ch.air]) {
