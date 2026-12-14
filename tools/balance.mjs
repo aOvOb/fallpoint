@@ -11,6 +11,7 @@
 //   node tools/balance.mjs --pick attack      레벨 업 카드 봇 정책: balanced(기본), attack, survival, mobility(스킬 설계 1.5)
 //   node tools/balance.mjs --gears plus,max   일반 원정에서 측정할 장비 구성(기본: 등급 1은 start,fit / 그 밖은 start,entry,plus,fit)
 //   node tools/balance.mjs --char noeul      측정할 인양사(기본: 저장에서 고른 인양사, 곧 하람)
+//   node tools/balance.mjs --boss-diag       보스전 진단 표(깊이별 초당 피해, 받은 피해, 근접 시간 비율)를 더한다
 //   node tools/balance.mjs --know all         봇이 상자를 처음부터 다 안다(옛 방식). 기본 seen은 본 상자만 안다(설계 3.5)
 //
 // 조작 모사 단계. src/autopilot.js가 사람에 가깝게 움직이므로(거리 두기, 뜬눈과 침꾼 우선 조준, 상자를 다 열고 비컨,
@@ -54,6 +55,7 @@ const GEARS = argOf('--gears', '');
 const PICK = argOf('--pick', 'balanced');
 const KNOW = argOf('--know', 'seen');
 const CHAR = argOf('--char', '');
+const BOSS_DIAG = args.includes('--boss-diag');
 const SRC_DIR = resolve(argOf('--src', resolve(HERE, '..', 'src')));
 const SRC_URL = pathToFileURL(SRC_DIR).href + '/';
 const load = (name) => import(SRC_URL + name);
@@ -232,6 +234,7 @@ function newDepthRec() {
     tBeacon: NaN, tBossSpawn: NaN, tBossDead: NaN, tComplete: NaN, tResult: NaN,
     level: 0, kills: 0, fluxEarned: 0, opened: 0, openedPaid: 0, cBoss: NaN, cEnd: NaN, done: false,
     eyeSum: 0, eyeTicks: 0, eyeMax: 0, eyeNow: 0, tFull: NaN,
+    bossTicks: 0, bossNear: 0, bossMaxHp: 0, bossHpLast: 0, bossTaken: 0, bossSrc: {},   // 보스전 진단
   };
 }
 
@@ -276,6 +279,13 @@ function setup(modeId, tier, seed, opts) {
     ctx.hpTrack = p.hp;
   };
   run.effects.onDamaged.push(ctx.onDamaged);
+  // 보스전 진단용 기록기. 능력치를 다시 계산하면 buildEffects가 처리기 목록을 비우므로 틱마다 다시 단다. 판정에는 영향이 없다.
+  ctx.diagHandler = (r, ev) => {
+    if (!r.boss.alive) return;
+    const src = classify(ctx, ev);
+    ctx.cur.bossTaken += ev.damage;
+    ctx.cur.bossSrc[src.label] = (ctx.cur.bossSrc[src.label] || 0) + ev.damage;
+  };
   return ctx;
 }
 
@@ -323,6 +333,7 @@ function tick(ctx) {
   ctx.hpTrack = p.hp;
   ctx.burnT0 = p.burnT; ctx.burnDps0 = p.burnDps; ctx.slowT0 = p.slowT; ctx.slowPct0 = p.slowPct;
 
+  if (BOSS_DIAG && !run.effects.onDamaged.includes(ctx.diagHandler)) run.effects.onDamaged.push(ctx.diagHandler);
   autopilotStep(run, input, SIM_DT);
   stepSim(run, SIM_DT);
   if (run.phase !== PHASE.DEAD) ctx.lastPhase = run.phase;
@@ -395,11 +406,14 @@ function tick(ctx) {
     ctx.dmgTotal += burn;
     ctx.dmgElite += burn;
     if (p.hp <= 0) ctx.lastSrc = '작열 화상';
+    if (run.boss.alive) { cur.bossTaken += burn; cur.bossSrc['작열 화상'] = (cur.bossSrc['작열 화상'] || 0) + burn; }
   }
 
   // 보스전 뜬눈 지표: 보스가 살아 있는 틱마다 살아 있는 뜬눈 수를 센다. tFull은 비컨 충전 100% 시각
   const bc = run.beacon;
   if (run.boss.alive) {
+    cur.bossTicks++; cur.bossMaxHp = run.boss.maxHp; cur.bossHpLast = run.boss.hp;
+    if (Math.hypot(run.boss.x - p.x, run.boss.z - p.z) <= 7) cur.bossNear++;
     let eyes = 0;
     for (let i = 0; i < run.enemies.length; i++) if (run.enemies[i].alive && run.enemies[i].type === 'eye') eyes++;
     cur.eyeSum += eyes; cur.eyeTicks++; cur.eyeNow = eyes;
@@ -823,6 +837,33 @@ function printVertical(configs, label) {
   table(['등급', '장비', '조작', '판당 부양구 사용', '21 m 이상 시간 비율', '끼인 판 비율', '판당 끼임 횟수'], rows);
 }
 
+// 보스전 진단: 깊이별로 보스가 살아 있던 시간, 보스에게 준 피해(초당, 보스 최대 체력 비율), 받은 피해, 근접 비율
+function printBossDiag(configs, label) {
+  console.log(`### ${label} 보스전 진단(깊이별, 보스전을 치른 판)
+`);
+  const rows = [];
+  for (const c of configs) {
+    for (let d = 1; d <= 3; d++) {
+      const recs = c.runs.map((r) => r.depths[d - 1]).filter((x) => x && x.bossTicks > 0);
+      if (!recs.length) continue;
+      const killed = recs.filter((x) => Number.isFinite(x.tBossDead)).length;
+      const sec = (x) => x.bossTicks * SIM_DT;
+      const dealt = (x) => (Number.isFinite(x.tBossDead) ? x.bossMaxHp : x.bossMaxHp - x.bossHpLast);
+      const src = {};
+      let tot = 0;
+      for (const x of recs) for (const k of Object.keys(x.bossSrc)) { src[k] = (src[k] || 0) + x.bossSrc[k]; tot += x.bossSrc[k]; }
+      const top = Object.keys(src).sort((a, b) => src[b] - src[a]).slice(0, 3).map((k) => `${k} ${pct(src[k] / tot)}`).join(', ') || '없음';
+      rows.push([
+        `${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name, `${d}`, `${recs.length}`, `${killed}`,
+        f(median(recs.map(sec)), 0) + '초', f(mean(recs.map((x) => dealt(x) / sec(x))), 0), f(mean(recs.map((x) => x.bossMaxHp)), 0),
+        pct(mean(recs.map((x) => dealt(x) / x.bossMaxHp))), f(mean(recs.map((x) => x.bossTaken / sec(x))), 1),
+        pct(mean(recs.map((x) => x.bossNear / x.bossTicks))), top,
+      ]);
+    }
+  }
+  table(['등급', '장비', '조작', '깊이', '보스전 판', '보스 처치', '보스전 시간(중앙값)', '보스에게 초당 피해', '보스 체력', '보스 체력 깎은 비율', '초당 받은 피해', '7 m 안 시간 비율', '받은 피해 출처 상위 3'], rows);
+}
+
 // ---------- 실행 ----------
 const t0 = Date.now();
 console.log(`# 밸런스 실측 결과\n`);
@@ -845,6 +886,7 @@ if (!ONLY || ONLY === 'normal') {
   printVertical(configs, '1.7');
   printDive(configs, '1.8');
   printBoosts(configs, '1.9');
+  if (BOSS_DIAG) printBossDiag(configs, '1.10');
 }
 
 if (!ONLY || ONLY === 'god') {
