@@ -1,6 +1,7 @@
 // 원정 HUD. 체력, 경험치, 시간, 위협도, 깊이, 보스 체력, 비컨 충전, 방향 표시, 피해 숫자,
 // 줍기 이름표, 단추 대기시간, 안내 글. 브라우저 전용 모듈. 설계 4.27, 기획 10.2와 13.7.
 import { el, injectCss, fmt, fmtTime } from './dom.js';
+import { vp, toLogicalRect } from './viewport.js';
 import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE, FLOOR_H, BEACON_HINT_TIME, BEACON_MARK_NEAR, CHEST_MARK_NEAR, SCANNER_RANGE, INTERACTABLE_COUNT } from './constants.js';
 import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS, SLOT_INFO, SIDEARMS, BOOSTS, BOOST_IDS, BOOST_ORDER } from './data.js';
 import { itemName } from './items.js';
@@ -589,24 +590,24 @@ export function createHud(root, inputCtl, engine) {
     for (let i = 0; i < OB_BUTTONS.length && obN < OB_CAP; i++) {
       const b = inputCtl.buttons[OB_BUTTONS[i]];
       if (!b || b.hidden) continue;
-      const r = b.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) continue;
-      obX[obN] = (r.left + r.right) * 0.5;
-      obY[obN] = (r.top + r.bottom) * 0.5;
-      obHW[obN] = r.width * 0.5 + OB_PAD;
-      obHH[obN] = r.height * 0.5 + OB_PAD;
+      toLogicalRect(b);   // 돌려 그려도 project()와 같은 논리 좌표
+      if (vp.rr - vp.rl <= 0 || vp.rb - vp.rt <= 0) continue;
+      obX[obN] = (vp.rl + vp.rr) * 0.5;
+      obY[obN] = (vp.rt + vp.rb) * 0.5;
+      obHW[obN] = (vp.rr - vp.rl) * 0.5 + OB_PAD;
+      obHH[obN] = (vp.rb - vp.rt) * 0.5 + OB_PAD;
       obN++;
     }
     // 보이는 안내 글(조작 안내, 토스트, 레벨업)도 방향 표시가 가리지 못하게 장애물로 넣는다.
     for (let i = 0; i < banners.length && obN < OB_CAP; i++) {
       const b = banners[i];
       if (b.hidden) continue;
-      const r = b.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) continue;
-      obX[obN] = (r.left + r.right) * 0.5;
-      obY[obN] = (r.top + r.bottom) * 0.5;
-      obHW[obN] = r.width * 0.5 + OB_PAD;
-      obHH[obN] = r.height * 0.5 + OB_PAD;
+      toLogicalRect(b);   // 돌려 그려도 project()와 같은 논리 좌표
+      if (vp.rr - vp.rl <= 0 || vp.rb - vp.rt <= 0) continue;
+      obX[obN] = (vp.rl + vp.rr) * 0.5;
+      obY[obN] = (vp.rt + vp.rb) * 0.5;
+      obHW[obN] = (vp.rr - vp.rl) * 0.5 + OB_PAD;
+      obHH[obN] = (vp.rb - vp.rt) * 0.5 + OB_PAD;
       obN++;
     }
   }

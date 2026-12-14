@@ -1,5 +1,6 @@
 // 입력. 터치 조이스틱, 시점 드래그, 터치 단추, 키보드와 마우스, 포인터 잠금. 브라우저 전용 모듈.
 import { el, injectCss } from './dom.js';
+import { vp, toLogical, toLogicalRect } from './viewport.js';
 import { SKILLS } from './data.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 
@@ -152,7 +153,8 @@ export function createInput(root, input, canvas) {
   let stickId = -1;
   let stickX = 0;
   let stickY = 0;
-  let stickRect = null; // pointerdown에서 한 번만 잰다
+  let stickL = 0;       // 조이스틱 영역의 논리 왼쪽, 위. pointerdown에서 한 번만 잰다
+  let stickT = 0;
   let stickVX = 0;
   let stickVY = 0;
   const keys = { up: false, down: false, left: false, right: false };
@@ -173,19 +175,18 @@ export function createInput(root, input, canvas) {
     input.moveY = y;
   }
 
-  function stickPoint(e) {
-    stickRect = stickZone.getBoundingClientRect();
-    return { x: e.clientX - stickRect.left, y: e.clientY - stickRect.top };
-  }
 
   on(stickZone, 'pointerdown', (e) => {
     if (!input.enabled || e.pointerType === 'mouse' || stickId !== -1) return;
     e.preventDefault();
     stickId = e.pointerId;
     input.touch = true;
-    const p = stickPoint(e);
-    stickX = p.x;
-    stickY = p.y;
+    toLogicalRect(stickZone);
+    stickL = vp.rl;
+    stickT = vp.rt;
+    toLogical(e.clientX, e.clientY);
+    stickX = vp.lx - stickL;
+    stickY = vp.ly - stickT;
     stickVX = 0;
     stickVY = 0;
     base.style.left = stickX + 'px';
@@ -197,8 +198,9 @@ export function createInput(root, input, canvas) {
   });
   on(stickZone, 'pointermove', (e) => {
     if (e.pointerId !== stickId || !input.enabled) return;
-    let dx = e.clientX - (stickRect.left + stickX);
-    let dy = e.clientY - (stickRect.top + stickY);
+    toLogical(e.clientX, e.clientY);
+    let dx = vp.lx - (stickL + stickX);
+    let dy = vp.ly - (stickT + stickY);
     const len = Math.sqrt(dx * dx + dy * dy);
     if (len > STICK_RADIUS) { dx = dx / len * STICK_RADIUS; dy = dy / len * STICK_RADIUS; }
     stickVX = dx / STICK_RADIUS;
@@ -237,16 +239,18 @@ export function createInput(root, input, canvas) {
     e.preventDefault();
     input.touch = true;
     lookId = e.pointerId;
-    lastX = e.clientX;
-    lastY = e.clientY;
+    toLogical(e.clientX, e.clientY);
+    lastX = vp.lx;
+    lastY = vp.ly;
     if (lookZone.setPointerCapture) { try { lookZone.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ } }
   });
   on(lookZone, 'pointermove', (e) => {
     if (e.pointerId !== lookId || !input.enabled) return;
-    input.lookDX += e.clientX - lastX;
-    input.lookDY += e.clientY - lastY;
-    lastX = e.clientX;
-    lastY = e.clientY;
+    toLogical(e.clientX, e.clientY);
+    input.lookDX += vp.lx - lastX;
+    input.lookDY += vp.ly - lastY;
+    lastX = vp.lx;
+    lastY = vp.ly;
   });
   const lookEnd = (e) => { if (e.pointerId === lookId) lookId = -1; };
   on(lookZone, 'pointerup', lookEnd);
@@ -335,7 +339,8 @@ export function createInput(root, input, canvas) {
   function skillDown(name, e) {
     if (sk[name]) return;
     const b = buttons[name];
-    const s = { id: e.pointerId, x0: e.clientX, y0: e.clientY, aiming: false, auto: false, cancel: false,
+    toLogical(e.clientX, e.clientY);
+    const s = { id: e.pointerId, x0: vp.lx, y0: vp.ly, aiming: false, auto: false, cancel: false,
       noAim: b.classList.contains('fp-cool'), captured: false, u: 0, v: 0, k: pxScale() }; // alloc-ok: 입력 사건
     sk[name] = s;
     b.classList.add('fp-down');
@@ -345,8 +350,11 @@ export function createInput(root, input, canvas) {
     const s = sk[name];
     if (!s || e.pointerId !== s.id || !input.enabled) return;
     const k = s.k;
-    const dx = e.clientX - s.x0;
-    const dy = e.clientY - s.y0;
+    toLogical(e.clientX, e.clientY);
+    const px = vp.lx;
+    const py = vp.ly;
+    const dx = px - s.x0;
+    const dy = py - s.y0;
     const d = Math.sqrt(dx * dx + dy * dy);
     if (!s.aiming) {
       if (s.noAim || d <= AIM_START * k) return;
@@ -355,8 +363,8 @@ export function createInput(root, input, canvas) {
       aimName = name;
       cancelZone.hidden = false;
     }
-    const zr = cancelZone.getBoundingClientRect();
-    const over = e.clientX >= zr.left && e.clientX <= zr.right && e.clientY >= zr.top && e.clientY <= zr.bottom;
+    toLogicalRect(cancelZone);
+    const over = px >= vp.rl && px <= vp.rr && py >= vp.rt && py <= vp.rb;
     s.cancel = over;
     cancelZone.classList.toggle('fp-on', over);
     setCancelLabel(name, over);

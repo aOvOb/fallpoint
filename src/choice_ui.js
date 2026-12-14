@@ -1,6 +1,7 @@
 // 레벨 업 보강 선택 화면. 설계 SKILLS_LEVELUP_DESIGN 1.1. 브라우저 전용 모듈.
 // 원정에는 아직 연결하지 않는다. createChoiceUI(root)가 만든 층을 root에 붙인다.
 import { el, clear, injectCss } from './dom.js';
+import { vp, toLogical, toLogicalRect } from './viewport.js';
 import { LEVEL_CARDS } from './kits.js';
 
 const CAT_INFO = {
@@ -104,8 +105,11 @@ export function createChoiceUI(root) {
       e.preventDefault();
       let ok = pressed === pos;
       if (ok && card.getBoundingClientRect) {
-        const r = card.getBoundingClientRect();
-        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) ok = false;
+        toLogical(e.clientX, e.clientY);
+        const px = vp.lx;
+        const py = vp.ly;
+        toLogicalRect(card);
+        if (px < vp.rl || px > vp.rr || py < vp.rt || py > vp.rb) ok = false;
       }
       release();
       if (ok) pick(pos);
