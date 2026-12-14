@@ -1,0 +1,73 @@
+# main에 올리면 시험을 돌리고, 통과하면 정적 파일을 서버에 올린다. 손으로 다시 배포할 때는 Actions 탭에서 실행한다.
+# 서버 쪽 배포 키는 command= 로 묶여 있어 /usr/local/sbin/fallpoint-deploy <판 이름> 만 실행된다(셸 없음).
+# Caddy 설정이나 계정 서버(fallpoint-api)는 여기서 바꾸지 않는다: tools/deploy.sh, tools/deploy-api.sh를 손으로.
+# 필요한 시크릿: DEPLOY_SSH_KEY, DEPLOY_HOST, DEPLOY_KNOWN_HOSTS (tools/setup-actions-deploy.sh가 넣는다)
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-fallpoint
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 시험
+        run: npm test
+      - name: 검사
+        run: node tools/lint.mjs
+      - name: 계정 서버 시험
+        working-directory: server
+        run: python -m unittest discover -s tests
+
+  deploy:
+    needs: test
+    if: github.repository == 'aOvOb/fallpoint'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: 서버에 올리기
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          VER="$(TZ=Asia/Seoul date +%Y%m%d-%H%M%S)-$(git rev-parse --short=7 HEAD)"
+          echo "판: $VER"
+          git archive --format=tar.gz HEAD index.html manifest.webmanifest sw.js icons src | \
+            ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+              -o ConnectTimeout=20 "ubuntu@$HOST" "$VER"
+
+      - name: 공개 주소 확인
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS -o /dev/null https://fallpoint.aovob7.duckdns.org/ && \
+               curl -fsS https://fallpoint.aovob7.duckdns.org/api/health; then echo; exit 0; fi
+            sleep 5
+          done
+          echo "공개 주소 확인 실패"; exit 1
+
+      - name: 키 지우기
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

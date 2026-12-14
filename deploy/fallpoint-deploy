@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# GitHub Actions 배포 키가 실행할 수 있는 유일한 명령(authorized_keys의 command=로 묶임).
+# 서버 위치: /usr/local/sbin/fallpoint-deploy, 실행 사용자: ubuntu
+# 입력: SSH_ORIGINAL_COMMAND = 판 이름(예: 20261215-031500-1a2b3c4), 표준 입력 = 정적 파일 tar.gz
+# 하는 일: releases/<판>에 풀고 sw.js 판 이름을 넣은 뒤 current 링크를 바꾸고, 최근 5개만 남긴다.
+# Caddy 설정은 건드리지 않는다(바꿀 때는 손으로 tools/deploy.sh).
+set -euo pipefail
+umask 022
+
+ROOT=/srv/owl-web/fallpoint
+VER="${SSH_ORIGINAL_COMMAND:-}"
+[[ "$VER" =~ ^[0-9]{8}-[0-9]{6}-[0-9a-f]{7,12}$ ]] || { echo "판 이름 형식이 아닙니다" >&2; exit 2; }
+
+DEST="$ROOT/releases/$VER"
+[ -e "$DEST" ] && { echo "이미 있는 판입니다: $VER" >&2; exit 3; }
+TMP="$ROOT/releases/.incoming-$VER"
+trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$TMP"
+
+# 50 MB를 넘는 입력은 받지 않는다. 절대 경로와 ..은 tar가 기본으로 막는다.
+head -c 52428800 | tar xzf - -C "$TMP" --no-same-owner --no-same-permissions
+[ -f "$TMP/index.html" ] && [ -f "$TMP/sw.js" ] || { echo "index.html 또는 sw.js가 없습니다" >&2; exit 4; }
+sed -i "s/__VERSION__/$VER/" "$TMP/sw.js"
+
+mv "$TMP" "$DEST"
+trap - EXIT
+cd "$ROOT"
+ln -sfn "releases/$VER" current.tmp && mv -Tf current.tmp current
+ls -1dt releases/*/ | tail -n +6 | xargs -r rm -rf
+echo "current -> $(readlink current)"
