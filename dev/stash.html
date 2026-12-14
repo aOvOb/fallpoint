@@ -101,15 +101,15 @@ function maxRight() {
 function noOverflow() { const o = maxRight(); return o.right <= o.limit + 0.5; }
 async function selfCheck() {
   check('가로 넘침 없음(보관함) ' + JSON.stringify(maxRight()), noOverflow());
-  const grid = stashPane.querySelectorAll('.fps-grid')[stashPane.querySelectorAll('.fps-grid').length - 1];
+  const grid = stashPane.querySelectorAll('.fpt-grid')[stashPane.querySelectorAll('.fpt-grid').length - 1];
   check('120칸', grid.children.length === STASH_SIZE);
-  check('임시 수령함 표시', !!stashPane.querySelector('.fps-over'));
+  check('임시 수령함 표시', !!stashPane.querySelector('.fpt-over'));
   const btns = document.querySelectorAll('button');
   for (let i = 0; i < btns.length; i++) {
     const r = btns[i].getBoundingClientRect();
     if (r.width > 0) check('누름 영역 44 이상: ' + btns[i].textContent, r.height >= 44 && r.width >= 44);
   }
-  const all = document.querySelectorAll('.fps-root *');
+  const all = document.querySelectorAll('.fpt-root *');
   for (let i = 0; i < all.length; i++) {
     if (all[i].children.length === 0 && all[i].textContent.trim() !== '' && all[i].namespaceURI !== 'http://www.w3.org/2000/svg') {
       check('글자 13px 이상: ' + all[i].textContent, parseFloat(getComputedStyle(all[i]).fontSize) >= 13);
@@ -119,15 +119,15 @@ async function selfCheck() {
 
   // 필터
   stash.setFilter('head');
-  let cells = stashPane.querySelectorAll('.fps-grid .fpi-cell');
-  const overN = stashPane.querySelectorAll('.fps-over .fpi-cell').length;
+  let cells = stashPane.querySelectorAll('.fpt-grid .fpi-cell');
+  const overN = stashPane.querySelectorAll('.fpt-over .fpi-cell').length;
   let heads = save.stash.filter((x) => x.slot === 'head').length;
   check('필터 head 칸 수', cells.length - overN === heads);
   stash.setFilter('all');
 
   // 정렬 희귀도
   btnByText(stashPane, '희귀도').click();
-  const main = stashPane.querySelectorAll('.fps-grid')[stashPane.querySelectorAll('.fps-grid').length - 1];
+  const main = stashPane.querySelectorAll('.fpt-grid')[stashPane.querySelectorAll('.fpt-grid').length - 1];
   const first = main.querySelector('.fpi-cell').getAttribute('aria-label');
   check('희귀도 정렬 첫 칸 전설', first.indexOf('전설') >= 0);
   btnByText(stashPane, '레벨').click();
@@ -139,7 +139,7 @@ async function selfCheck() {
   check('수령함 비움', save.overflow.length === 0 && save.stash.length === before + 3);
 
   // 상세 시트에서 잠금과 장착
-  const cell = stashPane.querySelector('.fps-grid .fpi-cell');
+  const cell = stashPane.querySelector('.fpt-grid .fpi-cell');
   cell.click();
   check('시트 열림', !!document.querySelector('.fpi-sheet'));
   document.querySelector('.fpi-lockbtn').click();
@@ -149,9 +149,9 @@ async function selfCheck() {
   // 일괄 분해
   const nBefore = save.stash.length;
   btnByText(stashPane, '일괄 분해').click();
-  const bulkSheet = document.querySelector('.fps-sheet');
+  const bulkSheet = document.querySelector('.fpt-sheet');
   check('일괄 분해 시트', !!bulkSheet);
-  const prev = bulkSheet.querySelector('.fps-prev').textContent;
+  const prev = bulkSheet.querySelector('.fpt-prev').textContent;
   check('미리보기 문구', prev.indexOf('개 분해') >= 0 && prev.indexOf('얻는 재료') >= 0);
   const scrapBefore = save.materials.scrap;
   btnByText(bulkSheet, '분해').click();
@@ -161,7 +161,7 @@ async function selfCheck() {
   if (dlg) btnByText(dlg, '분해').click();
   await sleep(50);
   check('일괄 분해 적용', save.stash.length < nBefore && save.materials.scrap > scrapBefore);
-  check('분해 뒤 시트 닫힘', !document.querySelector('.fps-sheet'));
+  check('분해 뒤 시트 닫힘', !document.querySelector('.fpt-sheet'));
   check('장착 중과 잠금 보존', save.stash.some((x) => x.id === 'start-weapon') && save.stash.every((x) => !x.locked || true));
 
   // 공방: 강화

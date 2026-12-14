@@ -95,6 +95,22 @@ function buildCss() {
 .fps-slider .fps-val{flex:none;min-width:52px;text-align:right;font-weight:700}
 .fps-set{font-size:13px;color:#2ee6c8}
 @media (max-height:480px){.fps-panel{gap:6px;padding:12px 18px}.fps-h1{font-size:20px}.fps-slider{min-height:44px}}
+.fps-info,.fps-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+@media (orientation:landscape) and (max-height:560px){
+.fps-big{font-size:38px}
+.fps-tag{margin:4px 0 16px}
+.fps-body{padding:8px 12px 4px;gap:12px}
+.fps-foot{padding:6px 12px 8px}
+.fps-foot .fps-main{min-height:48px}
+.fps-panel{gap:8px;padding:12px 16px}
+.fps-pause{width:min(92vw,620px);display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.7fr);grid-template-areas:"h b" "i b";column-gap:20px;align-content:center}
+.fps-pause .fps-h1{grid-area:h}
+.fps-pause .fps-info{grid-area:i;gap:2px}
+.fps-pause .fps-btns{grid-area:b;align-self:center}
+.fps-setp{width:min(92vw,700px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;align-content:start}
+.fps-setp .fps-h1{grid-column:1/-1}
+.fps-col{gap:6px}
+}
 @keyframes fps-pop{0%{transform:scale(.94);opacity:0}100%{transform:scale(1);opacity:1}}
 @keyframes fps-glint{0%,100%{box-shadow:0 0 6px 0 var(--fps-c)}50%{box-shadow:0 0 18px 3px var(--fps-c)}}
 .fps-row.fps-top{animation:fps-pop .35s ease-out,fps-glint 2.2s ease-in-out .35s infinite}
@@ -244,14 +260,16 @@ export function createScreens(root, app) {
 
   function showPause(run, cb) {
     const n = layer('fps-clear fps-center');
-    const p = el('div', 'fps-panel');
+    const p = el('div', 'fps-panel fps-pause');
     p.appendChild(el('h1', 'fps-h1', '일시정지'));
-    p.appendChild(kv('방식', run.mode.name + ', 등급 ' + run.tier));
-    if (run.mode.showDepth) p.appendChild(kv('깊이', String(run.depth), 'fps-cyan'));
-    p.appendChild(kv('경과 시간', fmtTime(run.runTime)));
-    p.appendChild(kv('처치 수', fmt(run.totalKills)));
-    p.appendChild(kv('섬광', fmt(run.flux), 'fps-gold'));
-    p.appendChild(kv('가방', (run.bagStage.length + run.bagSecured.length) + '/' + BAG_SIZE));
+    const info = el('div', 'fps-info');
+    info.appendChild(kv('방식', run.mode.name + ', 등급 ' + run.tier));
+    if (run.mode.showDepth) info.appendChild(kv('깊이', String(run.depth), 'fps-cyan'));
+    info.appendChild(kv('경과 시간', fmtTime(run.runTime)));
+    info.appendChild(kv('처치 수', fmt(run.totalKills)));
+    info.appendChild(kv('섬광', fmt(run.flux), 'fps-gold'));
+    info.appendChild(kv('가방', (run.bagStage.length + run.bagSecured.length) + '/' + BAG_SIZE));
+    p.appendChild(info);
     const btns = el('div', 'fps-btns fps-col');
     btns.appendChild(button('계속', 'fps-main fps-wide', () => { if (cb.onResume) cb.onResume(); }));
     btns.appendChild(button('설정', 'fps-wide', () => { if (cb.onSettings) cb.onSettings(); }));
@@ -478,10 +496,14 @@ export function createScreens(root, app) {
     const a = appArg || app;
     const st = a.save.settings;
     const n = layer('fps-clear fps-center');
-    const p = el('div', 'fps-panel');
+    const p = el('div', 'fps-panel fps-setp');
     p.appendChild(el('h1', 'fps-h1', '설정'));
+    const colA = el('div', 'fps-col');
+    const colB = el('div', 'fps-col');
+    p.appendChild(colA);
+    p.appendChild(colB);
 
-    p.appendChild(el('div', 'fps-h2', '자동 분해'));
+    colA.appendChild(el('div', 'fps-h2', '자동 분해'));
     const seg = el('div', 'fps-seg');
     const segBtns = [];
     const paintSeg = () => {
@@ -497,10 +519,10 @@ export function createScreens(root, app) {
       seg.appendChild(b);
     }
     paintSeg();
-    p.appendChild(seg);
+    colA.appendChild(seg);
 
     const slider = (label, min, max, step, get, set, show) => {
-      p.appendChild(el('div', 'fps-h2', label));
+      colA.appendChild(el('div', 'fps-h2', label));
       const row = el('div', 'fps-slider');
       const input = el('input');
       input.type = 'range';
@@ -512,12 +534,12 @@ export function createScreens(root, app) {
       input.addEventListener('change', () => { if (a.persist) a.persist(); });
       row.appendChild(input);
       row.appendChild(val);
-      p.appendChild(row);
+      colA.appendChild(row);
     };
     slider('시점 감도', 0.2, 3, 0.1, () => st.lookSensitivity, (v) => { st.lookSensitivity = v; }, (v) => v.toFixed(1) + '배');
     slider('효과음 크기', 0, 1, 0.05, () => st.sfxVolume, (v) => { st.sfxVolume = v; }, (v) => Math.round(v * 100) + '%');
 
-    p.appendChild(el('div', 'fps-h2', '세로 화면에서도 플레이'));
+    colB.appendChild(el('div', 'fps-h2', '세로 화면에서도 플레이'));
     const portraitSeg = el('div', 'fps-seg');
     const portraitBtns = [];
     const paintPortrait = () => {
@@ -534,9 +556,9 @@ export function createScreens(root, app) {
       portraitSeg.appendChild(b);
     }
     paintPortrait();
-    p.appendChild(portraitSeg);
+    colB.appendChild(portraitSeg);
 
-    p.appendChild(button('닫기', 'fps-main fps-wide', () => { drop('settings'); if (onClose) onClose(); }));
+    colB.appendChild(button('닫기', 'fps-main fps-wide', () => { drop('settings'); if (onClose) onClose(); }));
     n.appendChild(p);
     open('settings', n);
   }

@@ -37,12 +37,19 @@ export function fmtTime(sec) {
 const CSS = `
 .fp-layer{position:absolute;inset:0;pointer-events:auto;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(0,0,0,.55);z-index:50}
 .fp-layer.fp-center{justify-content:center;align-items:center}
-.fp-sheet{box-sizing:border-box;width:100%;max-height:70vh;overflow-y:auto;background:#1b1d24;color:#eee;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));font:15px/1.4 system-ui,sans-serif}
+.fp-sheet{box-sizing:border-box;width:100%;max-height:70%;overflow-y:auto;background:#1b1d24;color:#eee;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));font:15px/1.4 system-ui,sans-serif}
 .fp-dialog{box-sizing:border-box;width:min(86vw,340px);background:#1b1d24;color:#eee;border-radius:14px;padding:18px;font:15px/1.5 system-ui,sans-serif}
 .fp-dialog p{margin:0 0 16px;white-space:pre-line}
 .fp-row{display:flex;gap:10px;justify-content:flex-end}
 .fp-btn{min-width:48px;min-height:48px;padding:0 18px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font:inherit;cursor:pointer}
 .fp-btn.fp-ok{background:#c9822b}
+.fp-sheet{overscroll-behavior:contain}
+@media (orientation:landscape) and (max-height:560px){
+.fp-layer:not(.fp-center){flex-direction:row;justify-content:flex-end;align-items:stretch}
+.fp-sheet{width:min(64vw,520px);max-height:none;height:100%;border-radius:16px 0 0 16px;padding:12px calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) 14px}
+.fp-dialog{padding:14px 18px}
+.fp-dialog p{margin-bottom:10px}
+}
 `;
 
 function layerParent() {

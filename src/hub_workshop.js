@@ -41,6 +41,18 @@ const CSS = `
 .fpw-sheet h3{margin:0 0 8px;font-size:17px}
 .fpw-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
 .fpw-grid .fpi-cell{min-width:0;min-height:0}
+.fpw-left,.fpw-right{min-width:0}
+.fpw-right>.fpw-btn.fpw-main{position:sticky;bottom:0}
+@media (orientation:landscape) and (max-height:560px){
+.fpw-root{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);column-gap:12px;height:100%;padding:0}
+.fpw-left,.fpw-right{min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.fpw-pick{flex-wrap:wrap;margin-bottom:0}
+.fpw-pick .fpw-info{flex:1 1 90px}
+.fpw-pick>.fpw-btn{flex:1 0 100%}
+.fpw-status{min-height:0}
+.fpw-status:empty{display:none}
+.fpw-cands{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+}
 `;
 
 const COST_ROWS = [
@@ -72,6 +84,7 @@ export function createWorkshopTab(container, app) {
 
   const root = el('div', 'fpw-root');
   container.appendChild(root);
+  let right = root; // 가로 화면에서는 오른쪽 칸. render가 만든다.
 
   function say(text) {
     status = text;
@@ -174,10 +187,10 @@ export function createWorkshopTab(container, app) {
     }
     card.appendChild(base);
     card.appendChild(el('p', 'fpw-note', '실패 없이 단계마다 기본 능력치가 6% 오릅니다. 옵션은 오르지 않습니다.'));
-    root.appendChild(card);
+    right.appendChild(card);
 
-    if (check.cost) root.appendChild(costCard(check.cost, check));
-    else root.appendChild(el('p', 'fpw-note', check.reason));
+    if (check.cost) right.appendChild(costCard(check.cost, check));
+    else right.appendChild(el('p', 'fpw-note', check.reason));
 
     const btn = el('button', 'fpw-btn fpw-main', '강화');
     btn.type = 'button';
@@ -187,12 +200,12 @@ export function createWorkshopTab(container, app) {
       const r = enhance(app.save, item.id);
       changed(r.ok ? itemTitle(findItem(app.save, item.id)) + ' 강화 완료' : r.reason);
     });
-    root.appendChild(btn);
+    right.appendChild(btn);
   }
 
   function renderReroll(item) {
     if (item.affixes.length === 0) {
-      root.appendChild(el('p', 'fpw-note', '옵션이 없는 장비는 재굴림할 수 없습니다.'));
+      right.appendChild(el('p', 'fpw-note', '옵션이 없는 장비는 재굴림할 수 없습니다.'));
       return;
     }
     if (item.rerollIndex !== null) rerollIndex = item.rerollIndex;
@@ -215,10 +228,10 @@ export function createWorkshopTab(container, app) {
     card.appendChild(el('p', 'fpw-note', item.rerollIndex === null
       ? '처음 고른 칸이 이 장비의 재굴림 칸으로 고정됩니다. 새 후보 2개와 기존 옵션 중 하나를 고릅니다.'
       : '이 장비는 ' + (item.rerollIndex + 1) + '번째 칸만 재굴림할 수 있습니다.'));
-    root.appendChild(card);
+    right.appendChild(card);
 
     if (has) {
-      root.appendChild(el('div', 'fpw-sub', '하나를 골라 주세요.'));
+      right.appendChild(el('div', 'fpw-sub', '하나를 골라 주세요.'));
       const wrap = el('div', 'fpw-cands');
       const candidates = [item.affixes[pending.index]].concat(pending.options);
       for (let i = 0; i < candidates.length; i++) {
@@ -237,12 +250,12 @@ export function createWorkshopTab(container, app) {
         });
         wrap.appendChild(b);
       }
-      root.appendChild(wrap);
+      right.appendChild(wrap);
       return;
     }
 
     if (pending) {
-      root.appendChild(el('p', 'fpw-note', '다른 장비에 고르지 않은 재굴림 후보가 있습니다. 먼저 그 후보를 고르세요.'));
+      right.appendChild(el('p', 'fpw-note', '다른 장비에 고르지 않은 재굴림 후보가 있습니다. 먼저 그 후보를 고르세요.'));
       const go = el('button', 'fpw-btn fpw-main', '후보 고르러 가기');
       go.type = 'button';
       go.style.width = '100%';
@@ -252,14 +265,14 @@ export function createWorkshopTab(container, app) {
         say('');
         render();
       });
-      root.appendChild(go);
+      right.appendChild(go);
       return;
     }
 
     const check = rerollIndex >= 0 ? rerollCheck(app.save, item.id, rerollIndex) : null;
     const cost = check ? check.cost : null;
-    if (cost) root.appendChild(costCard(cost, check));
-    else if (rerollIndex < 0) root.appendChild(el('p', 'fpw-note', '옵션 칸을 먼저 고르세요.'));
+    if (cost) right.appendChild(costCard(cost, check));
+    else if (rerollIndex < 0) right.appendChild(el('p', 'fpw-note', '옵션 칸을 먼저 고르세요.'));
     const btn = el('button', 'fpw-btn fpw-main', '굴리기');
     btn.type = 'button';
     btn.style.width = '100%';
@@ -272,11 +285,15 @@ export function createWorkshopTab(container, app) {
         changed(r.reason);
       }
     });
-    root.appendChild(btn);
+    right.appendChild(btn);
   }
 
   function render() {
     clear(root);
+    const left = el('div', 'fpw-left');
+    right = el('div', 'fpw-right');
+    root.appendChild(left);
+    root.appendChild(right);
     const bar = el('div', 'fpw-bar');
     const modes = [{ id: 'enhance', label: '강화' }, { id: 'reroll', label: '재굴림' }];
     for (let i = 0; i < modes.length; i++) {
@@ -286,14 +303,14 @@ export function createWorkshopTab(container, app) {
       b.addEventListener('click', () => { mode = m.id; say(''); render(); });
       bar.appendChild(b);
     }
-    root.appendChild(bar);
+    left.appendChild(bar);
 
     const st = el('div', 'fpw-status', status);
     st.setAttribute('role', 'status');
-    root.appendChild(st);
+    left.appendChild(st);
 
     const item = selectedItem();
-    root.appendChild(pickCard(item));
+    left.appendChild(pickCard(item));
     if (!item) return;
     if (mode === 'enhance') renderEnhance(item);
     else renderReroll(item);

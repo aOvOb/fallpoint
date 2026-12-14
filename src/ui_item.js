@@ -54,7 +54,7 @@ function buildCss() {
 .fpi-uniq{color:#ff9a2e;white-space:pre-line}
 .fpi-set{color:#2ee6c8;white-space:pre-line}
 .fpi-h{font-weight:700;margin-bottom:4px}
-.fpi-btns{display:flex;gap:10px;margin-top:14px}
+.fpi-btns{display:flex;gap:10px;margin-top:14px;padding:8px 0;position:sticky;bottom:0;background:#1b1d24}
 .fpi-btn{box-sizing:border-box;min-height:48px;min-width:48px;padding:0 16px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font:15px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .fpi-btn[disabled]{opacity:.4;cursor:default}
 .fpi-btn.fpi-main{flex:1;background:#c9822b;font-weight:700;font-size:16px}

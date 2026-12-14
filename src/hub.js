@@ -21,6 +21,7 @@ const ACCENT_BTN = '#c9822b';
 
 const CSS = `
 .fph{position:absolute;inset:0;display:none;flex-direction:column;pointer-events:none;color:#eee;font:14px/1.35 system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+.fph.fph-open{display:flex}
 .fph button{font-family:inherit;touch-action:manipulation;cursor:pointer}
 .fph-top{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 6px calc(8px + env(safe-area-inset-left));background:linear-gradient(#0a0d16f0,#0a0d1688 80%,#0a0d1600)}
 .fph-res{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
@@ -34,7 +35,7 @@ const CSS = `
 .fph-body{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end}
 .fph-pane{pointer-events:auto;display:none;flex-direction:column;box-sizing:border-box;max-height:100%;min-height:0;padding:12px calc(12px + env(safe-area-inset-right)) 10px calc(12px + env(safe-area-inset-left));background:linear-gradient(#14161d00,#14161de6 26px,#14161df5);overflow:hidden}
 .fph-pane.fph-on{display:flex}
-.fph-pane.fph-tall{height:100%;background:#14161df2}
+.fph-pane.fph-tall{height:100%;background:#14161df2;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .fph-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .fph-seg{flex:none;display:flex;padding:3px;gap:3px;border-radius:14px;background:#0c0e14;border:1px solid #3a3f4d}
 .fph-seg button{flex:1;min-height:44px;border:0;border-radius:11px;background:transparent;color:#aab;font-size:15px;font-weight:700}
@@ -83,6 +84,36 @@ const CSS = `
 .fph-sheet h3{margin:0 0 8px;font-size:18px}
 .fph-sheet .fph-kv{min-height:28px;align-items:center}
 .fph-sheet button{display:block;width:100%;min-height:48px;margin-top:12px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font-size:15px}
+@media (orientation:landscape) and (max-height:560px){
+.fph.fph-open{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"tabs top" "tabs body"}
+.fph-top{grid-area:top;padding:calc(3px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 3px 8px}
+.fph-body{grid-area:body}
+.fph-tabs{grid-area:tabs;flex-direction:column;width:calc(76px + env(safe-area-inset-left));padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);border-top:0;border-right:1px solid #3a3f4d}
+.fph-tab{min-height:56px;padding:4px 0}
+.fph-tab.fph-sel{background:linear-gradient(90deg,#ff9a2e22,#ff9a2e00)}
+.fph-tab.fph-sel::before{left:0;right:auto;top:20%;bottom:20%;width:3px;height:auto;border-radius:0 3px 3px 0}
+.fph-pane{height:100%;padding:8px calc(12px + env(safe-area-inset-right)) 8px 12px;background:#14161de8}
+.fph-pane.fph-tall{overflow:hidden}
+.fph-p-sortie.fph-on{display:grid;grid-template-columns:minmax(150px,34%) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;column-gap:12px}
+.fph-p-sortie .fph-seg{grid-column:1;grid-row:1}
+.fph-p-sortie .fph-seg button{padding:0 2px;font-size:14px}
+.fph-p-sortie .fph-scroll{grid-column:2;grid-row:1/-1}
+.fph-p-sortie .fph-warn{grid-column:1;grid-row:3;align-self:end;margin:0 0 6px;padding:6px 8px}
+.fph-p-sortie .fph-warn button{margin-top:4px}
+.fph-p-sortie .fph-go{grid-column:1;grid-row:4;margin-top:0;min-height:64px}
+.fph-list{margin:0}
+.fph-tier{min-height:52px}
+.fph-tn{width:36px;height:36px}
+.fph-p-equip .fph-scroll{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);column-gap:14px;align-content:start}
+.fph-p-equip .fph-slots{grid-column:1;grid-row:1/span 5;margin:0;max-width:none}
+.fph-p-equip .fph-sum,.fph-p-equip .fph-sets,.fph-p-equip .fph-more,.fph-p-equip .fph-hint{grid-column:2}
+.fph-p-equip .fph-sum{grid-template-columns:1fr;padding:8px 12px;gap:2px}
+.fph-p-equip .fph-sets{margin-top:8px;padding:6px 12px}
+.fph-p-equip .fph-more{margin-top:8px}
+.fph-sheet .fph-kv{min-height:24px}
+.fph-sheet button{position:sticky;bottom:0;margin-top:8px}
+}
+@media (display-mode:fullscreen),(display-mode:standalone){.fph-tabs{padding-bottom:max(env(safe-area-inset-bottom),8px)}}
 `;
 
 function svgIcon(paths, fill) {
@@ -160,7 +191,7 @@ export function createHub(root, app) {
   const panes = {};
   for (let i = 0; i < TAB_IDS.length; i++) {
     const id = TAB_IDS[i];
-    panes[id] = el('div', 'fph-pane' + (id === 'stash' || id === 'workshop' ? ' fph-tall' : ''));
+    panes[id] = el('div', 'fph-pane fph-p-' + id + (id === 'stash' || id === 'workshop' ? ' fph-tall' : ''));
     body.appendChild(panes[id]);
   }
 
@@ -465,12 +496,12 @@ export function createHub(root, app) {
   return {
     show() {
       shown = true;
-      wrap.style.display = 'flex';
+      wrap.classList.add('fph-open');
       switchTab(tab);
     },
     hide() {
       shown = false;
-      wrap.style.display = 'none';
+      wrap.classList.remove('fph-open');
     },
     refresh() {
       if (!shown) return;

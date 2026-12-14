@@ -10,29 +10,42 @@ import { renderItemCell, openItemSheet, itemTitle } from './ui_item.js';
 import { el, clear, injectCss, openSheet, confirmDialog, fmt } from './dom.js';
 
 const CSS = `
-.fps-root{box-sizing:border-box;padding:8px;color:#eee;font:14px/1.4 system-ui,sans-serif}
-.fps-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-.fps-btn{box-sizing:border-box;min-height:44px;min-width:44px;padding:0 12px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font:14px system-ui,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.fps-btn:active{filter:brightness(1.25)}
-.fps-btn[disabled]{opacity:.4;cursor:default}
-.fps-btn.fps-on{background:#2a6a8a;font-weight:700}
-.fps-btn.fps-main{background:#c9822b;font-weight:700}
-.fps-count{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px;color:#aab;font-size:14px}
-.fps-status{min-height:20px;margin:0 0 8px;color:#ffd24a;font-size:14px}
-.fps-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-.fps-grid .fpi-cell{min-width:0;min-height:0}
-.fps-empty{box-sizing:border-box;aspect-ratio:1/1;border:1px dashed #333846;border-radius:10px}
-.fps-over{margin:0 0 10px;padding:8px;border:1px solid #c9822b;border-radius:10px;background:#2a2118}
-.fps-over h3{margin:0 0 4px;font-size:15px}
-.fps-over p{margin:0 0 8px;color:#e8d5b8;font-size:14px}
-.fps-sheet{color:#eee;font:15px/1.45 system-ui,sans-serif}
-.fps-sheet h3{margin:0 0 8px;font-size:17px}
-.fps-chk{display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer}
-.fps-chk input{width:24px;height:24px;margin:0}
-.fps-prev{margin:8px 0;padding:8px;border-radius:8px;background:#20232b;font-size:14px;white-space:pre-line}
-.fps-row{display:flex;gap:10px;margin-top:12px}
-.fps-row .fps-btn{flex:1;min-height:48px;font-size:15px}
-@media (orientation:landscape) and (min-width:700px){.fps-grid{grid-template-columns:repeat(8,minmax(0,1fr))}}
+.fpt-root{box-sizing:border-box;padding:8px;color:#eee;font:14px/1.4 system-ui,sans-serif}
+.fpt-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.fpt-btn{box-sizing:border-box;min-height:44px;min-width:44px;padding:0 12px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font:14px system-ui,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.fpt-btn:active{filter:brightness(1.25)}
+.fpt-btn[disabled]{opacity:.4;cursor:default}
+.fpt-btn.fpt-on{background:#2a6a8a;font-weight:700}
+.fpt-btn.fpt-main{background:#c9822b;font-weight:700}
+.fpt-count{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px;color:#aab;font-size:14px}
+.fpt-status{min-height:20px;margin:0 0 8px;color:#ffd24a;font-size:14px}
+.fpt-tool{min-width:0}
+.fpt-content{min-width:0}
+.fpt-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.fpt-grid .fpi-cell{min-width:0;min-height:0}
+.fpt-empty{box-sizing:border-box;aspect-ratio:1/1;border:1px dashed #333846;border-radius:10px}
+.fpt-over{margin:0 0 10px;padding:8px;border:1px solid #c9822b;border-radius:10px;background:#2a2118}
+.fpt-over h3{margin:0 0 4px;font-size:15px}
+.fpt-over p{margin:0 0 8px;color:#e8d5b8;font-size:14px}
+.fpt-sheet{color:#eee;font:15px/1.45 system-ui,sans-serif}
+.fpt-sheet h3{margin:0 0 8px;font-size:17px}
+.fpt-chk{display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer}
+.fpt-chk input{width:24px;height:24px;margin:0}
+.fpt-prev{margin:8px 0;padding:8px;border-radius:8px;background:#20232b;font-size:14px;white-space:pre-line}
+.fpt-row{display:flex;gap:10px;margin-top:12px}
+.fpt-row .fpt-btn{flex:1;min-height:48px;font-size:15px}
+@media (orientation:landscape) and (min-width:700px){.fpt-grid{grid-template-columns:repeat(8,minmax(0,1fr))}}
+@media (orientation:landscape) and (max-height:560px){
+.fpt-root{display:grid;grid-template-columns:156px minmax(0,1fr);column-gap:10px;height:100%;padding:0}
+.fpt-tool,.fpt-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.fpt-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-bottom:6px}
+.fpt-bar .fpt-btn{padding:0 2px;font-size:13px}
+.fpt-bar .fpt-wide{grid-column:1/-1}
+.fpt-grid{grid-template-columns:repeat(auto-fill,minmax(58px,1fr))}
+.fpt-count{margin-bottom:4px}
+.fpt-status{min-height:0;margin-bottom:4px}
+.fpt-status:empty{display:none}
+}
 `;
 
 const SORTS = [
@@ -52,12 +65,12 @@ function yieldText(y) {
 }
 
 export function createStashTab(container, app) {
-  injectCss('fps-css', CSS);
+  injectCss('fpt-css', CSS);
   let filter = 'all';
   let sortId = 'rarity';
   let status = '';
 
-  const root = el('div', 'fps-root');
+  const root = el('div', 'fpt-root');
   container.appendChild(root);
 
   // 장착 중인 같은 슬롯 장비보다 기본 능력치가 높은가
@@ -124,13 +137,13 @@ export function createStashTab(container, app) {
 
   function openBulk() {
     const checked = new Set([0]);
-    const box = el('div', 'fps-sheet');
+    const box = el('div', 'fpt-sheet');
     box.appendChild(el('h3', '', '일괄 분해'));
     box.appendChild(el('div', '', '잠금과 장착 중인 장비는 분해하지 않습니다.'));
-    const preview = el('div', 'fps-prev');
-    const doBtn = el('button', 'fps-btn fps-main', '분해');
+    const preview = el('div', 'fpt-prev');
+    const doBtn = el('button', 'fpt-btn fpt-main', '분해');
     doBtn.type = 'button';
-    const cancelBtn = el('button', 'fps-btn', '닫기');
+    const cancelBtn = el('button', 'fpt-btn', '닫기');
     cancelBtn.type = 'button';
     const paint = () => {
       const rars = Array.from(checked);
@@ -140,7 +153,7 @@ export function createStashTab(container, app) {
     };
     for (let i = 0; i < BULK_RARITIES.length; i++) {
       const r = BULK_RARITIES[i];
-      const label = el('label', 'fps-chk');
+      const label = el('label', 'fpt-chk');
       const cb = el('input');
       cb.type = 'checkbox';
       cb.checked = checked.has(r);
@@ -156,7 +169,7 @@ export function createStashTab(container, app) {
       box.appendChild(label);
     }
     box.appendChild(preview);
-    const row = el('div', 'fps-row');
+    const row = el('div', 'fpt-row');
     row.appendChild(cancelBtn);
     row.appendChild(doBtn);
     box.appendChild(row);
@@ -180,51 +193,56 @@ export function createStashTab(container, app) {
   function render() {
     clear(root);
     const save = app.save;
+    const tool = el('div', 'fpt-tool');
+    const content = el('div', 'fpt-content');
+    root.appendChild(tool);
+    root.appendChild(content);
 
     // 필터와 정렬
-    const filterBar = el('div', 'fps-bar');
+    const filterBar = el('div', 'fpt-bar');
     const filters = [{ id: 'all', label: '전체' }];
     for (let i = 0; i < SLOTS.length; i++) filters.push({ id: SLOTS[i], label: SLOT_INFO[SLOTS[i]].name });
     for (let i = 0; i < filters.length; i++) {
       const f = filters[i];
-      const b = el('button', 'fps-btn' + (filter === f.id ? ' fps-on' : ''), f.label);
+      const b = el('button', 'fpt-btn' + (filter === f.id ? ' fpt-on' : ''), f.label);
       b.type = 'button';
       b.addEventListener('click', () => { filter = f.id; render(); });
       filterBar.appendChild(b);
     }
-    root.appendChild(filterBar);
+    tool.appendChild(filterBar);
 
-    const sortBar = el('div', 'fps-bar');
+    const sortBar = el('div', 'fpt-bar');
     for (let i = 0; i < SORTS.length; i++) {
       const s = SORTS[i];
-      const b = el('button', 'fps-btn' + (sortId === s.id ? ' fps-on' : ''), s.label);
+      const b = el('button', 'fpt-btn' + (sortId === s.id ? ' fpt-on' : ''), s.label);
       b.type = 'button';
       b.addEventListener('click', () => { sortId = s.id; render(); });
       sortBar.appendChild(b);
     }
-    const bulkBtn = el('button', 'fps-btn', '일괄 분해');
+    const bulkBtn = el('button', 'fpt-btn', '일괄 분해');
     bulkBtn.type = 'button';
+    bulkBtn.className += ' fpt-wide';
     bulkBtn.addEventListener('click', openBulk);
     sortBar.appendChild(bulkBtn);
-    root.appendChild(sortBar);
+    tool.appendChild(sortBar);
 
-    const count = el('div', 'fps-count');
+    const count = el('div', 'fpt-count');
     count.appendChild(el('span', '', '보관함 ' + save.stash.length + '/' + STASH_SIZE));
-    root.appendChild(count);
+    content.appendChild(count);
 
-    const st = el('div', 'fps-status', status);
+    const st = el('div', 'fpt-status', status);
     st.setAttribute('role', 'status');
-    root.appendChild(st);
+    content.appendChild(st);
 
     // 임시 수령함
     if (save.overflow.length > 0) {
-      const over = el('div', 'fps-over');
+      const over = el('div', 'fpt-over');
       over.appendChild(el('h3', '', '임시 수령함 ' + save.overflow.length + '개'));
       over.appendChild(el('p', '', '보관함이 가득 차서 넘친 장비입니다. 비우기 전에는 출격할 수 없습니다.'));
-      const og = el('div', 'fps-grid');
+      const og = el('div', 'fpt-grid');
       for (let i = 0; i < save.overflow.length; i++) og.appendChild(cellFor(save.overflow[i]));
       over.appendChild(og);
-      const claim = el('button', 'fps-btn fps-main', '보관함으로 옮기기');
+      const claim = el('button', 'fpt-btn fpt-main', '보관함으로 옮기기');
       claim.type = 'button';
       claim.style.marginTop = '8px';
       claim.disabled = save.stash.length >= STASH_SIZE;
@@ -234,19 +252,19 @@ export function createStashTab(container, app) {
         changed(moved + '개를 옮겼습니다.' + (left > 0 ? ' 보관함이 가득 차서 ' + left + '개가 남았습니다. 분해해서 비우세요.' : ''));
       });
       over.appendChild(claim);
-      root.appendChild(over);
+      content.appendChild(over);
     }
 
     // 격자
-    const grid = el('div', 'fps-grid');
+    const grid = el('div', 'fpt-grid');
     const list = visibleItems();
     for (let i = 0; i < list.length; i++) grid.appendChild(cellFor(list[i].item));
     if (filter === 'all') {
-      for (let i = save.stash.length; i < STASH_SIZE; i++) grid.appendChild(el('div', 'fps-empty'));
+      for (let i = save.stash.length; i < STASH_SIZE; i++) grid.appendChild(el('div', 'fpt-empty'));
     } else if (list.length === 0) {
-      root.appendChild(el('p', 'fps-count', '이 슬롯의 장비가 없습니다.'));
+      content.appendChild(el('p', 'fpt-count', '이 슬롯의 장비가 없습니다.'));
     }
-    root.appendChild(grid);
+    content.appendChild(grid);
   }
 
   render();
