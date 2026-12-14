@@ -495,6 +495,10 @@ export function createFxView(scene) {
         const s = ps[i];
         if (s.active && pN < TRAIL_LIMIT) emit(s.x, s.y, s.z, 0, 0, 0, 0.25, 0.22, CYAN, 0);
       }
+      const gp = run.player;
+      if (gp.glideT > 0 && pN < TRAIL_LIMIT) {   // 활공 중: 양 어깨 높이에서 하늘색 줄기가 뒤로 흐른다
+        emit(gp.x, gp.y + 1.1, gp.z, -gp.vx * 0.15, 0.3, -gp.vz * 0.15, 0.4, 0.14, CYAN, 0);
+      }
     }
   }
 
@@ -829,6 +833,11 @@ export function createFxView(scene) {
         case FX.DASH:
           addRing(x, y, z, 0.5, 2.6, 0.25, CYAN);
           burst(x, y + 0.8, z, 6, 3, 0, 0.3, 0.1, CYAN, 0);
+          break;
+        case FX.GLIDE:
+          // 날개를 펴는 순간: 하늘색 고리와 양옆으로 퍼지는 알갱이
+          addRing(x, y + 0.5, z, 0.5, 3.2, 0.35, CYAN);
+          burst(x, y + 1, z, 10, 4, 1, 0.5, 0.1, CYAN, 0);
           break;
         case FX.DIVE:
           if (f.a < 0.5) {

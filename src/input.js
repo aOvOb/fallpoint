@@ -32,6 +32,11 @@ const CSS = `
 .fp-in-a .fp-ic{width:calc(var(--fp-k,1)*32px);height:calc(var(--fp-k,1)*32px)}
 .fp-ic svg{display:block;width:100%;height:100%}
 .fp-nm{font:700 10px/1 system-ui,sans-serif;white-space:nowrap;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.9)}
+.fp-in-jump .fp-ic-air,.fp-in-jump .fp-nm-air{display:none}
+.fp-in-jump.fp-air .fp-ic-ground,.fp-in-jump.fp-air .fp-nm-ground{display:none}
+.fp-in-jump.fp-air .fp-ic-air{display:block}
+.fp-in-jump.fp-air .fp-nm-air{display:inline}
+.fp-in-btn.fp-air{border-color:#8fe8ff;background:rgba(40,110,140,.6)}
 .fp-key{display:none;position:absolute;left:50%;top:-11px;transform:translateX(-50%);z-index:3;min-width:16px;padding:2px 4px;box-sizing:border-box;border-radius:6px;background:rgba(0,0,0,.75);border:1px solid rgba(255,255,255,.6);font:700 10px/1.1 system-ui,sans-serif;text-align:center;pointer-events:none}
 @media (hover:hover) and (pointer:fine){.fp-in .fp-key{display:block}}
 .fp-in-btn.fp-cool{border-color:rgba(255,255,255,.25)}
@@ -59,6 +64,8 @@ const ICONS = {
   // 내리꽂기: 왼쪽 위에서 오른쪽 아래로 떨어지는 알맹이와 꼬리 두 줄, 닿는 곳의 반원 충격파 두 겹(호박색)
   dive: '<svg ' + ICON_ATTR + '><path d="M2.5 3.5l5.5 6M6.5 1.5l4.5 5" fill="none" stroke="#FFB347" stroke-width="1.8" stroke-linecap="round" opacity=".75"/><circle cx="12.5" cy="13" r="4.2" fill="#FFB347"/><circle cx="13" cy="13.4" r="1.8" fill="#fff"/><path d="M7.5 22a8 8 0 0 1 16 0" fill="none" stroke="#FFB347" stroke-width="1.6" stroke-linecap="round"/><path d="M11.5 22a4 4 0 0 1 8 0" fill="none" stroke="#FFB347" stroke-width="1.6" stroke-linecap="round"/></svg>',
   dash: '<svg ' + ICON_ATTR + '><path d="M3.5 5l8 7-8 7M12.5 5l8 7-8 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  // 활공: 펼친 날개 한 쌍과 몸통
+  glide: '<svg ' + ICON_ATTR + '><path d="M12 8.5C9.5 7 5.5 7 1.5 9.5c2.5.3 4.5 1.4 5.5 3.4 1.4-1.2 3.2-1.9 5-1.9zM12 8.5c2.5-1.5 6.5-1.5 10.5 1-2.5.3-4.5 1.4-5.5 3.4-1.4-1.2-3.2-1.9-5-1.9z" fill="#8fe8ff"/><path d="M12 7v12" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>',
   jump: '<svg ' + ICON_ATTR + '><path d="M12 21V5M5 11.5L12 4.5l7 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 const NAMES = { dash: '대시', jump: '점프' };
@@ -102,11 +109,17 @@ export function createInput(root, input, canvas) {
     const art = ICONS[artKey(name, KIT_DEFAULT)];
     const b = el('button', 'fp-in-btn ' + CLASSES[name] + (art ? ' fp-skill' : ''), art ? '' : LABELS[name]);
     if (art) {
-      const ic = el('span', 'fp-ic');
+      const ic = el('span', name === 'jump' ? 'fp-ic fp-ic-ground' : 'fp-ic');
       ic.innerHTML = art; // 위 상수의 고정 SVG만 넣는다
-      const nm = el('span', 'fp-nm', artName(name, KIT_DEFAULT));
+      const nm = el('span', name === 'jump' ? 'fp-nm fp-nm-ground' : 'fp-nm', artName(name, KIT_DEFAULT));
       b.appendChild(ic);
       b.appendChild(nm);
+      if (name === 'jump') {   // 공중에서 활공이 가능하면 .fp-air로 날개 아이콘과 이름이 보인다
+        const ia = el('span', 'fp-ic fp-ic-air');
+        ia.innerHTML = ICONS.glide; // 위 상수의 고정 SVG만 넣는다
+        b.appendChild(ia);
+        b.appendChild(el('span', 'fp-nm fp-nm-air', SKILLS.glide.name));
+      }
       b.appendChild(el('span', 'fp-key', KEYS[name]));
       b.setAttribute('aria-label', artName(name, KIT_DEFAULT));
       iconEls[name] = ic;

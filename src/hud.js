@@ -39,7 +39,7 @@ const LEVELUP_MS = 1800;
 const HINT_MS = 6000;
 const HINT_MS_LONG = 9000;      // 줄이 여럿인 조작 안내
 const HINTS = Object.freeze({
-  controls: '왼쪽을 끌어 이동하고, 오른쪽을 끌어 시점을 돌린다. 가까운 적은 자동으로 조준한다.\n파쇄탄: 조준한 적에게 폭발탄을 쏜다.\n궤도 낙하: 조준한 곳에 빛기둥을 내려꽂고 적을 기절시킨다.\n내리꽂기: 조준한 곳으로 뛰어들어 충격파를 낸다. 높은 곳에서 쓸수록 세다.',
+  controls: '왼쪽을 끌어 이동하고, 오른쪽을 끌어 시점을 돌린다. 가까운 적은 자동으로 조준한다.\n파쇄탄: 조준한 적에게 폭발탄을 쏜다.\n궤도 낙하: 조준한 곳에 빛기둥을 내려꽂고 적을 기절시킨다.\n내리꽂기: 조준한 곳으로 뛰어들어 충격파를 낸다. 높은 곳에서 쓸수록 세다.\n공중에서 점프를 한 번 더 누르면 활공한다. 높은 곳에서 멀리 난다.',
   chest: '상자 앞에서 상호작용을 누르면 섬광을 써서 연다.',
   beacon: '비컨 둘레 안에서 충전한다. 충전과 보스 처치를 끝내면 스테이지가 끝난다.',
 });
@@ -116,7 +116,7 @@ const LV_TEXT = [];
 for (let i = 0; i <= LEVEL_CAP; i++) LV_TEXT.push('레벨 업 Lv' + i);
 // 대기시간 덮개를 붙일 단추와 스킬 id. 스킬 칸은 캐릭터 표의 순서를 따른다.
 const KIT = CHARACTERS[DEFAULT_CHARACTER].skills;
-const CD_BUTTONS = Object.freeze([['skillA', KIT[0]], ['skillB', KIT[1]], ['dash', 'dash'], ['skillC', KIT[2]]]);
+const CD_BUTTONS = Object.freeze([['skillA', KIT[0]], ['skillB', KIT[1]], ['dash', 'dash'], ['skillC', KIT[2]], ['jump', 'glide']]);
 const DIVE_BTN = 3;             // CD_BUTTONS에서 내리꽂기 단추 번호
 
 function itemLabel(item) {
@@ -390,6 +390,7 @@ export function createHud(root, inputCtl, engine) {
   let lastAffordable = true;
   let diveGlow = false;           // 내리꽂기 단추가 높이 강조 중인가
   let padGlow = false;            // 점프 단추가 부양구 강조 중인가
+  let airGlow = false;            // 점프 단추가 활공 단추로 보이는가
   let hintEnd = 0;
   let toastEnd = 0;
   let lvupEnd = 0;
@@ -914,6 +915,13 @@ export function createHud(root, inputCtl, engine) {
     if (onPad !== padGlow) {
       padGlow = onPad;
       if (inputCtl.buttons.jump) inputCtl.buttons.jump.classList.toggle('fp-pad', onPad);
+    }
+
+    // 공중이고 활공 대기시간이 0이면 점프 단추가 활공 단추가 된다(날개 아이콘, 하늘색 테두리)
+    const air = !p.onGround && p.glideT <= 0 && p.cd.glide <= 0 && p.diveDur <= 0 && p.hp > 0;
+    if (air !== airGlow) {
+      airGlow = air;
+      if (inputCtl.buttons.jump) inputCtl.buttons.jump.classList.toggle('fp-air', air);
     }
 
     // 예상 낙차가 한 층(7 m) 이상이면 내리꽂기 단추가 호박색으로 빛난다. 대상이 없으면 이번 공중 최고점 기준.

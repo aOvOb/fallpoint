@@ -6,7 +6,7 @@ import { RARITY, WEAPON_TYPES } from './data.js';
 export const SOUND_IDS = [
   'fire_rifle', 'fire_shotgun', 'fire_rail', 'hit', 'crit', 'shatter', 'orbital', 'dash', 'dive', 'dive_hit', 'hurt', 'enemy_die',
   'flux', 'chest', 'drop', 'drop_rare', 'levelup', 'beacon_on', 'beacon_done', 'boss', 'ui', 'enhance',
-  'side_rifle', 'side_shotgun', 'side_rail', 'side_arc', 'stack',
+  'side_rifle', 'side_shotgun', 'side_rail', 'side_arc', 'stack', 'glide',
 ];
 
 // 같은 소리는 이 창(초) 안에 최대 개수까지만 낸다.
@@ -227,6 +227,10 @@ const SYNTH = {
     noise(t, 0.12, 0.25, 'bandpass', 3000, 1500);
     osc('sawtooth', 900, 400, t, 0.1, 0.06);
   },
+  glide(t) {
+    noise(t, 0.3, 0.22, 'bandpass', 500, 2200);
+    osc('sine', 330, 520, t, 0.25, 0.08);
+  },
   stack(t) {
     arp([660, 880], 0.05, 'sine', t, 0.1, 0.12);
   },
@@ -281,6 +285,7 @@ export function consumeFx(run) {
       case FX.SHATTER: play('shatter'); break;
       case FX.ORBITAL: play('orbital'); break;
       case FX.DASH: play('dash'); break;
+      case FX.GLIDE: play('glide'); break;
       case FX.DIVE: play(r.a < 0.5 ? 'dive' : 'dive_hit'); break;
       case FX.PLAYER_HURT: play('hurt'); break;
       case FX.ENEMY_DIE: play('enemy_die'); break;
