@@ -50,6 +50,9 @@ const Y_STRAW = '#C9A27A', Y_STRAW_D = '#8F7352', Y_PLUM = '#3B2A4A', Y_VIOLET =
 // ---- 나래 ----
 const N_MINT = '#EAF7F2', N_TEAL = '#2F8F83', N_GLOW = '#9DFFE0';
 
+// ---- 다온 ----
+const D_FOREST = '#27463B', D_DEEP = '#1B3028', D_HONEY = '#B9892E', D_LIME = '#C6FF4A', D_FACE = '#7A9E2E', D_WOOD = '#5A4636';
+
 export const CHAR_PARTS = deepFreeze({
   haram: {
     scale: 1.21,
@@ -445,6 +448,74 @@ export const CHAR_PARTS = deepFreeze({
       ],
     },
   },
+  // 다온: 가장 작은 반디 몰이꾼. 둥근 두건, 머리만 한 벌집 등짐(구멍이 빛난다), 머리 위로 솟은 등불 지팡이, 몸 둘레의 반디 세 마리.
+  daon: {
+    scale: 1.00,
+    joints: {
+      torso: [null, 0, 0.74, 0], head: ['torso', 0, 1.40, 0],
+      armL: ['torso', -0.26, 1.24, 0], armR: ['torso', 0.26, 1.24, 0],
+      legL: [null, -0.11, 0.68, 0], legR: [null, 0.11, 0.68, 0],
+    },
+    parts: [
+      // 몸통과 허리띠
+      { j: 'torso', s: 'box', p: [0, 1.04, 0], d: [0.36, 0.44, 0.26], c: D_FOREST },
+      { j: 'torso', s: 'box', p: [0, 0.84, 0], d: [0.40, 0.07, 0.29], c: D_HONEY },
+      { j: 'torso', s: 'box', p: [0, 1.04, -0.14], d: [0.10, 0.20, 0.03], c: D_FACE, glow: true },
+      // 큰 벌집 등짐(몸보다 크다)과 빛나는 구멍 6개
+      { j: 'torso', s: 'dodeca', p: [0, 1.30, 0.42], d: [0.40, 0.48, 0.36], c: D_HONEY },
+      { j: 'torso', s: 'box', p: [-0.12, 1.46, 0.74], d: [0.10, 0.10, 0.04], c: D_LIME, glow: true },
+      { j: 'torso', s: 'box', p: [0.12, 1.46, 0.74], d: [0.10, 0.10, 0.04], c: D_LIME, glow: true },
+      { j: 'torso', s: 'box', p: [-0.20, 1.28, 0.70], d: [0.10, 0.10, 0.04], c: D_LIME, glow: true },
+      { j: 'torso', s: 'box', p: [0.20, 1.28, 0.70], d: [0.10, 0.10, 0.04], c: D_LIME, glow: true },
+      { j: 'torso', s: 'box', p: [-0.10, 1.10, 0.74], d: [0.10, 0.10, 0.04], c: D_LIME, glow: true },
+      { j: 'torso', s: 'box', p: [0.10, 1.10, 0.74], d: [0.10, 0.10, 0.04], c: D_LIME, glow: true },
+      // 등짐 끈
+      { j: 'torso', s: 'box', p: [-0.16, 1.14, -0.10], d: [0.04, 0.40, 0.04], r: [0, 0, 0.1], c: D_WOOD },
+      { j: 'torso', s: 'box', p: [0.16, 1.14, -0.10], d: [0.04, 0.40, 0.04], r: [0, 0, -0.1], c: D_WOOD },
+      // 몸 둘레의 반디 세 마리(몸이 움직이면 같이 흔들린다)
+      { j: 'torso', s: 'oct', p: [-0.62, 1.55, -0.20], d: [0.07, 0.07, 0.07], c: D_LIME, glow: true },
+      { j: 'torso', s: 'oct', p: [0.66, 1.30, -0.10], d: [0.07, 0.07, 0.07], c: D_LIME, glow: true },
+      { j: 'torso', s: 'oct', p: [-0.55, 1.05, 0.15], d: [0.07, 0.07, 0.07], c: D_LIME, glow: true },
+      // 머리: 둥근 두건, 얼굴 창
+      { j: 'head', s: 'ico', p: [0, 1.52, 0.02], d: [0.27, 0.26, 0.28], c: D_FOREST },
+      { j: 'head', s: 'box', p: [0, 1.50, -0.22], d: [0.22, 0.12, 0.04], c: D_FACE, glow: true },
+      { j: 'head', s: 'cone', p: [0, 1.74, 0.06], d: [0.07, 0.14], r: [0.6, 0, 0], c: D_FOREST },
+      // 팔: 숲빛 소매와 꿀빛 장갑. 오른팔에 등불 지팡이 자루가 붙는다.
+      { j: 'armL', s: 'box', p: [-0.26, 1.08, 0], d: [0.10, 0.34, 0.12], c: D_FOREST },
+      { j: 'armL', s: 'box', p: [-0.26, 0.86, -0.02], d: [0.11, 0.12, 0.13], c: D_HONEY },
+      { j: 'armR', s: 'box', p: [0.26, 1.08, 0], d: [0.10, 0.34, 0.12], c: D_FOREST },
+      { j: 'armR', s: 'box', p: [0.26, 0.86, -0.02], d: [0.11, 0.12, 0.13], c: D_HONEY },
+      { j: 'armR', s: 'cyl', p: [0.26, 1.50, -0.04], d: [0.03, 1.30], c: D_WOOD },
+      // 다리: 숲빛 바지와 꿀빛 장화(0.8배 길이)
+      { j: 'legL', s: 'box', p: [-0.11, 0.48, 0], d: [0.13, 0.36, 0.15], c: D_FOREST },
+      { j: 'legL', s: 'box', p: [-0.11, 0.16, -0.02], d: [0.15, 0.30, 0.17], c: D_HONEY },
+      { j: 'legR', s: 'box', p: [0.11, 0.48, 0], d: [0.13, 0.36, 0.15], c: D_FOREST },
+      { j: 'legR', s: 'box', p: [0.11, 0.16, -0.02], d: [0.15, 0.30, 0.17], c: D_HONEY },
+    ],
+    extras: [],
+    flex: [
+      // 짧은 망토 2장
+      { j: 'torso', at: [-0.14, 1.26, 0.12], segs: [[0.22, 0.03, 0.36], [0.20, 0.03, 0.20]], rest: 0.12, stiff: [8, 6], fan: -0.3, c: D_DEEP, cs: [D_DEEP, D_FOREST] },
+      { j: 'torso', at: [0.14, 1.26, 0.12], segs: [[0.22, 0.03, 0.36], [0.20, 0.03, 0.20]], rest: 0.12, stiff: [8, 6], fan: 0.3, c: D_DEEP, cs: [D_DEEP, D_FOREST] },
+    ],
+    // 지팡이 등. 원점이 오른손이고 위(+y)로 1.3 m 올라간 곳이 등이다. 오른팔을 따라 움직인다.
+    weaponAt: ['armR', 0.26, 0.86, -0.04, 0],
+    weaponFollow: true,
+    weapons: {
+      rifle: [
+        { s: 'oct', p: [0, 1.30, 0], d: [0.10, 0.14, 0.10], c: D_LIME, glow: true },
+      ],
+      shotgun: [
+        { s: 'oct', p: [0, 1.30, 0], d: [0.07, 0.10, 0.07], c: D_LIME, glow: true },
+        { s: 'oct', p: [-0.10, 1.24, 0], d: [0.06, 0.08, 0.06], c: D_LIME, glow: true },
+        { s: 'oct', p: [0.10, 1.24, 0], d: [0.06, 0.08, 0.06], c: D_LIME, glow: true },
+      ],
+      rail: [
+        { s: 'oct', p: [0, 1.34, 0], d: [0.07, 0.30, 0.07], c: D_LIME, glow: true },
+      ],
+    },
+  },
+
 
 
 });
@@ -519,6 +590,23 @@ export const POSES = deepFreeze({
     castB: { torso: [0.1, 0, 0], head: [0.2, 0, 0], armL: [2.8, 0, 0.2], armR: [1.0, 0, -0.1] },
     castC: { torso: [0.1, 0, 0], head: [0.1, 0, 0], armL: [0.4, 0, 1.5], armR: [0.4, 0, -1.5], fin: -0.9 },
   },
+  daon: {
+    // 종종걸음. 스킬을 쓰면 지팡이(오른팔)를 앞으로 내민다.
+    stand: { torso: [0, 0, 0], head: [0, 0, 0], armL: [0.2, 0, 0.12], armR: [0.05, 0, -0.08], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0 },
+    run:   { torso: [-0.22, 0, 0], head: [0.15, 0, 0], armL: [0.8, 0, 0.12], armR: [0.3, 0, -0.08], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0 },
+    aim:   { torso: [-0.06, 0.15, 0], head: [0, -0.15, 0], armL: [1.0, 0, 0.3], armR: [1.2, 0, -0.04], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0 },
+    jump:  { torso: [-0.1, 0, 0], head: [0.05, 0, 0], armL: [0.6, 0, 0.4], armR: [0.3, 0, -0.2], legL: [0.6, 0, 0], legR: [-0.2, 0, 0], fin: 0, flame: 0 },
+    fall:  { torso: [0.04, 0, 0], head: [0.1, 0, 0], armL: [1.6, 0, 0.4], armR: [0.4, 0, -0.2], legL: [0.3, 0, 0], legR: [0.4, 0, 0], fin: 0, flame: 0 },
+    land:  { torso: [-0.4, 0, 0], head: [0.2, 0, 0], armL: [0.5, 0, 0.4], armR: [0.2, 0, -0.1], legL: [0.8, 0, 0], legR: [0.8, 0, 0], fin: 0, flame: 0 },
+    dash:  { torso: [-0.8, 0, 0], head: [0.5, 0, 0], armL: [1.3, 0, 0.3], armR: [1.3, 0, -0.1], legL: [0.8, 0, 0], legR: [0.5, 0, 0], fin: 0, flame: 0 },
+    glide: { torso: [-0.7, 0, 0], head: [0.4, 0, 0], armL: [0.3, 0, -1.1], armR: [0.3, 0, 0.8], legL: [-0.3, 0, 0], legR: [-0.3, 0, 0], fin: 0, flame: 0 },
+    dive:  { torso: [-0.8, 0, 0], head: [0.5, 0, 0], armL: [0.4, 0, 0.3], armR: [2.0, 0, 0], legL: [1.0, 0, 0], legR: [0.9, 0, 0], fin: 0, flame: 0 },
+    dead:  { torso: [0, 0, 0], head: [0, 0, 0], armL: [0, 0, 0.1], armR: [0, 0, -0.1], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0 },
+    // 스킬 자세: 지팡이를 앞으로 내밈(A), 하늘로 치켜듦(B), 두 팔을 모음(C)
+    castA: { torso: [-0.1, 0, 0], head: [0, 0, 0], armL: [0.5, 0, 0.2], armR: [1.5, 0, -0.1] },
+    castB: { torso: [0.1, 0, 0], head: [0.2, 0, 0], armL: [0.5, 0, 0.2], armR: [2.8, 0, -0.1] },
+    castC: { torso: [0.1, 0, 0], head: [0.1, 0, 0], armL: [1.6, 0, 0.3], armR: [1.6, 0, -0.3] },
+  },
   yeoul: {
     // 몸을 낮추고 걷는다. 구르기(dash)는 몸을 말아 앞으로 한 바퀴 돈다(char_view의 rollSpin).
     stand: { torso: [-0.10, 0, 0], head: [0.06, 0, 0], armL: [0.30, 0, 0.12], armR: [0.95, 0, -0.06], legL: [0, 0, 0], legR: [0, 0, 0], fin: 0, flame: 0 },
@@ -544,6 +632,7 @@ export const GAIT = deepFreeze({
   // swing: 기본 공격 알림마다 오른팔을 swingTo까지 휘두른다(몸통은 swingTwist만큼 튼다). castLen: 스킬 자세 길이(초), castSpin: 스킬 자세 동안 도는 바퀴 수. 세 번째 베기는 한 바퀴 돈다
   // 무거운 걸음(몸 튀기 크게, 흔들림 작게). 포가 쏠 때 포신이 밀린다(weaponKick).
   garam: { legSwing: 0.72, armSwing: 0.28, bounce: 0.09, sway: 0.05, windRun: 0.8, castLen: [0.35, 0.5, 0.5] },
+  daon: { legSwing: 0.9, armSwing: 0.2, bounce: 0.06, sway: 0.05, windRun: 0.9, castLen: [0.35, 0.35, 0.4] },
   narae: { legSwing: 0.6, armSwing: 0.22, bounce: 0.10, sway: 0.06, windRun: 1.0, castLen: [0.3, 0.35, 0.5] },
   // rollSpin: 이동기(dashT가 0보다 큼) 동안 앞으로 구르는 몸 전체 회전(바퀴 수)
   yeoul: { legSwing: 0.85, armSwing: 0.25, bounce: 0.04, sway: 0.08, windRun: 0.9, castLen: [0.45, 0.35, 0.40], rollSpin: 1, rollTime: 0.25 },
