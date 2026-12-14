@@ -803,3 +803,33 @@ test('활공: 대기시간은 cdrPct를 따른다', () => {
   press(run);
   near(run.player.cd.glide, 4.8, 0.02);
 });
+
+// ---- 강화 아이템: 낙하 증폭기와 추진 연료통(무기 스킬 설계 1.2, 9장 13단계) ----
+test('낙하 증폭기: 낙차에 7 m x n을 더하고 상한 28 m는 그대로다', () => {
+  for (const [n, h] of [[0, 0], [2, 14], [3, 21], [4, 28], [10, 28]]) {
+    const run = diveRun(diveWorld(0), 0, 5, 0);
+    run.player.stackN.amp = n;
+    run.input.skillC = true;
+    stepPlayer(run, DT);
+    assert.ok(run.player.diveDur > 0);
+    near(run.player.diveH, h, 1e-9);
+  }
+  // 미리 보기도 같은 낙차를 쓴다
+  const a = diveRun(diveWorld(0), 0, 5, 0);
+  const b = diveRun(diveWorld(0), 0, 5, 0);
+  b.player.stackN.amp = 3;
+  const oa = {}, ob = {};
+  for (const r of [a, b]) { r.input.aimSlot = 2; r.input.aimMode = 1; r.input.aimU = 0; r.input.aimV = 1; }
+  assert.equal(aimPreview(a, oa), true);
+  assert.equal(aimPreview(b, ob), true);
+  assert.ok(ob.radius > oa.radius);
+});
+
+test('추진 연료통: 활공 지속 +0.3초 x n, 최대 +1.5초', () => {
+  for (const [n, extra] of [[0, 0], [1, 0.3], [3, 0.9], [5, 1.5], [12, 1.5]]) {
+    const run = airRun();
+    run.player.stackN.fuel = n;
+    press(run);
+    near(run.player.glideT, GLIDE.dur + extra, 0.05);
+  }
+});

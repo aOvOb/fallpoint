@@ -310,6 +310,20 @@ export function killEnemy(run, enemy, chainDepth) {
   pushFx(run, FX.ENEMY_DIE, ex, ey, ez, enemy.radius, 0, 0, enemy.type);
 }
 
+// 불사 심지: 체력이 0 이하로 떨어졌고 이번 스테이지에 쓸 횟수가 남았으면 체력 1로 버티고
+// 2초 무적이 되며 둘레에 공격력의 500%를 준다. 막았으면 참.
+export function wickSave(run) {
+  const p = run.player;
+  if (p.hp > 0 || p.wickLeft <= 0) return false;
+  const W = BOOSTS.wick;
+  p.wickLeft--;
+  p.hp = 1;
+  p.invulnT = W.invuln;
+  pushFx(run, FX.WICK, p.x, p.y, p.z, W.radius, 0, 0, null);
+  explode(run, p.x, p.y, p.z, W.radius, W.coef, KIND.PROC, 0, 0, 0);
+  return true;
+}
+
 // 무적, god, 피해 경감, 정예 변형 효과(작열 화상, 서리 감속), onDamaged. 받은 피해를 돌려준다.
 // source가 객체(적)이면 ev.target에 넣는다. variant는 정예 변형 이름이고 그 밖의 값은 무시한다.
 export function damagePlayer(run, amount, source, variant) {
@@ -317,6 +331,7 @@ export function damagePlayer(run, amount, source, variant) {
   if (p.invulnT > 0 || run.debug.god || p.hp <= 0) return 0;
   const dmg = amount * (1 - p.stats.dr) * (1 - p.stats.dmgTakenPct / 100);   // 방어도 경감 뒤에 카드 경감을 곱한다
   p.hp -= dmg;
+  wickSave(run);
   if (p.hp < 0) p.hp = 0;
   p.hurtFlashT = 0.2;
   if (variant === 'blaze') {

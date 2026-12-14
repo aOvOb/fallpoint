@@ -610,3 +610,50 @@ test('드롭 표: 장비 확률과 보스 개수는 GEAR_DROP, 강화 아이템�
   assert.deepEqual([GEAR_DROP.enemy.chance, GEAR_DROP.elite.chance, GEAR_DROP.large.chance], [0.002, 0.03, 0.10]);
   assert.deepEqual([BOOST_DROP.enemy.chance, BOOST_DROP.elite.chance, BOOST_DROP.large.extraChance], [0.02, 0.30, 0.30]);
 });
+
+// ---- 불사 심지(무기 스킬 설계 1.2, 9장 13단계) ----
+import { gainStack } from '../src/runlogic.js';
+
+test('불사 심지: 죽을 피해를 체력 1로 버티고 2초 무적, 둘레 8 m에 공격력 500%, 스테이지마다 n번', () => {
+  const run = newRun();
+  const p = run.player;
+  gainStack(run, BOOSTS.wick.item);
+  gainStack(run, BOOSTS.wick.item);
+  assert.equal(p.wickLeft, 2);
+  p.stats.atk = 10; p.stats.critChance = 0; p.stats.procDmgPct = 0; p.stats.aoePct = 0;   // 쌓임 계산이 덮은 값을 시험용으로 되돌린다
+  p.hp = 50;
+  const near1 = put(run, 0, { x: 5, z: 0, hp: 1000 });
+  const far = put(run, 1, { x: 20, z: 0, hp: 1000 });
+  damagePlayer(run, 1e6, null);
+  assert.equal(p.hp, 1);
+  assert.equal(p.invulnT, 2);
+  assert.equal(p.wickLeft, 1);
+  assert.equal(fxOf(run, FX.WICK).length, 1);
+  assert.equal(near1.maxHp - near1.hp, 10 * 5);
+  assert.equal(far.hp, 1000);
+  // 무적 중에는 피해가 없다
+  assert.equal(damagePlayer(run, 1e6, null), 0);
+  p.invulnT = 0;
+  damagePlayer(run, 1e6, null);
+  assert.equal(p.hp, 1);
+  assert.equal(p.wickLeft, 0);
+  p.invulnT = 0;
+  damagePlayer(run, 1e6, null);
+  assert.equal(p.hp, 0);
+});
+
+test('불사 심지: 일반 피해에는 쓰지 않고, 새 스테이지에서 쌓임 수만큼 다시 채운다', async () => {
+  const { getMode } = await import('../src/modes.js');
+  const { startStage } = await import('../src/stage.js');
+  const run = beginRun(createDefaultSave(), getMode('normal'), 1, 11, createInputState());
+  startStage(run, 1);
+  run.player.stackN.wick = 3;
+  run.player.wickLeft = 3;
+  run.player.hp = 100;
+  damagePlayer(run, 10, null);
+  assert.equal(run.player.wickLeft, 3);
+  assert.ok(run.player.hp > 0 && run.player.hp < 100);
+  run.player.wickLeft = 0;
+  startStage(run, 2);
+  assert.equal(run.player.wickLeft, 3);
+});

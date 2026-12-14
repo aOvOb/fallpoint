@@ -2,7 +2,7 @@
 // 종류마다 자기 주기로 자동 발사한다. 조준 대상이 있을 때만 쏘고, 시뮬레이션 한 단계에 최대 1종만 쏜다.
 // 피해는 발동 효과(KIND.PROC)라 onHit을 부르지 않는다. 처치하면 onKill은 나간다. 아래 함수는 할당하지 않는다.
 import { KIND, FX, MUZZLE_HEIGHT } from './constants.js';
-import { SIDEARMS, SIDEARM_TUNE, STACK_STEPS } from './data.js';
+import { SIDEARMS, SIDEARM_TUNE, STACK_STEPS, BOOSTS } from './data.js';
 import { dist2XZ } from './mathx.js';
 import { pushFx } from './state.js';
 import { queryEnemies, raycastEnemies, playerHit, NO_HIT_FX } from './combat.js';
@@ -143,6 +143,7 @@ export function stepSidearms(run, dt, target) {
   const p = run.player;
   const t = p.sideT;
   let fired = false;
+  const loaderMult = 1 / (1 + BOOSTS.loader.k * p.stackN.loader);   // 쌍발 장전기: 모든 보조 무장 주기가 줄어든다
   for (let i = 0; i < IDS.length; i++) {
     const id = IDS[i];
     const n = p.stackN[id];
@@ -151,7 +152,7 @@ export function stepSidearms(run, dt, target) {
     if (fired || target === null || t[i] > 0) continue;
     if (!target.alive || target.despawnT > 0) continue;
     fired = true;
-    t[i] = SIDEARMS[id].period;
+    t[i] = SIDEARMS[id].period * loaderMult;
     if (i === 0) fireRifle(run, target, n);
     else if (i === 1) fireShotgun(run, target, n);
     else if (i === 2) fireRail(run, target, n);

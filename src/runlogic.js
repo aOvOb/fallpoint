@@ -94,6 +94,7 @@ export function gainStack(run, item) {
   const v = 1;
   p.stackN[id] = before + v;
   if (before === 0) startSidearm(p, id);
+  if (id === 'wick') p.wickLeft++;   // 이번 스테이지에서 바로 쓸 수 있다
   refreshPlayerStats(run);
   run.effectsDirty = true;
   // 연출 신호. a 새 쌓임, b 올라간 값, c 고리 수(단계 3, 6을 넘으면 2), ref 쌓임 id

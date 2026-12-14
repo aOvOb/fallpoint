@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS, MUZZLE_HEIGHT, ENEMY_CAP, COYOTE_TIME, BURN_TICK, ZONE_TICK, KIND, FX, DMG_STYLE, OWNER, STRIKE, ZONE,
   CAMERA_DIST, PAD_CAMERA_DIST, PAD_RADIUS, LAND_DIP_FALL, LAND_DIP_TIME, STEP_H, PLAY_HALF,
 } from './constants.js';
-import { WEAPONS, SKILLS, LEGENDARIES } from './data.js';
+import { WEAPONS, SKILLS, LEGENDARIES, BOOSTS } from './data.js';
 import { CHARACTERS } from './kits.js';
 import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
 import { acquire } from './pool.js';
@@ -16,7 +16,7 @@ import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padIndexAt, p
 import { attackInterval } from './stats.js';
 import { stepSidearms } from './sidearm.js';
 import {
-  emit, raycastEnemies, lineOfSight, playerHit, explode, explodeDive, flatDamage, damagePlayer, healPlayer, spawnStrike, spawnZone,
+  emit, wickSave, raycastEnemies, lineOfSight, playerHit, explode, explodeDive, flatDamage, damagePlayer, healPlayer, spawnStrike, spawnZone,
 } from './combat.js';
 
 const JUMP_SPEED = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
@@ -107,6 +107,7 @@ function burnTick(run, amount) {
   const p = run.player;
   if (run.debug.god || p.invulnT > 0) return;
   p.hp -= amount;
+  wickSave(run);
   if (p.hp < 0) p.hp = 0;
   pushFx(run, FX.DMG_NUM, p.x, p.y + 1.8, p.z, amount, DMG_STYLE.PLAYER, 0, null);
 }
@@ -357,7 +358,8 @@ function stepMovement(run, dt) {
 function startGlide(run) {
   const p = run.player;
   const G = SKILLS.glide;
-  p.glideT = G.dur;
+  const fuel = p.stackN.fuel * BOOSTS.fuel.per;   // 추진 연료통: 지속 +0.3초씩, 최대 +1.5초
+  p.glideT = G.dur + (fuel > BOOSTS.fuel.max ? BOOSTS.fuel.max : fuel);
   p.cd.glide = p.cdMax.glide;
   if (p.vy < G.liftMin) p.vy = G.liftMin;
   pushFx(run, FX.GLIDE, p.x, p.y, p.z, 0, 0, 0, null);
@@ -473,7 +475,8 @@ function useDive(run, mode, u, v) {
   const lx = LAND.x, ly = LAND.y, lz = LAND.z;
   let h = top - ly;
   if (h < 0) h = 0;
-  else if (h > D.hMax) h = D.hMax;
+  h += p.stackN.amp * BOOSTS.amp.per;   // 낙하 증폭기: 낙차를 더 높게 쳐 준다
+  if (h > D.hMax) h = D.hMax;
   const dur = D.timeBase + D.timePerM * h;
   // 부양구 비행과 점멸은 끊고 그 자리에서 시작한다
   p.flightDur = 0; p.flightT = 0; p.flightPad = -1; p.padIdx = -1;
@@ -656,7 +659,8 @@ export function aimPreview(run, out) {
     const top = p.onGround ? p.y : (p.fallTop > p.y ? p.fallTop : p.y);
     let h = top - LAND.y;
     if (h < 0) h = 0;
-    else if (h > D.hMax) h = D.hMax;
+    h += p.stackN.amp * BOOSTS.amp.per;
+    if (h > D.hMax) h = D.hMax;
     out.radius = (D.radius + D.radiusPerM * h) * aoe;
   } else {
     out.radius = SKILLS[id].radius * aoe;

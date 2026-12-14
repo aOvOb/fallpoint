@@ -282,3 +282,14 @@ test('할당 시험: 4종이 쌓임 6으로 몇 판 돌아도 FX 풀 밖에 새 
   const grown = process.memoryUsage().heapUsed - before;
   assert.ok(grown < 2e6, `힙 증가 ${grown} 바이트`);
 });
+
+test('쌍발 장전기: 모든 보조 무장 주기가 1 / (1 + 0.18 x n)배가 된다', () => {
+  for (const n of [0, 1, 4]) {
+    const run = newRun();
+    run.player.stackN.rifle = 1;
+    run.player.stackN.loader = n;
+    const t = put(run, 0);
+    stepSidearms(run, SIM_DT, t);
+    near(run.player.sideT[0], SIDEARMS.rifle.period / (1 + 0.18 * n), 1e-5);
+  }
+});
