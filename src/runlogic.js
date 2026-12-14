@@ -6,7 +6,7 @@ import {
   ELITE_PER_TIER, ELITE_PER_THREAT, BAG_SIZE, STASH_SIZE, LEVEL_CAP, LEVEL_UP_HEAL,
   STAGE_CLEAR_GOLD, RUN_CLEAR_GOLD, FX,
 } from './constants.js';
-import { SLOTS, THREAT_LABELS, RARITY_RANK, RARITY, STACK_STEPS, SIDEARMS, SIDEARM_TUNE, BOOSTS } from './data.js';
+import { SLOTS, THREAT_LABELS, RARITY_RANK, RARITY, STACK_STEPS, SIDEARMS, SIDEARM_TUNE, BOOSTS, BOOST_IDS, BOOST_CONVERT } from './data.js';
 import { createRunState, pushFx } from './state.js';
 import { computeStats, xpToNext, skillCooldown } from './stats.js';
 import { salvageYield, rollClearReward } from './items.js';
@@ -225,8 +225,10 @@ export function beginRun(save, mode, tier, seed, input) {
   const w = run.equipped.weapon;
   if (w) {
     const wid = w.weaponType || 'rifle';
-    if (p.stackN[wid] !== undefined) { p.stackN[wid] = 1; startSidearm(p, wid); }
+    if (p.stackN[wid] !== undefined) { p.stackN[wid] = 1; startSidearm(p, wid); run.startSidearm = wid; }
   }
+  // 원정 시작 때 빈 pendingRun을 쓴다. 이후 주운 장비가 늘 이 칸에 복사되어 창을 닫아도 남는다(설계 1.6).
+  writePendingRun(save, run, false);
   return run;
 }
 
@@ -253,7 +255,8 @@ function lowerThan(a, b) {
   return a.ilvl < b.ilvl;
 }
 
-// 가방에 장비를 넣는다. 반환 kept는 새 장비가 가방에 남았는지, salvaged는 자동 분해된 장비(없으면 null).
+// 가방에 장비를 넣는다. 주운 장비는 바로 확보 상태(bagSecured)로 들어가고 saveDirty가 켜진다(설계 1.6).
+// bagStage는 늘 비어 있다. 반환 kept는 새 장비가 가방에 남았는지, salvaged는 자동 분해된 장비(없으면 null).
 // 가방이 가득이면 잠금 없는 장비 중 가장 낮은 것 하나를 분해한다. 같은 가치면 새 장비를 분해한다.
 export function addToBag(run, item) {
   const result = { kept: true, salvaged: null };
@@ -296,7 +299,8 @@ export function addToBag(run, item) {
     }
     from.splice(idx, 1);
   }
-  bagStage.push(item);
+  bagSecured.push(item);
+  run.saveDirty = true;
   return result;
 }
 
@@ -365,6 +369,12 @@ function writePendingRun(save, run, final) {
     mode: run.mode.id, tier: run.tier, depth: run.depth, timeSec: run.runTime,
     securedItems: run.bagSecured.slice(), gold: run.flux, final,
   };
+}
+
+// 주운 장비를 pendingRun에 맞춘다. 장비를 주울 때마다 main이 저장 전에 부른다.
+export function syncPendingRun(save, run) {
+  if (save.pendingRun) save.pendingRun.securedItems = run.bagSecured.slice();
+  else writePendingRun(save, run, false);
 }
 
 function secureBag(run) {
@@ -441,6 +451,35 @@ function applyClear(save, mode, tier, findPct, rng) {
   return out;
 }
 
+// 원정 끝 강화 아이템을 재료로 바꾼다(설계 1.7). frac는 1(완주, 귀환) 또는 0.5(사망, 포기, 내림).
+// 장착 무기가 출격 때 준 쌓임 1은 뺀다. 고철은 등급 T 곱, 별가루와 핵편은 등급별 개수의 분수다.
+function convertBoosts(run, frac) {
+  const sn = run.player.stackN;
+  const T = run.tier;
+  let count = 0, scrap = 0;
+  const byTier = { common: 0, rare: 0, legend: 0, special: 0 };   // alloc-ok: 정산 때 한 번
+  for (let i = 0; i < BOOST_IDS.length; i++) {
+    const id = BOOST_IDS[i];
+    let n = sn[id];
+    if (id === run.startSidearm) n -= 1;
+    if (n <= 0) continue;
+    const b = BOOSTS[id];
+    count += n;
+    byTier[b.tier] += n;
+    scrap += n * BOOST_CONVERT[b.tier].scrap * T;
+  }
+  let dust = 0, shard = 0;
+  for (const t of Object.keys(byTier)) {
+    const c = BOOST_CONVERT[t];
+    dust += Math.floor(byTier[t] * c.dust[0] / c.dust[1]);
+    shard += Math.floor(byTier[t] * c.shard[0] / c.shard[1]);
+  }
+  return {
+    count,
+    scrap: Math.floor(scrap * frac), dust: Math.floor(dust * frac), shard: Math.floor(shard * frac),
+  };
+}
+
 // 이미 정산한 원정을 다시 정산하지 않도록 첫 결과를 기억한다
 const settled = new WeakMap();
 
@@ -466,11 +505,13 @@ export function settleRunEnd(save, run, how, rng) {
   save.gold += fluxConverted;
   gold += fluxConverted;
 
-  let items = run.bagSecured.slice();
-  let lostItems = [];
-  if (ended) items = items.concat(run.bagStage);
-  else if (!ended) lostItems = run.bagStage.slice();
+  // 장비는 끝나는 방식과 무관하게 모두 보관함으로 간다(설계 1.6). 잃는 장비는 없다.
+  const items = run.bagSecured.concat(run.bagStage);
+  const lostItems = [];
   let toOverflow = placeItems(save, items);
+  const conv = convertBoosts(run, ended ? 1 : 0.5);
+  const m = save.materials;
+  m.scrap += conv.scrap; m.dust += conv.dust; m.shard += conv.shard;
 
   let rewardItem = null;
   let unlockedTier = null;
@@ -494,6 +535,7 @@ export function settleRunEnd(save, run, how, rng) {
     items, lostItems, gold, fluxConverted, rewardItem, unlockedTier,
     recordUpdated: run.lastReport ? run.lastReport.recordUpdated : false,
     toOverflow, infiniteHint,
+    boostCount: conv.count, boostMaterials: { scrap: conv.scrap, dust: conv.dust, shard: conv.shard },
   };
   settled.set(run, summary);
   return summary;
@@ -528,5 +570,6 @@ export function recoverPendingRun(save, rng, mode) {
     how, modeId: p.mode, tier: p.tier, depth: p.depth, timeSec: p.timeSec, kills: 0,
     items, lostItems: [], gold, fluxConverted: flux, rewardItem, unlockedTier,
     recordUpdated: false, toOverflow, infiniteHint,
+    boostCount: 0, boostMaterials: { scrap: 0, dust: 0, shard: 0 },
   };
 }

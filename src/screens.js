@@ -306,7 +306,7 @@ export function createScreens(root, app) {
       btns.appendChild(button('결과로', 'fps-main fps-wide', () => { cb.onResult(); }));
     } else {
       btns.appendChild(button('원정 포기', 'fps-danger fps-wide', async () => {
-        const ok = await confirmDialog('원정을 포기할까요?\n이번 스테이지에서 얻은 장비는 사라집니다. 이미 확보한 장비는 가져갑니다.', '포기', '취소');
+        const ok = await confirmDialog('원정을 포기할까요?\n주운 장비는 모두 가져갑니다. 섬광은 사라지고, 강화 아이템은 재료의 절반만 받습니다.', '포기', '취소');
         if (ok && cb.onAbandon) cb.onAbandon();
       }));
     }
@@ -478,7 +478,7 @@ export function createScreens(root, app) {
       side.appendChild(el('div', 'fps-sub fps-warn', '보관함이 가득 차 ' + summary.toOverflow + '개는 임시 수령함으로 갔습니다. 거점에서 정리하세요.'));
     }
 
-    // 장비: 완주 보상, 가져가는 장비, 잃은 장비
+    // 장비: 완주 보상, 가져가는 장비, 강화 아이템 환산
     const total = summary.items.length + (summary.rewardItem ? 1 : 0);
     mainc.appendChild(el('div', 'fps-h2', '가져가는 장비 ' + total + '개'));
     if (total === 0) mainc.appendChild(el('div', 'fps-empty', '가져가는 장비가 없습니다'));
@@ -489,9 +489,15 @@ export function createScreens(root, app) {
       for (let i = 0; i < idx.length; i++) list.appendChild(itemRow(summary.items[idx[i]], {}));
       mainc.appendChild(list);
     }
-    if (summary.lostItems && summary.lostItems.length > 0) {
-      mainc.appendChild(el('div', 'fps-h2 fps-warn', '잃은 장비 ' + summary.lostItems.length + '개'));
-      mainc.appendChild(itemList(summary.lostItems, { lost: true, tag: '소실' }));
+    if (summary.boostCount > 0) {
+      const bm = summary.boostMaterials;
+      const parts = [];
+      if (bm.scrap > 0) parts.push('고철 ' + fmt(bm.scrap));
+      if (bm.dust > 0) parts.push('별가루 ' + fmt(bm.dust));
+      if (bm.shard > 0) parts.push('궤도 핵편 ' + fmt(bm.shard));
+      const half = summary.how === 'death' || summary.how === 'abandon' ? ' (절반만 받습니다)' : '';
+      mainc.appendChild(el('div', 'fps-h2', '강화 아이템 ' + summary.boostCount + '개가 재료로 바뀌었습니다'));
+      mainc.appendChild(el('div', 'fps-sub', (parts.length > 0 ? parts.join(', ') : '받는 재료 없음') + half));
     }
 
     const foot = el('div', 'fps-foot');
@@ -505,9 +511,9 @@ export function createScreens(root, app) {
     const titles = { clear: '원정 완주', return: '귀환', death: '원정 실패', abandon: '원정 포기' };
     const notes = {
       clear: '완주 보상을 받았습니다.',
-      return: '확보한 장비를 모두 가져갑니다.',
-      death: '이번 스테이지에서 얻은 장비와 섬광은 잃었습니다.',
-      abandon: '확보한 장비만 가져갑니다.',
+      return: '주운 장비를 모두 가져갑니다.',
+      death: '주운 장비는 모두 가져갑니다. 섬광과 완주 보상은 잃었고, 재료는 절반만 받습니다.',
+      abandon: '주운 장비는 모두 가져갑니다. 재료는 절반만 받습니다.',
     };
     summaryLayer(summary, titles[summary.how] || '원정 종료', notes[summary.how] || '', '거점으로', onClose);
   }
@@ -517,7 +523,7 @@ export function createScreens(root, app) {
       summaryLayer(summary, '이전 원정 완주', '완주한 원정이 정산 전에 끝나 지금 정산했습니다. 완주 보상을 받았습니다.', '확인', onClose);
       return;
     }
-    summaryLayer(summary, '이전 원정 복구', '원정이 중간에 끝나 귀환으로 처리했습니다. 확보한 장비와 섬광 환전분을 받았습니다.', '확인', onClose);
+    summaryLayer(summary, '이전 원정 복구', '원정이 중간에 끝나 귀환으로 처리했습니다. 주운 장비와 섬광 환전분을 받았습니다.', '확인', onClose);
   }
 
   function showSettings(appArg, onClose) {

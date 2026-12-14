@@ -126,28 +126,29 @@ test('가방: 30칸까지 쌓고 가득이면 가장 낮은 장비를 분해', (
     const r = addToBag(run, item('a' + i, 2, 10 + i));
     assert.equal(r.kept, true);
   }
-  assert.equal(run.bagStage.length, BAG_SIZE);
+  assert.equal(run.bagSecured.length, BAG_SIZE);
   // 새 장비가 더 높으면 가장 낮은 기존 장비(ilvl 10)가 분해된다
   const r = addToBag(run, item('hi', 3, 5));
   assert.equal(r.kept, true);
   assert.equal(r.salvaged.id, 'a0');
-  assert.equal(run.bagStage.length, BAG_SIZE);
+  assert.equal(run.bagSecured.length, BAG_SIZE);
   assert.ok(run.loot.scrap > 0);
   // 새 장비가 가장 낮으면 새 장비가 분해된다
   const r2 = addToBag(run, item('low', 0, 1));
   assert.equal(r2.kept, false);
   assert.equal(r2.salvaged.id, 'low');
-  assert.equal(run.bagStage.length, BAG_SIZE);
+  assert.equal(run.bagSecured.length, BAG_SIZE);
 });
 
-test('가방: 잠금 장비는 분해하지 않고 확보 가방도 합계에 센다', () => {
+test('가방: 잠금 장비는 분해하지 않고 가방 30칸은 잠금 장비를 포함해 센다', () => {
   const { run } = newRun();
   for (let i = 0; i < 10; i++) run.bagSecured.push(item('s' + i, 0, 1, { locked: true }));
-  for (let i = 0; i < 20; i++) run.bagStage.push(item('t' + i, 2, 5));
+  for (let i = 0; i < 20; i++) run.bagSecured.push(item('t' + i, 2, 5));
   const r = addToBag(run, item('n', 3, 5));
   assert.equal(r.kept, true);
   assert.equal(r.salvaged.rarity, 2);
-  assert.equal(run.bagSecured.length, 10);
+  assert.equal(run.bagSecured.length, 30);
+  assert.equal(run.bagSecured.filter((x) => x.locked).length, 10);
 });
 
 test('자동 분해: 일반만, 고급 이하', () => {
@@ -236,7 +237,7 @@ test('정산 귀환: 장비와 섬광, 해금 없음', () => {
   assert.equal(save.stats.clears, 0);
 });
 
-test('정산 사망: 현재 깊이 장비와 섬광 소실, 자원은 남음', () => {
+test('정산 사망: 주운 장비는 전부 보관함으로 가고 섬광만 잃는다, 자원은 남음', () => {
   const { save, run } = newRun(fakeMode(), 1);
   run.depth = 2;
   run.bagSecured.push(item('a', 2, 3));
@@ -245,13 +246,13 @@ test('정산 사망: 현재 깊이 장비와 섬광 소실, 자원은 남음', (
   run.loot.scrap = 9;
   const g = save.gold;
   const s = settleRunEnd(save, run, 'death', createRng(3));
-  assert.deepEqual(s.items.map((i) => i.id), ['a']);
-  assert.deepEqual(s.lostItems.map((i) => i.id), ['b']);
+  assert.deepEqual(s.items.map((i) => i.id), ['a', 'b']);
+  assert.deepEqual(s.lostItems, []);
   assert.equal(save.gold, g);
   assert.equal(save.materials.scrap, 9);
   assert.equal(save.stats.deaths, 1);
   assert.equal(s.depth, 1);
-  assert.ok(!save.stash.some((i) => i.id === 'b'));
+  assert.ok(save.stash.some((i) => i.id === 'b'));
 });
 
 test('정산 포기: 섬광은 pendingRun.gold만 환전', () => {
@@ -737,4 +738,81 @@ test('쌓임: 주운 뒤 체력 비율을 유지하고, 쌓임 연출 신호를 
   assert.equal(r.b, 1);
   assert.equal(r.c, 2);   // 2에서 3으로 단계 3을 넘었다
   assert.equal(r.ref, 'module');
+});
+
+// ---- 12단계: 사망해도 남는 장비와 강화 아이템 환산(무기 스킬 설계 1.6, 1.7) ----
+import { syncPendingRun } from '../src/runlogic.js';
+
+test('장비를 주우면 곧바로 확보되고 saveDirty가 켜진다, 강화 아이템은 켜지 않는다', () => {
+  const { run } = newRun();
+  run.saveDirty = false;
+  addToBag(run, BOOSTS.core.item);
+  assert.equal(run.saveDirty, false);
+  addToBag(run, item('g', 2, 5));
+  assert.equal(run.saveDirty, true);
+  assert.deepEqual(run.bagSecured.map((i) => i.id), ['g']);
+  assert.equal(run.bagStage.length, 0);
+});
+
+test('pendingRun: 원정 시작 때 빈 칸이 쓰이고 syncPendingRun이 주운 장비를 복사한다', () => {
+  const { save, run } = newRun();
+  assert.ok(save.pendingRun);
+  assert.equal(save.pendingRun.securedItems.length, 0);
+  assert.equal(save.pendingRun.final, false);
+  addToBag(run, item('g1', 3, 5));
+  addToBag(run, item('g2', 3, 5));
+  syncPendingRun(save, run);
+  assert.deepEqual(save.pendingRun.securedItems.map((i) => i.id), ['g1', 'g2']);
+  const s = recoverPendingRun(save);
+  assert.deepEqual(s.items.map((i) => i.id), ['g1', 'g2']);
+  assert.equal(save.stash.filter((i) => i.id === 'g1').length, 1);
+});
+
+function giveBoosts(run, map) { for (const id of Object.keys(map)) run.player.stackN[id] = map[id]; }
+
+test('환산: 흔함 2 x T, 드묾 3 x T와 3개마다 별가루 1, 전설 10 x T와 별가루 2와 2개마다 핵편 1, 신호기 5 x T와 별가루 1', () => {
+  const { save, run } = newRun(null, 2);
+  const m0 = { ...save.materials };
+  giveBoosts(run, { core: 4, eye: 4, wick: 3, scanner: 1 });
+  const s = settleRunEnd(save, run, 'clear', createRng(3));
+  // 고철: 흔함 4 x 2 x 2, 드묾 4 x 3 x 2, 전설 3 x 10 x 2, 신호기 1 x 5 x 2
+  assert.equal(s.boostMaterials.scrap, 16 + 24 + 60 + 10);
+  assert.equal(s.boostMaterials.dust, 1 + 6 + 1);
+  assert.equal(s.boostMaterials.shard, 1);
+  assert.equal(s.boostCount, 12);
+  assert.equal(save.materials.scrap - m0.scrap, 110);
+  assert.equal(save.materials.dust - m0.dust, 8);
+  assert.equal(save.materials.shard - m0.shard, 1);
+});
+
+test('환산: 사망과 포기는 절반(내림), 장착 무기가 준 첫 쌓임은 뺀다', () => {
+  for (const how of ['death', 'abandon']) {
+    const { save, run } = newRun(null, 1);
+    giveBoosts(run, { core: 5, wick: 3 });   // 고철 10 + 30, 별가루 6, 핵편 1
+    const m0 = { ...save.materials };
+    const s = settleRunEnd(save, run, how, createRng(3));
+    assert.equal(s.boostMaterials.scrap, 20);
+    assert.equal(s.boostMaterials.dust, 3);
+    assert.equal(s.boostMaterials.shard, 0);
+    assert.equal(save.materials.scrap - m0.scrap, 20);
+  }
+  const save = createDefaultSave();
+  const w = item('w1', 0, 1, { slot: 'weapon', weaponType: 'shotgun' });
+  save.stash.push(w);
+  save.equipped.weapon = 'w1';
+  const { run } = newRun(null, 1, save);
+  assert.equal(run.player.stackN.shotgun, 1);
+  const s = settleRunEnd(save, run, 'return', createRng(3));
+  assert.equal(s.boostCount, 0);
+  assert.equal(s.boostMaterials.scrap, 0);
+});
+
+test('환산: 창을 닫아 복구할 때는 환산이 없다', () => {
+  const { save, run } = newRun();
+  giveBoosts(run, { core: 9 });
+  syncPendingRun(save, run);
+  const m0 = { ...save.materials };
+  const s = recoverPendingRun(save);
+  assert.equal(s.boostCount, 0);
+  assert.deepEqual(save.materials, m0);
 });

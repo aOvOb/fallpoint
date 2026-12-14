@@ -374,13 +374,13 @@ test('healPlayer: 최대 체력까지', () => {
   assert.equal(fxOf(run, FX.HEAL)[0].a, 3);
 });
 
-test('spawnDrop: 풀이 가득이면 가방으로 간다', () => {
+test('spawnDrop: 풀이 가득이면 바로 줍는다(장비는 확보 가방으로)', () => {
   const run = newRun();
   const mk = () => createItem(run.rng, { slot: 'head', weaponType: null, rarity: 2, ilvl: 3, uniqueId: null, setId: null });
   for (let i = 0; i < DROP_CAP; i++) spawnDrop(run, mk(), i, 0);
-  assert.equal(run.bagStage.length, 0);
+  assert.equal(run.bagSecured.length, 0);
   spawnDrop(run, mk(), 0, 0);
-  assert.equal(run.bagStage.length, 1);
+  assert.equal(run.bagSecured.length, 1);
 });
 
 test('dropLoot: count개를 드롭 풀에 넣는다', () => {

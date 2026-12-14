@@ -182,7 +182,8 @@ export function createRunState({ tier, seed, input, mode }) {
     outcome: null,
     pendingSettle: false,
     lastReport: null,
-    saveDirty: false,
+    saveDirty: false,                   // 장비를 주워 저장해야 한다는 표시(main이 pendingRun을 다시 쓰고 저장한다)
+    startSidearm: '',                   // 출격 때 장착 무기가 준 쌓임 id. 원정 끝 환산에서 뺀다
     runTime: 0, threatTime: 0, stageTime: 0, threat: 1, deadT: 0,
     flux: 0,
     trapT: 0, trapX: 0, trapZ: 0,        // 가파른 면에 갇힌 시간과 그때 기준 위치(stage.stepTrap)

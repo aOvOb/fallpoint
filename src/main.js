@@ -8,7 +8,7 @@ import { createStorage, loadSave, writeSave, createDefaultSave } from './save.js
 import { createAccount } from './account.js';
 import { MODES } from './modes.js';
 import { canSortie, equipFromBag } from './inventory.js';
-import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun, flushLoot, applyPick, grantXp } from './runlogic.js';
+import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun, flushLoot, applyPick, grantXp, syncPendingRun } from './runlogic.js';
 import { CHARACTERS } from './kits.js';
 import { cameraPose } from './camera.js';
 import { newRun, nextDepth, stepSim, refreshRun } from './sim.js';
@@ -389,6 +389,7 @@ function startRun(modeId, tier, seedOverride) {
   screens.hideAll();
   const seed = seedOverride !== null ? seedOverride : (paramSeed !== null ? paramSeed : (Math.random() * 2147483647) | 0);
   run = newRun(save, modeId, tier, seed, input);
+  app.persist();   // beginRun이 쓴 빈 pendingRun을 저장한다(창을 닫아도 이후 주운 장비가 남는다)
   run.debug.god = debugGod;
   run.debug.fastClear = debugFast;
   if (!autoplay || debugPickUi) run.pickPolicy = null;   // 사람이 직접 고른다. 자동 플레이는 기본 정책('balanced')으로 멈추지 않는다.
@@ -577,7 +578,8 @@ function runFrame(dt) {
     app.persist();
     run.pendingSettle = false;
   }
-  if (run.saveDirty) {
+  if (run.saveDirty) {   // 장비를 주웠다. pendingRun에 복사해 저장한다
+    syncPendingRun(save, run);
     app.persist();
     run.saveDirty = false;
     lootDirty = false;
