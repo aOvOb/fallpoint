@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """낙하점 계정 서버. 파이썬 표준 라이브러리와 SQLite만 쓴다.
 
-설계는 docs/ACCOUNT_DESIGN.md를 따른다.
+설계는 docs/ACCOUNT_DESIGN.md와 docs/CENTRAL_AUTH_DESIGN.md를 따른다.
   serve [--dev] [--static <폴더>] [--host H] [--port N]   (`--dev ...`만 써도 serve)
   stats
-환경 변수: GOOGLE_CLIENT_ID(serve 필수, --dev는 없어도 됨), PUBLIC_ORIGIN, DATA,
-  LOGIN_READY(1이면 구글 로그인을 연다. 구글 콘솔에 주소를 등록한 뒤에 켠다)
+환경 변수: AUTH_MODE(google 또는 central, 기본 google), PUBLIC_ORIGIN, DATA,
+  LOGIN_READY(1이면 로그인을 연다. 설정이 끝난 뒤에 켠다)
+  google 모드: GOOGLE_CLIENT_ID(serve 필수, --dev는 없어도 됨). 구글에 직접 로그인한다.
+  central 모드: ACCT_PUBLIC, ACCT_INTERNAL, ACCT_CLIENT_ID, 비밀 파일 <DATA>/acct_secret.
+    중앙 계정 서비스(accounts)에 로그인을 맡긴다.
 """
 import base64
 import hashlib
@@ -21,13 +24,16 @@ import sqlite3
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 DEFAULT_ORIGIN = "https://fallpoint.aovob7.duckdns.org"
+ACCT_DEFAULT_PUBLIC = "https://accounts.aovob7.duckdns.org"
+ACCT_DEFAULT_INTERNAL = "http://accounts:8081"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 MAX_BODY = 4 * 1024                 # 저장 올리기 말고는 작은 본문만 받는다
@@ -76,6 +82,11 @@ class Config:
         self.origin = DEFAULT_ORIGIN
         self.data = "/data"
         self.login_ready = False        # 구글 콘솔 설정 전에는 /api/auth/start 가 게임으로 되돌려 보낸다
+        self.auth_mode = "google"       # google: 구글에 직접, central: 중앙 계정 서비스(accounts)에 맡김
+        self.acct_public = ACCT_DEFAULT_PUBLIC
+        self.acct_internal = ACCT_DEFAULT_INTERNAL
+        self.acct_client_id = "fallpoint"
+        self.acct_secret_path = None    # 없으면 <data>/acct_secret
         self.dev = False
         self.static = None
         self.host = "0.0.0.0"
@@ -84,6 +95,14 @@ class Config:
             if not hasattr(self, k):
                 raise TypeError("알 수 없는 설정: " + k)
             setattr(self, k, v)
+
+    @property
+    def central(self):
+        return self.auth_mode == "central"
+
+    @property
+    def acct_secret_file(self):
+        return self.acct_secret_path or os.path.join(self.data, "acct_secret")
 
     @property
     def session_cookie(self):
@@ -99,6 +118,12 @@ def config_from_env(dev=False, static=None, host=None, port=None):
     cfg = Config(dev=dev, static=static)
     cfg.client_id = env.get("GOOGLE_CLIENT_ID", "")
     cfg.login_ready = env.get("LOGIN_READY", "") in ("1", "true")
+    cfg.auth_mode = env.get("AUTH_MODE", "google") or "google"
+    if cfg.auth_mode not in ("google", "central"):
+        sys.exit("AUTH_MODE 는 google 또는 central 이어야 합니다.")
+    cfg.acct_public = env.get("ACCT_PUBLIC", cfg.acct_public).rstrip("/")
+    cfg.acct_internal = env.get("ACCT_INTERNAL", cfg.acct_internal).rstrip("/")
+    cfg.acct_client_id = env.get("ACCT_CLIENT_ID", cfg.acct_client_id)
     if port:
         cfg.port = port
     if host:
@@ -232,13 +257,16 @@ class Buckets:
 # ---------------------------------------------------------------- 앱
 
 class App:
-    def __init__(self, cfg, clock=time.time, jwks_fetch=None):
+    def __init__(self, cfg, clock=time.time, jwks_fetch=None, acct_post=None):
         self.cfg = cfg
         self.clock = clock
         os.makedirs(cfg.data, exist_ok=True)
         self.db = Db(os.path.join(cfg.data, "fallpoint.db"))
         self.pepper = load_pepper(cfg.data)
         self.jwks = JwksCache(jwks_fetch or fetch_jwks_http, lambda: self.clock())
+        self.acct_post = acct_post or acct_http_post     # 시험에서는 가짜 중앙을 꽂는다
+        self.acct_seen = {}                              # 중앙 사건의 n(재전송 거부용)
+        self.acct_lock = threading.Lock()
         self.buckets = Buckets(lambda: self.clock())
         self.stop_event = threading.Event()
         self.janitor = None
@@ -348,20 +376,23 @@ def make_cookie(cfg, name, value, max_age, samesite):
 # 라우트: 경로 -> 메서드 -> (함수, 로그인 방식). 로그인 방식은 none, required.
 ROUTES = {}
 FORM_POST_PATHS = set()   # Origin 검사 대신 다른 보호를 쓰는 경로(구글 콜백)
+SIGNED_PATHS = set()      # Origin 검사와 IP 제한 대신 서명을 쓰는 경로(중앙이 보내는 사건)
 
 
-def route(method, path, login="none", form_post=False):
+def route(method, path, login="none", form_post=False, signed=False):
     def deco(fn):
         ROUTES.setdefault(path, {})[method] = (fn, login)
         if form_post:
             FORM_POST_PATHS.add(path)
+        if signed:
+            SIGNED_PATHS.add(path)
         return fn
     return deco
 
 
 @route("GET", "/api/health")
 def h_health(app, req):
-    return Resp(200, {"ok": True, "version": VERSION, "login": app.cfg.login_ready})
+    return Resp(200, {"ok": True, "version": VERSION, "login": login_available(app)})
 
 
 WRITE_METHODS = ("POST", "PUT", "DELETE")
@@ -469,9 +500,10 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith("/api/"):
             return self.serve_static(app, method, path)
 
-        app.limit(req.ip, "all")
-        if path.startswith("/api/auth/"):
-            app.limit(req.ip, "auth")
+        if path not in SIGNED_PATHS:
+            app.limit(req.ip, "all")
+            if path.startswith("/api/auth/"):
+                app.limit(req.ip, "auth")
 
         if method in WRITE_METHODS:
             self.read_body(app, req, path)
@@ -493,7 +525,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def read_body(self, app, req, path):
         form_post = path in FORM_POST_PATHS
-        if not form_post and self.headers.get("Origin") != app.cfg.origin:
+        if not form_post and path not in SIGNED_PATHS and self.headers.get("Origin") != app.cfg.origin:
             raise ApiError(403, "forbidden")
         if self.headers.get("Transfer-Encoding") is not None:
             raise ApiError(411, "length_required")
@@ -786,6 +818,132 @@ def verify_id_token(app, token, nonce):
     return sub
 
 
+# ---------------------------------------------------------------- 중앙 계정 서비스 클라이언트
+# accounts 레포 client/acct_client.py 의 복사본이다(함수 이름만 acct_ 접두로 바꿈). 서명 규칙은
+# server/tests/fixtures/acct_vectors.json 으로 확인한다. 고치려면 원본을 먼저 고친다.
+
+ACCT_SKEW = 300                       # 서명 시각 허용 차이(초)
+ACCT_B64 = re.compile(r"[A-Za-z0-9_-]+")
+ACCT_AUTH = re.compile(r"AcctSig id=([a-z0-9-]{2,32}), ts=([0-9]{1,12}), n=([A-Za-z0-9_-]{16,64}), sig=([A-Za-z0-9_-]{43})")
+ACCT_RES = re.compile(r"ts=([0-9]{1,12}), sig=([A-Za-z0-9_-]{43})")
+
+
+class AcctError(Exception):
+    def __init__(self, reason):
+        Exception.__init__(self, reason)
+        self.reason = reason
+
+
+def acct_b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def acct_hex(body):
+    return hashlib.sha256(body).hexdigest()
+
+
+def acct_sign(secret, kind, path, ts, n, body):
+    """b64url(HMAC-SHA256(비밀, kind \\n 경로 \\n ts \\n n \\n sha256hex(본문)))"""
+    msg = "\n".join((kind, path, str(ts), n, acct_hex(body))).encode("utf-8")
+    return acct_b64(hmac.new(secret, msg, hashlib.sha256).digest())
+
+
+def acct_sign_response(secret, n, ts, body):
+    msg = "\n".join(("res", n, str(ts), acct_hex(body))).encode("utf-8")
+    return acct_b64(hmac.new(secret, msg, hashlib.sha256).digest())
+
+
+def acct_begin(public, client_id, redirect_uri, switch=False, rand=secrets.token_urlsafe):
+    """state와 verifier를 만들고 중앙 authorize 주소를 돌려준다. 쿠키 값은 state.verifier다."""
+    state, verifier = rand(32), rand(32)
+    q = {"client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "state": state,
+         "code_challenge": acct_b64(hashlib.sha256(verifier.encode("ascii")).digest()),
+         "code_challenge_method": "S256"}
+    if switch:
+        q["prompt"] = "login"
+    return public.rstrip("/") + "/authorize?" + urllib.parse.urlencode(q), state + "." + verifier
+
+
+def acct_finish(query, cookie):
+    """콜백의 질의(dict)와 로그인 쿠키 값을 검사한다. (code, verifier)를 돌려준다."""
+    state, _, verifier = (cookie or "").partition(".")
+    got = query.get("state", "")
+    if (not state or not verifier or not ACCT_B64.fullmatch(state) or not ACCT_B64.fullmatch(verifier)
+            or not got or not hmac.compare_digest(state.encode("utf-8"), got.encode("utf-8"))):
+        raise AcctError("state")
+    if "error" in query:
+        raise AcctError("unavailable" if query["error"] == "temporarily_unavailable" else "denied")
+    code = query.get("code", "")
+    if not ACCT_B64.fullmatch(code) or len(code) > 128:
+        raise AcctError("invalid")
+    return code, verifier
+
+
+def acct_http_post(url, headers, body, timeout=5):
+    """(상태 코드, 응답 헤더 dict(소문자 이름), 본문)을 돌려준다. 연결 실패는 예외."""
+    req = urllib.request.Request(url, data=body, method="POST", headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, {k.lower(): v for k, v in r.getheaders()}, r.read(65537)
+    except urllib.error.HTTPError as e:
+        return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read(65537)
+
+
+def acct_exchange(internal, client_id, secret, redirect_uri, code, verifier, post=acct_http_post, now=time.time,
+             rand=secrets.token_bytes):
+    """코드를 내부 주소로 보내 사용자 식별자를 받는다. 응답 서명까지 검사한다."""
+    path = "/token"
+    body = json.dumps({"code": code, "redirect_uri": redirect_uri, "code_verifier": verifier},
+                      separators=(",", ":")).encode("utf-8")
+    ts, n = int(now()), acct_b64(rand(16))
+    headers = {"Content-Type": "application/json",
+               "Authorization": "AcctSig id=%s, ts=%d, n=%s, sig=%s" % (client_id, ts, n, acct_sign(secret, "req", path, ts, n, body))}
+    try:
+        status, rh, data = post(internal.rstrip("/") + path, headers, body)
+    except Exception:
+        raise AcctError("exchange")
+    if status == 400:
+        raise AcctError("invalid")
+    if status != 200:
+        raise AcctError("exchange")
+    m = ACCT_RES.fullmatch(rh.get("x-acct-sig", ""))
+    if not m or abs(int(now()) - int(m.group(1))) > ACCT_SKEW:
+        raise AcctError("exchange")
+    if not hmac.compare_digest(acct_sign_response(secret, n, int(m.group(1)), data).encode("ascii"), m.group(2).encode("ascii")):
+        raise AcctError("exchange")
+    try:
+        out = json.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise AcctError("exchange")
+    if not isinstance(out, dict) or not isinstance(out.get("sub"), str) or not out["sub"]:
+        raise AcctError("exchange")
+    return out
+
+
+def acct_verify_event(secret, client_id, headers, path, body, seen, now=time.time):
+    """중앙이 보낸 사건의 서명, 시각, 재전송을 검사하고 JSON(dict)을 돌려준다. 실패하면 AcctError("exchange").
+    seen은 {n: 만료 시각}인 dict로, 호출하는 쪽이 계속 들고 있는다."""
+    m = ACCT_AUTH.fullmatch(headers.get("Authorization", ""))
+    t = now()
+    if not m or m.group(1) != client_id or abs(t - int(m.group(2))) > ACCT_SKEW:
+        raise AcctError("exchange")
+    good = acct_sign(secret, "evt", path, int(m.group(2)), m.group(3), body)
+    if not hmac.compare_digest(good.encode("ascii"), m.group(4).encode("ascii")):
+        raise AcctError("exchange")
+    for k in [k for k, exp in seen.items() if exp <= t]:
+        del seen[k]
+    if m.group(3) in seen or len(seen) > 10000:
+        raise AcctError("exchange")
+    seen[m.group(3)] = t + 600
+    try:
+        out = json.loads(body.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise AcctError("invalid")
+    if not isinstance(out, dict):
+        raise AcctError("invalid")
+    return out
+
+
 # ---------------------------------------------------------------- 로그인: 세션과 라우트
 
 def load_pepper(data_dir):
@@ -807,9 +965,28 @@ def load_pepper(data_dir):
 
 
 def login_cookie_header(cfg, value, max_age):
-    # 구글 콜백은 다른 사이트에서 오는 POST라 SameSite=None이어야 쿠키가 같이 온다.
-    # 개발 모드(http)는 Secure를 못 쓰므로 속성을 생략한다.
+    # google 모드: 구글 콜백은 다른 사이트에서 오는 POST라 SameSite=None이어야 쿠키가 같이 온다.
+    # central 모드: 콜백이 GET 이동이라 Lax면 된다(Strict는 이동 때 빠진다).
+    # 개발 모드(http)는 Secure를 못 쓰므로 google 모드의 속성을 생략한다.
+    if cfg.central:
+        return make_cookie(cfg, cfg.login_cookie, value, max_age, "Lax")
     return make_cookie(cfg, cfg.login_cookie, value, max_age, None if cfg.dev else "None")
+
+
+def read_acct_secret(cfg):
+    """중앙과 나눠 가진 비밀(<data>/acct_secret). 없거나 짧으면 None. 요청마다 읽어서 회전해도 다시 시작이 필요 없다."""
+    try:
+        with open(cfg.acct_secret_file, "rb") as f:
+            data = f.read().strip()
+    except OSError:
+        return None
+    return data if len(data) >= 16 else None
+
+
+def login_available(app):
+    """로그인 단추를 열어도 되는지. central 모드는 비밀 파일이 있어야 한다."""
+    cfg = app.cfg
+    return bool(cfg.login_ready) and (not cfg.central or read_acct_secret(cfg) is not None)
 
 
 def session_cookie_header(cfg, value, max_age):
@@ -870,13 +1047,17 @@ def create_session(app, user_id):
     return token
 
 
-# ---- 신원 제공자 연결부(구글). 중앙 계정 서비스로 옮길 때는 이 두 함수만 바꾼다.
-#   provider_begin(app)       -> (이동할 주소, 같이 내릴 쿠키 헤더 목록)
+# ---- 신원 제공자 연결부. AUTH_MODE 에 따라 구글 직접(google) 또는 중앙 계정 서비스(central)를 쓴다.
+#   provider_begin(app, req)  -> (이동할 주소, 같이 내릴 쿠키 헤더 목록)
 #   provider_finish(app, req) -> 사용자 식별 값(sub). 실패하면 TokenError(사유 코드)
 # 세션, 사용자 행(login_user), 저장은 이 아래 라우트가 맡고 제공자와 무관하다.
 
-def provider_begin(app):
+def provider_begin(app, req):
     cfg = app.cfg
+    if cfg.central:
+        location, cookie = acct_begin(cfg.acct_public, cfg.acct_client_id, cfg.origin + "/api/auth/callback",
+                                      switch=req.query.get("switch") == "1")
+        return location, [login_cookie_header(cfg, cookie, LOGIN_COOKIE_TTL)]
     c = secrets.token_urlsafe(32)
     params = urllib.parse.urlencode({
         "client_id": cfg.client_id,
@@ -893,6 +1074,8 @@ def provider_begin(app):
 
 def provider_finish(app, req):
     cfg = app.cfg
+    if cfg.central:
+        return central_finish(app, req)
     if req.ctype != "application/x-www-form-urlencoded":
         raise TokenError("state")
     form = urllib.parse.parse_qs(req.body.decode("utf-8", "replace"), max_num_fields=10,
@@ -907,17 +1090,32 @@ def provider_finish(app, req):
     return verify_id_token(app, first_value(form, "id_token"), sha256_hex(c))
 
 
+def central_finish(app, req):
+    """중앙이 돌려보낸 GET 콜백을 검사하고 코드를 내부망에서 sub로 바꾼다. 사유 코드는 설계서 5.9절."""
+    cfg = app.cfg
+    try:
+        code, verifier = acct_finish(req.query, req.cookies.get(cfg.login_cookie))
+        secret = read_acct_secret(cfg)
+        if secret is None:
+            raise AcctError("unavailable")
+        out = acct_exchange(cfg.acct_internal, cfg.acct_client_id, secret, cfg.origin + "/api/auth/callback",
+                            code, verifier, post=app.acct_post, now=app.clock)
+    except AcctError as e:
+        raise TokenError(e.reason)
+    # out["legacy_google_sub"]는 낙하점에 옛 구글 사용자가 없어서 쓰지 않는다(있게 되면 login_user에서 잇는다).
+    return out["sub"]
+
+
 @route("GET", "/api/auth/start")
 def h_auth_start(app, req):
-    if not app.cfg.login_ready:
-        # 구글 쪽 설정이 끝나기 전에 사용자가 구글 오류 화면으로 가지 않게, 안내와 함께 게임으로 돌려보낸다.
+    if not login_available(app):
+        # 설정이 끝나기 전에 사용자가 오류 화면으로 가지 않게, 안내와 함께 게임으로 돌려보낸다.
         return Resp(303, location="/?login=fail&r=unavailable")
-    location, cookies = provider_begin(app)
+    location, cookies = provider_begin(app, req)
     return Resp(302, headers=cookies, location=location)
 
 
-@route("POST", "/api/auth/callback", form_post=True)
-def h_auth_callback(app, req):
+def finish_callback(app, req):
     clear = login_cookie_header(app.cfg, "", 0)
 
     def fail(reason):
@@ -934,6 +1132,52 @@ def h_auth_callback(app, req):
     token = create_session(app, user_id)
     return Resp(303, headers=[clear, session_cookie_header(app.cfg, token, SESSION_TTL)],
                 location="/?login=ok")
+
+
+@route("POST", "/api/auth/callback", form_post=True)
+def h_auth_callback(app, req):
+    """google 모드의 구글 form_post 콜백. central 모드에서는 없는 경로다."""
+    if app.cfg.central:
+        raise ApiError(404, "not_found")
+    return finish_callback(app, req)
+
+
+@route("GET", "/api/auth/callback")
+def h_auth_callback_get(app, req):
+    """central 모드의 중앙 콜백(GET 이동). google 모드에서는 없는 경로다."""
+    if not app.cfg.central:
+        raise ApiError(404, "not_found")
+    return finish_callback(app, req)
+
+
+SUB_RE = re.compile(r"a1_[A-Za-z0-9_-]{43}")
+
+
+@route("POST", "/api/auth/events", signed=True)
+def h_auth_events(app, req):
+    """중앙이 보내는 사건(delete, logout). 서명과 시각과 재전송을 검사한다. Caddy는 이 경로를 바깥에서 막는다."""
+    cfg = app.cfg
+    secret = read_acct_secret(cfg) if cfg.central else None
+    if secret is None:
+        raise ApiError(404 if not cfg.central else 401, "not_found" if not cfg.central else "bad_signature")
+    try:
+        with app.acct_lock:
+            event = acct_verify_event(secret, cfg.acct_client_id, req.headers, "/api/auth/events", req.body,
+                                      app.acct_seen, now=app.clock)
+    except AcctError as e:
+        raise ApiError(400 if e.reason == "invalid" else 401, "bad_request" if e.reason == "invalid" else "bad_signature")
+    kind, sub = event.get("type"), event.get("sub")
+    if kind not in ("delete", "logout") or not isinstance(sub, str) or not SUB_RE.fullmatch(sub):
+        raise ApiError(400, "bad_request")
+    sub_hash = hmac.new(app.pepper, sub.encode("utf-8"), hashlib.sha256).hexdigest()
+    with app.db.tx() as c:
+        row = c.execute("SELECT id FROM users WHERE sub_hash=?", (sub_hash,)).fetchone()
+        if row is not None:
+            if kind == "delete":
+                c.execute("DELETE FROM users WHERE id=?", (row["id"],))      # 세션과 저장은 CASCADE
+            else:
+                c.execute("DELETE FROM sessions WHERE user_id=?", (row["id"],))
+    return Resp(200, {"ok": True})        # 사용자가 없어도 200이다
 
 
 DEV_CLIENT_ID = "dev-no-client-id.apps.googleusercontent.com"
@@ -1023,7 +1267,9 @@ def h_save_put(app, req):
 # ---------------------------------------------------------------- CLI
 
 def ensure_client_id(cfg):
-    """운영 모드는 GOOGLE_CLIENT_ID가 필수다. 개발 모드는 없어도 뜬다(/api/dev/login만 쓴다)."""
+    """google 모드의 운영은 GOOGLE_CLIENT_ID가 필수다. 개발 모드는 없어도 뜬다(/api/dev/login만 쓴다)."""
+    if cfg.central:
+        return
     if not cfg.client_id:
         if not cfg.dev:
             sys.exit("GOOGLE_CLIENT_ID 환경 변수가 필요합니다.")

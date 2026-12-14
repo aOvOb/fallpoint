@@ -110,13 +110,17 @@ class FakeClock:
 
 
 class TestServer:
-    def __init__(self, jwks=None, dev=False):
+    def __init__(self, jwks=None, dev=False, auth_mode="google", acct_post=None, acct_secret=None):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.clock = FakeClock()
-        cfg = fallpoint_api.Config(client_id=CLIENT_ID, data=self.tmp.name, dev=dev, login_ready=True)
+        cfg = fallpoint_api.Config(client_id=CLIENT_ID, data=self.tmp.name, dev=dev, login_ready=True,
+                                   auth_mode=auth_mode)
+        if acct_secret is not None:
+            with open(cfg.acct_secret_file, "wb") as f:
+                f.write(acct_secret)
         self.cfg = cfg
         self.jwks = jwks or FakeJwks()
-        self.app = fallpoint_api.App(cfg, clock=self.clock, jwks_fetch=self.jwks)
+        self.app = fallpoint_api.App(cfg, clock=self.clock, jwks_fetch=self.jwks, acct_post=acct_post)
         self.httpd = fallpoint_api.make_server(self.app, "127.0.0.1", 0)
         self.port = self.httpd.server_address[1]
         cfg.origin = "http://127.0.0.1:%d" % self.port

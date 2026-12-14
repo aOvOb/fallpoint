@@ -1,0 +1,37 @@
+{
+ "secret": "vector-secret-0123456789abcdefghijklmnop",
+ "requests": [
+  {
+   "kind": "req",
+   "path": "/token",
+   "ts": 1765800000,
+   "n": "AAAAAAAAAAAAAAAAAAAAAA",
+   "body": "{\"code\":\"abc\",\"redirect_uri\":\"https://fallpoint.aovob7.duckdns.org/api/auth/callback\",\"code_verifier\":\"def\"}",
+   "sig": "h9e4niV_0h27YEtN86dgu9SE45fEfkuafqoi-SteI24"
+  },
+  {
+   "kind": "evt",
+   "path": "/api/auth/events",
+   "ts": 1765800123,
+   "n": "bm9uY2Utbm9uY2Utbm9uY2U",
+   "body": "{\"type\":\"delete\",\"sub\":\"a1_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "sig": "vSKwPgQbXPny41_eMz-zeQXTRqaM0ZeMio65qePFd2U"
+  },
+  {
+   "kind": "req",
+   "path": "/token",
+   "ts": 1765800000,
+   "n": "AAAAAAAAAAAAAAAAAAAAAA",
+   "body": "",
+   "sig": "rdJDWIvH_GpFma5sNiPwZZC1oOOuQPi6VPiGm3Jt_j4"
+  }
+ ],
+ "responses": [
+  {
+   "n": "AAAAAAAAAAAAAAAAAAAAAA",
+   "ts": 1765800001,
+   "body": "{\"sub\":\"a1_test\",\"auth_time\":1765800000}",
+   "sig": "sbaz7U3nq26Un-we_XUylqTL_rx4CW0hpZgLvarRixM"
+  }
+ ]
+}
