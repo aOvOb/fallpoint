@@ -70,6 +70,7 @@ function tickTimers(p, dt) {
   if (cd.dash > 0) cd.dash = cd.dash > dt ? cd.dash - dt : 0;
   if (cd.orbital > 0) cd.orbital = cd.orbital > dt ? cd.orbital - dt : 0;
   if (cd.dive > 0) cd.dive = cd.dive > dt ? cd.dive - dt : 0;
+  if (cd.glide > 0) cd.glide = cd.glide > dt ? cd.glide - dt : 0;
   // 파쇄탄은 충전식이다. 충전이 가득이 아닐 때만 타이머가 돈다. 외부 효과가 cd를 0으로 깎아도 충전으로 이어진다.
   if (p.shatterCharges < p.shatterMax) {
     if (cd.shatter > 0) cd.shatter -= dt;
@@ -85,6 +86,7 @@ function tickTimers(p, dt) {
 function startDash(run, dirX, dirZ) {
   const p = run.player;
   p.dashT = SKILLS.dash.time;
+  p.glideT = 0;   // 점멸은 활공을 끝낸다
   p.dashDirX = dirX; p.dashDirZ = dirZ;
   p.dashFromX = p.x; p.dashFromZ = p.z;
   p.cd.dash = p.cdMax.dash;
@@ -251,8 +253,15 @@ function stepMovement(run, dt) {
   } else {
     let speed = BASE_MOVE_SPEED * (1 + st.moveSpdPct / 100);
     if (p.slowT > 0) speed *= 1 - p.slowPct;
-    p.vx = wx * speed;
-    p.vz = wz * speed;
+    if (p.glideT > 0) {
+      // 활공(스킬 설계 4.2): 이동 속도의 배수. 조이스틱 방향으로 가고, 놓으면 카메라 정면으로 간다.
+      speed *= SKILLS.glide.speedMult;
+      if (ml > 0.05) { p.vx = wx / ml * speed; p.vz = wz / ml * speed; }
+      else { p.vx = -sy * speed; p.vz = -cy * speed; }
+    } else {
+      p.vx = wx * speed;
+      p.vz = wz * speed;
+    }
   }
 
   const layout = run.layout;
@@ -270,10 +279,20 @@ function stepMovement(run, dt) {
     }
     if ((p.onGround || p.coyoteT > 0) && !p.sliding) {
       p.vy = JUMP_SPEED; p.onGround = false; p.coyoteT = 0;
+    } else if (p.glideT > 0) {
+      p.glideT = 0;   // 한 번 더 누르면 접고 떨어진다
+    } else if (!p.onGround && p.cd.glide <= 0) {
+      startGlide(run);
     }
+  }
+  if (p.glideT > 0) {
+    p.glideT -= dt;
+    if (p.glideT < 0) p.glideT = 0;
+    cam.wantDist = PAD_CAMERA_DIST;
   }
   if (!p.onGround) {
     p.vy -= GRAVITY * dt;
+    if (p.glideT > 0 && p.vy < -SKILLS.glide.fallSpeed) p.vy = -SKILLS.glide.fallSpeed;
     p.y += p.vy * dt;
     if (p.y > p.fallTop) p.fallTop = p.y;
   }
@@ -329,8 +348,19 @@ function stepMovement(run, dt) {
     p.vy = 0;
     p.fallTop = gy;
     p.onGround = true;
+    p.glideT = 0;
     // 가파른 면에 내려앉으면 다음 프레임부터 미끄러진다
   }
+}
+
+// 활공 시작(스킬 설계 4.2). 대기시간은 펴는 순간부터 돈다. 위로 솟는 속도는 최소 liftMin이라 정점에서 펴면 조금 더 뜬다.
+function startGlide(run) {
+  const p = run.player;
+  const G = SKILLS.glide;
+  p.glideT = G.dur;
+  p.cd.glide = p.cdMax.glide;
+  if (p.vy < G.liftMin) p.vy = G.liftMin;
+  pushFx(run, FX.GLIDE, p.x, p.y, p.z, 0, 0, 0, null);
 }
 
 // 부양구 비행 시작(수직 설계 2장). 현재 위치에서 착지점까지 고정 포물선을 탄다.
@@ -447,7 +477,7 @@ function useDive(run, mode, u, v) {
   const dur = D.timeBase + D.timePerM * h;
   // 부양구 비행과 점멸은 끊고 그 자리에서 시작한다
   p.flightDur = 0; p.flightT = 0; p.flightPad = -1; p.padIdx = -1;
-  p.dashT = 0; p.sliding = false;
+  p.dashT = 0; p.sliding = false; p.glideT = 0;
   p.diveT = 0; p.diveDur = dur; p.diveH = h; p.diveHop = hop; p.diveEcho = false;
   p.diveLayout = layout;
   p.diveStageT = run.stageTime;
@@ -533,8 +563,15 @@ export function stepPlayer(run, dt) {
   }
 
   if (p.diveDur > 0) stepDive(run, dt);
-  else if (p.flightDur > 0) stepFlight(run, dt);
-  else stepMovement(run, dt);
+  else if (p.flightDur > 0) {
+    if (input.jump && p.cd.glide <= 0) {
+      // 비행 중 점프 입력은 비행을 끊고 활공을 편다
+      p.flightDur = 0; p.flightT = 0; p.flightPad = -1; p.padIdx = -1;
+      p.coyoteT = 0;
+      p.onGround = false;
+      stepMovement(run, dt);
+    } else stepFlight(run, dt);
+  } else stepMovement(run, dt);
 
   // 재생, 화상
   const regen = st.maxHp * st.regenPct + st.regenFlat;

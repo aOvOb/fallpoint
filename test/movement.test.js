@@ -252,13 +252,13 @@ test('부양구: 부양구 밖에서는 점프가 보통 점프이고 반경 2 m
   assert.ok(run.player.vy > 5, '보통 점프');
 });
 
-test('부양구: 비행 중 이동, 점프, 점멸 입력은 무시하고 카메라 거리가 12 m로 향한다', () => {
+test('부양구: 비행 중 이동, 점멸 입력은 무시하고 카메라 거리가 12 m로 향한다', () => {
   const L = padWorld(7);
   const a = newRun(L, -6, 0);
   const b = newRun(L, -6, 0);
   for (const run of [a, b]) { stepPlayer(run, DT); run.input.jump = true; stepPlayer(run, DT); }
   for (let i = 0; i < 40; i++) {
-    b.input.moveX = -1; b.input.moveY = 1; b.input.jump = true; b.input.dash = true;
+    b.input.moveX = -1; b.input.moveY = 1; b.input.dash = true;
     stepPlayer(a, DT);
     stepPlayer(b, DT);
     near(a.player.x, b.player.x, 1e-9);
@@ -548,4 +548,201 @@ test('끌어서 내리꽂기: 미리 보기의 착지점이 실제 착지점과 
   runDive(run);
   near(run.player.x, o.lx, 1e-6);
   near(run.player.z, o.lz, 1e-6);
+});
+
+// ---- 활공(스킬 설계 4장) ----
+const GLIDE = { cd: 6, dur: 2.5, speedMult: 1.7, fallSpeed: 2.5, liftMin: 4 };
+
+// 높이 h에서 떨어지는 중인 몸. 평지(높이 0) 위 공중이다.
+function airRun(h = 30, x = 0, z = 0) {
+  const run = newRun(synth(() => 0), x, z);
+  const p = run.player;
+  p.y = h; p.fallTop = h; p.onGround = false; p.vy = 0; p.coyoteT = 0;
+  return run;
+}
+
+function press(run) {
+  run.input.jump = true;
+  stepPlayer(run, DT);
+}
+
+test('활공: 지상 점프는 그대로이고, 공중에서 한 번 더 누르면 편다(대기 6초, 지속 2.5초)', () => {
+  const run = newRun(synth(() => 0), 0, 0);
+  const p = run.player;
+  stepPlayer(run, DT);
+  press(run);
+  assert.equal(p.glideT, 0, '지상 점프는 활공이 아니다');
+  assert.equal(p.onGround, false);
+  for (let i = 0; i < 6; i++) stepPlayer(run, DT);
+  const ev = [];
+  run.effects.onSkillUse.push((r, e) => ev.push(e.skill));
+  press(run);
+  assert.ok(p.glideT > GLIDE.dur - 0.1 && p.glideT <= GLIDE.dur, `glideT ${p.glideT}`);
+  near(p.cd.glide, GLIDE.cd, 0.02);
+  assert.equal(ev.length, 0, 'onSkillUse를 내지 않는다');
+  let n = 0;
+  for (let i = 0; i < run.fx.count; i++) if (run.fx.list[i].type === FX.GLIDE) n++;
+  assert.equal(n, 1);
+});
+
+test('활공: 대기시간 중에는 다시 펴지 못한다. 활공 중 점프는 접는다', () => {
+  const run = airRun();
+  const p = run.player;
+  press(run);
+  assert.ok(p.glideT > 0);
+  press(run);
+  assert.equal(p.glideT, 0, '접는다');
+  press(run);
+  assert.equal(p.glideT, 0, '대기시간 중이라 다시 못 편다');
+  p.cd.glide = 0;
+  press(run);
+  assert.ok(p.glideT > 0);
+});
+
+test('활공: 하강 속도 2.5 m/s 고정, 수평은 이동 속도 1.7배(11.9 m/s), 조이스틱을 놓으면 카메라 정면(-z)', () => {
+  const run = airRun(40);
+  const p = run.player;
+  run.input.moveX = 1; run.input.moveY = 0;
+  press(run);
+  for (let i = 0; i < 30; i++) stepPlayer(run, DT);
+  near(p.vy, -GLIDE.fallSpeed, 1e-9);
+  near(p.vx, 7 * GLIDE.speedMult, 1e-9);
+  near(p.vz, 0, 1e-9);
+  run.input.moveX = 0;
+  stepPlayer(run, DT);
+  near(p.vx, 0, 1e-9);
+  near(p.vz, -7 * GLIDE.speedMult, 1e-9);
+  run.input.moveX = 0.3; run.input.moveY = 0;   // 약하게 밀어도 방향만 따르고 속도는 가득이다
+  stepPlayer(run, DT);
+  near(p.vx, 7 * GLIDE.speedMult, 1e-9);
+});
+
+test('활공: 이동 속도 증가와 서리 감속이 적용된다', () => {
+  const run = airRun(40);
+  const p = run.player;
+  p.stats.moveSpdPct = 20;
+  p.slowT = 5; p.slowPct = 0.3;
+  run.input.moveX = 0; run.input.moveY = 1;
+  press(run);
+  stepPlayer(run, DT);
+  near(p.vz, -7 * 1.2 * 0.7 * GLIDE.speedMult, 1e-9);
+});
+
+test('활공: 펴는 순간 수직 속도가 최소 4 m/s, 정점에서 펴면 약 0.32 m 더 뜬다', () => {
+  const run = airRun(30);
+  const p = run.player;
+  p.vy = 0;
+  const y0 = p.y;
+  press(run);
+  let top = p.y;
+  for (let i = 0; i < 40; i++) { stepPlayer(run, DT); if (p.y > top) top = p.y; }
+  assert.ok(top - y0 > 0.28 && top - y0 < 0.36, `lift ${top - y0}`);
+  const r2 = airRun(30);
+  r2.player.vy = 9;   // 이미 4보다 빠르게 오르는 중이면 그 값을 쓴다
+  press(r2);
+  assert.ok(r2.player.vy > 8);
+});
+
+test('활공: 2.5초가 지나면 끝나고 그 뒤는 보통 낙하다. 이동 거리는 약 30 m', () => {
+  const run = airRun(100);
+  const p = run.player;
+  run.input.moveX = 0; run.input.moveY = 1;
+  press(run);
+  const z0 = p.z;
+  let steps = 0;
+  while (p.glideT > 0 && steps < 1000) { stepPlayer(run, DT); steps++; }
+  near(steps * DT, GLIDE.dur, 0.1);
+  near(z0 - p.z, 7 * GLIDE.speedMult * GLIDE.dur, 0.6);
+  for (let i = 0; i < 20; i++) stepPlayer(run, DT);
+  assert.ok(p.vy < -GLIDE.fallSpeed - 1, `끝난 뒤는 다시 가속 낙하 vy=${p.vy}`);
+});
+
+test('활공: 착지하면 끝난다', () => {
+  const run = airRun(3);
+  const p = run.player;
+  press(run);
+  for (let i = 0; i < 200 && !p.onGround; i++) stepPlayer(run, DT);
+  assert.ok(p.onGround);
+  assert.equal(p.glideT, 0);
+});
+
+test('활공: 점멸과 내리꽂기를 쓰면 끝난다', () => {
+  const a = airRun(30);
+  press(a);
+  a.input.dash = true;
+  stepPlayer(a, DT);
+  assert.equal(a.player.glideT, 0);
+  assert.ok(a.player.dashT > 0 || a.player.cd.dash > 0);
+  const b = airRun(30);
+  b.player.cdMax.dive = 9;
+  press(b);
+  b.input.skillC = true;
+  stepPlayer(b, DT);
+  assert.equal(b.player.glideT, 0);
+  assert.ok(b.player.diveDur > 0);
+});
+
+test('활공: 내리꽂기 이동 중에는 점프를 눌러도 펴지지 않는다', () => {
+  const run = airRun(30);
+  run.player.cdMax.dive = 9;
+  run.input.skillC = true;
+  stepPlayer(run, DT);
+  assert.ok(run.player.diveDur > 0);
+  press(run);
+  assert.equal(run.player.glideT, 0);
+});
+
+test('활공: fallTop이 계속 기록되어 활공으로 내려온 뒤 내리꽂기가 높이만큼 센다', () => {
+  const run = airRun(30);
+  const p = run.player;
+  press(run);
+  for (let i = 0; i < 30; i++) stepPlayer(run, DT);
+  assert.ok(p.fallTop >= 30, `fallTop ${p.fallTop}`);
+});
+
+test('활공: 활공 중 카메라 거리가 12 m, 끝나면 기본으로 돌아온다', () => {
+  const run = airRun(10);
+  const p = run.player;
+  press(run);
+  stepPlayer(run, DT);
+  assert.equal(run.camera.wantDist, PAD_CAMERA_DIST);
+  for (let i = 0; i < 400 && !p.onGround; i++) stepPlayer(run, DT);
+  stepPlayer(run, DT);
+  assert.equal(run.camera.wantDist, CAMERA_DIST);
+});
+
+test('활공: 부양구 비행 중 점프를 누르면 비행을 끊고 활공한다', () => {
+  const L = padWorld(7);
+  const run = newRun(L, -6, 0);
+  const p = run.player;
+  stepPlayer(run, DT);
+  press(run);
+  assert.ok(p.flightDur > 0);
+  for (let i = 0; i < 5; i++) stepPlayer(run, DT);
+  const y = p.y;
+  press(run);
+  assert.equal(p.flightDur, 0);
+  assert.equal(p.flightPad, -1);
+  assert.ok(p.glideT > 0);
+  assert.ok(Math.abs(p.y - y) < 1);
+});
+
+test('활공: 대기시간 중에는 비행 중 점프가 무시된다', () => {
+  const L = padWorld(7);
+  const run = newRun(L, -6, 0);
+  const p = run.player;
+  p.cd.glide = 3;
+  stepPlayer(run, DT);
+  press(run);
+  press(run);
+  assert.ok(p.flightDur > 0);
+  assert.equal(p.glideT, 0);
+});
+
+test('활공: 대기시간은 cdrPct를 따른다', () => {
+  const run = airRun(30);
+  run.player.stats.cdrPct = 20;
+  run.player.cdMax.glide = 6 * 0.8;
+  press(run);
+  near(run.player.cd.glide, 4.8, 0.02);
 });
