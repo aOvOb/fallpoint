@@ -2,6 +2,7 @@
 // 사용법:
 //   node tools/balance.mjs                    전체 측정(시드 20개)
 //   node tools/balance.mjs --seeds 40         시드 수 변경
+//   node tools/balance.mjs --seed-list 3,9,11 지정한 시드만 측정(끼임 재현용, DBG_STUCK=1이면 끼인 위치와 목표를 stderr에 찍는다)
 //   node tools/balance.mjs --only normal      normal, god, inf 중 하나만
 //   node tools/balance.mjs --tiers 1,2        측정할 등급
 //   node tools/balance.mjs --profiles base,novice,skilled   조작 모사 단계 목록(아래 설명)
@@ -36,6 +37,7 @@ function argOf(name, def) {
 }
 const SEEDS = parseInt(argOf('--seeds', '20'), 10);
 const ONLY = argOf('--only', '');
+const SEED_LIST = argOf('--seed-list', '') === '' ? null : argOf('--seed-list', '').split(',').map((x) => parseInt(x, 10)); // 지정한 시드만 잰다(끼임 재현용)
 const TIER_LIST = argOf('--tiers', '1,2,3').split(',').map((s) => parseInt(s, 10));
 const PROFILE_DEFS = {
   base: { name: '기본', tele: 0, melee: 0 },
@@ -57,7 +59,8 @@ const { createDefaultSave } = await load('save.js');
 const { createRng } = await load('rng.js');
 const { settleDepthComplete, secureStage, settleRunEnd, refreshRun } = await load('runlogic.js');
 const { newRun, stepSim, nextDepth } = await load('sim.js');
-const { autopilotStep } = await load('autopilot.js');
+const { autopilotStep, AUTOPILOT_STATE } = await load('autopilot.js');
+const { steepAt, heightAt } = await load('terrain.js');
 const { buildEffects } = await load('effects.js');
 const { createItem, baseStatValue } = await load('items.js');
 const { equipFromBag } = await load('inventory.js');
@@ -260,6 +263,41 @@ function setup(modeId, tier, seed, opts) {
   return ctx;
 }
 
+function enemyInfo(run) {
+  const p = run.player;
+  let best = null;
+  let bd = Infinity;
+  for (let i = 0; i < run.enemies.length; i++) {
+    const e = run.enemies[i];
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - p.x, e.z - p.z);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best === null ? 'enemy none' : `enemy ${best.type} d ${bd.toFixed(1)} dy ${(best.y - p.y).toFixed(1)}`;
+}
+function chestInfo(run) {
+  const p = run.player;
+  let n = 0;
+  let cost = 0;
+  let d = 0;
+  for (const it of run.interactables) {
+    if (!it.active || it.used) continue;
+    if (n === 0 || it.cost < cost) { cost = it.cost; d = Math.hypot(it.x - p.x, it.z - p.z); }
+    n++;
+  }
+  return `${n} mincost ${cost} d ${d.toFixed(0)}`;
+}
+// DBG_STUCK=1일 때 끼인 위치, 목표, 지형을 찍는다(원인 분류용)
+function stuckReport(ctx) {
+  const run = ctx.run;
+  const p = run.player;
+  const L = run.layout;
+  const g = AUTOPILOT_STATE;
+  const wantB = g.wantBeacon ? 'beacon' : 'other';
+  const gh = L && Number.isFinite(g.goalX) ? heightAt(L, g.goalX, g.goalZ).toFixed(1) : '?';
+  process.stderr.write(`stuck seed ${run.seed} depth ${run.depth} t ${run.stageTime.toFixed(0)} at ${p.x.toFixed(1)},${p.z.toFixed(1)} y ${p.y.toFixed(1)} h ${L ? heightAt(L, p.x, p.z).toFixed(1) : '?'} steep ${L && steepAt(L, p.x, p.z) ? 1 : 0} goal ${wantB} ${g.goalX.toFixed(1)},${g.goalZ.toFixed(1)} gh ${gh} boss ${run.boss.alive ? 1 : 0} ${enemyInfo(run)} tgt ${p.target !== null ? 1 : 0} flux ${run.flux} chests ${chestInfo(run)}\n`);
+}
+
 // main의 RUN 프레임과 같은 순서로 한 단계(test/sim.test.js의 tick과 같다). 기록을 함께 한다.
 function tick(ctx) {
   const { run, input, save, rng } = ctx;
@@ -283,12 +321,13 @@ function tick(ctx) {
     if (++ctx.stuckN >= STUCK_WINDOW) {
       const dx = p.x - ctx.stuckX;
       const dz = p.z - ctx.stuckZ;
-      if (dx * dx + dz * dz < STUCK_MOVE * STUCK_MOVE) { ctx.stuckEvents++; if (process.env.DBG_STUCK) process.stderr.write(`stuck seed ${ctx.run.seed} depth ${run.depth} t ${run.stageTime.toFixed(0)} at ${p.x.toFixed(0)},${p.z.toFixed(0)} y ${p.y.toFixed(1)} flux ${run.flux} beacon ${run.beacon.x.toFixed(0)},${run.beacon.z.toFixed(0)}
-`); }
+      if (dx * dx + dz * dz < STUCK_MOVE * STUCK_MOVE) { ctx.stuckEvents++; if (process.env.DBG_STUCK) stuckReport(ctx); }
       ctx.stuckN = 0;
     }
   } else ctx.stuckN = 0;
 
+  if (process.env.DBG_TRACE) { const [ts, td, t0, t1] = process.env.DBG_TRACE.split(',').map(Number); if (run.seed === ts && run.depth === td && run.stageTime >= t0 && run.stageTime < t1 && Math.round(run.stageTime * 60) % 30 === 0) process.stderr.write(`T ${run.stageTime.toFixed(1)} p ${p.x.toFixed(1)},${p.z.toFixed(1)},${p.y.toFixed(1)} v ${p.vx.toFixed(1)},${p.vz.toFixed(1)} grd ${p.onGround ? 1 : 0} in ${input.moveX.toFixed(2)},${input.moveY.toFixed(2)} jump ${input.jump ? 1 : 0} ${AUTOPILOT_STATE.dbg}
+`); }
   const cur = ctx.cur;
   const fx = run.fx;
   let hurt = 0;
@@ -412,7 +451,8 @@ function playRun(modeId, tier, seed, opts) {
 
 function playMany(modeId, tier, opts) {
   const runs = [];
-  for (let s = 1; s <= SEEDS; s++) runs.push(playRun(modeId, tier, s, opts));
+  if (SEED_LIST !== null) for (const s of SEED_LIST) runs.push(playRun(modeId, tier, s, opts));
+  else for (let s = 1; s <= SEEDS; s++) runs.push(playRun(modeId, tier, s, opts));
   return runs;
 }
 

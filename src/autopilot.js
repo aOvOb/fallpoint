@@ -16,6 +16,8 @@ const LOW_HP = 0.4;               // 이 비율 아래면 점멸
 const DASH_ENEMY_DIST = 10;       // 점멸은 적이 이 안에 있을 때만
 const HUNT_RANGE = 45;            // 시점을 맞출 적의 최대 거리
 const DROP_DETOUR = 14;           // 이 안의 드롭은 주우러 간다
+const DROP_WALK_MAX = 36;         // 드롭까지 걷는 길이 이보다 길거나 없으면(절벽 위, 탑 꼭대기) 줍기를 포기한다(m)
+const SKIP_MAX = 8;               // 포기한 드롭을 기억하는 수
 const ARRIVE = 1.5;               // 목표 지점에 닿았다고 보는 거리
 const STAY_FRAC = 0.7;            // 충전 중 비컨 반경의 이 비율 안쪽에서만 움직인다
 const LOOK_PX_RAD = 0.005;        // camera.js의 픽셀당 라디안과 같은 값(시점 맞춤 속도에만 영향)
@@ -50,7 +52,10 @@ const STRAIGHT_NEAR = 12;         // 직선 검사(straightWalkable)가 보는 �
 const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
-const S = { run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false, flowX: NaN, flowZ: NaN };
+const S = { run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0 };
+const SKIP = new Array(SKIP_MAX).fill(null); // 포기한 드롭 객체(풀 재사용에 대비해 포기 때의 age를 함께 둔다)
+const SKIP_AGE = new Float64Array(SKIP_MAX);
+export const AUTOPILOT_STATE = S; // 측정 도구가 끼임 위치의 목표를 찍을 때 읽는다
 
 const V = { x: 0, z: 0 };         // 이동 방향 결과(세계 좌표)
 const K = { ax: 0, az: 0, w: 0, close: 0, look: null };  // scanThreats 결과
@@ -101,13 +106,24 @@ function nearestChest(run, p) {
   return best;
 }
 
+function isSkipped(d) {
+  for (let i = 0; i < S.skipN; i++) if (SKIP[i] === d && d.age >= SKIP_AGE[i]) return true;
+  return false;
+}
+
+function skipDrop(d) {
+  const i = S.skipN < SKIP_MAX ? S.skipN++ : 0;
+  SKIP[i] = d;
+  SKIP_AGE[i] = d.age;
+}
+
 function nearestDrop(run, p) {
   let best = null;
   let bestD = DROP_DETOUR * DROP_DETOUR;
   const drops = run.drops;
   for (let i = 0; i < drops.length; i++) {
     const d = drops[i];
-    if (!d.active) continue;
+    if (!d.active || isSkipped(d)) continue;
     const dx = d.x - p.x;
     const dz = d.z - p.z;
     const dd = dx * dx + dz * dz;
@@ -324,6 +340,7 @@ function resetState(run) {
   S.wantBeacon = false;
   S.flowX = NaN;
   S.flowZ = NaN;
+  S.skipN = 0;
   resetFlow(GF);
 }
 
@@ -361,6 +378,7 @@ export function autopilotStep(run, input, dt) {
   let goalZ = 0;
   let hasGoal = false;
   let interactable = false;          // 목표에서 interact를 눌러야 하는지
+  let goalDrop = null;               // 목표가 드롭이면 그 드롭
   let stay = false;                  // 비컨 반경 안에 머물러야 하는지
   let chase = false;                 // 적을 향해 다가가는 것을 허용하는지
   const phase = run.phase;
@@ -385,7 +403,7 @@ export function autopilotStep(run, input, dt) {
       // 상자를 열 수 없는 동안에는 가까운 드롭을 줍는다
       const drop = nearestDrop(run, p);
       if (drop !== null && (enemy === null || ed > KITE_NEAR)) {
-        hasGoal = true; goalX = drop.x; goalZ = drop.z; interactable = false;
+        hasGoal = true; goalX = drop.x; goalZ = drop.z; interactable = false; goalDrop = drop;
       }
     }
   }
@@ -393,9 +411,23 @@ export function autopilotStep(run, input, dt) {
   // 목표 지점(상자, 드롭, 비컨)까지 걷는 거리 지도. 목표가 같은 칸에 있으면 다시 계산하지 않는다.
   usedFlow = false;
   let flowGoal = false;
+  S.goalX = hasGoal ? goalX : (stay ? bc.x : NaN);
+  S.goalZ = hasGoal ? goalZ : (stay ? bc.z : NaN);
   if (run.layout) {
     // 목표가 바뀌면 0.25초를 기다리지 않고 같은 프레임에 거리 지도를 다시 계산한다
-    if (hasGoal) { flowFor(run, goalX, goalZ, dt); flowGoal = true; }
+    if (hasGoal) {
+      flowFor(run, goalX, goalZ, dt);
+      flowGoal = true;
+      // 걸어서 닿지 못하는 드롭(절벽 위, 탑 꼭대기)은 포기한다. 수평 거리만 가까워 벽 앞에서 서 있게 된다.
+      if (goalDrop !== null && flowDist(run.layout, GF, p.x, p.z) > DROP_WALK_MAX) {
+        skipDrop(goalDrop);
+        hasGoal = false;
+        flowGoal = false;
+        goalDrop = null;
+        S.goalX = NaN;
+        S.goalZ = NaN;
+      }
+    }
     else if (stay) { flowFor(run, bc.x, bc.z, dt); flowGoal = true; }
   }
 
