@@ -4,6 +4,7 @@ import { createRng } from '../src/rng.js';
 import { createDefaultSave, getInfRecord } from '../src/save.js';
 import { STAGES, RARITIES } from '../src/data.js';
 import { MODES, getMode } from '../src/modes.js';
+import { NORMAL_DEPTHS } from '../src/constants.js';
 
 const { normal, infinite } = MODES;
 
@@ -192,4 +193,11 @@ test('previewNext', () => {
   assert.equal(n.stageName, STAGES[1].name);
   assert.equal(n.qBonus, 0);
   assert.equal(n.nextRewardDepth, null);
+});
+
+test('bossRelic: 보통 모드는 마지막 깊이의 보스만 신호기를 떨구지 않고, 무한 모드는 늘 떨군다', () => {
+  assert.equal(normal.bossRelic({ depth: 1 }), true);
+  assert.equal(normal.bossRelic({ depth: NORMAL_DEPTHS - 1 }), true);
+  assert.equal(normal.bossRelic({ depth: NORMAL_DEPTHS }), false);
+  assert.equal(infinite.bossRelic({ depth: 99 }), true);
 });

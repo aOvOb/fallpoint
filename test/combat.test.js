@@ -9,7 +9,7 @@ import { KIND, FX, OWNER, STRIKE, ZONE, DMG_STYLE, ENEMY_CAP, DROP_CAP, ZONE_CAP
 import { createItem } from '../src/items.js';
 import {
   NO_EVENTS, emit, queryEnemies, raycastEnemies, lineOfSight, playerHit, explode, flatDamage, applyBurn,
-  explodeDive, killEnemy, damagePlayer, healPlayer, spawnDrop, dropLoot, spawnStrike, spawnZone, stepEnemyStatus,
+  explodeDive, killEnemy, damagePlayer, healPlayer, spawnDrop, dropLoot, rollScanner, spawnStrike, spawnZone, stepEnemyStatus,
 } from '../src/combat.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
@@ -19,7 +19,7 @@ function fakeMode() {
     id: 'fakeA', name: '가짜', showDepth: false, hasClearReward: true, unlocksTier: true,
     canEnter: () => true, stageIndexFor: (d) => d - 1, isFinalDepth: () => false,
     depthQBonus: () => 0, eliteCap: () => 0.35, spawnWeights: () => null, bossEnhanced: () => false,
-    bossDrops: () => 2, onDepthComplete: () => ({ recordUpdated: false, rewards: [] }), previewNext: () => null,
+    bossDrops: () => 2, bossRelic: () => false, onDepthComplete: () => ({ recordUpdated: false, rewards: [] }), previewNext: () => null,
   };
 }
 
@@ -464,4 +464,60 @@ test('explodeDive: 중첩 한도로 일찍 반환해도 높이 제한이 다음 
   assert.equal(early, 0);
   put(run, 8, { x: -30, hp: 100 });
   assert.equal(explode(run, -30, 0, 0, 3, 1, KIND.SKILL, 1, 0, 0), 1);
+});
+
+// ---- 탐사 신호기 드롭 굴림(무기 스킬 설계 3.3) ----
+function activeDrops(run) {
+  const out = [];
+  for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active) out.push(run.drops[i]);
+  return out;
+}
+
+test('rollScanner: 전용 난수만 쓰고, 출처별 확률(대형 15, 봉인 20, 보스 15, 정예 2%)로 떨군다', () => {
+  const run = newRun();
+  const seen = [];
+  run.relicRng.chance = (p) => { seen.push(p); return true; };
+  for (const src of ['large', 'sealed', 'boss', 'elite']) rollScanner(run, src, 1, 1);
+  assert.deepEqual(seen, [0.15, 0.2, 0.15, 0.02]);
+  const ds = activeDrops(run);
+  assert.equal(ds.length, 4);
+  assert.equal(ds[0].item.relic, 'scanner');
+  assert.equal(ds[0].item.rarity, 3);
+  assert.equal(ds[0].item.slot, null);
+});
+
+test('rollScanner: 굴림이 빗나가면 드롭이 없고, 전투 난수(run.rng) 순서는 그대로다', () => {
+  const a = newRun();
+  const b = newRun();
+  a.relicRng.chance = () => false;
+  for (let i = 0; i < 10; i++) rollScanner(a, 'elite', 0, 0);
+  assert.equal(activeDrops(a).length, 0);
+  assert.equal(a.rng.next(), b.rng.next());
+});
+
+test('killEnemy: 정예 처치에서 신호기 굴림(2%)이 장비 드롭과 따로 나온다', () => {
+  const run = newRun();
+  run.rng.chance = () => false;
+  run.relicRng.chance = (p) => p === 0.02;
+  const e = put(run, 0, { variant: 'blaze', hp: 1, dmg: ENEMIES.crack.dmg * 1.5 * 2 });
+  killEnemy(run, e, 0);
+  const ds = activeDrops(run);
+  assert.equal(ds.length, 1);
+  assert.equal(ds[0].item.relic, 'scanner');
+});
+
+test('killEnemy: 보스는 신호기를 굴리고(15%), 모드가 마지막 보스라고 하면 굴리지 않는다', () => {
+  const run = newRun();
+  run.relicRng.chance = (p) => p === 0.15;
+  run.mode.bossRelic = () => true;
+  const b = put(run, 'boss', { type: 'ormun', boss: true, hp: 1 });
+  killEnemy(run, b, 0);
+  let relics = 0;
+  for (const d of activeDrops(run)) if (d.item.relic === 'scanner') relics++;
+  assert.equal(relics, 1);
+  const run2 = newRun();
+  run2.relicRng.chance = () => true;
+  run2.mode.bossRelic = () => false;
+  killEnemy(run2, put(run2, 'boss', { type: 'ormun', boss: true, hp: 1 }), 0);
+  for (const d of activeDrops(run2)) assert.notEqual(d.item.relic, 'scanner');
 });

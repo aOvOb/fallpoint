@@ -24,7 +24,7 @@ function fakeMode(over) {
     stageIndexFor: (d) => d - 1,
     isFinalDepth: (d) => d >= 2,
     depthQBonus: () => 0, eliteCap: () => 0.35,
-    spawnWeights: () => null, bossEnhanced: () => false, bossDrops: () => 2,
+    spawnWeights: () => null, bossEnhanced: () => false, bossDrops: () => 2, bossRelic: () => false,
     onDepthComplete(save, run) {
       calls.depthComplete++;
       return { recordUpdated: true, rewards: [] };

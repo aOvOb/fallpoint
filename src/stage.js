@@ -13,7 +13,7 @@ import { acquire } from './pool.js';
 import { buildStageLayout, heightAt, resolveCollision, steepAt } from './terrain.js';
 import { rollDrop } from './items.js';
 import { addToBag } from './runlogic.js';
-import { dropLoot, spawnDrop, healPlayer } from './combat.js';
+import { dropLoot, rollScanner, spawnDrop, healPlayer } from './combat.js';
 import { nearestWalkable, resetFlow, updateFlow } from './nav.js';
 import { forceSpawn, fadeAllEnemies } from './enemies.js';
 import { spawnBoss } from './bosses.js';
@@ -381,6 +381,7 @@ function stepSeals(run) {
     if (!it.active || it.kind !== 'sealed' || !it.used || it.claimed || it.sealAlive > 0) continue;
     it.claimed = true;
     dropLoot(run, 'sealed', it.x, it.z, 1);
+    rollScanner(run, 'sealed', it.x, it.z);
   }
 }
 
@@ -487,6 +488,7 @@ function openChest(run, it) {
     dropLoot(run, 'large', it.x, it.z, 1);
     // 추가분은 소형 보급함 규칙
     if (rng.chance(LARGE_EXTRA_CHANCE)) dropLoot(run, 'small', it.x, it.z, 1);
+    rollScanner(run, 'large', it.x, it.z);
   } else if (kind === 'typed') {
     TYPED_OPTS.category = it.category;
     const item = rollDrop(rng, 'typed', run.tier, run.player.stats.findPct, run.qBonus, TYPED_OPTS); // alloc-ok: 드롭

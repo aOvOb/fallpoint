@@ -19,7 +19,7 @@ function fakeMode() {
     id: 'fakeA', name: '가짜', showDepth: false, hasClearReward: true, unlocksTier: true,
     canEnter: () => true, stageIndexFor: (d) => d - 1, isFinalDepth: () => false,
     depthQBonus: () => 0, eliteCap: () => 0.35, spawnWeights: () => null, bossEnhanced: () => false,
-    bossDrops: () => 2, onDepthComplete: () => ({ recordUpdated: false, rewards: [] }), previewNext: () => null,
+    bossDrops: () => 2, bossRelic: () => false, onDepthComplete: () => ({ recordUpdated: false, rewards: [] }), previewNext: () => null,
   };
 }
 

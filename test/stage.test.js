@@ -377,6 +377,7 @@ test('대형 보급함: 희귀 이상 1개, 추가분은 30% 확률', () => {
   const run = newRun('normal');
   const large = chestsOf(run, 'large');
   run.flux = CHESTS.large.cost + 400;
+  run.relicRng.chance = () => false;
   run.rng.chance = () => false;
   press(run, large[0]);
   assert.equal(run.flux, 400);
@@ -753,4 +754,28 @@ test('갇힘: 가파른 면에서 3초 넘게 못 움직이면 가까운 걷는 
   stepStage(run, 1.2);
   assert.equal(steepAt(L, run.player.x, run.player.z), false, '걷는 칸으로 옮겨졌다');
   assert.ok(fxCount(run, FX.TOAST) >= 1);
+});
+
+test('대형 보급함과 봉인함: 신호기를 따로 굴려 떨군다(전용 난수)', () => {
+  const run = newRun('normal');
+  const seen = [];
+  run.relicRng.chance = (p) => { seen.push(p); return true; };
+  run.rng.chance = () => false;
+  const large = chestsOf(run, 'large');
+  run.flux = CHESTS.large.cost;
+  press(run, large[0]);
+  assert.deepEqual(seen, [0.15]);
+  let relics = 0;
+  for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active && run.drops[i].item.relic === 'scanner') relics++;
+  assert.equal(relics, 1);
+});
+
+test('소형 보급함은 신호기를 굴리지 않는다', () => {
+  const run = newRun('normal');
+  let called = 0;
+  run.relicRng.chance = () => { called++; return true; };
+  const small = chestsOf(run, 'small');
+  run.flux = CHESTS.small.cost;
+  press(run, small[0]);
+  assert.equal(called, 0);
 });

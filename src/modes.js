@@ -82,6 +82,7 @@ const normal = Object.freeze({
   spawnWeights(depth, stageIndex) { return STAGES[stageIndex].weights; },
   bossEnhanced(depth, stageIndex) { return stageIndex === 1; },
   bossDrops(bossKey) { return BOSSES[bossKey].drops; },
+  bossRelic(run) { return !this.isFinalDepth(run.depth); },   // 마지막 보스는 탐사 신호기를 떨구지 않는다
   onDepthComplete() {
     return { recordUpdated: false, rewards: [] }; // alloc-ok: 깊이 완료 때 한 번
   },
@@ -109,6 +110,7 @@ const infinite = Object.freeze({
   spawnWeights: infWeights,
   bossEnhanced(depth, stageIndex) { return stageIndex === 1 || depth >= INF_ENHANCED_BOSS_DEPTH; },
   bossDrops(bossKey) { return BOSSES[bossKey].drops; },
+  bossRelic() { return true; },
   onDepthComplete: infOnDepthComplete,
   previewNext(save, run) {
     const depth = run.depth + 1;

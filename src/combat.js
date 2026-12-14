@@ -4,7 +4,7 @@ import {
   KIND, FX, DMG_STYLE, OWNER, STRIKE, ZONE, ENEMY_CAP, ELITE_XP_MULT, ELITE_FLUX_MULT, BOSS_FLUX,
   ENEMY_DROP_CHANCE, ELITE_DROP_CHANCE, BURN_TICK, ZONE_TICK,
 } from './constants.js';
-import { ENEMIES, BOSSES, ELITES, SETS } from './data.js';
+import { ENEMIES, BOSSES, ELITES, SETS, RELICS } from './data.js';
 import { dist2XZ, raySphere } from './mathx.js';
 import { pushFx } from './state.js';
 import { acquire } from './pool.js';
@@ -271,8 +271,10 @@ export function killEnemy(run, enemy, chainDepth) {
     run.beacon.bossDead = true;
     const count = run.mode ? run.mode.bossDrops(enemy.type) : def.drops;
     dropLoot(run, 'boss', ex, ez, count);
+    if (!run.mode || run.mode.bossRelic(run)) rollScanner(run, 'boss', ex, ez);
   } else if (isElite) {
     if (run.rng.chance(ELITE_DROP_CHANCE)) dropLoot(run, 'elite', ex, ez, 1);
+    rollScanner(run, 'elite', ex, ez);
   } else if (run.rng.chance(ENEMY_DROP_CHANCE)) {
     dropLoot(run, 'enemy', ex, ez, 1);
   }
@@ -357,6 +359,11 @@ export function spawnDrop(run, item, x, z) {
   d.y = groundY(run, x, z);
   d.age = 0;
   pushFx(run, FX.ITEM_DROP, x, d.y, z, item.rarity, 0, 0, item);
+}
+
+// 탐사 신호기 굴림(무기 스킬 설계 3.3). 장비 드롭과 따로, 전용 난수로 굴려 전투 난수 순서를 바꾸지 않는다.
+export function rollScanner(run, source, x, z) {
+  if (run.relicRng.chance(RELICS.scanner.chance[source])) spawnDrop(run, RELICS.scanner.item, x, z);
 }
 
 export function dropLoot(run, source, x, z, count) {

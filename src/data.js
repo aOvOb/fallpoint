@@ -137,6 +137,8 @@ export const STACK_WEIGHT = deepFreeze([1, 1, 2, 3, 3, 3]); // 인덱스 = 주�
 export const RELICS = deepFreeze({
   scanner: { name: '탐사 신호기', rarity: RARITY.EPIC, color: '#B06CFF', stack: 'scanner',
              chance: { large: 0.15, sealed: 0.20, boss: 0.15, elite: 0.02 },
+             // 드롭 객체. 장비 모양을 흉내 낸 고정 객체라 가방에 들어가지 않고 쌓임만 올린다(runlogic의 addToBag).
+             item: { relic: 'scanner', rarity: RARITY.EPIC, slot: null, name: '탐사 신호기' },
              desc: '상자와 비컨 표식이 보인다.' },
 });
 
