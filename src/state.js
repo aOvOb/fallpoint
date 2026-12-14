@@ -1,6 +1,6 @@
 // 공유 상태 생성 함수와 fx 기록. 순수 모듈.
 import {
-  ENEMY_CAP, ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DROP_CAP, FX_CAP,
+  ENEMY_CAP, ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DEPLOY_CAP, DROP_CAP, FX_CAP,
   PHASE, XP_BASE, BEACON_RADIUS, CAMERA_DIST, PAD_MAX, INTERACTABLE_COUNT,
 } from './constants.js';
 import { createRng } from './rng.js';
@@ -93,6 +93,9 @@ export function createPlayer() {
     // 부양구 비행(수직 설계 2장). flightDur가 0보다 크면 비행 중이다. padIdx는 지금 서 있는 부양구(없으면 -1).
     flightT: 0, flightDur: 0, flightPad: -1, flightX0: 0, flightY0: 0, flightZ0: 0, padIdx: -1, fallTop: 0,
     // 내리꽂기(스킬 설계 2.3). diveDur가 0보다 크면 이동 중이다. diveH는 계수와 반경에 쓰는 낙차(m, 낙하 증폭기 포함), diveFall은 실제 낙차(m), diveEcho는 L10 되풀이 예약
+    // 인양사 실행기(설계 CHARACTER_DESIGN 5.2). kitT는 지속 시전과 패시브 타이머 6칸, kitN은 세는 값 6칸(인양사 파일이 칸 뜻을 정한다).
+    // kitDmgTaken은 받는 피해 배수(1이 기본), kitDmgPct는 주는 피해 보정(퍼센트 수), kitMarkCrit는 표식 붙은 적에게 기본 공격 치명타 확률 보너스(0.15는 15%)다. stepKit이 매 단계 채운다.
+    kitT: new Float32Array(6), kitN: new Int16Array(6), kitDmgTaken: 1, kitDmgPct: 0, kitMarkCrit: 0,
     diveT: 0, diveDur: 0, diveX0: 0, diveY0: 0, diveZ0: 0, diveX1: 0, diveY1: 0, diveZ1: 0, diveHop: 0, diveH: 0, diveFall: 0, diveEcho: false, diveLayout: null, diveStageT: 0,
   };
 }
@@ -113,6 +116,7 @@ export function createEnemy(index) {
     tele: 0, teleKind: 0,
     aimX: 0, aimY: 0, aimZ: 0,
     stunT: 0, slowT: 0, burnT: 0, burnDps: 0, burnTickT: 0,
+    markT: 0,   // 노을의 표식 남은 시간(초)
     hitFlashT: 0, despawnT: 0,
     sealRef: null, orbitDir: 1,
     pattern: 0, patternT: 0, patternStep: 0, phase2: false, summoned: false, fixedC: 1, enhanced: false,
@@ -137,6 +141,14 @@ function createStrike() {
 
 function createZone() {
   return { active: false, owner: 0, kind: 0, ax: 0, az: 0, bx: 0, bz: 0, radius: 0, t: 0, dps: 0, tickT: 0 };
+}
+
+// 놓는 것 한 칸(포대, 덫, 등지, 반디, 회오리, 올무 줄). 종류는 constants.DEPLOY. 칸 뜻은 kit_core.js 머리 글을 본다.
+function createDeploy() {
+  return {
+    active: false, kind: 0, x: 0, y: 0, z: 0, bx: 0, bz: 0, t: 0, tickT: 0, armT: 0, n: 0,
+    coef: 0, radius: 0, range: 0, period: 0, procCoef: 0, stun: 0, slow: 0, speed: 0, follow: false, target: null, serial: 0,
+  };
 }
 
 function createDrop() {
@@ -221,6 +233,8 @@ export function createRunState({ tier, seed, input, mode, charId }) {
     playerShots: createPool(PLAYER_SHOT_CAP, createPlayerShot),
     strikes: createPool(STRIKE_CAP, createStrike),
     zones: createPool(ZONE_CAP, createZone),
+    deploys: createPool(DEPLOY_CAP, createDeploy), deploySerial: 0,
+    tally: { bossKills: 0, lookouts: 0, seals: 0 },   // 해금 조건 세는 값(이번 원정에서 오른 만큼). 깊이 완료와 원정 종료 때 저장으로 옮긴다
     drops: createPool(DROP_CAP, createDrop),
     interactables: createPool(INTERACTABLE_COUNT, createInteractable),
     beacon: createBeacon(),
@@ -278,6 +292,9 @@ export function resetStagePools(run) {
   releaseAll(run.playerShots);
   releaseAll(run.strikes);
   releaseAll(run.zones);
+  releaseAll(run.deploys);
+  run.player.kitT.fill(0);
+  run.boss.markT = 0;
   releaseAll(run.drops);
   releaseAll(run.interactables);
   for (let i = 0; i < run.drops.length; i++) run.drops[i].item = null;

@@ -151,8 +151,9 @@ export function playerHit(run, target, coef, kind, procCoef, flags) {
   if (!target.alive || target.despawnT > 0) return 0;
   const p = run.player;
   const st = p.stats;
-  const extraCrit = kind === KIND.BASIC && st.uniques.L3 ? 0.25 * p.railStacks : 0;
-  const cond = p.ashBuffT > 0 ? SETS.ash.four.dmgPct : 0;
+  let extraCrit = kind === KIND.BASIC && st.uniques.L3 ? 0.25 * p.railStacks : 0;
+  if (kind === KIND.BASIC && target.markT > 0) extraCrit += p.kitMarkCrit;   // 노을: 표식 붙은 적에게 치명타 확률 보너스
+  const cond = (p.ashBuffT > 0 ? SETS.ash.four.dmgPct : 0) + p.kitDmgPct;
   rollHit(st, run.rng, coef, kind, target.isElite || target.isBoss, cond, extraCrit, HIT);
   const crit = HIT.crit;
   const dmg = dealDamage(run, target, HIT.damage, crit ? DMG_STYLE.CRIT : (kind === KIND.PROC ? DMG_STYLE.PROC : DMG_STYLE.NORMAL));
@@ -330,7 +331,7 @@ export function wickSave(run) {
 export function damagePlayer(run, amount, source, variant) {
   const p = run.player;
   if (p.invulnT > 0 || run.debug.god || p.hp <= 0) return 0;
-  const dmg = amount * (1 - p.stats.dr) * (1 - p.stats.dmgTakenPct / 100);   // 방어도 경감 뒤에 카드 경감을 곱한다
+  const dmg = amount * (1 - p.stats.dr) * (1 - p.stats.dmgTakenPct / 100) * p.kitDmgTaken;   // 방어도 경감 뒤에 카드 경감, 인양사 패시브 배수를 곱한다
   p.hp -= dmg;
   const saved = wickSave(run);
   if (p.hp < 0) p.hp = 0;

@@ -5,6 +5,7 @@ import { ENEMY_CAP, PHASE, FX } from './constants.js';
 import { ENEMIES, ENEMY_TYPES, ELITES, ELITE_TYPES, BOSSES } from './data.js';
 import { heightAt } from './terrain.js';
 import { createFxView } from './view_fx.js';
+import { createKitFxView } from './view_kitfx.js';
 import { createCharView } from './char_view.js';
 
 // 보스 광선은 5 m 조각 7개(길이 35 m), 광선 2줄. 소환 예고 원은 16조각.
@@ -407,6 +408,7 @@ export function createRunView(scene) {
   const cv = createCharView(root);   // 주인공: 인양사 모델 조립기(char_view.js)
 
   const fx = createFxView(scene);
+  const kitfx = createKitFxView(scene);   // 인양사 스킬 그림(베기 자국, 표식, 놓는 것)
 
   const v = {
     scene, root, models, outline, shadow, lines, instanced, fx,
@@ -431,9 +433,11 @@ export function createRunView(scene) {
       if (v.tintDef !== run.stageDef) readEnemyTint(v, run.stageDef);
       syncRun(v, run, dt);
       fx.sync(run, dt);
+      kitfx.sync(run, dt);
     },
     consumeFx(run) {
       fx.consumeFx(run);
+      kitfx.consume(run);
       castFx(v, run);
     },
     attach(newScene) {
@@ -443,6 +447,7 @@ export function createRunView(scene) {
       v.skyReady = false;
       v.fogT = 0;
       fx.attach(newScene);
+      kitfx.attach(newScene);
     },
     dispose() {
       if (v.disposed) return;
@@ -451,6 +456,7 @@ export function createRunView(scene) {
       for (let i = 0; i < v.instanced.length; i++) v.instanced[i].dispose();
       cv.dispose();
       fx.dispose();
+      kitfx.dispose();
     },
   };
 }

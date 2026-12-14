@@ -101,7 +101,7 @@ function initEnemy(run, e, type, x, z, variant) {
   e.burstLeft = 0;
   e.tele = 0; e.teleKind = 0;
   e.aimX = 0; e.aimY = 0; e.aimZ = 0;
-  e.stunT = 0; e.slowT = 0; e.burnT = 0; e.burnDps = 0; e.burnTickT = 0;
+  e.stunT = 0; e.slowT = 0; e.burnT = 0; e.burnDps = 0; e.burnTickT = 0; e.markT = 0;
   e.hitFlashT = 0; e.despawnT = 0;
   e.sealRef = null;
   e.orbitDir = rng.chance(0.5) ? 1 : -1;

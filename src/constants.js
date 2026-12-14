@@ -148,6 +148,7 @@ export const ENEMY_SHOT_CAP = 60;
 export const PLAYER_SHOT_CAP = 8;
 export const STRIKE_CAP = 32;
 export const ZONE_CAP = 12;
+export const DEPLOY_CAP = 12;   // 놓는 것 풀 칸 수(포대, 덫, 등지, 반디, 회오리, 올무 줄). 설계 CHARACTER_DESIGN 5.2
 export const DROP_CAP = 32;
 export const FX_CAP = 256;
 export const DMG_NUMBER_CAP = 20;
@@ -164,13 +165,19 @@ export const BEACON = Object.freeze({ IDLE: 0, ARMING: 1, ACTIVE: 2, DONE: 3 });
 export const OWNER = Object.freeze({ PLAYER: 0, ENEMY: 1 });
 export const STRIKE = Object.freeze({ ORBITAL: 1, SHATTER_LAUNCH: 2, ENEMY_AREA: 3, DIVE: 4 });
 export const ZONE = Object.freeze({ PLAYER_FIRE: 1, ENEMY_FIRE: 2 });
+export const DEPLOY = Object.freeze({ TURRET: 1, TRAP: 2, NEST: 3, SEEKER: 4, AREA: 5, LINE: 6 });
 export const FX = Object.freeze({
   BEAM: 1, HIT: 2, CRIT: 3, EXPLODE: 4, DMG_NUM: 5, ENEMY_DIE: 6, PLAYER_HURT: 7,
   ITEM_DROP: 8, ITEM_PICKUP: 9, FLUX: 10, LEVEL_UP: 11, CHEST_OPEN: 12,
   BEACON_ON: 13, BEACON_DONE: 14, BOSS_SPAWN: 15, DASH: 16, SHATTER: 17,
   ORBITAL: 18, FIRE: 19, LIGHTNING: 20, ENEMY_SHOT: 21, SPAWN: 22, HEAL: 23, TOAST: 24, LAND: 25, PAD_LAUNCH: 26, DIVE: 27,
   SIDE_BEAM: 28, SIDE_BURST: 29, SIDE_HIT: 30, STACK_GAIN: 31, GLIDE: 32, WICK: 33,
-  CAST: 40   // 스킬 시전 알림(a는 스킬 칸 번호). 34~39는 스테이지 테마, 40~59는 캐릭터 작업이 쓴다
+  CAST: 40,   // 스킬 시전 알림(a는 스킬 칸 번호). 34~39는 스테이지 테마, 40~59는 캐릭터 작업이 쓴다
+  SLASH: 41,  // 부채꼴 베기 자국(x, y, z는 플레이어, a는 바라보는 각 atan2(dx, dz), b는 사거리, c는 호의 전체 각(라디안))
+  THRUST: 42, // 직선 찌르기 자국(a는 바라보는 각, b는 길이, c는 폭)
+  KIT_BEAM: 43, // 인양사 색 빛줄기(x, y, z에서 a, b, c까지)
+  KIT_RING: 44, // 인양사 색 고리(a는 반경, b가 0이 아니면 속이 찬 번쩍임)
+  MARK_POP: 45  // 표식이 터지는 자리(x, y, z)
 });
 export const DMG_STYLE = Object.freeze({ NORMAL: 0, CRIT: 1, PROC: 2, PLAYER: 3 });
 export const MODE_IDS = Object.freeze(['normal', 'infinite']);

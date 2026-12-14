@@ -11,12 +11,13 @@ const PURE = new Set([
   'constants', 'data', 'rng', 'mathx', 'pool', 'state', 'items', 'stats', 'save', 'modes',
   'inventory', 'runlogic', 'nav', 'terrain', 'camera', 'combat', 'effects', 'player', 'enemies',
   'spawner', 'bosses', 'stage', 'sim', 'autopilot', 'kits', 'sidearm', 'theme_parts', 'skilldefs', 'unlocks', 'char_parts',
+  'kit_core', 'kit_noeul', 'kit_garam', 'kit_narae', 'kit_yeoul', 'kit_daon',
 ].map((n) => n + '.js'));
 
 // 설계 1.3의 의존 방향 표. 위 줄은 아래 줄만 import한다. 같은 줄끼리와 위 줄 import는 위반이다.
 const LAYERS = [
   ['main'],
-  ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'char_view', 'world', 'audio', 'input', 'engine', 'choice_ui'],
+  ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'char_view', 'view_kitfx', 'hub_crew', 'world', 'audio', 'input', 'engine', 'choice_ui'],
   ['ui_item'],
   ['account'],
   ['dom', 'icons', 'install', 'item_icons'],
@@ -26,6 +27,8 @@ const LAYERS = [
   ['bosses'],
   ['spawner'],
   ['effects'],
+  ['kit_noeul', 'kit_garam', 'kit_narae', 'kit_yeoul', 'kit_daon'],
+  ['kit_core'],
   ['player', 'enemies'],
   ['sidearm'],
   ['combat'],
@@ -43,7 +46,7 @@ const LAYERS = [
   ['constants', 'data', 'kits', 'char_parts'],
 ];
 // 설계 1.3 아래 글에 적힌 예외. 같은 줄 import를 허용한다.
-const SAME_ROW_OK = new Set(['view.js>view_fx.js', 'view.js>char_view.js', 'hub.js>hub_stash.js', 'hub.js>hub_workshop.js']);
+const SAME_ROW_OK = new Set(['view.js>view_fx.js', 'view.js>char_view.js', 'view.js>view_kitfx.js', 'hub.js>hub_crew.js', 'hub.js>hub_stash.js', 'hub.js>hub_workshop.js']);
 const LAYER_OF = new Map();
 LAYERS.forEach((row, i) => row.forEach((n) => LAYER_OF.set(n + '.js', i)));
 
