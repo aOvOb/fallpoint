@@ -3,7 +3,7 @@
 // 난수를 쓰지 않는다(시간 기반 옆걸음). 상태는 모듈 안 작은 객체 하나이고 run이 바뀌면 스스로 초기화한다.
 import {
   ENEMY_CAP, INTERACT_RADIUS, PICKUP_RADIUS, PHASE, BEACON, BEACON_RADIUS, PLAY_HALF, PLAYER_RADIUS, OWNER, PAD_ENEMY_RADIUS,
-  BASE_MOVE_SPEED, SCANNER_RANGE,
+  BASE_MOVE_SPEED, SCANNER_RANGE, DEPLOY,
 } from './constants.js';
 import { SKILLS, BOOSTS } from './data.js';
 import { CHARACTERS } from './kits.js';
@@ -12,6 +12,8 @@ import { skillReady } from './player.js';
 import { steepAt, slopeAt, heightAt, fieldAt, FIELD } from './terrain.js';
 import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable, nearestWalkable } from './nav.js';
 
+const STILL_SECONDS = 3;          // 이만큼 한 자리에 있으면 "자리를 잡은 것"으로 본다(말뚝 박기 같은 스킬 조건)
+const DEPLOY_OF = { turret: DEPLOY.TURRET, nest: DEPLOY.NEST };   // 놓는 것 스킬 id -> 종류
 const SLOT_KEY = ['skillA', 'skillB', 'skillC'];   // 스킬 칸 번호 -> 입력 이름
 // 근접형(brawl) 움직임(설계 4.3): 대상에게 keep까지 다가가 싸운다. 체력이 KITE_IN 아래면 거리 두기로 바꾸고 KITE_OUT을 넘으면 돌아온다.
 const BRAWL_KITE_IN = 0.35;
@@ -89,7 +91,7 @@ const TURN_SIN = [0.565, -0.565, 0.932, -0.932];
 const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
-const S = { zone: -1, zoneT: 0, zonePass: 0, run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, kite: false, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null };
+const S = { zone: -1, zoneT: 0, zonePass: 0, run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, kite: false, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null, still: 0 };
 // 측정 도구가 --know로 바꾼다. 'seen'은 본 상자만 안다(새 기본), 'all'은 모든 상자를 처음부터 안다(옛 방식).
 export const AUTOPILOT_CONFIG = { know: 'seen' };
 const ZONE_MAX = 81;
@@ -608,6 +610,7 @@ function resetState(run) {
   S.flowZ = NaN;
   S.skipN = 0;
   S.lock = null;
+  S.still = 0;
   zoneInit(run, 0);
   resetFlow(GF);
 }
@@ -666,6 +669,27 @@ function countAround(run, p, r, marked) {
   return n;
 }
 
+// 점 (x, z) 둘레 r 안의 적 수(보스 포함)
+function countAroundPoint(run, x, z, r) {
+  let n = 0;
+  for (let i = 0; i <= ENEMY_CAP; i++) {
+    const e = i < ENEMY_CAP ? run.enemies[i] : run.boss;
+    if (!e.alive || e.despawnT > 0) continue;
+    const dx = e.x - x;
+    const dz = e.z - z;
+    if (dx * dx + dz * dz <= r * r) n++;
+  }
+  return n;
+}
+
+// 놓는 것 종류별 수(바닥에 이미 있는 수)
+function deployCount(run, kind) {
+  let n = 0;
+  const list = run.deploys;
+  for (let i = 0; i < list.length; i++) if (list[i].active && list[i].kind === kind) n++;
+  return n;
+}
+
 // 스킬 id의 bot 규칙(스킬 표)을 지금 쓸 때인가. 설계 4.3의 조건 이름 중 노을이 쓰는 것만 읽는다.
 function botWants(run, p, st, id, b, stay, enemy) {
   if (b === undefined) return false;
@@ -678,7 +702,23 @@ function botWants(run, p, st, id, b, stay, enemy) {
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d > b.range || (b.min !== undefined && d < b.min)) return false;
     if (stay && SKILL_DEFS[id].aim === 'dir' && !endInBeacon(run, p, dx, dz, SKILL_DEFS[id].reach)) return false;
+    if (b.maxDeploy !== undefined && deployCount(run, DEPLOY_OF[id]) >= b.maxDeploy) return false;
     return true;
+  }
+  if (b.when === 'cluster') {   // 대상 둘레 r 안에 적 n마리 이상, 또는 대상이 정예나 보스
+    if (t === null) return false;
+    const dx = t.x - p.x;
+    const dz = t.z - p.z;
+    const lim = b.range !== undefined ? b.range : SKILL_DEFS[id].aimRange;
+    if (dx * dx + dz * dz > lim * lim) return false;
+    if (t.isElite || t.isBoss) return true;
+    return countAroundPoint(run, t.x, t.z, b.r) >= b.n;
+  }
+  if (b.when === 'still') {   // 비컨 충전 중이거나 3초 넘게 한 자리에서 싸우는 중이고, 대상이 사거리 안
+    if (t === null || !(stay || S.still >= STILL_SECONDS)) return false;
+    const dx = t.x - p.x;
+    const dz = t.z - p.z;
+    return dx * dx + dz * dz <= b.range * b.range;
   }
   if (b.when === 'marked') {
     const n = countAround(run, p, SKILL_DEFS[id].range, true);
@@ -693,6 +733,9 @@ function botWants(run, p, st, id, b, stay, enemy) {
 function botWantsDash(run, p, st, b, stay, enemy) {
   if (b === undefined) return false;
   const t = enemy;
+  if (b.when === 'near') {   // 가까이 붙은 적이 n마리 이상이면 쓴다(방향은 이동 입력이 정한다. 거리 두기가 이미 적 반대쪽이다)
+    return countAround(run, p, b.r, false) >= b.n;
+  }
   if (b.when === 'flit') {
     if (p.hp < st.maxHp * b.lowHp && countAround(run, p, 4, false) >= 1) return true;
     if (t === null) return false;
@@ -758,6 +801,9 @@ export function autopilotStep(run, input, dt) {
     const ez = enemy.z - p.z;
     ed = Math.sqrt(ex * ex + ez * ez);
   }
+
+  // 한 자리에 머문 시간(말뚝 박기 같은 스킬 조건)
+  if (p.vx * p.vx + p.vz * p.vz < 0.04 && p.onGround) S.still += dt; else S.still = 0;
 
   // 스킬 입력(인양사마다 규칙이 다르다)
   const lowHp = p.hp < st.maxHp * LOW_HP;
@@ -918,7 +964,7 @@ export function autopilotStep(run, input, dt) {
   if (S.chkT >= STUCK_CHECK && S.detourT <= 0) {
     const mx = p.x - S.chkX;
     const mz = p.z - S.chkZ;
-    if ((wx !== 0 || wz !== 0) && mx * mx + mz * mz < STUCK_DIST * STUCK_DIST && p.dashT <= 0) {
+    if ((wx !== 0 || wz !== 0) && mx * mx + mz * mz < STUCK_DIST * STUCK_DIST && p.dashT <= 0 && p.slowPct < 1) {   // slowPct 1은 말뚝 박기로 서 있는 중
       if (S.stuckCount < STUCK_MAX) S.stuckCount++;
       if (S.stuckCount >= 2) S.detourSign = -S.detourSign;
       S.detourT = DETOUR_TIME * S.stuckCount;

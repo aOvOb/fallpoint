@@ -125,7 +125,7 @@ export const CHARACTERS = deepFreeze({
     skills: ['turret', 'brace', 'barrage'], dash: 'recoil', air: 'glide',
     passive: { id: 'plant', p: { still: 1.5, atkPct: 15, dmgTakenPct: 10 } },
     cards: ['edge', 'overload', 'widebore', 'plating', 'buffer', 'mend', 'stride', 'thruster', 'anchorfoot'],
-    look: 'garam', fx: '#FFB02E', bars: [5, 3, 2], tune: { dmg: 1, hp: 1 }, bot: { style: 'kite' }, ready: false,
+    look: 'garam', fx: '#FFB02E', bars: [5, 3, 2], tune: { dmg: 0.9, hp: 1 }, bot: { style: 'kite' }, ready: true,
   },
   narae: {
     name: '나래', title: '바람타기', concept: '떠 있는 동안 세지고, 높은 곳에서 적 머리 위를 지나며 싸운다.',
