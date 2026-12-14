@@ -81,6 +81,15 @@ function buildCss() {
 .fps-row.fps-top .fps-rname{font-size:18px}
 .fps-row.fps-lost{opacity:.55;border-left-style:dashed}
 .fps-row.fps-lost .fps-rname{text-decoration:line-through}
+.fps-bw{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fps-bh{font-size:13px;color:#9aa3b2}
+.fps-bl{display:flex;flex-direction:column;gap:4px;max-height:46vh;overflow-y:auto}
+.fps-br{display:flex;flex-direction:column;gap:2px;padding:5px 8px;border-left:3px solid #888;border-radius:6px;background:#20232b;text-align:left}
+.fps-bhd{display:flex;align-items:center;gap:6px;min-width:0}
+.fps-bn{min-width:0;font-size:14px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fps-bc{flex:none;padding:0 7px;border:1px solid currentColor;border-radius:999px;font-size:12px;font-weight:800;line-height:18px}
+.fps-be{font-size:12px;line-height:1.4;color:#aab3c2}
+.fps-pause .fps-info{gap:4px}
 .fps-empty{padding:14px;border-radius:12px;background:#20232b;color:#aab;font-size:14px;text-align:center}
 .fps-toast{position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:88vw;padding:10px 16px;border-radius:10px;background:rgba(10,14,24,.92);border:1px solid #ffffff55;font-size:14px;font-weight:600;z-index:2;text-align:center}
 .fps-rot{position:absolute;inset:0;z-index:60;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;box-sizing:border-box;padding:24px;background:#080a10;color:#fff;font:600 19px/1.4 system-ui,sans-serif;text-align:center}
@@ -109,16 +118,12 @@ function buildCss() {
 .fps-foot{padding:6px 12px 8px}
 .fps-foot .fps-main{min-height:48px}
 .fps-panel{gap:8px;padding:12px 16px}
-.fps-pause{width:min(92vw,620px);display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.7fr);grid-template-areas:"h b" "i b" "l l";column-gap:20px;align-content:center}
-.fps-pause .fps-bw{grid-area:l;display:flex;flex-direction:column;gap:4px;margin-top:4px}
-.fps-bh{font-size:13px;color:#9aa3b2}
-.fps-bl{display:flex;flex-direction:column;gap:3px;max-height:max(84px,calc(100vh - 262px));overflow-y:auto}
-.fps-br{display:flex;gap:8px;align-items:baseline;padding:3px 8px;border-left:3px solid #888;border-radius:6px;background:#20232b;font-size:13px;line-height:1.35;text-align:left}
-.fps-bn{flex:0 0 auto;min-width:104px;font-weight:700;white-space:nowrap}
-.fps-be{flex:1 1 auto;min-width:0;color:#cfd5df}
+.fps-pause{width:min(94vw,760px);display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);grid-template-rows:auto auto 1fr;grid-template-areas:"h l" "i l" "b l";column-gap:20px;align-content:center}
+.fps-pause .fps-bw{grid-area:l;min-height:0}
+.fps-pause .fps-bl{max-height:calc(100vh - 84px)}
 .fps-pause .fps-h1{grid-area:h}
 .fps-pause .fps-info{grid-area:i;gap:2px}
-.fps-pause .fps-btns{grid-area:b;align-self:center}
+.fps-pause .fps-btns{grid-area:b;align-self:end}
 .fps-setp{width:min(92vw,700px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;align-content:start}
 .fps-setp .fps-h1{grid-column:1/-1}
 .fps-col{gap:6px}
@@ -306,7 +311,7 @@ export function createScreens(root, app) {
     info.appendChild(kv('섬광', fmt(run.flux), 'fps-gold'));
     info.appendChild(kv('가방', (run.bagStage.length + run.bagSecured.length) + '/' + BAG_SIZE));
     p.appendChild(info);
-    // 가진 강화 아이템 전부: 이름, 쌓임, 효과 한 줄(설계 1.9)
+    // 가진 강화 아이템 전부: 이름, 개수, 효과 설명(설계 1.9)
     let kinds = 0;
     for (let i = 0; i < BOOST_ORDER.length; i++) if (run.player.stackN[BOOST_ORDER[i]] > 0) kinds++;
     const bw = el('div', 'fps-bw');
@@ -320,10 +325,13 @@ export function createScreens(root, app) {
       const b = BOOSTS[id];
       const row = el('div', 'fps-br');
       row.style.borderLeftColor = b.color;
-      const nm = el('span', 'fps-bn', b.name + ' x' + n);
-      nm.style.color = b.color;
-      row.appendChild(nm);
-      row.appendChild(el('span', 'fps-be', boostEffectText(id, n)));
+      // 첫 줄은 이름과 개수 칩, 둘째 줄은 설명. 둘을 다른 줄에 둬서 이름, 개수, 설명이 붙어 읽히지 않게 한다
+      const hd = el('div', 'fps-bhd');
+      hd.style.color = b.color;
+      hd.appendChild(el('span', 'fps-bn', b.name));
+      hd.appendChild(el('span', 'fps-bc', '×' + n));
+      row.appendChild(hd);
+      row.appendChild(el('div', 'fps-be', boostEffectText(id, n)));
       bl.appendChild(row);
     }
     bw.appendChild(bl);
