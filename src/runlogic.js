@@ -422,11 +422,11 @@ export function flushTally(save, run) {
 // 깊이 완료 정산. 골드와 확보 상태를 저장에 반영하고 방식 객체의 기록 갱신을 부른다.
 export function settleDepthComplete(save, run, rng) {
   save.gold += STAGE_CLEAR_GOLD * run.tier;
-  flushTally(save, run);
   moveLoot(save, run);
   bankedGold.delete(run);
   secureBag(run);
   const report = run.mode.onDepthComplete(save, run, rng);
+  flushTally(save, run);   // 방식의 기록(심층 낙하 최고 깊이)이 오른 뒤에 부른다. 깊이 5 해금이 바로 읽힌다
   writePendingRun(save, run, run.mode.isFinalDepth(run.depth), run.depth);
   run.lastReport = report;
   return report;
@@ -607,11 +607,12 @@ export function recoverPendingRun(save, rng, mode) {
     infiniteHint = c.infiniteHint;
     toOverflow += c.toOverflow;
   }
+  const opened = applyUnlocks(save);   // 복구한 완주가 조건을 채웠을 수 있다
   save.pendingRun = null;
   return {
     how, modeId: p.mode, tier: p.tier, depth: p.depth, timeSec: p.timeSec, kills: 0,
     items, lostItems: [], gold, fluxConverted: flux, rewardItem, unlockedTier,
     recordUpdated: false, toOverflow, infiniteHint,
-    boostCount: 0, boostMaterials: { scrap: 0, dust: 0, shard: 0 }, newChars: [],
+    boostCount: 0, boostMaterials: { scrap: 0, dust: 0, shard: 0 }, newChars: opened,
   };
 }

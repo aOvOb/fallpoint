@@ -321,6 +321,16 @@ test('recoverPendingRun: 없으면 null, 있으면 귀환 처리하고 기록은
   assert.equal(recoverPendingRun(save), null);
 });
 
+test('recoverPendingRun: 복구한 완주가 완주 횟수를 올려 인양사가 열리면 newChars에 담는다', () => {
+  const save = createDefaultSave();
+  assert.equal(save.stats.clears, 0);
+  save.pendingRun = { mode: 'fakeA', tier: 1, depth: 2, timeSec: 100, gold: 0, final: true, securedItems: [] };
+  const s = recoverPendingRun(save, createRng(5), fakeMode());
+  assert.equal(s.how, 'clear');
+  assert.ok(s.newChars.includes('garam'), JSON.stringify(s.newChars));
+  assert.ok(save.chars.unlocked.includes('garam'));
+});
+
 function dropAt(run, i, it) {
   run.drops[i].active = true;
   run.drops[i].item = it;
