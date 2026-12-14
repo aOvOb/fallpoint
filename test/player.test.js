@@ -6,6 +6,7 @@ import { beginRun } from '../src/runlogic.js';
 import { ENEMIES, SKILLS } from '../src/data.js';
 import { FX, OWNER, STRIKE, ZONE, KIND, SIM_DT, PLAYER_SHOT_CAP } from '../src/constants.js';
 import { spawnStrike, spawnZone } from '../src/combat.js';
+import { heightAt } from '../src/terrain.js';
 import {
   stepPlayer, selectTarget, fireWeapon, castShatter, castOrbital, stepPlayerShots, stepStrikes, stepZones,
 } from '../src/player.js';
@@ -597,4 +598,24 @@ test('내리꽂기: 같은 배치 객체로 다음 스테이지에 들어가도(
   run.stageTime = 0;   // stage.js는 배치를 캐시하므로 같은 객체가 이어질 수 있다
   stepPlayer(run, DT);
   assert.equal(p.diveDur, 0);
+});
+
+test('내리꽂기: 착지점은 소품에서 밀어낸 뒤의 점으로 검사하고, 낙차와 높이도 그 점의 지면 기준이다', () => {
+  const run = newRun();
+  const lay = flatLayout([[0, -6, 3]]);
+  for (let iz = 0; iz <= 28; iz++) for (let ix = 0; ix <= 64; ix++) lay.heights[iz * 65 + ix] = 10;   // z <= -10은 높은 단
+  run.layout = lay;
+  const p = run.player;
+  p.fireT = 1e6;
+  run.input.skillC = true;
+  stepPlayer(run, DT);
+  assert.ok(p.diveDur > 0);
+  // 정면 끝(z -8)은 소품 안이고, 밀려나면 z -9.5의 높은 비탈이다. 그 후보는 버려야 한다.
+  const min = 3 + 0.5;
+  const d = Math.hypot(p.diveX1 - 0, p.diveZ1 + 6);
+  assert.ok(d >= min - 1e-6, `소품 안에 착지: ${d}`);
+  assert.ok(p.diveY1 <= 1.75 + 1e-6, `높은 단에 착지: ${p.diveY1}`);
+  const gy = heightAt(lay, p.diveX1, p.diveZ1);
+  near(p.diveY1, gy, 1e-6);
+  near(p.diveH, 0, 1e-6);
 });

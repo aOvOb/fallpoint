@@ -336,8 +336,12 @@ function useDive(run) {
   let lx = p.x, lz = p.z, ly = groundAt(run, lx, lz);
   for (let i = DIVE_SAMPLES; i >= 1; i--) {
     const f = i / DIVE_SAMPLES;
-    const qx = p.x + dx * f;
-    const qz = p.z + dz * f;
+    let qx = p.x + dx * f;
+    let qz = p.z + dz * f;
+    if (layout) {   // 착지 때 소품에서 밀려나므로 검사도 밀어낸 뒤의 점에 건다
+      resolveCollision(layout, qx, qz, PLAYER_RADIUS, COL);
+      qx = COL.x; qz = COL.z;
+    }
     if (qx > PLAY_HALF || qx < -PLAY_HALF || qz > PLAY_HALF || qz < -PLAY_HALF) continue;
     const qy = groundAt(run, qx, qz);
     if (qy > y0 + STEP_H) continue;
