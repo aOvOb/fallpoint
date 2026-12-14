@@ -42,7 +42,7 @@ const startAtHub = params.get('screen') === 'hub';
 const paramMode = params.get('mode') === 'infinite' ? 'infinite' : 'normal';
 const paramTier = Math.max(1, Math.min(6, Math.floor(Number(params.get('tier')) || 1)));
 const paramSeed = params.has('seed') && Number.isFinite(Number(params.get('seed'))) ? Math.floor(Number(params.get('seed'))) : null;
-const paramChar = params.get('char');   // 시험용: 해금과 상관없이 이 인양사로 출격한다
+const paramChar = params.get('char');   // 시험용: 해금과 상관없이 이 인양사로 출격한다(자동 플레이나 무적 시험 표시가 있을 때만 읽는다)
 const debugGod = params.get('god') === '1';
 const debugFast = params.get('fast') === '1';
 const debugPickUi = params.get('pick') === 'ui' || params.get('pick') === 'hold';
@@ -171,10 +171,15 @@ const seedBase = paramSeed !== null ? paramSeed : (Math.random() * 2147483647) |
 // 마지막 깊이를 끝낸 원정(pendingRun.final)은 완주로 정산한다(보상 장비 추첨에 쓰는 rng를 따로 둔다)
 const recovered = (autoplay || otherTabActive) ? null : recoverPendingRun(save, createRng(seedBase + 2000), save.pendingRun ? MODES[save.pendingRun.mode] : null);
 if (recovered) writeSave(storage, save);
+setViewChar(save.chars.selected);   // 장비 문구는 처음부터 고른 인양사를 따른다
 const app = {
   save, storage,
   rng: createRng(seedBase + 1000),
-  persist() { writeSave(storage, save); if (app.account) app.account.onSaved(); },
+  persist() {
+    if (run === null) setViewChar(save.chars.selected);   // 거점에서 인양사를 바꾸면 장비 문구도 따라간다
+    writeSave(storage, save);
+    if (app.account) app.account.onSaved();
+  },
   startRun(modeId, tier) { startRun(modeId, tier, null); },
   openSettings() { screens.showSettings(app, () => applySettings(true)); },
   get preview() { return hubScene ? hubScene.preview : null; },   // 인양사 탭의 3D 미리 보기(거점 장면이 있을 때만)
@@ -372,7 +377,7 @@ function startRun(modeId, tier, seedOverride) {
   hub.hide();
   screens.hideAll();
   const seed = seedOverride !== null ? seedOverride : (paramSeed !== null ? paramSeed : (Math.random() * 2147483647) | 0);
-  run = newRun(save, modeId, tier, seed, input, paramChar && CHARACTERS[paramChar] ? paramChar : undefined);
+  run = newRun(save, modeId, tier, seed, input, (autoplay || debugGod) && paramChar && CHARACTERS[paramChar] ? paramChar : undefined);
   app.persist();   // beginRun이 쓴 빈 pendingRun을 저장한다(창을 닫아도 이후 주운 장비가 남는다)
   run.debug.god = debugGod;
   run.debug.fastClear = debugFast;
