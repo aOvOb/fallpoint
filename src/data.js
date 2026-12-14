@@ -237,7 +237,9 @@ export const BOSSES = deepFreeze({
 //   zenith, horizon, skyline: 하늘 천정, 수평선, 능선 색. skylineStyle: 능선 양식(ridge, spikes, steps)
 //   fog: 안개 색과 거리. ground: 바닥 두 색. cliff, low, rim: 절벽, 저지, 가장자리 색. scatter: 바닥 조각 두 색, scatterShape: 조각 모양
 //   seam: 바닥 이음새 간격(칸 수, 0이면 없음). hemi, sun: 반구광과 방향광. body: 천체 종류. stars: 별 수. wall: 가장자리 벽
-//   mote: 떠도는 먼지 색
+//   mote: 떠도는 먼지 색. palette: 구조물 부품 색(a, b, accent, glow). door: 아치 대신 그리는 문, overlay: 탑 윗면 덧씌움(theme_parts.js)
+// structures는 충돌이 있고 시야를 막는 큰 물체(반경 2.5 m 이상), props는 작은 장식(충돌이 없거나 반경 1.5 m 이하)이다.
+// 구조물이 소품보다 먼저 놓인다. clear는 자리를 잡을 때 쓰는 발자국 반경(기본은 radius)이다.
 // props의 개수와 크기는 기획에 없어 임시로 정했다.
 // 소품 kind: 그리기 모듈이 도형을 고른다. blocksSight가 참이면 자동 조준 시야를 막는다.
 // slot은 원정 안의 자리(0, 1, 2)다. 테마가 늘면 STAGE_SLOTS가 자리마다 테마 번호를 모은다.
@@ -270,11 +272,19 @@ export const STAGES = deepFreeze([
       hemi: { sky: '#CCDDFF', ground: '#635869', intensity: 0.92 },
       sun: { color: '#FFD3A6', intensity: 1.1, dir: [-0.7, 0.3, -0.55] },
       body: 'sun', stars: 0, wall: { top: 17 }, mote: '#E9B68C',
+      palette: { a: '#5A4E48', b: '#7A7482', accent: '#E3AE78', glow: '#FFD9A0' },
+      door: 'ribDoor', overlay: { rim: 'ringRubble' },
     },
     weights: { crack: 50, spitter: 30, shell: 0, eye: 0, seed: 20 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
+    structures: [
+      { kind: 'ringShard',  count: 10, radius: 2.5, height: 5,  blocksSight: true, on: 'field' },
+      { kind: 'drillTower', count: 4,  radius: 2.5, height: 10, blocksSight: true, on: 'field' },
+      { kind: 'cairn',      count: 6,  radius: 2.5, height: 3,  blocksSight: true },
+    ],
     props: [
-      { kind: 'ringShard', count: 14, radius: 2.5, height: 5, color: '#8A7F76', blocksSight: true, on: 'field' },
-      { kind: 'deadTree',  count: 40, radius: 0.5, height: 5, color: '#4A403A', blocksSight: false },
+      { kind: 'deadTree', count: 24, radius: 0.5, height: 5,   clear: 1.4, blocksSight: false },
+      { kind: 'ashMound', count: 20, radius: 1.4, height: 0.8, blocksSight: false },
+      { kind: 'stake',    count: 14, radius: 0.4, height: 2.2, clear: 0.9, blocksSight: false },
     ] },
   { id: 'forest',  name: '유리 숲',         seed: 2255, maxHeight: 36, slot: 1,
     terrain: {
@@ -299,12 +309,20 @@ export const STAGES = deepFreeze([
       hemi: { sky: '#D2CFEF', ground: '#383653', intensity: 1.02 },
       sun: { color: '#B0EBFF', intensity: 1.05, dir: [0.55, 0.45, -0.5] },
       body: 'moon', stars: 120, wall: { top: 24 }, mote: '#82E0D0',
+      palette: { a: '#3A5560', b: '#7DE2D1', accent: '#C08CFF', glow: '#B8FFF0' },
+      door: 'crystalDoor', overlay: { rim: 'crystalRim' },
     },
     weights: { crack: 35, spitter: 20, shell: 15, eye: 20, seed: 10 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
+    structures: [
+      { kind: 'crystalCluster', count: 6,  radius: 3,   height: 12, blocksSight: true },
+      { kind: 'glassTree',      count: 6,  radius: 2.5, height: 9,  blocksSight: true },
+      { kind: 'rockStep',       count: 12, radius: 3,   height: 3,  blocksSight: true, on: 'cliffFoot' },
+    ],
     props: [
-      { kind: 'crystalA', count: 30, radius: 1.2, height: 9, color: '#7DE2D1', blocksSight: true },
-      { kind: 'crystalB', count: 20, radius: 1.2, height: 7, color: '#C08CFF', blocksSight: true },
-      { kind: 'rockStep', count: 12, radius: 3,   height: 3, color: '#3A5560', blocksSight: true, on: 'cliffFoot' },
+      { kind: 'crystalA',      count: 18, radius: 1.2,  height: 9,   blocksSight: true },
+      { kind: 'crystalB',      count: 12, radius: 1.2,  height: 7,   blocksSight: true },
+      { kind: 'glowShroom',    count: 24, radius: 0.55, height: 1.2, blocksSight: false },
+      { kind: 'crystalSprout', count: 20, radius: 0.4,  height: 1,   clear: 0.6, blocksSight: false },
     ] },
   { id: 'station', name: '가라앉은 정거장', seed: 3307, maxHeight: 29, slot: 2,
     terrain: {
@@ -322,11 +340,20 @@ export const STAGES = deepFreeze([
       hemi: { sky: '#B4CFF4', ground: '#454361', intensity: 1.06 },
       sun: { color: '#ACDEFF', intensity: 0.95, dir: [-0.4, 0.45, -0.55] },
       body: 'planet', stars: 180, wall: { top: 20 }, mote: '#9DD1EF',
+      palette: { a: '#3A4A60', b: '#6B7C8C', accent: '#D08A4A', glow: '#4DF0D8' },
+      door: null, overlay: { rim: 'controlRim', antenna: 'controlAntenna' },
     },
     weights: { crack: 25, spitter: 20, shell: 20, eye: 20, seed: 15 }, boss: 'eiron', beaconRadius: 40, fixedBeacon: true,
+    structures: [
+      { kind: 'coolTank',     count: 4, radius: 3,   height: 6,  blocksSight: true },
+      { kind: 'pipeWreck',    count: 4, radius: 2.5, height: 2,  blocksSight: true },
+      { kind: 'antennaTower', count: 3, radius: 2.5, height: 10, blocksSight: true },
+    ],
     props: [
-      { kind: 'platform', count: 24, radius: 3,   height: 0.3, color: '#3A4A60', blocksSight: false, on: 'top' },
-      { kind: 'glowLine', count: 30, radius: 0.2, height: 0.1, color: '#4DF0D8', blocksSight: false, on: 'top' },
+      { kind: 'platform',   count: 22, radius: 3,   height: 0.3, clear: 4.3, blocksSight: false, on: 'top' },
+      { kind: 'glowLine',   count: 22, radius: 0.2, height: 0.1, clear: 3.6, blocksSight: false, on: 'top' },
+      { kind: 'cargoStack', count: 8,  radius: 1.4, height: 2.6, blocksSight: true },
+      { kind: 'wirePost',   count: 12, radius: 0.3, height: 3,   clear: 0.8, blocksSight: false },
     ] },
 ]);
 // 자리(slot)마다 고를 수 있는 테마 번호(STAGES의 인덱스). 새 테마를 STAGES에 넣어도 여기에 넣기 전에는 원정에 나오지 않는다.

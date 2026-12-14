@@ -1191,7 +1191,7 @@ function composeForest(T, rng, v, noArcs, ctx) {
 function addSquareTower(comp, prng, x, z, ang, half, top, base) {
   const tw = { x, z, r: half * Math.SQRT2, top, sq: half, ang };
   comp.towerList.push(tw);
-  comp.towers.push({ x, z, r: tw.r, top });
+  comp.towers.push({ x, z, r: tw.r, top, sq: half, ang });
   if (top > comp.topH) comp.topH = top;
   const cands = [];
   for (let j = 0; j < 4; j++) {
@@ -1590,24 +1590,43 @@ function inArchFootprint(comp, x, z, radius) {
   return false;
 }
 
+// 구조물(충돌이 있는 큰 물체)을 소품보다 먼저 놓는다. 구조물과 소품은 같은 경로를 타고 충돌체와 길찾기 칸을 만든다(설계 3.3).
+// 자리 규칙(설계 3.3 표): 구조물끼리 발자국 가장자리 사이 STRUCT_GAP m 이상, 구조물과 소품은 STRUCT_PROP_GAP m 이상,
+// 구조물 자리 둘레(radius + 0.8)의 높이 차 STRUCT_RANGE m 이하(소품은 1.6 m). 발자국 반경은 clear(없으면 radius)다.
+const STRUCT_GAP = 6;
+const STRUCT_PROP_GAP = 0.3;
+const STRUCT_RANGE = 0.6;
+const PROP_RANGE = 1.6;
+const COLLIDER_MAX = 80;          // 충돌체 합계 상한(규칙 15)
+function propDefList(def) {
+  const out = [];
+  const st = def.structures === undefined ? [] : def.structures;
+  for (let i = 0; i < st.length; i++) out.push({ pd: st[i], structure: true });
+  for (let i = 0; i < def.props.length; i++) out.push({ pd: def.props[i], structure: false });
+  return out;
+}
+
 function buildProps(L, comp, def, rng, keepOut) {
   const props = [];
   const lim = PLAY_HALF - EDGE_MARGIN;
   const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-  for (let p = 0; p < def.props.length; p++) {
-    const pd = def.props[p];
+  const list = propDefList(def);
+  for (let p = 0; p < list.length; p++) {
+    const pd = list[p].pd;
+    const structure = list[p].structure;
     const on = pd.on || 'any';
     for (let n = 0; n < pd.count; n++) {
-      // 자리 조건이 까다로운 소품(절벽 밑, 단 윗면)은 더 많이 시도한다
-      const maxTries = on === 'cliffFoot' || on === 'top' ? 1500 : 80;
+      // 자리 조건이 까다로운 소품(절벽 밑, 단 윗면, 구조물)은 더 많이 시도한다
+      const maxTries = on === 'cliffFoot' || on === 'top' ? 1500 : structure ? 300 : 80;
       for (let tries = 0; tries < maxTries; tries++) {
         const scale = rng.range(0.85, 1.2);
         const radius = pd.radius * scale;
+        const foot = (pd.clear === undefined ? pd.radius : pd.clear) * scale;
         const x = rng.range(-lim, lim);
         const z = rng.range(-lim, lim);
         let ok = true;
         for (let k = 0; k < keepOut.length && ok; k++) {
-          const m = CLEAR_RADIUS + radius;
+          const m = CLEAR_RADIUS + foot;
           if (dist2XZ(keepOut[k].x, keepOut[k].z, x, z) < m * m) ok = false;
         }
         if (!ok) continue;
@@ -1623,7 +1642,7 @@ function buildProps(L, comp, def, rng, keepOut) {
         // 가파른 칸 위나 바로 옆에는 놓지 않는다(절벽 밑 소품은 절벽에 붙어도 된다)
         areaStats(L, x, z, radius + 0.8);
         if (AS.steep > 0 && on !== 'cliffFoot') continue;
-        if (AS.hi - AS.lo > 1.6 && on !== 'cliffFoot') continue;
+        if (AS.hi - AS.lo > (structure ? STRUCT_RANGE : PROP_RANGE) && on !== 'cliffFoot') continue;
         if (on === 'cliffFoot') {
           // 절벽 밑: 둘레 radius + 3 m 어딘가가 2 m 넘게 높아야 한다
           const h0 = heightAt(L, x, z);
@@ -1644,11 +1663,15 @@ function buildProps(L, comp, def, rng, keepOut) {
           if (lowNear) continue;
         }
         for (let k = 0; k < props.length && ok; k++) {
-          const m = props[k].radius + radius;
+          const gap = structure && props[k].structure ? STRUCT_GAP : structure || props[k].structure ? STRUCT_PROP_GAP : 0;
+          const m = props[k].foot + foot + gap;
           if (dist2XZ(props[k].x, props[k].z, x, z) < m * m) ok = false;
         }
         if (!ok) continue;
-        props.push({ kind: pd.kind, x, z, radius, height: pd.height * scale, rotY: rng.range(0, Math.PI * 2), scale });
+        props.push({
+          kind: pd.kind, x, z, radius, foot, height: pd.height * scale, rotY: rng.range(0, Math.PI * 2), scale,
+          structure, cliff: on === 'cliffFoot',
+        });
         break;
       }
     }
@@ -2065,7 +2088,8 @@ function tryBuild(def, seed, variant, noArcs, arrange) {
   L.props = buildProps(L, comp, def, rng, keepOut);
   // 소품 중 시야를 막는 것과 아치 기둥이 충돌체다
   const defs = new Map();
-  for (let i = 0; i < def.props.length; i++) defs.set(def.props[i].kind, def.props[i]);
+  const defList = propDefList(def);
+  for (let i = 0; i < defList.length; i++) defs.set(defList[i].pd.kind, defList[i].pd);
   const bakeNav = () => {
     const cols = [];
     for (let i = 0; i < L.props.length; i++) {
@@ -2516,6 +2540,23 @@ export function validateLayout(L) {
   L.stats.footCells = feet.length;
   if (unreachable > 0) bad.push('절벽 위로 걸어 올라가지 못하는 표본 ' + unreachable + '개');
   if (worst > L.stats.detourMax) bad.push('절벽 우회 길이 ' + worst.toFixed(1) + ' m > ' + L.stats.detourMax);
+
+  // 15. 구조물: 구조물끼리 발자국 사이 6 m, 구조물과 소품 0.3 m, 구조물 자리 둘레 높이 차 0.6 m 이하(절벽 밑 구조물은 제외), 충돌체 합계 80개 이하
+  for (let i = 0; i < L.props.length; i++) {
+    const p = L.props[i];
+    if (!p.structure) continue;
+    if (!p.cliff) {
+      areaStats(L, p.x, p.z, p.radius + 0.8);
+      if (AS.hi - AS.lo > STRUCT_RANGE + 1e-6) bad.push('구조물 ' + i + ' 자리 높이 차 ' + (AS.hi - AS.lo).toFixed(2) + ' m');
+    }
+    for (let j = 0; j < L.props.length; j++) {
+      const q = L.props[j];
+      if (j === i || (q.structure && j < i)) continue;
+      const m = p.foot + q.foot + (q.structure ? STRUCT_GAP : STRUCT_PROP_GAP) - 1e-6;
+      if (dist2XZ(p.x, p.z, q.x, q.z) < m * m) bad.push('구조물 ' + i + '가 ' + (q.structure ? '구조물 ' : '소품 ') + j + '와 너무 가깝다');
+    }
+  }
+  if (L.colliderCount > COLLIDER_MAX) bad.push('충돌체 ' + L.colliderCount + '개 > ' + COLLIDER_MAX);
   return bad;
 }
 

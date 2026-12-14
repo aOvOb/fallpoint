@@ -106,14 +106,57 @@ test('fixedBeacon이면 비컨은 중심, 소품 개수와 콜라이더', () => 
   for (let i = 0; i < STAGES.length; i++) {
     const L = layouts[i];
     if (STAGES[i].fixedBeacon) for (const b of L.beacons) assert.deepEqual({ x: b.x, z: b.z }, L.center);
-    const total = STAGES[i].props.reduce((n, p) => n + p.count, 0);
+    const defs = [...STAGES[i].structures, ...STAGES[i].props];
+    const total = defs.reduce((n, p) => n + p.count, 0);
     assert.ok(L.props.length >= total * 0.9 && L.props.length <= total, `props ${L.props.length}/${total}`);
-    const blocking = L.props.filter((p) => STAGES[i].props.find((d) => d.kind === p.kind).blocksSight).length;
+    const blocking = L.props.filter((p) => defs.find((d) => d.kind === p.kind).blocksSight).length;
     // 시야를 막는 소품에 아치 기둥(아치마다 2개)과 안쪽 첨탑이 더해진다
     const expected = blocking + L.arches.length * 2 + L.spires.filter((sp) => sp.inside).length;
     assert.equal(L.colliderCount, expected);
     assert.equal(L.colliders.length, expected * 3);
   }
+});
+
+test('구조물: 구조물끼리 6 m, 구조물과 소품 0.3 m 이상 떨어지고 구조물 자리는 평평하다(모든 테마, 변주 0, 1, 5, 배치 0~3)', () => {
+  let structures = 0;
+  for (let i = 0; i < STAGES.length; i++) {
+    const defs = new Map([...STAGES[i].structures, ...STAGES[i].props].map((d) => [d.kind, d]));
+    for (const v of [0, 1, 5]) {
+      for (let a = 0; a < 4; a++) {
+        const L = buildStageLayout(STAGES[i], v, a);
+        const foot = (p) => (defs.get(p.kind).clear ?? defs.get(p.kind).radius) * p.scale;
+        const isStruct = (p) => STAGES[i].structures.some((d) => d.kind === p.kind);
+        for (let p = 0; p < L.props.length; p++) {
+          if (!isStruct(L.props[p])) continue;
+          structures++;
+          for (let q = 0; q < L.props.length; q++) {
+            if (q === p) continue;
+            const gap = dist(L.props[p], L.props[q]) - foot(L.props[p]) - foot(L.props[q]);
+            const need = isStruct(L.props[q]) ? 6 : 0.3;
+            assert.ok(gap >= need - 1e-6, `${STAGES[i].id} v${v} a${a} ${L.props[p].kind}와 ${L.props[q].kind} 사이 ${gap.toFixed(2)} m`);
+          }
+          if (!L.props[p].cliff) {
+            let lo = Infinity;
+            let hi = -Infinity;
+            const r = L.props[p].radius + 0.8;
+            // 격자 정점의 높이(배치가 자리를 고를 때 보는 값)로 잰다
+            for (let iz = 0; iz <= L.res; iz++) {
+              for (let ix = 0; ix <= L.res; ix++) {
+                const vx = -80 + ix * L.cell;
+                const vz = -80 + iz * L.cell;
+                if (Math.hypot(vx - L.props[p].x, vz - L.props[p].z) > r) continue;
+                const h = L.heights[iz * (L.res + 1) + ix];
+                lo = Math.min(lo, h); hi = Math.max(hi, h);
+              }
+            }
+            assert.ok(hi - lo <= 0.6 + 1e-6, `${STAGES[i].id} v${v} a${a} ${L.props[p].kind} 자리 높이 차 ${(hi - lo).toFixed(2)} m`);
+          }
+        }
+        assert.ok(L.colliderCount <= 80, `${STAGES[i].id} 충돌체 ${L.colliderCount}`);
+      }
+    }
+  }
+  assert.ok(structures > 100, `구조물 ${structures}개`);
 });
 
 test('정거장 중심이 우묵하다', () => {
