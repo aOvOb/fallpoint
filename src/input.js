@@ -2,6 +2,7 @@
 import { el, injectCss } from './dom.js';
 import { vp, toLogical, toLogicalRect } from './viewport.js';
 import { SKILLS } from './data.js';
+import { SKILL_DEFS, aimKindOf } from './skilldefs.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 
 const STICK_RADIUS = 60; // 바탕 지름 120 px(기획 10.2)
@@ -73,6 +74,18 @@ const ICONS = {
   glide: '<svg ' + ICON_ATTR + '><path d="M12 8.5C9.5 7 5.5 7 1.5 9.5c2.5.3 4.5 1.4 5.5 3.4 1.4-1.2 3.2-1.9 5-1.9zM12 8.5c2.5-1.5 6.5-1.5 10.5 1-2.5.3-4.5 1.4-5.5 3.4-1.4-1.2-3.2-1.9-5-1.9z" fill="#8fe8ff"/><path d="M12 7v12" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>',
   jump: '<svg ' + ICON_ATTR + '><path d="M12 21V5M5 11.5L12 4.5l7 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
+// 노을의 스킬 아이콘(자홍). 다른 인양사의 아이콘은 단계마다 더하고, 없는 것은 이름 첫 글자 아이콘을 쓴다.
+const MAG = '#FF6AD5';
+ICONS.cleave = '<svg ' + ICON_ATTR + '><path d="M3 21C9 9 14 5 21 3 17 9 13 15 3 21z" fill="' + MAG + '"/><path d="M5 19L18 6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+ICONS.burst = '<svg ' + ICON_ATTR + '><path d="M12 2l4.5 10L12 22 7.5 12z" fill="' + MAG + '"/><path d="M12 6l2 6-2 6-2-6z" fill="#fff"/><path d="M2 12h4M18 12h4" stroke="' + MAG + '" stroke-width="2" stroke-linecap="round"/></svg>';
+ICONS.whirl = '<svg ' + ICON_ATTR + '><path d="M12 3a9 9 0 0 1 8.5 6M12 21a9 9 0 0 1-8.5-6" fill="none" stroke="' + MAG + '" stroke-width="3" stroke-linecap="round"/><path d="M21.5 4.5v6h-6M2.5 19.5v-6h6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+ICONS.flit = '<svg ' + ICON_ATTR + '><path d="M3 7h8M1 12h10M3 17h8" stroke="' + MAG + '" stroke-width="2" stroke-linecap="round" opacity=".7"/><path d="M11 5l9 7-9 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 아이콘이 아직 없는 스킬은 이름 첫 글자를 큰 글씨로 보인다
+function iconOf(id) {
+  if (ICONS[id]) return ICONS[id];
+  const nm = SKILL_DEFS[id] ? SKILL_DEFS[id].name : '?';
+  return '<svg ' + ICON_ATTR + '><circle cx="12" cy="12" r="10" fill="none" stroke="#fff" stroke-width="2"/><text x="12" y="17.5" text-anchor="middle" font-size="14" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">' + nm.charAt(0) + '</text></svg>';
+}
 const NAMES = { dash: '대시', jump: '점프' };
 const KEYS = { skillA: 'Q', skillB: 'E', skillC: 'R', dash: 'Shift', jump: 'Space' };
 const SLOT_BUTTONS = ['skillA', 'skillB', 'skillC'];   // 스킬 칸 순서(캐릭터 표의 skills와 같다)
@@ -85,7 +98,7 @@ function artKey(name, ids) {
 }
 function artName(name, ids) {
   const slot = SLOT_BUTTONS.indexOf(name);
-  return slot >= 0 ? SKILLS[ids[slot]].name : NAMES[name];
+  return slot >= 0 ? SKILL_DEFS[ids[slot]].name : NAMES[name];
 }
 
 const LABELS = { interact: '상호작용', pause: 'II' };
@@ -114,6 +127,8 @@ export function createInput(root, input, canvas) {
   const buttons = {};
   const iconEls = {};
   const nameEls = {};
+  let airIcon = null;    // 점프 단추의 공중 아이콘과 이름(활공, 체공)
+  let airName = null;
   for (let i = 0; i < BUTTON_NAMES.length; i++) {
     const name = BUTTON_NAMES[i];
     const art = ICONS[artKey(name, KIT_DEFAULT)];
@@ -128,7 +143,9 @@ export function createInput(root, input, canvas) {
         const ia = el('span', 'fp-ic fp-ic-air');
         ia.innerHTML = ICONS.glide; // 위 상수의 고정 SVG만 넣는다
         b.appendChild(ia);
-        b.appendChild(el('span', 'fp-nm fp-nm-air', SKILLS.glide.name));
+        airIcon = ia;
+        airName = el('span', 'fp-nm fp-nm-air', SKILLS.glide.name);
+        b.appendChild(airName);
       }
       b.appendChild(el('span', 'fp-key', KEYS[name]));
       b.setAttribute('aria-label', artName(name, KIT_DEFAULT));
@@ -272,6 +289,7 @@ export function createInput(root, input, canvas) {
   const keySk = {};     // 키 코드 -> 누름 상태
   const savedLabel = {};
   let aimName = '';
+  const slotAim = ['point', 'point', 'point'];   // 스킬 칸마다 조준 방식(point, dir, none). setKit이 채운다
 
   function clearAimFields() {
     input.aimSlot = -1;
@@ -393,10 +411,15 @@ export function createInput(root, input, canvas) {
         e.stopPropagation();
         if (!input.enabled) return;
         if (e.pointerType !== 'mouse') input.touch = true;
+        if (slotAim[SLOT_BUTTONS.indexOf(name)] === 'none') {   // 끌기가 없는 스킬은 대시처럼 누르는 순간 나간다
+          fireSkill(name, 0, 0, 0);
+          b.classList.add('fp-down');
+          return;
+        }
         skillDown(name, e);
       });
       on(b, 'pointermove', (e) => skillMove(name, e));
-      on(b, 'pointerup', (e) => { if (sk[name] && sk[name].id === e.pointerId) finishSkill(name, true); });
+      on(b, 'pointerup', (e) => { if (sk[name] && sk[name].id === e.pointerId) finishSkill(name, true); else b.classList.remove('fp-down'); });
       on(b, 'pointercancel', (e) => { if (sk[name] && sk[name].id === e.pointerId) finishSkill(name, false); });
       on(b, 'pointerleave', (e) => { if (sk[name] && sk[name].id === e.pointerId && !sk[name].captured) finishSkill(name, false); });
       on(b, 'contextmenu', (e) => e.preventDefault());
@@ -426,8 +449,13 @@ export function createInput(root, input, canvas) {
   function keySkillDown(code) {
     if (keySk[code]) return;
     const name = SKILL_KEYS[code];
-    const st = { name, timer: 0, aiming: false, cancel: false }; // alloc-ok: 입력 사건
+    const st = { name, timer: 0, aiming: false, cancel: false, fired: false }; // alloc-ok: 입력 사건
     keySk[code] = st;
+    if (slotAim[SLOT_BUTTONS.indexOf(name)] === 'none') {   // 끌기가 없는 스킬은 누르는 순간 나간다
+      st.fired = true;
+      if (input.enabled) fireSkill(name, 0, 0, 0);
+      return;
+    }
     if (buttons[name].classList.contains('fp-cool')) return;
     st.timer = setTimeout(() => {
       st.timer = 0;
@@ -445,6 +473,7 @@ export function createInput(root, input, canvas) {
     if (!st) return;
     delete keySk[code];
     if (st.timer) clearTimeout(st.timer);
+    if (st.fired) return;
     if (aimName === st.name && st.aiming) clearAim();
     if (!input.enabled) return;
     if (!st.aiming) fireSkill(st.name, 0, 0, 0);
@@ -521,15 +550,29 @@ export function createInput(root, input, canvas) {
         if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
       }
     },
-    // 스킬 단추 칸(A, B, C)의 아이콘과 이름을 캐릭터의 스킬 id 목록으로 채운다.
-    setKit(skillIds) {
+    // 스킬 단추 칸(A, B, C), 이동기, 공중 단추의 아이콘과 이름을 인양사 표 한 줄(CHARACTERS[id])로 채운다.
+    // 스킬마다 조준 방식(point, dir, none)도 여기서 정한다. 배열(스킬 id 3개)을 주면 칸 3개만 채운다.
+    setKit(ch) {
+      const skillIds = Array.isArray(ch) ? ch : ch.skills;
       for (let i = 0; i < SLOT_BUTTONS.length; i++) {
         const name = SLOT_BUTTONS[i];
-        const art = ICONS[skillIds[i]];
-        if (!art || !SKILLS[skillIds[i]]) continue;
-        iconEls[name].innerHTML = art; // 위 상수의 고정 SVG만 넣는다
-        nameEls[name].textContent = SKILLS[skillIds[i]].name;
-        buttons[name].setAttribute('aria-label', SKILLS[skillIds[i]].name);
+        const id = skillIds[i];
+        if (!SKILL_DEFS[id]) continue;
+        iconEls[name].innerHTML = iconOf(id); // 위 상수의 고정 SVG만 넣는다
+        nameEls[name].textContent = SKILL_DEFS[id].name;
+        buttons[name].setAttribute('aria-label', SKILL_DEFS[id].name);
+        slotAim[i] = aimKindOf(id);
+      }
+      if (!Array.isArray(ch)) {
+        if (SKILL_DEFS[ch.dash]) {
+          iconEls.dash.innerHTML = ch.dash === 'dash' ? ICONS.dash : iconOf(ch.dash); // 위 상수의 고정 SVG만 넣는다
+          nameEls.dash.textContent = ch.dash === 'dash' ? NAMES.dash : SKILL_DEFS[ch.dash].name;
+          buttons.dash.setAttribute('aria-label', nameEls.dash.textContent);
+        }
+        if (airIcon && SKILL_DEFS[ch.air]) {
+          airIcon.innerHTML = ch.air === 'glide' ? ICONS.glide : iconOf(ch.air); // 위 상수의 고정 SVG만 넣는다
+          airName.textContent = SKILL_DEFS[ch.air].name;
+        }
       }
     },
     setLayout(orientation) {

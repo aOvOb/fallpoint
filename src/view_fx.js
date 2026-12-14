@@ -9,6 +9,7 @@ import {
 import { RARITIES, SIDEARMS } from './data.js';
 import { heightAt } from './terrain.js';
 import { aimPreview } from './player.js';
+import { CHARACTERS } from './kits.js';
 
 const CHEST_CAP = 24;
 const RING_CAP = 24;
@@ -42,6 +43,8 @@ const BEAM_LIFE = [BEAM_VIS_TIME, BEAM_VIS_TIME, BEAM_VIS_TIME, LIGHTNING_TIME, 
 // 끌어서 시전 조준 표시 색(스킬 아이콘 색): 파쇄탄, 궤도 낙하, 내리꽂기
 const AIM_HEX = [0xFF8A3D, 0x8FE8FF, 0xFFB347];
 const AIM_GRAY = 0x9AA0A6;
+const CHAR_HEX = {};   // 인양사 이펙트 색(하람 외 조준 표시 색)
+for (const id of Object.keys(CHARACTERS)) CHAR_HEX[id] = parseInt(CHARACTERS[id].fx.slice(1), 16);
 const AIM_LIFT = 0.15;
 const AIM_BAR_HALF_WIDTH = 0.12;
 
@@ -283,7 +286,7 @@ export function createFxView(scene) {
 
   let t = 0;
   let trailT = 0;
-  const AP = { slot: 0, x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, radius: 0, differs: false };
+  const AP = { slot: 0, x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, radius: 0, differs: false, kind: 'point', dirX: 0, dirZ: 0, width: 0 };
 
   // @hot
   function emit(x, y, z, vx, vy, vz, life, size, hex, grav) {
@@ -732,9 +735,16 @@ export function createFxView(scene) {
   // 끌어서 시전 조준 표시(무기 스킬 설계 5.4). 실제 시전과 같은 함수(aimPoint2, diveLanding)로 그린다.
   function syncAim(run) {
     if (!aimPreview(run, AP)) { finish(mAim, 0); return; }
-    const hex = AIM_HEX[AP.slot] === undefined ? WHITE : AIM_HEX[AP.slot];
+    const hex = run.charId !== 'haram' ? CHAR_HEX[run.charId] : (AIM_HEX[AP.slot] === undefined ? WHITE : AIM_HEX[AP.slot]);
     const p = run.player;
     const k = 0.45 + 0.15 * Math.sin(t * 8);
+    if (AP.kind === 'dir') {   // 방향 띠: 발밑에서 끈 방향으로 뻗는다(AP.radius는 길이, AP.width는 폭)
+      const half = AP.radius * 0.5;
+      setM(mAim, 0, p.x + AP.dirX * half, p.y + AIM_LIFT, p.z + AP.dirZ * half, half, 1, AP.width * 0.5, Math.atan2(-AP.dirZ, AP.dirX));
+      setC(mAim, 0, hex, k);
+      finish(mAim, 1);
+      return;
+    }
     setM(mAim, 0, AP.lx, AP.ly + AIM_LIFT, AP.lz, AP.radius, 1, AP.radius, 0);
     setC(mAim, 0, hex, k);
     const dx = AP.lx - p.x;

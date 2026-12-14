@@ -10,6 +10,7 @@ import { MODES } from './modes.js';
 import { canSortie, equipFromBag } from './inventory.js';
 import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun, flushLoot, applyPick, grantXp, syncPendingRun } from './runlogic.js';
 import { CHARACTERS } from './kits.js';
+import { setViewChar } from './ui_item.js';
 import { cameraPose } from './camera.js';
 import { newRun, nextDepth, stepSim, refreshRun } from './sim.js';
 import { autopilotStep } from './autopilot.js';
@@ -39,6 +40,7 @@ const startAtHub = params.get('screen') === 'hub';
 const paramMode = params.get('mode') === 'infinite' ? 'infinite' : 'normal';
 const paramTier = Math.max(1, Math.min(6, Math.floor(Number(params.get('tier')) || 1)));
 const paramSeed = params.has('seed') && Number.isFinite(Number(params.get('seed'))) ? Math.floor(Number(params.get('seed'))) : null;
+const paramChar = params.get('char');   // 시험용: 해금과 상관없이 이 인양사로 출격한다
 const debugGod = params.get('god') === '1';
 const debugFast = params.get('fast') === '1';
 const debugPickUi = params.get('pick') === 'ui' || params.get('pick') === 'hold';
@@ -365,12 +367,13 @@ function startRun(modeId, tier, seedOverride) {
   hub.hide();
   screens.hideAll();
   const seed = seedOverride !== null ? seedOverride : (paramSeed !== null ? paramSeed : (Math.random() * 2147483647) | 0);
-  run = newRun(save, modeId, tier, seed, input);
+  run = newRun(save, modeId, tier, seed, input, paramChar && CHARACTERS[paramChar] ? paramChar : undefined);
   app.persist();   // beginRun이 쓴 빈 pendingRun을 저장한다(창을 닫아도 이후 주운 장비가 남는다)
   run.debug.god = debugGod;
   run.debug.fastClear = debugFast;
   if (!autoplay || debugPickUi) run.pickPolicy = null;   // 사람이 직접 고른다. 자동 플레이는 기본 정책('balanced')으로 멈추지 않는다.
-  inputCtl.setKit(CHARACTERS[run.charId].skills);
+  inputCtl.setKit(CHARACTERS[run.charId]);
+  setViewChar(run.charId);
   if (debugXp > 0) grantXp(run, debugXp);
   autoPickT = 0;
   worldScene = createStageScene(run.stageDef, run.layout);

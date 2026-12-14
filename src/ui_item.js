@@ -2,6 +2,7 @@
 import { RARITIES, SLOTS, SLOT_INFO, WEAPONS, AFFIXES, LEGENDARIES, SETS } from './data.js';
 import { baseStatKind, baseStatValue, itemName } from './items.js';
 import { computeStats, compareStats } from './stats.js';
+import { CHARACTERS, DEFAULT_CHARACTER, LEGEND_VARIANT } from './kits.js';
 import { createEmptyStats } from './state.js';
 import { el, injectCss, openSheet, confirmDialog, fmt } from './dom.js';
 import { withIcon } from './icons.js';
@@ -132,9 +133,25 @@ export function itemSubtitle(item) {
   return RARITIES[item.rarity].name + ' ' + kind + '  ilvl ' + item.ilvl;
 }
 
+// 장비 문구를 보여 줄 인양사(거점에서 고른 인양사, 원정 중에는 출격한 인양사). 스킬 전용 전설 문구와 기본 공격 이름이 이 인양사를 따른다.
+let viewChar = DEFAULT_CHARACTER;
+export function setViewChar(id) {
+  viewChar = CHARACTERS[id] ? id : DEFAULT_CHARACTER;
+}
+
 export function uniqueText(item) {
   if (!item.uniqueId || !LEGENDARIES[item.uniqueId]) return '';
-  return '고유: ' + LEGENDARIES[item.uniqueId].desc;
+  const id = item.uniqueId;
+  const base = LEGEND_VARIANT[id] !== undefined && viewChar !== DEFAULT_CHARACTER ? LEGEND_VARIANT[id] : '고유: ' + LEGENDARIES[id].desc;
+  return LEGEND_VARIANT[id] !== undefined ? base + '\n인양사에 따라 효과가 다릅니다.' : base;
+}
+
+// 장비 상세에 보이는 "지금 인양사의 기본 공격" 이름. 무기가 아니면 빈 글.
+export function attackLine(item) {
+  if (item.slot !== 'weapon' || !item.weaponType) return '';
+  const ch = CHARACTERS[viewChar];
+  const def = ch.attack ? ch.attack[item.weaponType] : WEAPONS[item.weaponType];
+  return '지금 인양사(' + ch.name + ')의 기본 공격: ' + def.name;
 }
 
 export function setText(item) {
@@ -211,9 +228,9 @@ function compareSection(item, ctx) {
   const eq = equippedMap(ctx.save);
   const level = ctx.level || 1;
   const cards = ctx.cards || null;   // 원정 중이면 지금 고른 카드 장수. 레벨 배수에 들어가 공격력과 체력 값이 달라진다
-  const before = computeStats(eq, level, createEmptyStats(), cards);
+  const before = computeStats(eq, level, createEmptyStats(), cards, undefined, CHARACTERS[viewChar]);
   eq[item.slot] = item;
-  const after = computeStats(eq, level, createEmptyStats(), cards);
+  const after = computeStats(eq, level, createEmptyStats(), cards, undefined, CHARACTERS[viewChar]);
   const lines = compareStats(before, after, []);
   const box = el('div');
   box.appendChild(el('div', 'fpi-h', '장착 시 변화'));
@@ -288,6 +305,8 @@ export function openItemSheet(item, ctx) {
     }
   }
 
+  const al = attackLine(item);
+  if (al) root.appendChild(el('div', 'fpi-sub', al));
   const uq = uniqueText(item);
   if (uq) {
     root.appendChild(el('hr', 'fpi-sep'));
