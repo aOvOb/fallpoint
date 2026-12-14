@@ -32,6 +32,11 @@ $DOMAIN {
 	encode zstd gzip
 	header {
 		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+	# 중앙 계정 서비스가 도커 내부망으로만 부르는 경로라 바깥에서는 막는다.
+	handle /api/auth/events {
+		respond 404
 	}
 	handle /api/* {
 		reverse_proxy fallpoint-api:8080 {
