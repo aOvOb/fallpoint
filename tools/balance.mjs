@@ -10,6 +10,7 @@
 //   node tools/balance.mjs --inf-depth 15     심층 낙하 깊이 상한
 //   node tools/balance.mjs --pick attack      레벨 업 카드 봇 정책: balanced(기본), attack, survival, mobility(스킬 설계 1.5)
 //   node tools/balance.mjs --gears plus,max   일반 원정에서 측정할 장비 구성(기본: 등급 1은 start,fit / 그 밖은 start,entry,plus,fit)
+//   node tools/balance.mjs --know all         봇이 상자를 처음부터 다 안다(옛 방식). 기본 seen은 본 상자만 안다(설계 3.5)
 //
 // 조작 모사 단계. src/autopilot.js가 사람에 가깝게 움직이므로(거리 두기, 뜬눈과 침꾼 우선 조준, 상자를 다 열고 비컨,
 // 예고 공격 피하기) 기본 단계는 봇 자체 동작만으로 잰다. src는 고치지 않는다.
@@ -50,6 +51,7 @@ const INF_DEPTH_CAP = parseInt(argOf('--inf-depth', '15'), 10);
 const AUTO_EQUIP = !args.includes('--no-equip');
 const GEARS = argOf('--gears', '');
 const PICK = argOf('--pick', 'balanced');
+const KNOW = argOf('--know', 'seen');
 const SRC_DIR = resolve(argOf('--src', resolve(HERE, '..', 'src')));
 const SRC_URL = pathToFileURL(SRC_DIR).href + '/';
 const load = (name) => import(SRC_URL + name);
@@ -61,7 +63,9 @@ const { createDefaultSave } = await load('save.js');
 const { createRng } = await load('rng.js');
 const { settleDepthComplete, secureStage, settleRunEnd, refreshRun } = await load('runlogic.js');
 const { newRun, stepSim, nextDepth } = await load('sim.js');
-const { autopilotStep, AUTOPILOT_STATE } = await load('autopilot.js');
+const AP = await load('autopilot.js');
+const { autopilotStep, AUTOPILOT_STATE } = AP;
+if (AP.AUTOPILOT_CONFIG) AP.AUTOPILOT_CONFIG.know = KNOW;   // 옛 src 사본에는 없다
 const { steepAt, heightAt } = await load('terrain.js');
 const { buildEffects } = await load('effects.js');
 const { createItem, baseStatValue } = await load('items.js');
@@ -74,6 +78,8 @@ const STUCK_WINDOW = 600;          // 수직 지표: 탐색 국면에서 이 틱
 const STUCK_MOVE = 1;
 const DEPTH_TIME_CAP = 900;        // 깊이 하나의 모의 시간 상한(초). 넘으면 "시간 초과"로 센다
 const RARITY_ORDER = [0, 1, 2, 3, 4, 5]; // 일반, 고급, 희귀, 영웅, 전설, 세트
+const BOOST_TIER_NAMES = ['common', 'rare', 'legend', 'special'];   // 흔함, 드묾, 전설, 특수
+const OLD_SCRAP_PER_RUN = 170;     // 강화 아이템 이전, 완주 판 장비를 전부 분해한 고철(설계 1.7, 등급 1). 등급 T면 x T
 
 // ---------- 통계 ----------
 function mean(a) { return a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN; }
@@ -245,6 +251,8 @@ function setup(modeId, tier, seed, opts) {
     onDamaged: null, orbTotal: 0, orbHit: 0,
     padUses: 0, hiTicks: 0, allTicks: 0, wasFlying: false, stuckEvents: 0, stuckN: 0, stuckX: 0, stuckZ: 0,
     wasDiving: false, diveUses: 0, diveFall: 0, lastDiveT: -1e9, diveStuck: 0, landT: -1e9, landX: 0, landZ: 0,
+    wasGliding: false, glideUses: 0, glideStuck: 0, glideEndT: -1e9, glideX: 0, glideZ: 0,
+    scanN: 0, scanT: NaN, gearPicked: 0, gearRarity: [0, 0, 0, 0, 0, 0], boostDrops: 0, boostPicked: 0, summary: null,
   };
   ctx.onDamaged = (r, ev) => {
     const p = r.player;
@@ -325,6 +333,14 @@ function tick(ctx) {
   if (diving && !ctx.wasDiving) { ctx.diveUses++; ctx.diveFall += p.diveH; ctx.lastDiveT = run.runTime; }
   if (!diving && ctx.wasDiving) { ctx.landT = run.runTime; ctx.landX = p.x; ctx.landZ = p.z; }   // 착지 지점과 시각
   ctx.wasDiving = diving;
+  // 활공 지표: 시작 횟수, 끝난 자리와 시각(끝난 뒤 10초 창 안에서 3 m 안에 끼면 활공 뒤 끼임)
+  const gliding = p.glideT > 0;
+  if (gliding && !ctx.wasGliding) ctx.glideUses++;
+  if (!gliding && ctx.wasGliding) { ctx.glideEndT = run.runTime; ctx.glideX = p.x; ctx.glideZ = p.z; }
+  ctx.wasGliding = gliding;
+  // 탐사 신호기: 처음 얻은 시각
+  const scan = p.stackN.scanner;
+  if (scan > ctx.scanN) { if (ctx.scanN === 0) ctx.scanT = run.runTime; ctx.scanN = scan; }
   ctx.allTicks++;
   if (p.y >= HIGH_Y) ctx.hiTicks++;
   if (run.phase === PHASE.EXPLORE && !flying) {
@@ -332,7 +348,7 @@ function tick(ctx) {
     if (++ctx.stuckN >= STUCK_WINDOW) {
       const dx = p.x - ctx.stuckX;
       const dz = p.z - ctx.stuckZ;
-      if (dx * dx + dz * dz < STUCK_MOVE * STUCK_MOVE) { ctx.stuckEvents++; const nearDive = run.runTime - ctx.landT <= STUCK_WINDOW * SIM_DT && Math.hypot(p.x - ctx.landX, p.z - ctx.landZ) < 3; if (nearDive) ctx.diveStuck++; if (process.env.DBG_STUCK) stuckReport(ctx, nearDive); }
+      if (dx * dx + dz * dz < STUCK_MOVE * STUCK_MOVE) { ctx.stuckEvents++; const nearDive = run.runTime - ctx.landT <= STUCK_WINDOW * SIM_DT && Math.hypot(p.x - ctx.landX, p.z - ctx.landZ) < 3; if (nearDive) ctx.diveStuck++; if (run.runTime - ctx.glideEndT <= STUCK_WINDOW * SIM_DT && Math.hypot(p.x - ctx.glideX, p.z - ctx.glideZ) < 3) ctx.glideStuck++; if (process.env.DBG_STUCK) stuckReport(ctx, nearDive); }
       ctx.stuckN = 0;
     }
   } else ctx.stuckN = 0;
@@ -345,8 +361,12 @@ function tick(ctx) {
   let nums = 0;
   for (let i = 0; i < fx.count; i++) {
     const r = fx.list[i];
-    if (r.type === FX.ITEM_DROP) { ctx.drops++; ctx.rarity[r.a]++; }
-    else if (r.type === FX.ITEM_PICKUP) ctx.picked++;
+    if (r.type === FX.ITEM_DROP) { ctx.drops++; ctx.rarity[r.a]++; if (r.ref && r.ref.relic) ctx.boostDrops++; }
+    else if (r.type === FX.ITEM_PICKUP) {
+      ctx.picked++;
+      if (r.ref && r.ref.relic) ctx.boostPicked++;
+      else { ctx.gearPicked++; ctx.gearRarity[r.a]++; }
+    }
     else if (r.type === FX.FLUX) cur.fluxEarned += r.a;
     else if (r.type === FX.PLAYER_HURT) hurt += r.a;
     else if (r.type === FX.DMG_NUM && r.b === DMG_STYLE.PLAYER) nums += r.a;
@@ -425,6 +445,11 @@ function playRun(modeId, tier, seed, opts) {
     let n = 0;
     while (run.outcome === null && n < limit) { tick(ctx); n++; }
     if (run.outcome === 'stageResult') {
+      // 결과 화면에 들어갈 때 바닥에 남은 드롭이 자동으로 담긴다. 장비 수에 더한다
+      for (let i = 0; i < run.drops.length; i++) {
+        const d = run.drops[i];
+        if (d.active && d.item && !d.item.relic) { ctx.gearPicked++; ctx.gearRarity[d.item.rarity]++; }
+      }
       const kept = secureStage(save, run);
       ctx.picked += kept;
       closeDepth(ctx, true);
@@ -432,6 +457,7 @@ function playRun(modeId, tier, seed, opts) {
       const capped = opts.maxDepth && run.depth >= opts.maxDepth;
       if (final || capped) {
         const summary = settleRunEnd(save, run, final ? 'clear' : 'return', rng);
+        ctx.summary = summary;
         if (summary.rewardItem) rewardRarity = summary.rewardItem.rarity;
         outcome = final ? '완주' : '상한 도달';
         break;
@@ -440,7 +466,7 @@ function playRun(modeId, tier, seed, opts) {
       nextDepth(run);
     } else if (run.outcome === 'dead') {
       closeDepth(ctx, false);
-      settleRunEnd(save, run, 'death', rng);
+      ctx.summary = settleRunEnd(save, run, 'death', rng);
       outcome = '사망';
       break;
     } else {
@@ -459,7 +485,27 @@ function playRun(modeId, tier, seed, opts) {
   }
   const cards = {};
   for (const id of Object.keys(LEVEL_CARDS)) cards[id] = run.player.cards[id] || 0;
+  // 강화 아이템 쌓임: 출격 때 장착 무기가 준 1을 뺀 원정 중 획득 수(등급별, 종류별)
+  const stacks = {};
+  const boostTier = [0, 0, 0, 0];
+  let boostTotal = 0;
+  for (const id of D.BOOST_IDS) {
+    let n = run.player.stackN[id];
+    if (id === run.startSidearm) n -= 1;
+    stacks[id] = n;
+    boostTotal += n;
+    boostTier[BOOST_TIER_NAMES.indexOf(D.BOOSTS[id].tier)] += n;
+  }
+  const gearScrap = ctx.gearRarity.reduce((a, n, i) => a + n * D.SALVAGE[i].scrap * tier, 0);
+  const gearDust = ctx.gearRarity.reduce((a, n, i) => a + n * D.SALVAGE[i].dust, 0);
+  const gearShard = ctx.gearRarity.reduce((a, n, i) => a + n * D.SALVAGE[i].shard, 0);
+  const conv = ctx.summary ? ctx.summary.boostMaterials : { scrap: 0, dust: 0, shard: 0 };
+  let opened = 0;
+  for (const d of ctx.depths) opened += d.opened;
   return {
+    stacks, boostTier, boostTotal, boostDrops: ctx.boostDrops, boostPicked: ctx.boostPicked,
+    gearPicked: ctx.gearPicked, gearRarity: ctx.gearRarity, gearScrap, gearDust, gearShard, conv, opened,
+    scanN: ctx.scanN, scanT: ctx.scanT, glideUses: ctx.glideUses, glideStuck: ctx.glideStuck,
     cards, diveUses: ctx.diveUses, diveFall: ctx.diveFall, diveStuck: ctx.diveStuck,
     deathAfterDive: outcome === '사망' ? run.runTime - ctx.lastDiveT : NaN,
     orbTotal: ctx.orbTotal, orbHit: ctx.orbHit, endAt,
@@ -717,6 +763,52 @@ function printInfinite(configs) {
   table(['조작', '깊이', '완료 판 수', '소요 시간', '보스 처치 시간', '완료 C', '완료 레벨'], rows2);
 }
 
+// 강화 아이템과 장비 줍기, 재료 환산, 신호기, 활공(설계 8장 지표). 개수는 완주 판 평균이고 괄호는 전체 판 평균이다.
+// 고철 합계 = 강화 아이템 환산 + 주운 장비를 전부 분해한 값. 이전 기준은 170 x T다.
+function printBoosts(configs, label) {
+  console.log(`### ${label} 강화 아이템, 장비, 재료, 신호기, 활공(상자 지식 ${KNOW})
+`);
+  const both = (rs, fn, d = 1) => {
+    const clear = rs.filter((r) => r.outcome === '완주');
+    return (clear.length ? f(mean(clear.map(fn)), d) : '없음') + ' (' + f(mean(rs.map(fn)), d) + ')';
+  };
+  const rows = configs.map((c) => {
+    const clear = c.runs.filter((r) => r.outcome === '완주');
+    const T = c.tier;
+    const scrapTotal = clear.length ? mean(clear.map((r) => r.conv.scrap + r.gearScrap)) : NaN;
+    const withScan = c.runs.filter((r) => r.scanN > 0);
+    return [
+      `${T}`, gearLabel(c.gear, T), c.dodge.name, `${clear.length}/${c.runs.length}`,
+      both(c.runs, (r) => r.boostTotal),
+      [0, 1, 2, 3].map((k) => f(mean((clear.length ? clear : c.runs).map((r) => r.boostTier[k])), 1)).join('/'),
+      both(c.runs, (r) => r.gearPicked),
+      clear.length ? RARITY_ORDER.map((i) => f(mean(clear.map((r) => r.gearRarity[i])), 1)).join('/') : '없음',
+      clear.length ? f(mean(clear.map((r) => r.gearRarity[4] + r.gearRarity[5])), 2) : '없음',
+      clear.length ? f(mean(clear.map((r) => r.conv.scrap)), 0) + ' + ' + f(mean(clear.map((r) => r.gearScrap)), 0) + ' = ' + f(scrapTotal, 0) + ' (' + f(scrapTotal / (OLD_SCRAP_PER_RUN * T), 2) + '배)' : '없음',
+      clear.length ? f(mean(clear.map((r) => r.conv.dust + r.gearDust)), 1) + ' / ' + f(mean(clear.map((r) => r.conv.shard + r.gearShard)), 1) : '없음',
+      pct(c.runs.length ? withScan.length / c.runs.length : NaN) + ' (평균 ' + f(mean(c.runs.map((r) => r.scanN)), 2) + '개)',
+      mmss(median(withScan.map((r) => r.scanT))),
+      both(c.runs, (r) => r.glideUses), `${c.runs.reduce((a, r) => a + r.glideStuck, 0)}`,
+      both(c.runs, (r) => r.opened),
+    ];
+  });
+  table(['등급', '장비', '조작', '완주 판', '강화 아이템 수', '흔함/드묾/전설/특수', '장비 수', '일반/고급/희귀/영웅/전설/세트', '전설+세트', '고철(환산 + 장비 분해 = 합, 이전 대비)', '별가루 / 궤도 핵편(환산 + 분해)', '신호기를 얻은 판(전체)', '신호기 처음 얻은 시각', '활공 횟수', '활공 뒤 끼임(합)', '연 상자 수'], rows);
+
+  // 쌓임 분포: 종류별 평균, 쌓은 종류 수, 가장 많이 쌓은 종류의 비중, 상위 3종 비중
+  console.log(`#### ${label}.1 쌓임 분포(종류별 평균 쌓임, 완주 판이 없으면 전체 판)
+`);
+  const names = D.BOOST_IDS.map((id) => D.BOOSTS[id].name);
+  const rows2 = configs.map((c) => {
+    const clear = c.runs.filter((r) => r.outcome === '완주');
+    const rs = clear.length ? clear : c.runs;
+    const kinds = mean(rs.map((r) => D.BOOST_IDS.filter((id) => r.stacks[id] > 0).length));
+    const top1 = mean(rs.map((r) => { const v = D.BOOST_IDS.map((id) => r.stacks[id]).sort((a, b) => b - a); return r.boostTotal > 0 ? v[0] / r.boostTotal : 0; }));
+    const top3 = mean(rs.map((r) => { const v = D.BOOST_IDS.map((id) => r.stacks[id]).sort((a, b) => b - a); return r.boostTotal > 0 ? (v[0] + v[1] + v[2]) / r.boostTotal : 0; }));
+    return [`${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name, f(kinds, 1) + ' / 20', pct(top1), pct(top3), D.BOOST_IDS.map((id, i) => `${names[i]} ${f(mean(rs.map((r) => r.stacks[id])), 1)}`).join(', ')];
+  });
+  table(['등급', '장비', '조작', '쌓은 종류 수', '최다 종류 비중', '상위 3종 비중', '종류별 평균 쌓임'], rows2);
+}
+
 // 수직 지표(수직 설계 7장): 판당 부양구 사용 횟수, 21 m 이상에 머문 시간 비율, 끼인 판 비율
 function printVertical(configs, label) {
   console.log(`### ${label} 수직 지표
@@ -733,7 +825,7 @@ function printVertical(configs, label) {
 const t0 = Date.now();
 console.log(`# 밸런스 실측 결과\n`);
 console.log(`src: ${SRC_DIR}`);
-console.log(`시드 수 ${SEEDS}, 등급 ${TIER_LIST.join(', ')}, 조작 모사 ${DODGES.map((d) => `${d.name}(예고 ${d.tele}, 근접 ${d.melee})`).join(', ')}, 깊이 시간 상한 ${DEPTH_TIME_CAP}초, 카드 정책 ${PICK}\n`);
+console.log(`시드 수 ${SEEDS}, 등급 ${TIER_LIST.join(', ')}, 조작 모사 ${DODGES.map((d) => `${d.name}(예고 ${d.tele}, 근접 ${d.melee})`).join(', ')}, 깊이 시간 상한 ${DEPTH_TIME_CAP}초, 카드 정책 ${PICK}, 상자 지식 ${KNOW}\n`);
 
 if (!ONLY || ONLY === 'normal') {
   const configs = [];
@@ -750,6 +842,7 @@ if (!ONLY || ONLY === 'normal') {
   printNormal(configs);
   printVertical(configs, '1.7');
   printDive(configs, '1.8');
+  printBoosts(configs, '1.9');
 }
 
 if (!ONLY || ONLY === 'god') {
@@ -766,6 +859,7 @@ if (!ONLY || ONLY === 'god') {
   printGod(configs);
   printVertical(configs, '2.1');
   printDive(configs, '2.2');
+  printBoosts(configs, '2.3');
 }
 
 if (!ONLY || ONLY === 'inf') {
@@ -778,6 +872,7 @@ if (!ONLY || ONLY === 'inf') {
   printInfinite(configs);
   printVertical(configs, '3.2');
   printDive(configs, '3.3');
+  printBoosts(configs, '3.4');
 }
 
 console.log(`실행 시간 ${((Date.now() - t0) / 1000).toFixed(0)}초`);
