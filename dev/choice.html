@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>choice 확인</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #app { position: fixed; inset: 0; background: linear-gradient(180deg, #203040, #405040); }
+  #choice { position: absolute; inset: 0; pointer-events: none; }
+  #bar { position: absolute; left: 8px; bottom: 8px; z-index: 60; display: flex; gap: 8px; align-items: center; font: 13px system-ui, sans-serif; color: #fff; }
+  #bar button { min-width: 48px; min-height: 48px; padding: 0 12px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="choice"></div>
+  <div id="bar">
+    <button id="b3">카드 3장</button>
+    <button id="b2">카드 2장</button>
+    <span id="log"></span>
+  </div>
+</div>
+<script type="module">
+// 쓰는 법: /dev/choice.html 은 가짜 상태로 카드 선택 화면을 띄운다. 버튼으로 3장, 2장 경우를 연다.
+// ?auto=3 또는 ?auto=2 이면 열린 채로 시작한다(스크린샷용). 카드를 고르면 아래에 결과를 적고 남은 선택이 있으면 다시 연다.
+import { createChoiceUI } from '../src/choice_ui.js';
+
+const errors = [];
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+function check(name, cond) { if (!cond) errors.push('selfcheck 실패: ' + name); }
+
+const ui = createChoiceUI(document.getElementById('choice'));
+const log = document.getElementById('log');
+const owned = { edge: 2, overload: 4, rapid: 0, plating: 1, buffer: 5, mend: 0, stride: 3, thruster: 0, afterimage: 2 };
+const full = { n: 3, ids: ['overload', 'buffer', 'stride'], level: 6 };
+const two = { n: 2, ids: ['edge', 'plating', null], level: 9 };
+
+function open(state, level, remaining) {
+  ui.show(state, owned, level, remaining, (slot) => {
+    log.textContent = '선택: 칸 ' + slot + ' ' + state.ids[slot] + ' (남은 ' + (remaining - 1) + ')';
+    if (remaining > 1) setTimeout(() => open(state, level, remaining - 1), 300);
+  });
+  check('열림', ui.isOpen());
+}
+document.getElementById('b3').addEventListener('click', () => open(full, 6, 2));
+document.getElementById('b2').addEventListener('click', () => open(two, 9, 1));
+
+const auto = new URLSearchParams(location.search).get('auto');
+if (auto === '3') open(full, 6, 2);
+else if (auto === '2') open(two, 9, 1);
+
+// 입력 보호 확인: 열자마자 키 1은 무시되어야 한다.
+open(full, 6, 1);
+window.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }));
+check('0.25초 보호', ui.isOpen());
+ui.hide();
+check('닫힘', !ui.isOpen());
+if (auto === '3') open(full, 6, 2);
+else if (auto === '2') open(two, 9, 1);
+window.__choiceErrors = errors;
+</script>
+</body>
+</html>
