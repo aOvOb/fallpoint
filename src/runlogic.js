@@ -229,7 +229,7 @@ export function beginRun(save, mode, tier, seed, input) {
     if (p.stackN[wid] !== undefined) { p.stackN[wid] = 1; startSidearm(p, wid); run.startSidearm = wid; }
   }
   // 원정 시작 때 빈 pendingRun을 쓴다. 이후 주운 장비가 늘 이 칸에 복사되어 창을 닫아도 남는다(설계 1.6).
-  writePendingRun(save, run, false);
+  writePendingRun(save, run, false, 0);
   return run;
 }
 
@@ -364,10 +364,10 @@ function placeItems(save, items) {
   return over;
 }
 
-// final은 마지막 깊이를 완료했다는 표시다. 복구 때 완주로 정산한다.
-function writePendingRun(save, run, final) {
+// depth는 완료한 깊이(출격 직후는 0). final은 마지막 깊이를 완료했다는 표시다. 복구 때 완주로 정산한다.
+function writePendingRun(save, run, final, depth) {
   save.pendingRun = {
-    mode: run.mode.id, tier: run.tier, depth: run.depth, timeSec: run.runTime,
+    mode: run.mode.id, tier: run.tier, depth, timeSec: run.runTime,
     securedItems: run.bagSecured.slice(), gold: run.flux, final,
   };
 }
@@ -375,7 +375,7 @@ function writePendingRun(save, run, final) {
 // 주운 장비를 pendingRun에 맞춘다. 장비를 주울 때마다 main이 저장 전에 부른다.
 export function syncPendingRun(save, run) {
   if (save.pendingRun) save.pendingRun.securedItems = run.bagSecured.slice();
-  else writePendingRun(save, run, false);
+  else writePendingRun(save, run, false, run.depth - 1);
 }
 
 function secureBag(run) {
@@ -390,7 +390,7 @@ export function settleDepthComplete(save, run, rng) {
   bankedGold.delete(run);
   secureBag(run);
   const report = run.mode.onDepthComplete(save, run, rng);
-  writePendingRun(save, run, run.mode.isFinalDepth(run.depth));
+  writePendingRun(save, run, run.mode.isFinalDepth(run.depth), run.depth);
   run.lastReport = report;
   return report;
 }
@@ -414,7 +414,7 @@ export function secureStage(save, run) {
   secureBag(run);
   moveLoot(save, run);
   bankedGold.delete(run);
-  writePendingRun(save, run, !!(save.pendingRun && save.pendingRun.final));
+  writePendingRun(save, run, !!(save.pendingRun && save.pendingRun.final), run.depth);
   return kept;
 }
 
@@ -550,6 +550,8 @@ export function recoverPendingRun(save, rng, mode) {
   if (!p) return null;
   const items = Array.isArray(p.securedItems) ? p.securedItems.slice() : [];
   const flux = typeof p.gold === 'number' ? p.gold : 0;
+  // 출격 직후 닫은 원정(완료한 깊이 0, 장비와 섬광 없음)은 되돌려 줄 것이 없으므로 복구 화면을 띄우지 않는다
+  if (!(p.depth > 0) && items.length === 0 && flux === 0 && p.final !== true) { save.pendingRun = null; return null; }
   save.gold += flux;
   let toOverflow = placeItems(save, items);
   let gold = flux;

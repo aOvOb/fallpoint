@@ -810,9 +810,25 @@ test('환산: 사망과 포기는 절반(내림), 장착 무기가 준 첫 쌓�
 test('환산: 창을 닫아 복구할 때는 환산이 없다', () => {
   const { save, run } = newRun();
   giveBoosts(run, { core: 9 });
+  addToBag(run, item('g1', 3, 5));
   syncPendingRun(save, run);
   const m0 = { ...save.materials };
   const s = recoverPendingRun(save);
   assert.equal(s.boostCount, 0);
   assert.deepEqual(save.materials, m0);
+});
+
+test('pendingRun: 출격 직후는 완료한 깊이 0이고, 빈 채로 닫으면 복구 화면 없이 지워진다', () => {
+  const { save, run } = newRun();
+  assert.equal(save.pendingRun.depth, 0);
+  assert.equal(recoverPendingRun(save), null);
+  assert.equal(save.pendingRun, null);
+  // 장비를 주웠으면 깊이 0이어도 되돌려 준다
+  const b = newRun();
+  addToBag(b.run, item('g1', 3, 5));
+  syncPendingRun(b.save, b.run);
+  const s = recoverPendingRun(b.save);
+  assert.equal(s.depth, 0);
+  assert.deepEqual(s.items.map((i) => i.id), ['g1']);
+  assert.ok(run);
 });
