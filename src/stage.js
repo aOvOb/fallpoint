@@ -8,6 +8,7 @@ import {
 } from './constants.js';
 import { STAGES, CHESTS, CHEST_KINDS, ENEMY_TYPES, ELITE_TYPES, BOOST_DROP, GEAR_DROP } from './data.js';
 import { dist2XZ } from './mathx.js';
+import { arrangementOf, ARRANGE_COUNT } from './rng.js';
 import { pushFx, resetStagePools } from './state.js';
 import { acquire } from './pool.js';
 import { buildStageLayout, heightAt, resolveCollision, steepAt } from './terrain.js';
@@ -51,10 +52,10 @@ const TYPED_LABELS = {
   trinket: '지정 보급함(보조) 열기',
 };
 
-// (stageIndex, 지형 변주 번호)별 배치 캐시. 같은 stageDef와 변주면 같은 결과이므로 한 번만 만든다.
-// 변주 0(기본)은 세 장이 전부 남고, 변주 1 이상은 가장 최근 세 장만 남긴다(지형 설계 6.2).
+// (stageIndex, 지형 변주 번호, 배치 번호)별 배치 캐시. 같은 stageDef, 변주, 배치 번호면 같은 결과이므로 한 번만 만든다.
+// 변주 0과 배치 0(기본)은 테마마다 전부 남고, 그 밖의 조합은 가장 최근 4장만 남긴다(지형 설계 6.2, 테마 설계 3.7).
 const layoutCache = new Map();
-const VARIANT_KEEP = 3;
+const VARIANT_KEEP = 4;
 const VARIANT_KEY = 100;
 const BOSS_TURN_STEP = 0.35;       // 보스 위치가 걷는 면이 아닐 때 각도를 돌리는 간격(라디안)
 const BOSS_TURN_MAX = 9;
@@ -83,12 +84,13 @@ const USED = [];
 const OUT = { x: 0, z: 0 };
 const WALK = { x: 0, z: 0 };
 
-function getLayout(stageIndex, variant) {
-  const key = variant * VARIANT_KEY + stageIndex;
+function getLayout(stageIndex, variant, arrange) {
+  const extra = variant > 0 || arrange > 0;
+  const key = (variant * ARRANGE_COUNT + arrange) * VARIANT_KEY + stageIndex;
   let layout = layoutCache.get(key);
   if (layout === undefined) {
-    layout = buildStageLayout(STAGES[stageIndex], variant);
-    if (variant > 0) {
+    layout = buildStageLayout(STAGES[stageIndex], variant, arrange);
+    if (extra) {
       let count = 0;
       for (const k of layoutCache.keys()) if (k >= VARIANT_KEY) count++;
       if (count >= VARIANT_KEEP) {
@@ -98,7 +100,7 @@ function getLayout(stageIndex, variant) {
       }
     }
     layoutCache.set(key, layout);
-  } else if (variant > 0) {
+  } else if (extra) {
     layoutCache.delete(key);          // 가장 최근 순서로 옮긴다
     layoutCache.set(key, layout);
   }
@@ -233,10 +235,11 @@ function placeChests(run, layout) {
 export function startStage(run, n) {
   const mode = run.mode;
   run.depth = n; // mode-ok
-  const stageIndex = mode.stageIndexFor(n); // mode-ok
+  const stageIndex = mode.stageIndexFor(n, run.seed); // mode-ok
   run.stageIndex = stageIndex;
   run.stageDef = STAGES[stageIndex];
-  run.layout = getLayout(stageIndex, mode.terrainVariantFor(n)); // mode-ok
+  run.arrange = arrangementOf(run.seed, n);
+  run.layout = getLayout(stageIndex, mode.terrainVariantFor(n), run.arrange); // mode-ok
   run.qBonus = mode.depthQBonus(n); // mode-ok
   run.eliteCap = mode.eliteCap(n); // mode-ok
   run.spawnWeights = mode.spawnWeights(n, stageIndex); // mode-ok

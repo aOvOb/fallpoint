@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRng } from '../src/rng.js';
+import { createRng, themePick, arrangementOf, ARRANGE_COUNT } from '../src/rng.js';
 import { createDefaultSave, getInfRecord } from '../src/save.js';
-import { STAGES, RARITIES } from '../src/data.js';
+import { STAGES, STAGE_SLOTS, RARITIES } from '../src/data.js';
 import { MODES, getMode } from '../src/modes.js';
 import { NORMAL_DEPTHS } from '../src/constants.js';
 
@@ -33,6 +33,34 @@ test('normal: 스테이지와 끝 판정', () => {
   assert.equal(normal.bossEnhanced(3, 2), false);
   assert.equal(normal.bossDrops('ormun'), 2);
   assert.equal(normal.bossDrops('eiron'), 2);
+});
+
+test('테마 뽑기: 자리마다 STAGE_SLOTS 안에서 판 시드로 고르고 같은 시드는 같은 결과', () => {
+  for (const seed of [0, 1, 11, 123456, 0x7fffffff, -5]) {
+    for (let d = 1; d <= 3; d++) {
+      const idx = normal.stageIndexFor(d, seed);
+      assert.ok(STAGE_SLOTS[d - 1].includes(idx));
+      assert.equal(STAGES[idx].slot, d - 1);
+      assert.equal(normal.stageIndexFor(d, seed), idx);
+    }
+    for (let d = 1; d <= 12; d++) assert.equal(STAGES[infinite.stageIndexFor(d, seed)].slot, (d - 1) % 3);
+  }
+  const bits = new Set();
+  for (let seed = 0; seed < 64; seed++) for (let slot = 0; slot < 3; slot++) bits.add(themePick(seed, slot));
+  assert.deepEqual([...bits].sort(), [0, 1], '뽑기 비트가 0과 1 모두 나온다');
+});
+
+test('배치 번호: 0~3이 모두 나오고 같은 시드와 깊이는 같은 값', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 200; seed++) {
+    for (let d = 1; d <= 3; d++) {
+      const a = arrangementOf(seed, d);
+      assert.ok(a >= 0 && a < ARRANGE_COUNT);
+      assert.equal(arrangementOf(seed, d), a);
+      seen.add(a);
+    }
+  }
+  assert.deepEqual([...seen].sort(), [0, 1, 2, 3]);
 });
 
 test('normal: 깊이 완료는 빈 보고, 기록 불변', () => {

@@ -28,6 +28,20 @@ test('검증기: 스테이지 3종 x 변주 0~11이 모두 변주 그대로 검�
   }
 });
 
+test('검증기: 배치 번호 1~3 x 변주 0, 1이 요청한 번호 그대로 검증을 통과한다', () => {
+  for (let s = 0; s < STAGES.length; s++) {
+    for (let v = 0; v <= 1; v++) {
+      for (let a = 1; a <= 3; a++) {
+        const L = buildStageLayout(STAGES[s], v, a);
+        assert.equal(L.arrange, a, `${STAGES[s].id} 변주 ${v} 배치 ${a}가 배치 0으로 돌아갔다`);
+        assert.equal(L.variant, v, `${STAGES[s].id} 변주 ${v} 배치 ${a}가 변주 0으로 돌아갔다`);
+        assert.deepEqual(L.problems, [], `${STAGES[s].id} 변주 ${v} 배치 ${a}`);
+        assert.deepEqual(validateLayout(L), [], `${STAGES[s].id} 변주 ${v} 배치 ${a} 다시 검증`);
+      }
+    }
+  }
+});
+
 test('결정론: 같은 정의와 같은 변주는 같은 heights, navEdges, spots를 만든다', () => {
   for (let s = 0; s < STAGES.length; s++) {
     for (const v of [0, 1, 2, 5, 11]) {
@@ -36,6 +50,24 @@ test('결정론: 같은 정의와 같은 변주는 같은 heights, navEdges, spo
       assert.deepEqual(Array.from(a.heights), Array.from(b.heights));
       assert.deepEqual(Array.from(a.navEdges), Array.from(b.navEdges));
       assert.deepEqual(a.spots, b.spots);
+    }
+  }
+});
+
+test('배치 번호는 지형을 바꾼다(같은 변주 안에서 번호 0~3의 높이가 서로 200정점 넘게 다르다)', () => {
+  for (let s = 0; s < STAGES.length; s++) {
+    for (const v of [0, 1]) {
+      const ls = [0, 1, 2, 3].map((a) => buildStageLayout(STAGES[s], v, a));
+      for (let i = 0; i < 4; i++) {
+        for (let j = i + 1; j < 4; j++) {
+          let diff = 0;
+          for (let k = 0; k < ls[i].heights.length; k++) if (ls[i].heights[k] !== ls[j].heights[k]) diff++;
+          assert.ok(diff > 200, `${STAGES[s].id} 변주 ${v} 배치 ${i}와 ${j}: 달라진 정점 ${diff}`);
+        }
+      }
+      const again = buildStageLayout(STAGES[s], v, 2);
+      assert.deepEqual(Array.from(again.heights), Array.from(ls[2].heights), '같은 번호는 같은 결과');
+      assert.deepEqual(again.spots, ls[2].spots);
     }
   }
 });

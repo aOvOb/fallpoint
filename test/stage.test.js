@@ -11,7 +11,8 @@ import {
 } from '../src/constants.js';
 import { killEnemy } from '../src/combat.js';
 import { startStage, stepStage, interactableLabel } from '../src/stage.js';
-import { heightAt, steepAt } from '../src/terrain.js';
+import { heightAt, steepAt, buildStageLayout } from '../src/terrain.js';
+import { arrangementOf } from '../src/rng.js';
 
 const DT = 1 / 60;
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
@@ -22,6 +23,12 @@ function newRun(modeId = 'normal', tier = 1, seed = 11) {
   run.player.hp = run.player.stats.maxHp;
   startStage(run, 1);
   return run;
+}
+
+// 주어진 깊이들에서 배치 번호가 모두 a인 시드(캐시 시험이 배치 번호에 흔들리지 않게 고른다)
+function seedWithArrange(depths, a) {
+  for (let s = 1; s < 400000; s++) if (depths.every((d) => arrangementOf(s, d) === a)) return s;
+  throw new Error('시드를 못 찾음');
 }
 
 function steps(run, sec) {
@@ -103,9 +110,10 @@ test('startStage: 심층 낙하 깊이 4는 첫 스테이지 배치에 정거장
   assert.equal(run.stageDef.boss, 'ormun');
 });
 
-test('startStage: 배치는 (stageIndex, 지형 변주)별로 캐시하고 변주 1 이상은 최근 3장만 남긴다', () => {
+test('startStage: 배치는 (stageIndex, 지형 변주, 배치 번호)별로 캐시하고 기본이 아닌 조합은 최근 4장만 남긴다', () => {
   // 비교는 assert.ok로 한다(배치 객체가 커서 assert.equal 실패 출력이 매우 느리다)
-  const run = newRun('infinite');
+  const seed = seedWithArrange([1, 2, 4, 5, 6, 7, 8], 0);
+  const run = newRun('infinite', 1, seed);
   const first = run.layout;                          // 깊이 1: 스테이지 0, 변주 0
   startStage(run, 2);
   const second = run.layout;                         // 깊이 2: 스테이지 1, 변주 0
@@ -118,7 +126,8 @@ test('startStage: 배치는 (stageIndex, 지형 변주)별로 캐시하고 변�
   assert.ok(run.layout === v1, '같은 열쇠는 캐시');
   startStage(run, 5);
   startStage(run, 6);                                // 변주 1 배치 3장
-  startStage(run, 7);                                // 깊이 7: 변주 2. 가장 오래된 변주 1 배치(스테이지 0)가 밀려난다
+  startStage(run, 7);                                // 깊이 7: 변주 2 (4장째)
+  startStage(run, 8);                                // 깊이 8: 변주 2. 5장째라 가장 오래된 변주 1 배치(스테이지 0)가 밀려난다
   assert.equal(run.layout.variant, 2);
   startStage(run, 4);
   assert.ok(run.layout !== v1, '밀려난 배치는 새로 만든다');
@@ -127,8 +136,26 @@ test('startStage: 배치는 (stageIndex, 지형 변주)별로 캐시하고 변�
   assert.ok(run.layout === first, '변주 0은 남는다');
   startStage(run, 2);
   assert.ok(run.layout === second);
-  const other = newRun('normal');
+  const other = newRun('normal', 1, seed);
   assert.ok(other.layout === first);
+});
+
+test('startStage: 배치 번호는 판 시드와 깊이로 정해지고 같은 번호는 같은 배치, 번호 0은 기본 배치', () => {
+  const s0 = seedWithArrange([1], 0);
+  let s2 = 1;
+  while (arrangementOf(s2, 1) !== 2) s2++;
+  const base = newRun('normal', 1, s0);
+  assert.equal(base.arrange, 0);
+  assert.equal(base.layout.arrange, 0);
+  assert.deepEqual(Array.from(base.layout.heights), Array.from(buildStageLayout(STAGES[0]).heights), '번호 0은 기본 배치');
+  const a = newRun('normal', 1, s2);
+  assert.equal(a.arrange, 2);
+  assert.equal(a.layout.arrange, 2);
+  let diff = 0;
+  for (let i = 0; i < a.layout.heights.length; i++) if (a.layout.heights[i] !== base.layout.heights[i]) diff++;
+  assert.ok(diff > 200, `달라진 정점 ${diff}`);
+  const again = newRun('normal', 1, s2);
+  assert.ok(again.layout === a.layout, '같은 열쇠는 캐시');
 });
 
 test('terrainVariantFor: 일반 원정은 0, 심층 낙하는 floor((n - 1) / 3)', () => {

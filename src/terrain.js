@@ -69,6 +69,7 @@ const BEACON_COUNT = 6;
 const BEACON_FAR = 60;
 const CLEAR_RADIUS = 6;           // 시작, 비컨, 중심 둘레에는 소품을 놓지 않는다
 const ARC_FALLBACK_TRY = 4;
+const ARRANGE_SEED = 104729;      // 배치 번호 a마다 시드에 더하는 값
 const MAX_TRIES = 12;              // 검증에 실패하면 시드에 1을 더해 이만큼까지 다시 만든다
 const EPS = 1e-4;
 const TWO_PI = Math.PI * 2;
@@ -442,10 +443,11 @@ function newComp() {
 }
 
 // 부양구 후보를 뽑는 난수. 지형 난수열을 건드리지 않으려고 따로 둔다.
-function padRng(T, v) {
+// 스테이지 id로 만들어 같은 구성기를 쓰는 두 테마가 다른 자리를 뽑는다(기존 3종은 id와 kind가 같아 값이 그대로다).
+function padRng(ctx, v) {
   let h = 17;
-  for (let i = 0; i < T.kind.length; i++) h = (Math.imul(h, 31) + T.kind.charCodeAt(i)) | 0;
-  return createRng((h + v * 7919) >>> 0);
+  for (let i = 0; i < ctx.id.length; i++) h = (Math.imul(h, 31) + ctx.id.charCodeAt(i)) | 0;
+  return createRng((h + v * 7919 + ctx.a * ARRANGE_SEED) >>> 0);
 }
 
 function shuffle(rng, list) {
@@ -750,10 +752,11 @@ function jitter(rng, amt) {
 
 // ---------- 재의 평원 ----------
 
-function composePlains(T, rng, v, noArcs) {
+function composePlains(T, rng, v, noArcs, ctx) {
   const G = T.ground;
   const comp = newComp();
-  const jp = v === 0 ? 3 : 8;
+  const re = v >= 1 || ctx.a >= 1;           // 재배치: 요소 위치 흔들림과 방위를 다시 뽑는다. 난이도를 바꾸는 요소는 v만 정한다
+  const jp = re ? 8 : 3;
   const edge = { x: 0, z: 0, dx: 0, dz: 0 };
   const plateaus = [];
   const centers = new Map();
@@ -772,7 +775,7 @@ function composePlains(T, rng, v, noArcs) {
     // 혼합: 다른 스테이지의 요소 하나(외딴 고원)를 섞는다
     plateaus.push({ x: 0, z: 0, rx: 10, rz: 10, top: 3.5, low: 0, ramps: [], steps: [], extra: true });
   }
-  if (v >= 1) {
+  if (re) {
     for (let i = 0; i < plateaus.length; i++) {
       const p = plateaus[i];
       if (p.fixed && !p.extra) continue;     // 겹단은 경사로 방위를 고정한다(아래 단 안쪽에 내려앉아야 한다)
@@ -797,7 +800,7 @@ function composePlains(T, rng, v, noArcs) {
   for (let i = 0; i < T.towers.length; i++) {
     const td = T.towers[i];
     const lim = Math.min(PLAY_HALF - TOWER_EDGE, WALL_START - WALL_NEAR - td.ro);
-    tws.push({ td, x: clamp(td.x + jitter(rng, 3), -lim, lim), z: clamp(td.z + jitter(rng, 3), -lim, lim), a0: v >= 1 ? rng.range(0, 360) : td.a0 });
+    tws.push({ td, x: clamp(td.x + jitter(rng, 3), -lim, lim), z: clamp(td.z + jitter(rng, 3), -lim, lim), a0: re ? rng.range(0, 360) : td.a0 });
   }
   // 요소가 겹치지 않는 자리를 찾는다(v 1 이상의 추가 요소)
   const hills = T.hills.map((h) => ({ x: h.x + jitter(rng, jp), z: h.z + jitter(rng, jp), r: h.r, h: h.h }));
@@ -834,7 +837,7 @@ function composePlains(T, rng, v, noArcs) {
   }
   {
     // 부양구: 고원마다 하나(겹단은 아래 단과 위 단에 하나씩)
-    const prng = padRng(T, v);
+    const prng = padRng(ctx, v);
     for (let i = 0; i < plateaus.length; i++) {
       const p = plateaus[i];
       if (p.extra) continue;
@@ -944,9 +947,10 @@ function composePlains(T, rng, v, noArcs) {
 
 const SQ2 = Math.SQRT2;
 
-function composeForest(T, rng, v, noArcs) {
+function composeForest(T, rng, v, noArcs, ctx) {
   const comp = newComp();
-  const jp = v === 0 ? 3 : 8;
+  const re = v >= 1 || ctx.a >= 1;           // 재배치(위치 흔들림, 입구 방위). 협곡 추가 같은 난이도 요소는 v만 정한다
+  const jp = re ? 8 : 3;
   const bounds = T.bounds.slice();
   const wig = [];
   for (let k = 0; k < bounds.length; k++) wig.push({ freq: rng.range(0.012, 0.02), ph: rng.range(0, 1) });
@@ -1005,7 +1009,7 @@ function composeForest(T, rng, v, noArcs) {
     // 줄 길이를 n등분하고 각 구간 가운데 근처에 경사로를 둔다(경계선 끝은 지도 귀퉁이라 덜 중요하다)
     for (let i = 0; i < n; i++) {
       const base = -lim + ((2 * lim) / n) * (i + 0.5);
-      ramps.push(clamp(base + jitter(rng, v === 0 ? 3 : 6), -lim, lim));
+      ramps.push(clamp(base + jitter(rng, re ? 6 : 3), -lim, lim));
     }
     const steps = [];
     const ns = v >= 2 ? Math.floor(T.stepsPerLine / 2) : T.stepsPerLine;
@@ -1046,11 +1050,11 @@ function composeForest(T, rng, v, noArcs) {
   // 수정 탑: 4층 위. 입구 방위는 v 1 이상에서 다시 뽑고(지도 안쪽을 보는 80~140도), v 2는 나선 없이 부양구로만 오른다.
   const td = T.towers[0];
   const tlim = Math.min(PLAY_HALF - TOWER_EDGE, WALL_START - WALL_NEAR - td.ro);
-  const tw = { x: clamp(td.x + jitter(rng, 3), -tlim, tlim), z: clamp(td.z + jitter(rng, 3), -tlim, tlim), a0: v >= 1 ? rng.range(80, 140) : td.a0 };
+  const tw = { x: clamp(td.x + jitter(rng, 3), -tlim, tlim), z: clamp(td.z + jitter(rng, 3), -tlim, tlim), a0: re ? rng.range(80, 140) : td.a0 };
   const edge = { x: 0, z: 0, dx: 0, dz: 0 };
   {
     // 부양구: 경계 줄마다 2개(경사로 사이 빈 자리), 수정 봉우리에 1개
-    const prng = padRng(T, v);
+    const prng = padRng(ctx, v);
     const pt2 = { x: 0, z: 0 };
     for (let k = 0; k < lines.length; k++) {
       for (let j = 0; j < 2; j++) {
@@ -1252,11 +1256,12 @@ function ringPadSite(prng, rp, rl, h, padAvoid, padMargin, landAvoid, landMargin
   return { h, cands };
 }
 
-function composeStation(T, rng, v, noArcs) {
+function composeStation(T, rng, v, noArcs, ctx) {
   const comp = newComp();
   const G = T.ground;
-  const rot = v >= 1 ? rng.range(0, 90) : jitter(rng, 4);
-  const rot2 = v >= 1 ? rng.range(0, 90) : jitter(rng, 4);
+  const re = v >= 1 || ctx.a >= 1;           // 재배치(돌림각). 호 경사로 수와 균열은 v만 정한다
+  const rot = re ? rng.range(0, 90) : jitter(rng, 4);
+  const rot2 = re ? rng.range(0, 90) : jitter(rng, 4);
   const terrace = G;                          // 중간 테라스 7
   const rim = G + FLOOR_H;                    // 테두리 14
   const padLow = G + FLOOR_H;                 // 들판 쪽 관제 발판 14
@@ -1266,7 +1271,7 @@ function composeStation(T, rng, v, noArcs) {
   const rr = T.rimR;
   const sr = T.slopeR;
   const bowl = T.bowl;
-  const prng = padRng(T, v);
+  const prng = padRng(ctx, v);
   // 호 경사로(수직 설계 6장). 안쪽은 바닥에서 테라스로 절벽 안쪽을 따라 55도, 바깥은 테라스에서 테두리로 30도, 서로 45도 엇갈린다.
   // 폭은 길찾기 칸이 끊기지 않도록 10 m로 한다(설계 7.5 m는 굽은 길에서 끊겼다).
   const ARC_W = 10;
@@ -2015,10 +2020,10 @@ function buildSpires(L, comp, T, seed, starts, beacons, padPts) {
   return out;
 }
 
-function tryBuild(def, seed, variant, noArcs) {
+function tryBuild(def, seed, variant, noArcs, arrange) {
   const T = def.terrain;
   const rng = createRng(seed);
-  const comp = COMPOSERS[T.kind](T, rng, variant, noArcs === true);
+  const comp = COMPOSERS[T.kind](T, rng, variant, noArcs === true, { id: def.id, a: arrange });
   comp.beaconR = def.beaconRadius;
   const baked = bakeHeights(comp, rng, T.undul);
   const L = {
@@ -2028,7 +2033,7 @@ function tryBuild(def, seed, variant, noArcs) {
     props: [], colliders: new Float32Array(0), colliderCount: 0,
     starts: [], beacons: [], spots: [], sealSpots: [],
     center: { x: 0, z: 0 }, craterRadius: comp.craterRadius, island: comp.island,
-    ramps: comp.ramps, steps: comp.steps, arches: comp.arches, jumpRects: comp.steps, variant,
+    ramps: comp.ramps, steps: comp.steps, arches: comp.arches, jumpRects: comp.steps, variant, arrange,
     spires: [], pads: [], navLinks: new Uint16Array(0), towers: comp.towers, arcRamps: comp.arcs, beaconR: comp.beaconR,
     problems: [], stats: {},
   };
@@ -2104,24 +2109,27 @@ function tryBuild(def, seed, variant, noArcs) {
   return { L, comp };
 }
 
-// 같은 stageDef와 같은 variant는 같은 배치를 만든다. variant 1 이상은 검증에 실패하면 시드에 1을 더해 다시 만들고,
-// 8번 모두 실패하면 variant 0 배치를 쓴다.
-export function buildStageLayout(stageDef, variant) {
+// 같은 stageDef, variant, arrange는 같은 배치를 만든다. 검증에 실패하면 시드에 1을 더해 12번까지 다시 만든다.
+// 모두 실패하면 같은 variant의 arrange 0 배치, 그것도 안 되면 variant 0, arrange 0 배치를 쓴다.
+// arrange(배치 번호 0~3)는 위치와 방위만 다시 뽑고 난이도는 바꾸지 않는다. arrange 0, variant 0이 기본 배치다.
+export function buildStageLayout(stageDef, variant, arrange) {
   const v = variant === undefined ? 0 : variant;
-  const base = stageDef.seed + 7919 * v;
+  const ar = arrange === undefined ? 0 : arrange;
+  const base = stageDef.seed + 7919 * v + ARRANGE_SEED * ar;
   let last = null;
   const fails = [];
-  for (let a = 0; a < MAX_TRIES; a++) {
+  for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
     // 나선이 길찾기 칸을 끊어 검증에 계속 실패하면(4번째 시도부터) 탑을 부양구로만 오르게 만든다(수직 설계 9장)
-    const { L } = tryBuild(stageDef, base + a, v, a >= ARC_FALLBACK_TRY);
-    L.attempt = a;
+    const { L } = tryBuild(stageDef, base + attempt, v, attempt >= ARC_FALLBACK_TRY, ar);
+    L.attempt = attempt;
     L.fails = fails;
     if (L.problems.length === 0) return finish(L);
     fails.push({ p: L.problems, st: L.stats });
     last = L;
-    if (v === 0 && a === MAX_TRIES - 1) break;
+    if (v === 0 && ar === 0 && attempt === MAX_TRIES - 1) break;
   }
-  if (v > 0) return buildStageLayout(stageDef, 0);
+  if (ar > 0) return buildStageLayout(stageDef, v, 0);
+  if (v > 0) return buildStageLayout(stageDef, 0, 0);
   // 마지막 수단: 문제가 남은 채로 돌려준다(시험이 잡는다)
   return finish(last);
 }
@@ -2512,6 +2520,6 @@ export function validateLayout(L) {
 }
 
 // 검증과 재시도 없이 한 번만 만든다(시험과 진단용).
-export function buildLayoutOnce(stageDef, seed, variant) {
-  return tryBuild(stageDef, seed, variant === undefined ? 0 : variant).L;
+export function buildLayoutOnce(stageDef, seed, variant, arrange) {
+  return tryBuild(stageDef, seed, variant === undefined ? 0 : variant, false, arrange === undefined ? 0 : arrange).L;
 }

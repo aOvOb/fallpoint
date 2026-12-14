@@ -175,7 +175,7 @@ export function createRunState({ tier, seed, input, mode }) {
     debug: { god: false, fastClear: false },
     input,
     depth: 1,
-    stageIndex: 0,
+    stageIndex: 0, arrange: 0,
     stageDef: null, layout: null,
     qBonus: 0, eliteCap: 0.35, spawnWeights: null, bossEnhanced: false,
     phase: PHASE.EXPLORE,

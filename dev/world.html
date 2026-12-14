@@ -23,14 +23,17 @@ import { createStageScene, createHubScene } from '../src/world.js';
 
 // ?stage=0,1,2 또는 hub. ?mode=infinite&depth=10은 실제 깊이의 지형을 고른다.
 // ?yaw=도 ?pitch=도 ?still=1 이면 카메라를 고정한다.
+// ?theme=id는 STAGES의 id(plains, forest, station)로 테마를 고르고, ?v=변주 번호, ?a=배치 번호(0~3)를 지정한다.
 // ?start=0~3은 그 시작 지점, ?at=x,z는 그 좌표를 보고(카메라는 지도 바깥쪽에서 안쪽을 본다), ?dist=m로 거리를 바꾼다.
 const params = new URLSearchParams(location.search);
 const stageParam = params.get('stage') || '0';
 const isHub = stageParam === 'hub';
 const isDeep = params.get('mode') === 'infinite';
 const depth = isDeep && !isHub && params.has('depth') ? Math.max(1, Number(params.get('depth')) | 0) : 0;
-const stageIndex = depth ? MODES.infinite.stageIndexFor(depth)
-  : Math.max(0, Math.min(STAGES.length - 1, Number(stageParam) | 0));
+const themeIndex = STAGES.findIndex((s) => s.id === params.get('theme'));
+const stageIndex = depth ? MODES.infinite.stageIndexFor(depth, Number(params.get('seed')) | 0)
+  : themeIndex >= 0 ? themeIndex : Math.max(0, Math.min(STAGES.length - 1, Number(stageParam) | 0));
+const arrange = Math.max(0, Math.min(3, Number(params.get('a')) | 0));
 const stageDef = STAGES[stageIndex];
 const still = params.get('still') === '1';
 const yawParam = params.get('yaw');
@@ -43,7 +46,8 @@ window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reas
 
 const engine = createEngine(document.getElementById('gl'));
 const label = document.getElementById('label');
-const layout = isHub ? null : buildStageLayout(stageDef, depth ? MODES.infinite.terrainVariantFor(depth) : 0);
+const variant = params.has('v') ? Number(params.get('v')) | 0 : depth ? MODES.infinite.terrainVariantFor(depth) : 0;
+const layout = isHub ? null : buildStageLayout(stageDef, variant, arrange);
 const title = isHub ? '거점' : stageDef.name + (isDeep ? ' / 심층 낙하' + (depth ? ' ' + depth : '') : '');
 
 function make() {

@@ -4,7 +4,8 @@ import {
   INF_DEPTH_Q_CAP, INF_ELITE_CAP, INF_UNIFIED_WEIGHTS_DEPTH, INF_UNIFIED_WEIGHTS_STAGE,
   INF_ENHANCED_BOSS_DEPTH,
 } from './constants.js';
-import { STAGES, BOSSES, MODE_NAMES, INF_RECORD_REWARDS } from './data.js';
+import { STAGES, STAGE_SLOTS, BOSSES, MODE_NAMES, INF_RECORD_REWARDS } from './data.js';
+import { themePick } from './rng.js';
 import { rollLegendaryOrSet } from './items.js';
 import { getInfRecord } from './save.js';
 
@@ -16,6 +17,13 @@ function infDepthQ(depth) {
 function infWeights(depth, stageIndex) {
   if (depth >= INF_UNIFIED_WEIGHTS_DEPTH) return STAGES[INF_UNIFIED_WEIGHTS_STAGE].weights;
   return STAGES[stageIndex].weights;
+}
+
+// 자리(slot)와 순환 번호(cycle)에서 테마 번호를 고른다. 자리마다 두 테마 중 하나를 판 시드로 정하고 순환마다 번갈아 나온다.
+function themeIndex(slot, cycle, seed) {
+  const list = STAGE_SLOTS[slot];
+  if (list === undefined) return slot;
+  return list[(themePick(seed, slot) + cycle) % list.length];
 }
 
 function bagCount(run) {
@@ -74,13 +82,13 @@ const normal = Object.freeze({
   hasClearReward: true,
   unlocksTier: true,
   canEnter(save, tier) { return tier >= 1 && tier <= save.unlockedTier; },
-  stageIndexFor(depth) { return depth - 1; },
+  stageIndexFor(depth, seed) { return themeIndex(depth - 1, 0, seed === undefined ? 0 : seed); },
   terrainVariantFor() { return 0; },
   isFinalDepth(depth) { return depth >= NORMAL_DEPTHS; },
   depthQBonus() { return 0; },
   eliteCap() { return ELITE_CHANCE_CAP; },
   spawnWeights(depth, stageIndex) { return STAGES[stageIndex].weights; },
-  bossEnhanced(depth, stageIndex) { return stageIndex === 1; },
+  bossEnhanced(depth, stageIndex) { return STAGES[stageIndex].slot === 1; },
   bossDrops(bossKey) { return BOSSES[bossKey].drops; },
   bossRelic(run) { return !this.isFinalDepth(run.depth); },   // 마지막 보스는 탐사 신호기를 떨구지 않는다
   onDepthComplete() {
@@ -88,7 +96,7 @@ const normal = Object.freeze({
   },
   previewNext(save, run) {
     const depth = run.depth + 1;
-    const stage = STAGES[this.stageIndexFor(depth)];
+    const stage = STAGES[this.stageIndexFor(depth, run.seed)];
     return { // alloc-ok: 결과 화면이 열릴 때 한 번
       depth, stageName: stage ? stage.name : '', qBonus: 0, bestDepth: 0, nextRewardDepth: null, remaining: null,
     };
@@ -102,13 +110,16 @@ const infinite = Object.freeze({
   hasClearReward: false,
   unlocksTier: false,
   canEnter(save, tier) { return tier >= 1 && tier <= save.clearedTier; },
-  stageIndexFor(depth) { return INF_STAGE_CYCLE[(depth - 1) % INF_STAGE_CYCLE.length]; },
+  stageIndexFor(depth, seed) {
+    const n = INF_STAGE_CYCLE.length;
+    return themeIndex(INF_STAGE_CYCLE[(depth - 1) % n], Math.floor((depth - 1) / n), seed === undefined ? 0 : seed);
+  },
   terrainVariantFor(depth) { return Math.floor((depth - 1) / INF_STAGE_CYCLE.length); },
   isFinalDepth() { return false; },
   depthQBonus: infDepthQ,
   eliteCap() { return INF_ELITE_CAP; },
   spawnWeights: infWeights,
-  bossEnhanced(depth, stageIndex) { return stageIndex === 1 || depth >= INF_ENHANCED_BOSS_DEPTH; },
+  bossEnhanced(depth, stageIndex) { return STAGES[stageIndex].slot === 1 || depth >= INF_ENHANCED_BOSS_DEPTH; },
   bossDrops(bossKey) { return BOSSES[bossKey].drops; },
   bossRelic() { return true; },
   onDepthComplete: infOnDepthComplete,
@@ -118,7 +129,7 @@ const infinite = Object.freeze({
     const next = nextRewardOf(rec, run.depth);
     return { // alloc-ok: 결과 화면이 열릴 때 한 번
       depth,
-      stageName: STAGES[this.stageIndexFor(depth)].name,
+      stageName: STAGES[this.stageIndexFor(depth, run.seed)].name,
       qBonus: infDepthQ(depth),
       bestDepth: rec.bestDepth,
       nextRewardDepth: next,
