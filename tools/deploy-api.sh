@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 낙하점 계정 서버를 OCI 서버에 설치하거나 갱신한다. 사용법: bash tools/deploy-api.sh [--client-id <ID>.apps.googleusercontent.com]
+#   [--enable-login | --disable-login] [--auth-mode google | central]   (인자는 install-api.sh 로 그대로 넘어간다)
 # 커밋된 HEAD의 server/fallpoint_api.py 와 deploy/install-api.sh 만 올려서(git archive) 서버에서 실행한다.
 # Caddyfile 은 tools/deploy.sh 가 관리하므로 이 스크립트는 건드리지 않는다.
 set -euo pipefail

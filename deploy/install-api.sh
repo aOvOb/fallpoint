@@ -2,6 +2,7 @@
 # 낙하점 계정 서버(fallpoint-api) 설치와 갱신. 서버에서 실행한다. 여러 번 실행해도 안전하다.
 #
 #   bash install-api.sh [--client-id <ID>.apps.googleusercontent.com] [--enable-login | --disable-login]
+#                       [--auth-mode google | central]
 #
 # 권한이 필요한 일은 sudo -n 으로 한다(비밀번호를 묻지 않는다). root로 실행해도 된다.
 # fallpoint_api.py 는 이 스크립트와 같은 폴더(또는 ../server/)에 있어야 한다. tools/deploy-api.sh 가 올려서 실행한다.
@@ -9,6 +10,10 @@
 # 하는 일(순서대로)
 #   1. 폴더 만들기: /srv/stack/fallpoint-api(코드, 읽기 전용 마운트), /srv/stack/fallpoint-data(DB, pepper)
 #   2. /srv/stack/fallpoint.env 만들기: GOOGLE_CLIENT_ID, PUBLIC_ORIGIN, LOGIN_READY
+#      --auth-mode central 이면 AUTH_MODE, ACCT_PUBLIC, ACCT_INTERNAL, ACCT_CLIENT_ID 도 적는다(중앙 계정 서비스 사용).
+#      기본은 google 이고 그 줄들을 적지 않는다(지금과 똑같이 동작). 한 번 정한 모드는 다음 실행에서도 유지된다.
+#      central 모드에서 로그인을 켜려면(--enable-login 또는 LOGIN_READY=1) /srv/stack/fallpoint-data/acct_secret 이 먼저 있어야 한다.
+#      그 파일은 accounts 레포의 tools/add-client.sh 가 만든다.
 #      LOGIN_READY 는 처음엔 0이다(로그인 단추가 안내만 보여 주고 게임은 그대로 돈다). 구글 콘솔에 주소를 등록한 뒤
 #      --enable-login 으로 1로 바꾼다. 한 번 정한 값은 다음 실행에서도 유지된다.
 #      GOOGLE_CLIENT_ID 우선순위: --client-id, 이미 적힌 값, /srv/stack/game.env 의 값(다른 게임과 같은 ID 재사용)
@@ -38,6 +43,9 @@ API_UID=10001   # compose의 user 와 같은 값. 데이터 폴더 소유자
 DOMAIN=fallpoint.aovob7.duckdns.org
 ORIGIN=https://$DOMAIN
 CALLBACK=$ORIGIN/api/auth/callback
+ACCT_PUBLIC=https://accounts.aovob7.duckdns.org
+ACCT_INTERNAL=http://accounts:8081
+ACCT_CLIENT_ID=fallpoint
 HEALTH_URL=$ORIGIN/api/health
 HEALTH_SLEEP=${HEALTH_SLEEP:-5}
 PLACEHOLDER_ID=not-set-yet
@@ -72,6 +80,7 @@ fi
 # ---------------------------------------------------------------- 인자
 CLIENT_ID=
 LOGIN_FLAG=
+MODE_FLAG=
 while [ $# -gt 0 ]; do
   case $1 in
     --client-id)
@@ -83,6 +92,15 @@ while [ $# -gt 0 ]; do
       CLIENT_ID=${1#*=}
       shift
       ;;
+    --auth-mode)
+      [ $# -ge 2 ] || die "--auth-mode 뒤에 값이 필요합니다."
+      MODE_FLAG=$2
+      shift 2
+      ;;
+    --auth-mode=*)
+      MODE_FLAG=${1#*=}
+      shift
+      ;;
     --enable-login) LOGIN_FLAG=1; shift ;;
     --disable-login) LOGIN_FLAG=0; shift ;;
     -h | --help)
@@ -92,6 +110,10 @@ while [ $# -gt 0 ]; do
     *) die "알 수 없는 인자: $1" ;;
   esac
 done
+case $MODE_FLAG in
+  "" | google | central) ;;
+  *) die "--auth-mode 는 google 또는 central 이어야 합니다: $MODE_FLAG" ;;
+esac
 ID_RE='^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$'
 if [ -n "$CLIENT_ID" ]; then
   [[ $CLIENT_ID =~ $ID_RE ]] || die "클라이언트 ID 형식이 아닙니다(...apps.googleusercontent.com): $CLIENT_ID"
@@ -130,8 +152,21 @@ fi
 CURRENT_READY=0
 if [ -f "$ENVF" ] && [ "$(run_root sed -n 's/^LOGIN_READY=//p' "$ENVF" | tail -n 1 | tr -d '\r')" = 1 ]; then CURRENT_READY=1; fi
 READY=${LOGIN_FLAG:-$CURRENT_READY}
-[ "$NEW_ID" != "$PLACEHOLDER_ID" ] || READY=0
+CURRENT_MODE=google
+if [ -f "$ENVF" ] && [ "$(run_root sed -n 's/^AUTH_MODE=//p' "$ENVF" | tail -n 1 | tr -d '\r')" = central ]; then CURRENT_MODE=central; fi
+MODE=${MODE_FLAG:-$CURRENT_MODE}
+if [ "$MODE" = central ]; then
+  # 중앙 모드의 로그인은 구글 클라이언트 ID가 아니라 비밀 파일이 있어야 열린다.
+  if [ "$READY" = 1 ] && ! run_root test -f "$DATA/acct_secret"; then
+    die "central 모드에서 로그인을 켜려면 $DATA/acct_secret 이 먼저 있어야 합니다. accounts 레포에서: bash tools/add-client.sh fallpoint 낙하점 $CALLBACK http://fallpoint-api:8080/api/auth/events --app-data /srv/stack/fallpoint-data --app-uid $API_UID"
+  fi
+elif [ "$NEW_ID" = "$PLACEHOLDER_ID" ]; then
+  READY=0
+fi
 WANT_ENV=$(printf 'GOOGLE_CLIENT_ID=%s\nPUBLIC_ORIGIN=%s\nLOGIN_READY=%s\n' "$NEW_ID" "$ORIGIN" "$READY")
+if [ "$MODE" = central ]; then
+  WANT_ENV=$(printf '%s\nAUTH_MODE=central\nACCT_PUBLIC=%s\nACCT_INTERNAL=%s\nACCT_CLIENT_ID=%s\n' "$WANT_ENV" "$ACCT_PUBLIC" "$ACCT_INTERNAL" "$ACCT_CLIENT_ID")
+fi
 ENV_CHANGED=0
 if [ -f "$ENVF" ] && [ "$(run_root cat "$ENVF" | tr -d '\r')" = "$WANT_ENV" ]; then
   echo "fallpoint.env 그대로(GOOGLE_CLIENT_ID: $SOURCE)."
@@ -142,7 +177,7 @@ else
   # 클라이언트 ID와 공개 주소만 들어 있다(비밀 아님). docker를 일반 계정으로 돌려도 읽도록 644로 둔다.
   run_root install -m 644 "$tmp" "$ENVF"
   echo "fallpoint.env 를 적었습니다(GOOGLE_CLIENT_ID: $SOURCE)."
-  if [ -n "$CURRENT_ID" ] || [ -n "$LOGIN_FLAG" ]; then ENV_CHANGED=1; fi
+  if [ -n "$CURRENT_ID" ] || [ -n "$LOGIN_FLAG" ] || [ -n "$MODE_FLAG" ]; then ENV_CHANGED=1; fi
 fi
 
 # ---------------------------------------------------------------- 3. 서버 코드
@@ -262,12 +297,32 @@ done
 echo "응답: $body"
 
 say "완료"
+if [ "$MODE" = central ]; then
+  if [ "$READY" = 1 ]; then
+    echo "로그인: 켜짐(중앙 계정 서비스, LOGIN_READY=1)"
+  else
+    echo "로그인: 꺼짐(중앙 모드). 단추를 눌러도 안내만 나옵니다."
+  fi
+  if run_root test -f "$DATA/acct_secret"; then
+    echo "acct_secret: 있음"
+    [ "$READY" = 1 ] || echo "  켜기: bash tools/deploy-api.sh --enable-login"
+  else
+    cat <<EOF
+acct_secret: 없음. accounts 레포에서 앱을 등록해 비밀을 만든 뒤 로그인을 켭니다.
+  bash tools/add-client.sh fallpoint 낙하점 $CALLBACK http://fallpoint-api:8080/api/auth/events --app-data /srv/stack/fallpoint-data --app-uid $API_UID
+  bash tools/deploy-api.sh --enable-login
+EOF
+  fi
+  echo "구글 콘솔에는 accounts 쪽 주소(https://accounts.aovob7.duckdns.org/google/callback)만 있으면 됩니다."
+  exit 0
+fi
 if [ "$READY" = 1 ]; then
   echo "구글 로그인: 켜짐(LOGIN_READY=1)"
 else
   echo "구글 로그인: 꺼짐. 단추를 눌러도 안내만 나옵니다. 구글 콘솔 설정을 끝낸 뒤 아래 명령으로 켭니다."
   echo "  bash tools/deploy-api.sh --enable-login"
 fi
+echo "중앙 계정 서비스로 바꾸려면(accounts 설치와 앱 등록 뒤): bash tools/deploy-api.sh --auth-mode central"
 if [ "$NEW_ID" = "$PLACEHOLDER_ID" ]; then
   echo "구글 클라이언트 ID가 없어 로그인은 아직 안 됩니다. ID를 받으면:"
   echo "  bash install-api.sh --client-id <ID>.apps.googleusercontent.com"
