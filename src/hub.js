@@ -11,8 +11,8 @@ import { computeStats, setCounts } from './stats.js';
 import { createEmptyStats } from './state.js';
 import { itemName } from './items.js';
 import { createSlotIcon, renderItemCell } from './ui_item.js';
+import { icon, withIcon } from './icons.js';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const TAB_IDS = ['sortie', 'equip', 'stash', 'workshop'];
 const TAB_LABELS = { sortie: '출격', equip: '장비', stash: '보관함', workshop: '공방' };
 const RES_LABELS = [['scrap', '고철'], ['dust', '별가루'], ['shard', '핵편'], ['glow', '잔광']];
@@ -77,7 +77,7 @@ const CSS = `
 .fph-soon{padding:30px 10px;text-align:center;color:#aab;font-size:14px}
 .fph-tabs{pointer-events:auto;display:flex;box-sizing:border-box;background:#0c0e14;border-top:1px solid #3a3f4d;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .fph-tab{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;padding:6px 0;border:0;background:transparent;color:#8a90a0;font-size:13px;font-weight:700}
-.fph-tab svg{width:24px;height:24px}
+.fph-tab svg,.fph-gear svg{width:24px;height:24px;margin:0}
 .fph-tab.fph-sel{color:${ACCENT};background:linear-gradient(#ff9a2e22,#ff9a2e00)}
 .fph-tab.fph-sel::before{content:"";position:absolute;left:22%;right:22%;top:0;height:3px;border-radius:0 0 3px 3px;background:${ACCENT}}
 .fph-sheet{color:#eee;font:15px/1.45 system-ui,sans-serif}
@@ -116,37 +116,6 @@ const CSS = `
 @media (display-mode:fullscreen),(display-mode:standalone){.fph-tabs{padding-bottom:max(env(safe-area-inset-bottom),8px)}}
 `;
 
-function svgIcon(paths, fill) {
-  const s = document.createElementNS(SVG_NS, 'svg');
-  s.setAttribute('viewBox', '0 0 24 24');
-  s.setAttribute('aria-hidden', 'true');
-  const g = document.createElementNS(SVG_NS, 'g');
-  g.setAttribute('fill', fill ? 'currentColor' : 'none');
-  g.setAttribute('fill-opacity', '0.25');
-  g.setAttribute('stroke', 'currentColor');
-  g.setAttribute('stroke-width', '1.8');
-  g.setAttribute('stroke-linejoin', 'round');
-  g.setAttribute('stroke-linecap', 'round');
-  for (let i = 0; i < paths.length; i++) {
-    const p = document.createElementNS(SVG_NS, 'path');
-    p.setAttribute('d', paths[i]);
-    g.appendChild(p);
-  }
-  s.appendChild(g);
-  return s;
-}
-
-const TAB_ICON_PATHS = {
-  sortie: ['M12 3v11', 'M7 10l5 6 5-6', 'M4 20h16'],
-  equip: ['M3 6l5-3h8l5 3v6l-3 1v8H6v-8l-3-1z'],
-  stash: ['M3 8l9-5 9 5v10l-9 4-9-4z', 'M3 8l9 5 9-5', 'M12 13v9'],
-  workshop: ['M14 4a5 5 0 0 0-4 7L3 18l3 3 7-7a5 5 0 0 0 7-4l-3 3-3-1-1-3z'],
-};
-const GEAR_PATHS = [
-  'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
-  'M12 2l1.6 3 3.3-.8.8 3.3 3 1.6-1.9 2.8 1.9 2.8-3 1.6-.8 3.3-3.3-.8L12 22l-1.6-3-3.3.8-.8-3.3-3-1.6L5.2 12 3.3 9.2l3-1.6.8-3.3 3.3.8z',
-];
-
 function pct1(v) {
   return (Math.round(v * 10) / 10) + '%';
 }
@@ -180,7 +149,7 @@ export function createHub(root, app) {
   const gear = el('button', 'fph-gear');
   gear.type = 'button';
   gear.setAttribute('aria-label', '설정');
-  gear.appendChild(svgIcon(GEAR_PATHS, false));
+  gear.appendChild(icon('gear', { bare: true }));
   gear.addEventListener('click', () => { if (app.openSettings) app.openSettings(); });
   top.appendChild(gear);
   wrap.appendChild(top);
@@ -204,7 +173,7 @@ export function createHub(root, app) {
     const b = el('button', 'fph-tab');
     b.type = 'button';
     b.setAttribute('role', 'tab');
-    b.appendChild(svgIcon(TAB_ICON_PATHS[id], true));
+    b.appendChild(icon(id, { fill: true, bare: true }));
     b.appendChild(el('span', '', TAB_LABELS[id]));
     b.addEventListener('click', () => switchTab(id));
     tabBar.appendChild(b);
@@ -263,6 +232,7 @@ export function createHub(root, app) {
         persist();
         renderSortie();
       });
+      withIcon(b, ids[i] === 'infinite' ? 'deep' : 'flag');
       seg.appendChild(b);
     }
     pane.appendChild(seg);
@@ -308,6 +278,7 @@ export function createHub(root, app) {
       const warn = el('div', 'fph-warn', '넘친 장비 ' + s.overflow.length + '개가 있다. 보관함에서 정리해야 출격할 수 있다.');
       const go = el('button', '', '보관함 열기');
       go.type = 'button';
+      withIcon(go, 'stash');
       go.addEventListener('click', () => switchTab('stash'));
       warn.appendChild(go);
       pane.appendChild(warn);
@@ -316,11 +287,11 @@ export function createHub(root, app) {
     btn.type = 'button';
     if (curTier === 0) {
       btn.disabled = true;
-      btn.appendChild(el('b', '', '출격'));
+      btn.appendChild(withIcon(el('b', '', '출격'), 'sortie'));
       btn.appendChild(el('span', '', '열린 등급이 없다'));
     } else {
       btn.disabled = blocked;
-      btn.appendChild(el('b', '', '출격'));
+      btn.appendChild(withIcon(el('b', '', '출격'), 'sortie'));
       btn.appendChild(el('span', '', MODE_NAMES[id] + ', 등급 ' + curTier + ' ' + TIERS[curTier - 1].name));
       btn.addEventListener('click', () => {
         if (blocked || curTier === 0) return;
@@ -365,6 +336,7 @@ export function createHub(root, app) {
     }
     const close = el('button', '', '닫기');
     close.type = 'button';
+    withIcon(close, 'close');
     box.appendChild(close);
     const h = openSheet(box);
     close.addEventListener('click', () => h.close());
@@ -421,6 +393,7 @@ export function createHub(root, app) {
 
     const more = el('button', 'fph-more', '전체 능력치 보기');
     more.type = 'button';
+    withIcon(more, 'list');
     more.addEventListener('click', () => openAllStats(st));
     scroll.appendChild(more);
     scroll.appendChild(el('div', 'fph-hint', '능력치는 원정 시작 레벨 1 기준이다. 칸을 누르면 그 슬롯의 보관함이 열린다.'));

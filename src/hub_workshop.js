@@ -6,6 +6,7 @@ import {
 } from './inventory.js';
 import { renderItemCell, itemTitle, itemSubtitle, affixText } from './ui_item.js';
 import { el, clear, injectCss, openSheet, fmt } from './dom.js';
+import { withIcon } from './icons.js';
 
 const CSS = `
 .fpw-root{box-sizing:border-box;padding:8px;color:#eee;font:14px/1.4 system-ui,sans-serif}
@@ -159,6 +160,7 @@ export function createWorkshopTab(container, app) {
     }
     const btn = el('button', 'fpw-btn', item ? '바꾸기' : '장비 고르기');
     btn.type = 'button';
+    withIcon(btn, 'swap');
     btn.addEventListener('click', openPicker);
     pick.appendChild(btn);
     return pick;
@@ -194,6 +196,7 @@ export function createWorkshopTab(container, app) {
 
     const btn = el('button', 'fpw-btn fpw-main', '강화');
     btn.type = 'button';
+    withIcon(btn, 'up');
     btn.style.width = '100%';
     btn.disabled = !check.ok;
     btn.addEventListener('click', () => {
@@ -275,6 +278,7 @@ export function createWorkshopTab(container, app) {
     else if (rerollIndex < 0) right.appendChild(el('p', 'fpw-note', '옵션 칸을 먼저 고르세요.'));
     const btn = el('button', 'fpw-btn fpw-main', '굴리기');
     btn.type = 'button';
+    withIcon(btn, 'reroll');
     btn.style.width = '100%';
     btn.disabled = !check || !check.ok;
     btn.addEventListener('click', () => {
@@ -295,11 +299,12 @@ export function createWorkshopTab(container, app) {
     root.appendChild(left);
     root.appendChild(right);
     const bar = el('div', 'fpw-bar');
-    const modes = [{ id: 'enhance', label: '강화' }, { id: 'reroll', label: '재굴림' }];
+    const modes = [{ id: 'enhance', label: '강화', ic: 'up' }, { id: 'reroll', label: '재굴림', ic: 'reroll' }];
     for (let i = 0; i < modes.length; i++) {
       const m = modes[i];
       const b = el('button', 'fpw-btn' + (mode === m.id ? ' fpw-on' : ''), m.label);
       b.type = 'button';
+      withIcon(b, m.ic);
       b.addEventListener('click', () => { mode = m.id; say(''); render(); });
       bar.appendChild(b);
     }

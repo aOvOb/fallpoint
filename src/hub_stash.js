@@ -6,7 +6,8 @@ import { baseStatKind, baseStatValue } from './items.js';
 import {
   findItem, isEquipped, equip, salvage, bulkSalvage, bulkSalvagePreview, toggleLock, claimOverflow,
 } from './inventory.js';
-import { renderItemCell, openItemSheet, itemTitle } from './ui_item.js';
+import { renderItemCell, openItemSheet, itemTitle, createSlotIcon } from './ui_item.js';
+import { withIcon } from './icons.js';
 import { el, clear, injectCss, openSheet, confirmDialog, fmt } from './dom.js';
 
 const CSS = `
@@ -19,6 +20,7 @@ const CSS = `
 .fpt-btn.fpt-main{background:#c9822b;font-weight:700}
 .fpt-count{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px;color:#aab;font-size:14px}
 .fpt-status{min-height:20px;margin:0 0 8px;color:#ffd24a;font-size:14px}
+.fpt-btn svg{width:1.2em;height:1.2em;margin-right:.38em;vertical-align:-.22em}
 .fpt-tool{min-width:0}
 .fpt-content{min-width:0}
 .fpt-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
@@ -41,6 +43,7 @@ const CSS = `
 .fpt-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-bottom:6px}
 .fpt-bar .fpt-btn{padding:0 2px;font-size:13px}
 .fpt-bar .fpt-wide{grid-column:1/-1}
+.fpt-bar .fpt-btn:not(.fpt-wide) svg{display:block;margin:0 auto 1px}
 .fpt-grid{grid-template-columns:repeat(auto-fill,minmax(58px,1fr))}
 .fpt-count{margin-bottom:4px}
 .fpt-status{min-height:0;margin-bottom:4px}
@@ -145,6 +148,8 @@ export function createStashTab(container, app) {
     doBtn.type = 'button';
     const cancelBtn = el('button', 'fpt-btn', '닫기');
     cancelBtn.type = 'button';
+    withIcon(cancelBtn, 'close');
+    withIcon(doBtn, 'spark');
     const paint = () => {
       const rars = Array.from(checked);
       const p = bulkSalvagePreview(app.save, rars);
@@ -206,6 +211,8 @@ export function createStashTab(container, app) {
       const f = filters[i];
       const b = el('button', 'fpt-btn' + (filter === f.id ? ' fpt-on' : ''), f.label);
       b.type = 'button';
+      if (f.id === 'all') withIcon(b, 'grid');
+      else b.insertBefore(createSlotIcon(f.id, 'fpt-ic'), b.firstChild);
       b.addEventListener('click', () => { filter = f.id; render(); });
       filterBar.appendChild(b);
     }
@@ -221,6 +228,7 @@ export function createStashTab(container, app) {
     }
     const bulkBtn = el('button', 'fpt-btn', '일괄 분해');
     bulkBtn.type = 'button';
+    withIcon(bulkBtn, 'spark');
     bulkBtn.className += ' fpt-wide';
     bulkBtn.addEventListener('click', openBulk);
     sortBar.appendChild(bulkBtn);
@@ -244,6 +252,7 @@ export function createStashTab(container, app) {
       over.appendChild(og);
       const claim = el('button', 'fpt-btn fpt-main', '보관함으로 옮기기');
       claim.type = 'button';
+      withIcon(claim, 'stash');
       claim.style.marginTop = '8px';
       claim.disabled = save.stash.length >= STASH_SIZE;
       claim.addEventListener('click', () => {

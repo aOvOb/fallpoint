@@ -7,6 +7,7 @@ import { threatValue, threatLabel } from './runlogic.js';
 import { getMode } from './modes.js';
 import { el, clear, injectCss, confirmDialog, fmt, fmtTime } from './dom.js';
 import { renderItemCell, openItemSheet, itemTitle, itemSubtitle } from './ui_item.js';
+import { withIcon } from './icons.js';
 
 const TOAST_MS = 1800;
 const SALVAGE_CHOICES = Object.freeze([
@@ -134,9 +135,16 @@ function kv(label, value, cls) {
   return row;
 }
 
+// 단추 글자에 따라 앞에 붙이는 아이콘
+const BUTTON_ICONS = Object.freeze({
+  '시작': 'play', '계속': 'play', '설정': 'gear', '결과로': 'list', '원정 포기': 'flag', '닫기': 'close', '확인': 'check',
+  '귀환': 'home', '거점으로': 'home', '더 깊이': 'deep',
+});
+
 function button(text, cls, onClick) {
   const b = el('button', 'fps-btn' + (cls ? ' ' + cls : ''), text);
   b.type = 'button';
+  if (BUTTON_ICONS[text]) withIcon(b, BUTTON_ICONS[text]);
   b.addEventListener('click', onClick);
   return b;
 }

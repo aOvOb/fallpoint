@@ -4,6 +4,7 @@ import { baseStatKind, baseStatValue, itemName } from './items.js';
 import { computeStats, compareStats } from './stats.js';
 import { createEmptyStats } from './state.js';
 import { el, injectCss, openSheet, confirmDialog, fmt } from './dom.js';
+import { withIcon } from './icons.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const EPS = 0.05;
@@ -267,6 +268,7 @@ export function openItemSheet(item, ctx) {
   lockBtn.type = 'button';
   const paintLock = () => {
     lockBtn.textContent = item.locked ? '잠금 중' : '잠금';
+    withIcon(lockBtn, 'lock');
     lockBtn.className = 'fpi-btn fpi-lockbtn' + (item.locked ? ' fpi-on' : '');
     if (salvageBtn) salvageBtn.disabled = !!item.locked || isEquipped;
   };
@@ -326,6 +328,7 @@ export function openItemSheet(item, ctx) {
   const btns = el('div', 'fpi-btns');
   const salvageBtn = el('button', 'fpi-btn', '분해');
   salvageBtn.type = 'button';
+  withIcon(salvageBtn, 'spark');
   salvageBtn.addEventListener('click', async () => {
     if (item.locked || isEquipped) return;
     if (item.rarity >= 2) {
@@ -337,6 +340,7 @@ export function openItemSheet(item, ctx) {
   });
   const equipBtn = el('button', 'fpi-btn fpi-main', isEquipped ? '장착 중' : '장착');
   equipBtn.type = 'button';
+  withIcon(equipBtn, 'check');
   equipBtn.disabled = isEquipped;
   equipBtn.addEventListener('click', () => {
     close();
