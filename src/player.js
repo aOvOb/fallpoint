@@ -330,7 +330,7 @@ function stepMovement(run, dt) {
   } else {
     let speed = BASE_MOVE_SPEED * (1 + st.moveSpdPct / 100);
     if (p.slowT > 0) speed *= 1 - p.slowPct;
-    if (p.onGround && fk === FIELD.tailwind) speed *= 1 + run.stageDef.gimmick.movePct / 100; // 순풍 물길
+    if (p.onGround && (fk === FIELD.tailwind || fk === FIELD.drift)) speed *= 1 + run.stageDef.gimmick.movePct / 100; // 순풍 물길, 깊은 눈
     if (p.glideT > 0 && !p.onGround) {
       // 활공(스킬 설계 4.2): 이동 속도의 배수. 조이스틱 방향으로 가고, 놓으면 카메라 정면으로 간다.
       speed *= SKILLS.glide.speedMult;

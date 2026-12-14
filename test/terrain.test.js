@@ -27,7 +27,7 @@ test('배치 규격과 높이 범위', () => {
     for (let iz = 0; iz <= 128; iz++) {
       for (let ix = 0; ix <= 128; ix++) {
         const h = L.heights[iz * 129 + ix];
-        assert.ok(h >= 0 && h <= Math.max(STAGES[i].maxHeight + 6, 12, L.wallHeight), `h=${h}`);
+        assert.ok(h >= -(STAGES[i].terrain.pits ? 3.6 : 0) && h <= Math.max(STAGES[i].maxHeight + 6, 12, L.wallHeight), `h=${h}`);
         if (Math.abs(-80 + ix * 1.25) <= PLAY_HALF && Math.abs(-80 + iz * 1.25) <= PLAY_HALF) {
           assert.ok(h <= STAGES[i].maxHeight + 1e-6);
           if (h > max) max = h;
@@ -90,6 +90,7 @@ function towerElevations(L) {
 test('시작 화면의 탑: 변주 0 올려본각이 평원 4곳 25도, 정거장 4곳 23도, 숲 1곳 25도 이상', () => {
   const need = { plains: [25, 4], forest: [25, 1], station: [23, 4] };
   for (let i = 0; i < STAGES.length; i++) {
+    if (need[STAGES[i].id] === undefined) continue; // 새 테마는 시작 화면 탑 기준이 없다
     const [deg, count] = need[STAGES[i].id];
     const ang = towerElevations(layouts[i]);
     assert.ok(ang.filter((a) => a >= deg).length >= count, `${STAGES[i].id} ${ang.map((a) => a.toFixed(1)).join(', ')}`);
@@ -219,7 +220,7 @@ test('비컨 보정: 시작 지점이 60 m 밖 비컨을 가진다, 모든 시�
 });
 
 test('첨탑: 스테이지마다 안쪽 2~3개와 바깥 6개, 높이 45~60 m, 안쪽은 충돌체로 걷는 길을 막지 않는다', () => {
-  const want = [[2, 6], [3, 6], [2, 6]];
+  const want = [[2, 6], [3, 6], [2, 6], [2, 6]];
   for (let i = 0; i < STAGES.length; i++) {
     const L = layouts[i];
     assert.equal(L.spires.filter((sp) => sp.inside).length, want[i][0], STAGES[i].id + ' 안쪽');

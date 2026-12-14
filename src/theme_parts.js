@@ -30,6 +30,7 @@ export const KIND_INFO = {
   glowShroom: { glow: true }, crystalSprout: { glow: true },
   glowLine: { glow: true, flat: true, lift: 0.12, tilt: true },
   platform: { flat: true },
+  snowMound: { flat: false }, // 얼음 닻터 소품은 모두 서는 물체다
 };
 
 const P = (shape, args, o) => ({ shape, args, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, color: 'a', shade: 1, ...o });
@@ -108,6 +109,45 @@ export const PARTS = {
     P('oct', [0.13, 0.5, 0.13], { x: -0.2, z: 0.15, y: -0.1, rz: 0.4, color: 'glow', shade: 0.9 }),
   ],
 
+  // 얼음 닻터
+  anchorBig: (r, h) => [
+    P('cyl', [0.5, 0.65, h + 1.0, 6], { x: -0.4, y: (h - 1.0) * 0.5, rz: 0.12, color: 'a' }),
+    P('torus', [1.3, 0.3, 5, 10, PI * 1.15], { x: 0.3, y: h - 0.5, rz: PI * 0.92, color: 'b' }),
+    P('torus', [0.45, 0.16, 4, 8, PI * 2], { x: -1.1, y: h + 0.4, color: 'accent' }),
+    P('box', [0.5, 0.25, 2.2], { x: -0.4, y: h * 0.6, color: 'b' }),
+  ],
+  hullRibs: (r, h) => {
+    const out = [];
+    for (let k = 0; k < 4; k++) {
+      out.push(P('box', [0.35, h + 2.0, 0.2], { x: k % 2 ? 0.45 : -0.45, y: (h - 2.0) * 0.5, z: -1.5 + k, rz: k % 2 ? -0.16 : 0.16, color: k % 2 ? 'a' : 'b' }));
+    }
+    out.push(P('cyl', [0.18, 0.18, 4.4, 6], { y: h * 0.86, rx: PI / 2, color: 'accent' }));
+    return out;
+  },
+  chainPost: (r, h) => {
+    const out = [P('cyl', [0.18, 0.2, h + 1.0, 5], { y: (h - 1.0) * 0.5, color: 'a', shade: 0.8 })];
+    for (let k = 0; k < 6; k++) out.push(P('oct', [0.7, 0.45, 0.7], { y: 0.4 + k * 1.2, ry: k * 0.6, color: k % 2 ? 'a' : 'b', shade: 1.1 }));
+    return out;
+  },
+  iceBlock: (r, h) => [
+    P('cyl', [r * 0.4, r * 0.45, 3.6, 6], { x: -r * 0.3, y: 0.8, rz: 0.12, color: 'b' }),
+    P('cyl', [r * 0.36, r * 0.4, 3.0, 6], { x: r * 0.45, y: 0.5, z: r * 0.2, rz: -0.2, ry: 0.5, color: 'b', shade: 1.15 }),
+    P('cyl', [r * 0.3, r * 0.34, 2.4, 6], { x: 0.0, y: 0.2, z: -r * 0.5, rx: 0.2, color: 'a', shade: 1.2 }),
+  ],
+  snowMound: (r, h) => [
+    P('hemi', [r, 8, h / r], { color: 'b', shade: 1.15 }),
+    P('cyl', [r * 0.85, r * 0.9, 1.2, 6], { y: -0.4, color: 'b', shade: 1.05 }),
+  ],
+  icicle: (r, h) => [
+    P('cone', [0.3, h + 1.0, 5], { x: -0.1, y: h * 0.5 - 0.5, color: 'b', shade: 1.2 }),
+    P('cone', [0.22, h * 0.6 + 1.0, 5], { x: 0.22, y: h * 0.3 - 0.5, z: 0.1, color: 'b', shade: 0.9 }),
+  ],
+  buoy: (r, h) => [
+    P('cyl', [0.1, 0.1, 2.3, 5], { y: 0.15, color: 'a', shade: 0.8 }),
+    P('ico', [0.62, 0.62, 0.62], { y: 0.9, color: 'b', shade: 1.15 }),
+    P('cone', [0.4, 0.8, 5], { y: 1.75, color: 'accent' }),
+  ],
+
   // 가라앉은 정거장
   coolTank: (r, h) => [
     P('cyl', [r * 0.9, r * 0.9, h + 1.0, 10], { y: (h - 1.0) * 0.5 - 0.05, color: 'a' }),
@@ -176,6 +216,10 @@ export const DOORS = {
 // ---------- 탑 덧씌움 ----------
 // 걷는 탑 윗면 가장자리 안쪽 띠에 얹는 그림 전용 장식. 충돌이 없다. 지역 좌표의 z가 탑 바깥쪽이다.
 export const OVERLAYS = {
+  iceRim: () => [
+    P('box', [1.6, 0.8, 0.5], { y: 0.15, color: 'b', shade: 1.1 }),
+    P('ico', [0.45, 0.4, 0.45], { x: 0.4, y: 0.7, ry: 0.5, color: 'a' }),
+  ],
   ringRubble: () => [
     P('box', [2.0, 1.0, 0.6], { y: 0.2, color: 'a' }),
     P('ico', [0.5, 0.4, 0.5], { x: 0.3, y: 0.85, ry: 0.5, color: 'b', shade: 1.1 }),

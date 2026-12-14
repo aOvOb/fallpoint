@@ -437,6 +437,7 @@ function addSpires(scene, tk, layout, look) {
   const style = look.spire;
   const g = style === 'crystal' ? new THREE.CylinderGeometry(0.05, 1, 1, 5, 2, true)
     : style === 'ring' ? new THREE.CylinderGeometry(0.5, 1, 1, 6, 12, true)
+      : style === 'mast' ? new THREE.CylinderGeometry(0.16, 0.8, 1, 5, 2, true)
       : new THREE.CylinderGeometry(0.42, 1, 1, 7, 6, true);
   g.translate(0, 0.5, 0);
   const pos = g.attributes.position;
@@ -534,6 +535,11 @@ function skyBodyGeo(kind) {
       { geo: new THREE.IcosahedronGeometry(18, 2), color: 0xcabbe9 },
     ], 1.12, 0.62);
   }
+  if (kind === 'veiled') { // 구름에 가린 흰 원반
+    return bake([
+      { geo: new THREE.SphereGeometry(20, 20, 10), color: 0xf4f8fb },
+    ], 1, 0.92);
+  }
   return bake([ // planet: 구와 기울어진 고리
     { geo: new THREE.IcosahedronGeometry(30, 1), color: 0x35607f },
     { geo: new THREE.TorusGeometry(52, 2.2, 4, 28), rx: 1.15, rz: 0.3, color: 0x5fb7c9 },
@@ -563,7 +569,7 @@ function makeTracker() {
   };
 }
 
-const SKYLINE_STYLE = { ridge: 0, spikes: 1, steps: 2 };
+const SKYLINE_STYLE = { ridge: 0, spikes: 1, steps: 2, floes: 3 };
 
 function addSky(scene, tk, look, seed) {
   const sky = tk.mat(new THREE.ShaderMaterial({
@@ -608,6 +614,7 @@ function addSky(scene, tk, look, seed) {
         float ridge = 0.026 + 0.043 * sin(angle * 5.0) + 0.021 * sin(angle * 13.0 + 1.4);
         if (skylineStyle == 1.0) ridge += 0.095 * pow(max(0.0, cos(angle * 17.0)), 10.0);
         if (skylineStyle == 2.0) ridge += 0.071 * step(0.62, fract(angle * 4.0));
+        if (skylineStyle == 3.0) ridge = 0.012 + 0.012 * sin(angle * 9.0) + 0.034 * step(0.78, fract(angle * 3.0 + 0.2));
         col = mix(col, mix(skyline, horizon, 0.45),
           (1.0 - smoothstep(ridge, ridge + 0.008, d.y)) * smoothstep(-0.17, -0.05, d.y));
         gl_FragColor = vec4(col, 1.0);

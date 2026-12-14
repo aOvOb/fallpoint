@@ -364,6 +364,51 @@ export const STAGES = deepFreeze([
       { kind: 'cargoStack', count: 8,  radius: 1.4, height: 2.6, blocksSight: true },
       { kind: 'wirePost',   count: 12, radius: 0.3, height: 3,   clear: 0.8, blocksSight: false },
     ] },
+  // 얼음 닻터(자리 0의 신규 테마). STAGE_SLOTS에는 9단계에서 넣는다.
+  { id: 'anchor', name: '얼음 닻터', seed: 4409, maxHeight: 33, slot: 0,
+    terrain: {
+      kind: 'plains', ground: 0, undul: 0.3, spires: [2, 6],
+      // 재의 평원 고원 배치를 90도 돌린 모양이다(검증 통과율이 높은 배치를 쓰려고). 중앙 고원 하나와 서쪽 겹고원(7 m, 14 m)
+      plateaus: [
+        { x: 10,  z: -14, rx: 14, rz: 20, top: 7, low: 0, ramps: [270, 45], steps: [0], arc: [240, 360] },
+        { x: -38, z: 2,   rx: 26, rz: 26, top: 7, low: 0, ramps: [65, 240, 115], steps: [], arc: [270, 345], avoid: [15], fixed: true, group: 'west' },
+        { x: -44, z: 2,   rx: 15, rz: 15, top: 14, low: 7, ramps: [15], steps: [], fixed: true, group: 'west' },
+      ],
+      // 닻 탑: 나선 없이 부양구로만 오른다
+      towers: [{ x: 6, z: 36, r: 8, ro: 8, base: 0, top: 28, span: 300, a0: 225, spiral: false }],
+      hills: [],
+      pits: [{ x: 50, z: -48, r: 10, depth: 3.5 }, { x: -52, z: -50, r: 9, depth: 3.5 }, { x: 26, z: 14, r: 9, depth: 3.5 }],
+      channel: null, arches: [],
+      starts: [[44, -4], [56, 36], [30, 62], [-38, 60]],
+      beacons: [[14, -52], [56, 4], [-33, -10], [-52, -30], [10, -14], [-12, -30]],
+      seals: [[-52, -4], [20, -50], [-20, 60]],
+    },
+    look: {
+      zenith: '#8FA9C4', horizon: '#E6EEF2', skyline: '#B4C4D2', skylineStyle: 'floes',
+      fog: { color: '#DDE8EE', near: 45, far: 150 },
+      ground: ['#C8D4E0', '#8FB4CC'], cliff: '#5E7A94', low: '#3F6F92', rim: '#EEF4F8',
+      cliffStyle: 'ice', scatter: ['#B6C6D6', '#E8F0F6'], scatterShape: 'chip', seam: 0,
+      hemi: { sky: '#FFFFFF', ground: '#8FA3B8', intensity: 1.15 },
+      sun: { color: '#F4FAFF', intensity: 0.9, dir: [0.2, 0.8, 0.35] },
+      body: 'veiled', stars: 0, wall: { top: 15, ridge: 0.06, steps: 0 }, spire: 'mast',
+      weather: { kind: 'snow', count: 90, color: '#FFFFFF', size: [0.05, 0.05, 0.05], vel: [1.2, -2.0, 0.4] },
+      palette: { a: '#56697C', b: '#A9BDCF', accent: '#E0803A', glow: '#BFE8FF' },
+      door: null, overlay: { rim: 'iceRim' },
+      enemyTint: { color: '#CFE4F5', amount: 0.2 },
+    },
+    weights: { crack: 50, spitter: 30, shell: 0, eye: 0, seed: 20 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
+    gimmick: { kind: 'drift', count: 4, radius: [6, 8], movePct: -20, toast: '깊은 눈에서는 이동이 느려집니다.' },
+    structures: [
+      { kind: 'anchorBig', count: 4, radius: 3.0, height: 9, blocksSight: true, on: 'field' },
+      { kind: 'hullRibs',  count: 3, radius: 3.5, height: 7, blocksSight: true, on: 'field' },
+      { kind: 'chainPost', count: 6, radius: 2.5, height: 8, blocksSight: true },
+      { kind: 'iceBlock',  count: 8, radius: 2.5, height: 5, blocksSight: true, on: 'cliffFoot' },
+    ],
+    props: [
+      { kind: 'snowMound', count: 24, radius: 1.4, height: 0.8, blocksSight: false },
+      { kind: 'icicle',    count: 20, radius: 0.4, height: 2.2, clear: 0.7, blocksSight: false },
+      { kind: 'buoy',      count: 8,  radius: 0.7, height: 1.8, blocksSight: false },
+    ] },
 ]);
 // 자리(slot)마다 고를 수 있는 테마 번호(STAGES의 인덱스). 새 테마를 STAGES에 넣어도 여기에 넣기 전에는 원정에 나오지 않는다.
 // 번호 0, 1, 2는 시험이 STAGES[0..2]를 직접 쓰므로 그대로 둔다.

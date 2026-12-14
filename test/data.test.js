@@ -95,10 +95,10 @@ test('기록 보상 5줄', () => {
 });
 
 test('스테이지 3개와 무리 가중치', () => {
-  assert.equal(D.STAGES.length, 3);
-  assert.deepEqual(D.STAGES.map((s) => s.boss), ['ormun', 'ormun', 'eiron']);
-  assert.deepEqual(D.STAGES.map((s) => s.beaconRadius), [30, 30, 40]);
-  assert.deepEqual(D.STAGES.map((s) => s.fixedBeacon), [false, false, true]);
+  assert.ok(D.STAGES.length >= 3);
+  assert.deepEqual(D.STAGES.slice(0, 3).map((s) => s.boss), ['ormun', 'ormun', 'eiron']);
+  assert.deepEqual(D.STAGES.slice(0, 3).map((s) => s.beaconRadius), [30, 30, 40]);
+  assert.deepEqual(D.STAGES.slice(0, 3).map((s) => s.fixedBeacon), [false, false, true]);
   assert.deepEqual(Object.values(D.STAGES[0].weights), [50, 30, 0, 0, 20]);
   assert.deepEqual(Object.values(D.STAGES[1].weights), [35, 20, 15, 20, 10]);
   assert.deepEqual(Object.values(D.STAGES[2].weights), [25, 20, 20, 20, 15]);

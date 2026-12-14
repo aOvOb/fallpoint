@@ -804,7 +804,9 @@ function composePlains(T, rng, v, noArcs, ctx) {
   }
   // 요소가 겹치지 않는 자리를 찾는다(v 1 이상의 추가 요소)
   const hills = T.hills.map((h) => ({ x: h.x + jitter(rng, jp), z: h.z + jitter(rng, jp), r: h.r, h: h.h }));
-  const chPts = T.channel.pts.map((p) => [p[0] + jitter(rng, jp), p[1] + jitter(rng, jp)]);
+  const chPts = T.channel === null ? [] : T.channel.pts.map((p) => [p[0] + jitter(rng, jp), p[1] + jitter(rng, jp)]);
+  // 구멍(pits): 음수 언덕. 깊이 0.6 m가 넘는 정점은 저지 구역이다
+  const pits = (T.pits === undefined ? [] : T.pits).map((q) => ({ x: q.x + jitter(rng, jp), z: q.z + jitter(rng, jp), r: q.r, depth: q.depth }));
   if (v >= 3) {
     const e = plateaus[plateaus.length - 1];
     for (let tries = 0; tries < 80; tries++) {
@@ -846,7 +848,7 @@ function composePlains(T, rng, v, noArcs, ctx) {
     for (let i = 0; i < tws.length; i++) {
       const tw = tws[i];
       const td = raisedTower(tw.td, v);
-      addTower(comp, prng, td, tw.x, tw.z, tw.a0, v !== 2 && !noArcs, G);
+      addTower(comp, prng, td, tw.x, tw.z, tw.a0, td.spiral !== false && v !== 2 && !noArcs, G);
       const twin = twinTower(comp, rng, tw, td, noArcs ? 0 : v, (x, z) => {
         for (let k = 0; k < plateaus.length; k++) {
           const q = plateaus[k];
@@ -870,8 +872,8 @@ function composePlains(T, rng, v, noArcs, ctx) {
     if (r === undefined) continue;
     comp.arches.push({ x: r.x + r.dx * (r.len - 0.6), z: r.z + r.dz * (r.len - 0.6), ang: Math.atan2(r.dz, r.dx), span: r.w * 0.5 + 0.9 + ARCH_PILLAR });
   }
-  const chw = T.channel.width * 0.5;
-  const chd = T.channel.depth;
+  const chw = T.channel === null ? 0 : T.channel.width * 0.5;
+  const chd = T.channel === null ? 0 : T.channel.depth;
   const trenches = [];
   if (v >= 1) {
     // 균열: 절벽 협곡(폭 8, 깊이 3.5) 하나를 더한다
@@ -913,6 +915,15 @@ function composePlains(T, rng, v, noArcs, ctx) {
     }
     o.zone = ZN_FIELD;
     o.us = 1;
+    for (let i = 0; i < pits.length; i++) {
+      const q = pits[i];
+      const d = Math.sqrt(dist2XZ(x, z, q.x, q.z)) / q.r;
+      if (d < 1) {
+        const dp = q.depth * smooth(1 - d);
+        h -= dp;
+        if (dp > 0.6) o.zone = ZN_LOW;
+      }
+    }
     // 마른 물길
     let dm = Infinity;
     for (let i = 0; i + 1 < chPts.length; i++) {
@@ -2045,7 +2056,7 @@ function buildSpires(L, comp, T, seed, starts, beacons, padPts) {
 
 // ---------- 기믹 구역(테마 설계 3.6) ----------
 // layout.fields는 Float32Array(x, z, 반경, 종류 순서 4칸씩)이고 8개 이하다. 구역은 높이를 바꾸지 않는다.
-export const FIELD = { none: 0, tailwind: 1, bounce: 2, lowgrav: 3 };
+export const FIELD = { none: 0, tailwind: 1, bounce: 2, lowgrav: 3, drift: 4, updraft: 5, lava: 6 };
 const FIELD_MAX = 8;
 const FIELD_START_GAP = 12;       // 시작, 비컨과 구역 가장자리 사이
 const FIELD_PAD_GAP = 8;          // 부양구, 착지점
