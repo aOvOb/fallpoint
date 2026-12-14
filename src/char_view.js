@@ -166,7 +166,7 @@ function buildRig(id) {
   const sh = shared();
   const m = buildModel(id);
   const def = m.def;
-  const rig = { id, m, group: new THREE.Group(), joint: {}, weapons: {}, weaponArr: [], state: new Float32Array(STATE_SIZE), flexMesh: null, extraGroups: [], silMeshes: [], weaponZ0: 0 };
+  const rig = { id, m, group: new THREE.Group(), joint: {}, weapons: {}, weaponArr: [], state: new Float32Array(STATE_SIZE), flexMesh: null, extraGroups: [], silMeshes: [], weaponZ0: 0, silhouette: false };
   rig.group.scale.setScalar(def.scale);
   for (let j = 0; j < NJ; j++) {
     const name = JOINT_ORDER[j];
@@ -449,7 +449,6 @@ export function createCharView(parent) {
   const rigs = {};
   let cur = null;
   let forcePose = '';      // 확인 페이지가 상태를 고정할 때
-  let silhouette = false;
 
   function setChar(id) {
     if (!CHAR_PARTS[id]) id = 'haram';
@@ -480,10 +479,10 @@ export function createCharView(parent) {
     st[S_CAST_SLOT] = slot;
   }
 
-  // 실루엣(잠긴 인양사): 모든 재질을 단색으로 바꾸고 되돌린다
+  // 실루엣(잠긴 인양사): 모든 재질을 단색으로 바꾸고 되돌린다. 인양사마다 따로 기억한다(다른 인양사로 바꿔도 섞이지 않는다).
   function setSilhouette(flag) {
-    if (!cur || silhouette === flag) return;
-    silhouette = flag;
+    if (!cur || cur.silhouette === flag) return;
+    cur.silhouette = flag;
     const sh = SH;
     for (let i = 0; i < cur.silMeshes.length; i++) {
       const mesh = cur.silMeshes[i];
