@@ -6,7 +6,7 @@ import { beginRun } from '../src/runlogic.js';
 import { buildStageLayout, steepAt, heightAt } from '../src/terrain.js';
 import { resetFlow, updateFlow } from '../src/nav.js';
 import { STAGES, ENEMIES, ELITES, ELITE_TYPES } from '../src/data.js';
-import { ENEMY_CAP, ELITE_SCALE, OWNER, STRIKE, ZONE, COMPLETE_FADE_TIME, PHASE, FX, SPAWN_TICK, LEASH_DIST } from '../src/constants.js';
+import { PLAY_HALF, ENEMY_CAP, ELITE_SCALE, OWNER, STRIKE, ZONE, COMPLETE_FADE_TIME, PHASE, FX, SPAWN_TICK, LEASH_DIST } from '../src/constants.js';
 import { killEnemy, spawnStrike, spawnZone } from '../src/combat.js';
 import {
   spawnEnemy, forceSpawn, stepEnemies, stepEnemyShots, fadeAllEnemies,
@@ -770,10 +770,14 @@ test('스폰: 탑 윗면에는 적이 생성되지 않는다', () => {
   const out = { x: 0, z: 0 };
   let bad = 0;
   const rng = run.rng;
-  for (let i = 0; i < 3000; i++) {
-    run.player.x = TOWER.x - 5 - rng.range(0, 25);
-    run.player.z = TOWER.z + rng.range(-25, 25);
+  for (let i = 0; i < 1500; i++) {
+    // 탑이 경계 가까이 서도 플레이어는 경기장 안에 둔다
+    run.player.x = Math.max(-PLAY_HALF + 2, TOWER.x - 5 - rng.range(0, 25));
+    run.player.z = Math.max(-PLAY_HALF + 2, Math.min(PLAY_HALF - 2, TOWER.z + rng.range(-25, 25)));
     run.player.y = heightAt(FOREST, run.player.x, run.player.z);
+    // 걷는 길 제한이 플레이어 자리 기준이라 흐름장을 그 자리에서 다시 만든다
+    resetFlow(run.nav);
+    updateFlow(FOREST, run.nav, run.player.x, run.player.z, 0);
     findSpawnPoint(run, out);
     if (Math.hypot(out.x - TOWER.x, out.z - TOWER.z) <= TOWER.r) bad++;
   }

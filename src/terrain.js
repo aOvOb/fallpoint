@@ -68,7 +68,7 @@ const BEACON_COUNT = 6;
 const BEACON_FAR = 60;
 const CLEAR_RADIUS = 6;           // 시작, 비컨, 중심 둘레에는 소품을 놓지 않는다
 const ARC_FALLBACK_TRY = 4;
-const MAX_TRIES = 9;              // 검증에 실패하면 시드에 1을 더해 이만큼까지 다시 만든다
+const MAX_TRIES = 12;              // 검증에 실패하면 시드에 1을 더해 이만큼까지 다시 만든다
 const EPS = 1e-4;
 const TWO_PI = Math.PI * 2;
 const EYE_H = 2;                  // 규칙 12에서 눈이 지면에서 떨어진 높이
@@ -442,6 +442,37 @@ function sortByScore(rng, list) {
 
 // 탑 하나: 윗면 원(반경 td.r), 나선 호 경사로(안쪽 반경 r, 바깥 반경 ro), 부양구 자리. 높이는 off를 더한 절대 값이다.
 // 나선이 있으면 부양구는 나선이 없는 방위(틈)를 먼저 쓰고, 나선 바깥 둘레나 틈 안쪽 가까이에 둔다.
+// 심층 낙하 변주(수직 설계 6장): v 3 이상은 정상이 7 m 높아진다(상한 42 m). v 4 이상은 쌍탑을 더한다.
+const TWIN_GAP = 16;
+const TWIN_R = 6;
+const TWIN_RO = 10;
+const TWIN_DROP = 7;
+const SUMMIT_UP = 7;
+const SUMMIT_CAP = 42;
+
+function raisedTower(td, v) {
+  if (v < 3) return td;
+  return { ...td, top: Math.min(td.top + SUMMIT_UP, SUMMIT_CAP - (td.cap === undefined ? 0 : td.cap)) };
+}
+
+// 쌍탑: 큰 탑 윗면 가장자리에서 TWIN_GAP 떨어진 곳에 7 m 낮은 부양구 전용 탑. 자리가 안 나오면 null.
+// okAt(x, z)로 변주별 겹침(고원, 시작, 협곡 등)을 거른다.
+function twinTower(comp, rng, tw, td, v, okAt) {
+  if (v < 4) return null;
+  const lim = Math.min(PLAY_HALF - TOWER_EDGE, WALL_START - WALL_NEAR - TWIN_RO);
+  const d = td.r + TWIN_GAP + TWIN_R;            // 윗면 가장자리 사이가 TWIN_GAP(나선 바깥 둘레는 서로 닿지 않는다)
+  const a0 = rng.range(0, 8);
+  for (let k = 0; k < 8; k++) {
+    const a = (a0 + k * 45) * DEG;
+    const x = tw.x + Math.cos(a) * d;
+    const z = tw.z + Math.sin(a) * d;
+    if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
+    if (!okAt(x, z)) continue;
+    return { x, z, td: { r: TWIN_R, ro: TWIN_RO, base: td.base, top: td.top - TWIN_DROP } };
+  }
+  return null;
+}
+
 function addTower(comp, prng, td, x, z, a0, spiral, off) {
   const top = off + td.top;
   const base = off + td.base;
@@ -784,7 +815,21 @@ function composePlains(T, rng, v, noArcs) {
       if (p.extra) continue;
       comp.padSites.push(ellipsePadSite(prng, p, p.ramps.concat(p.steps, p.avoid === undefined ? [] : p.avoid), edge));
     }
-    for (let i = 0; i < tws.length; i++) addTower(comp, prng, tws[i].td, tws[i].x, tws[i].z, tws[i].a0, v !== 2 && !noArcs, G);
+    for (let i = 0; i < tws.length; i++) {
+      const tw = tws[i];
+      const td = raisedTower(tw.td, v);
+      addTower(comp, prng, td, tw.x, tw.z, tw.a0, v !== 2 && !noArcs, G);
+      const twin = twinTower(comp, rng, tw, td, noArcs ? 0 : v, (x, z) => {
+        for (let k = 0; k < plateaus.length; k++) {
+          const q = plateaus[k];
+          if (Math.hypot(x - q.x, z - q.z) < Math.max(q.rx, q.rz) + TWIN_RO - 4) return false;
+        }
+        for (let k = 0; k < hills.length; k++) if (Math.hypot(x - hills[k].x, z - hills[k].z) < TWIN_RO + hills[k].r + 4) return false;
+        for (let k = 0; k < T.starts.length; k++) if (Math.hypot(x - T.starts[k][0], z - T.starts[k][1]) < TWIN_RO + 10) return false;
+        return true;
+      });
+      if (twin !== null) addTower(comp, prng, twin.td, twin.x, twin.z, 0, false, G);
+    }
   }
   for (let i = 0; i < T.arches.length; i++) {
     const a = T.arches[i];
@@ -1000,7 +1045,13 @@ function composeForest(T, rng, v, noArcs) {
         comp.padSites.push({ h: FLOOR_H, cands });
       }
     }
-    addTower(comp, prng, td, tw.x, tw.z, tw.a0, v !== 2 && !noArcs, 0);
+    const tdr = raisedTower(td, v);
+    addTower(comp, prng, tdr, tw.x, tw.z, tw.a0, v !== 2 && !noArcs, 0);
+    const twin = twinTower(comp, rng, tw, tdr, noArcs ? 0 : v, (x, z) => {
+      for (let k = 0; k < T.starts.length; k++) if (Math.hypot(x - T.starts[k][0], z - T.starts[k][1]) < TWIN_RO + 10) return false;
+      return !inCorridor(comp, x, z, TWIN_RO + 4) && Math.hypot(x - isl.x, z - isl.z) > isl.r + TWIN_RO + 6;
+    });
+    if (twin !== null) addTower(comp, prng, twin.td, twin.x, twin.z, 0, false, 0);
   }
   // 둑길 방향: 높은 단(s 증가) 쪽
   const cdx = 1 / SQ2;

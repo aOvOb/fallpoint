@@ -170,7 +170,7 @@ export const STAGES = deepFreeze([
       { kind: 'ringShard', count: 14, radius: 2.5, height: 5, color: '#8A7F76', blocksSight: true, on: 'field' },
       { kind: 'deadTree',  count: 40, radius: 0.5, height: 5, color: '#4A403A', blocksSight: false },
     ] },
-  { id: 'forest',  name: '유리 숲',         seed: 2253, maxHeight: 36,
+  { id: 'forest',  name: '유리 숲',         seed: 2255, maxHeight: 36,
     terrain: {
       kind: 'forest', ground: 0, undul: 0.6,
       // 단 경계(대각 좌표 s = (x - z) / 루트2)와 굽는 폭, 경계 줄마다 경사로와 징검 단 수
