@@ -1,5 +1,6 @@
 // 시작, 일시정지, 스테이지 결과, 원정 종료, 설정, 복구, 안내 화면. 브라우저 전용 모듈. 설계 4.29, 기획 2.2, 2.3, 10.3, 13.5, 13.7.
-import { RARITIES, SLOTS, MODE_NAMES, MATERIAL_NAMES, SETS, LEGENDARIES } from './data.js';
+import { RARITIES, SLOTS, MODE_NAMES, MATERIAL_NAMES, SETS, LEGENDARIES, BOOSTS, BOOST_ORDER } from './data.js';
+import { boostEffectText } from './stats.js';
 import { BAG_SIZE, STAGE_CLEAR_GOLD, RUN_CLEAR_GOLD } from './constants.js';
 import { itemName } from './items.js';
 import { getInfRecord } from './save.js';
@@ -107,7 +108,13 @@ function buildCss() {
 .fps-foot{padding:6px 12px 8px}
 .fps-foot .fps-main{min-height:48px}
 .fps-panel{gap:8px;padding:12px 16px}
-.fps-pause{width:min(92vw,620px);display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.7fr);grid-template-areas:"h b" "i b";column-gap:20px;align-content:center}
+.fps-pause{width:min(92vw,620px);display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.7fr);grid-template-areas:"h b" "i b" "l l";column-gap:20px;align-content:center}
+.fps-pause .fps-bw{grid-area:l;display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.fps-bh{font-size:13px;color:#9aa3b2}
+.fps-bl{display:flex;flex-direction:column;gap:3px;max-height:max(84px,calc(100vh - 262px));overflow-y:auto}
+.fps-br{display:flex;gap:8px;align-items:baseline;padding:3px 8px;border-left:3px solid #888;border-radius:6px;background:#20232b;font-size:13px;line-height:1.35;text-align:left}
+.fps-bn{flex:0 0 auto;min-width:104px;font-weight:700;white-space:nowrap}
+.fps-be{flex:1 1 auto;min-width:0;color:#cfd5df}
 .fps-pause .fps-h1{grid-area:h}
 .fps-pause .fps-info{grid-area:i;gap:2px}
 .fps-pause .fps-btns{grid-area:b;align-self:center}
@@ -298,6 +305,28 @@ export function createScreens(root, app) {
     info.appendChild(kv('섬광', fmt(run.flux), 'fps-gold'));
     info.appendChild(kv('가방', (run.bagStage.length + run.bagSecured.length) + '/' + BAG_SIZE));
     p.appendChild(info);
+    // 가진 강화 아이템 전부: 이름, 쌓임, 효과 한 줄(설계 1.9)
+    let kinds = 0;
+    for (let i = 0; i < BOOST_ORDER.length; i++) if (run.player.stackN[BOOST_ORDER[i]] > 0) kinds++;
+    const bw = el('div', 'fps-bw');
+    bw.appendChild(el('div', 'fps-bh', kinds > 0 ? '강화 아이템 ' + kinds + '종' : '강화 아이템'));
+    const bl = el('div', 'fps-bl');
+    if (kinds === 0) bl.appendChild(el('div', 'fps-empty', '아직 얻은 강화 아이템이 없습니다'));
+    for (let i = 0; i < BOOST_ORDER.length; i++) {
+      const id = BOOST_ORDER[i];
+      const n = run.player.stackN[id];
+      if (!(n > 0)) continue;
+      const b = BOOSTS[id];
+      const row = el('div', 'fps-br');
+      row.style.borderLeftColor = b.color;
+      const nm = el('span', 'fps-bn', b.name + ' x' + n);
+      nm.style.color = b.color;
+      row.appendChild(nm);
+      row.appendChild(el('span', 'fps-be', boostEffectText(id, n)));
+      bl.appendChild(row);
+    }
+    bw.appendChild(bl);
+    p.appendChild(bw);
     const btns = el('div', 'fps-btns fps-col');
     btns.appendChild(button('계속', 'fps-main fps-wide', () => { if (cb.onResume) cb.onResume(); }));
     btns.appendChild(button('설정', 'fps-wide', () => { if (cb.onSettings) cb.onSettings(); }));
@@ -478,17 +507,7 @@ export function createScreens(root, app) {
       side.appendChild(el('div', 'fps-sub fps-warn', '보관함이 가득 차 ' + summary.toOverflow + '개는 임시 수령함으로 갔습니다. 거점에서 정리하세요.'));
     }
 
-    // 장비: 완주 보상, 가져가는 장비, 강화 아이템 환산
-    const total = summary.items.length + (summary.rewardItem ? 1 : 0);
-    mainc.appendChild(el('div', 'fps-h2', '가져가는 장비 ' + total + '개'));
-    if (total === 0) mainc.appendChild(el('div', 'fps-empty', '가져가는 장비가 없습니다'));
-    else {
-      const list = el('div', 'fps-list');
-      if (summary.rewardItem) list.appendChild(itemRow(summary.rewardItem, { tag: '완주 보상' }));
-      const idx = sortedIndices(summary.items);
-      for (let i = 0; i < idx.length; i++) list.appendChild(itemRow(summary.items[idx[i]], {}));
-      mainc.appendChild(list);
-    }
+    // 강화 아이템 환산, 장비(완주 보상, 가져가는 장비)
     if (summary.boostCount > 0) {
       const bm = summary.boostMaterials;
       const parts = [];
@@ -500,6 +519,16 @@ export function createScreens(root, app) {
       mainc.appendChild(el('div', 'fps-sub', (parts.length > 0 ? parts.join(', ') : '받는 재료 없음') + half));
     }
 
+    const total = summary.items.length + (summary.rewardItem ? 1 : 0);
+    mainc.appendChild(el('div', 'fps-h2', '가져가는 장비 ' + total + '개'));
+    if (total === 0) mainc.appendChild(el('div', 'fps-empty', '가져가는 장비가 없습니다'));
+    else {
+      const list = el('div', 'fps-list');
+      if (summary.rewardItem) list.appendChild(itemRow(summary.rewardItem, { tag: '완주 보상' }));
+      const idx = sortedIndices(summary.items);
+      for (let i = 0; i < idx.length; i++) list.appendChild(itemRow(summary.items[idx[i]], {}));
+      mainc.appendChild(list);
+    }
     const foot = el('div', 'fps-foot');
     foot.appendChild(button(closeLabel, 'fps-main', () => { drop('end'); if (onClose) onClose(); }));
     n.appendChild(body);
@@ -512,8 +541,8 @@ export function createScreens(root, app) {
     const notes = {
       clear: '완주 보상을 받았습니다.',
       return: '주운 장비를 모두 가져갑니다.',
-      death: '주운 장비는 모두 가져갑니다. 섬광과 완주 보상은 잃었고, 재료는 절반만 받습니다.',
-      abandon: '주운 장비는 모두 가져갑니다. 재료는 절반만 받습니다.',
+      death: '주운 장비는 모두 가져갑니다. 섬광과 완주 보상은 잃었습니다.',
+      abandon: '주운 장비는 모두 가져갑니다.',
     };
     summaryLayer(summary, titles[summary.how] || '원정 종료', notes[summary.how] || '', '거점으로', onClose);
   }
