@@ -4,7 +4,7 @@
 // 상자 몸체, 상자 띠, 비컨 기둥, 비컨 고리, 충격 고리, 섬광, 입자, 빛줄기.
 import {
   ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DROP_CAP, PARTICLE_CAP, BEAM_CAP,
-  BEAM_VIS_TIME, FX, OWNER, ZONE, BEACON,
+  BEAM_VIS_TIME, FX, OWNER, ZONE, BEACON, MUZZLE_RIGHT, MUZZLE_FWD, MUZZLE_Y,
 } from './constants.js';
 import { RARITIES } from './data.js';
 import { heightAt } from './terrain.js';
@@ -613,6 +613,15 @@ export function createFxView(scene) {
     stepParticles(run, dt);
   }
 
+  // 총구 세계 좌표(view.js의 총 위치와 크기 1.21배에 맞춘 값). 결과는 MZX, MZY, MZZ.
+  let MZX = 0, MZY = 0, MZZ = 0;
+  function muzzleOf(p) {
+    const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
+    MZX = p.x + c * MUZZLE_RIGHT - s * MUZZLE_FWD;
+    MZY = p.y + MUZZLE_Y;
+    MZZ = p.z - s * MUZZLE_RIGHT - c * MUZZLE_FWD;
+  }
+
   function consumeFx(run) {
     const list = run.fx.list;
     const cnt = run.fx.count;
@@ -621,15 +630,18 @@ export function createFxView(scene) {
       const x = f.x; const y = f.y; const z = f.z;
       switch (f.type) {
         case FX.BEAM:
-          addBeam(x, y, z, f.a, f.b, f.c, weaponKind(f.ref));
+          // 판정은 몸 중심에서 하지만 그림은 총구에서 시작한다.
+          muzzleOf(run.player);
+          addBeam(MZX, MZY, MZZ, f.a, f.b, f.c, weaponKind(f.ref));
           break;
         case FX.LIGHTNING:
           addBeam(x, y, z, f.a, f.b, f.c, 3);
           addFlash(f.a, f.b, f.c, 0.3, 1.0, 0.15, CYAN);
           break;
         case FX.FIRE:
-          addFlash(x, y, z, 0.2, 0.55, 0.07, FLASH);
-          burst(x, y, z, 3, 3, 0, 0.15, 0.08, FLASH, 0);
+          muzzleOf(run.player);
+          addFlash(MZX, MZY, MZZ, 0.2, 0.55, 0.07, FLASH);
+          burst(MZX, MZY, MZZ, 3, 3, 0, 0.15, 0.08, FLASH, 0);
           break;
         case FX.HIT:
           addFlash(x, y, z, 0.15, 0.45, 0.07, FLASH);

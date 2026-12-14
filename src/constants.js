@@ -32,6 +32,10 @@ export const AIM_FALLBACK_RANGE_MULT = 0.6;
 export const AIM_RETARGET_INTERVAL = 0.2;
 export const PLAYER_RADIUS = 0.5;
 export const MUZZLE_HEIGHT = 1.4;
+// 총구 위치(몸 기준). 그림의 총(view.js, 크기 1.21배)과 맞춘다. 탄 궤적 그림만 여기서 시작한다(판정은 MUZZLE_HEIGHT).
+export const MUZZLE_RIGHT = 0.48;
+export const MUZZLE_FWD = 1.3;
+export const MUZZLE_Y = 1.31;
 
 // 장비
 export const ENHANCE_STEP = 0.06;
