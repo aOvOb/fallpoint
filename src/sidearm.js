@@ -138,6 +138,15 @@ function fireArc(run, target, n) {
   for (let k = 0; k < hn; k++) CHOSEN[k] = null;
 }
 
+// 이번 프레임에 쏠 수 있는 보조 무장 칸이 하나라도 있는지(쌓임이 있고 타이머가 이번 프레임에 0이 된다). 근접 인양사의 대상 찾기를 아끼는 데 쓴다.
+export function sidearmReady(p, dt) {
+  const t = p.sideT;
+  for (let i = 0; i < IDS.length; i++) {
+    if (p.stackN[IDS[i]] > 0 && t[i] <= dt) return true;
+  }
+  return false;
+}
+
 // 종류마다 타이머를 돌리고, 조준 대상이 있으면 준비된 종류 하나만 쏜다. 나머지는 다음 단계로 밀린다.
 export function stepSidearms(run, dt, target) {
   const p = run.player;

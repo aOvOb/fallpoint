@@ -15,7 +15,7 @@ import { pushFx } from './state.js';
 import { applyLook } from './camera.js';
 import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padIndexAt, padFlightFrom, fieldAt, FIELD } from './terrain.js';
 import { attackInterval } from './stats.js';
-import { stepSidearms } from './sidearm.js';
+import { stepSidearms, sidearmReady } from './sidearm.js';
 import {
   emit, wickSave, raycastEnemies, lineOfSight, playerHit, explode, explodeDive, flatDamage, damagePlayer, healPlayer, spawnStrike, spawnZone,
 } from './combat.js';
@@ -773,7 +773,7 @@ export function stepPlayer(run, dt) {
     p.fireT += attackInterval(st, p.hungerStacks * HUNGER_ATK_SPD + p.kitAtkSpdPct);
   }
   // 근접 인양사는 조준 대상(3 m 안)이 드물어 보조 무장이 놀므로, 20 m 안 가장 가까운 적을 보조 무장의 대상으로 쓴다
-  stepSidearms(run, dt, melee ? nearestWithin(run, SIDE_MELEE_RANGE) : target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
+  stepSidearms(run, dt, melee ? (sidearmReady(p, dt) ? nearestWithin(run, SIDE_MELEE_RANGE) : null) : target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
 
   // 스킬 입력. 단추 칸 순서대로 캐릭터 표의 스킬 id를 찾아 시전 함수를 부른다.
   // 끌어서 시전이면 input.castModes, castUs, castVs의 그 단추 칸 값을 쓴다. 칸마다 따로라서 다른 칸의 요청을 덮지 않는다.

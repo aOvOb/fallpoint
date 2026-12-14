@@ -5,7 +5,7 @@ import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
 import { ENEMIES, SIDEARMS } from '../src/data.js';
 import { FX, SIM_DT } from '../src/constants.js';
-import { stepSidearms, sidearmCoef, sidearmTier } from '../src/sidearm.js';
+import { stepSidearms, sidearmCoef, sidearmTier, sidearmReady } from '../src/sidearm.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
 const IDS = ['rifle', 'shotgun', 'rail', 'arc'];
@@ -73,6 +73,19 @@ test('쌓임이 0이면 아무것도 쏘지 않는다', () => {
   stepSidearms(run, SIM_DT, t);
   assert.equal(run.fx.count, 0);
   assert.equal(lost(t), 0);
+});
+
+test('sidearmReady: 쏠 칸이 있을 때만 참이다(쌓임 0이거나 타이머가 남았으면 거짓)', () => {
+  const run = newRun();
+  const p = run.player;
+  assert.equal(sidearmReady(p, SIM_DT), false, '쌓임 0');
+  p.stackN.rail = 1;
+  p.sideT[2] = 1;
+  assert.equal(sidearmReady(p, SIM_DT), false, '타이머가 남았다');
+  p.sideT[2] = SIM_DT * 0.5;
+  assert.equal(sidearmReady(p, SIM_DT), true, '이번 프레임에 0이 된다');
+  p.sideT[2] = 0;
+  assert.equal(sidearmReady(p, SIM_DT), true);
 });
 
 test('대상이 없으면 안 쏘고 타이머는 0에서 기다렸다가 대상이 생기면 바로 쏜다', () => {
