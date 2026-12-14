@@ -1,0 +1,220 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createInputState } from '../src/state.js';
+import { createDefaultSave } from '../src/save.js';
+import { getMode } from '../src/modes.js';
+import { beginRun } from '../src/runlogic.js';
+import { ENEMIES } from '../src/data.js';
+import { DEPLOY, SIM_DT } from '../src/constants.js';
+import { stepPlayer, stepStrikes, SKILL_CAST, DASH_CAST } from '../src/player.js';
+import { stepKit, countDeploys } from '../src/kit_core.js';
+import { CHARACTERS } from '../src/kits.js';
+import '../src/kit_narae.js';
+
+const DT = SIM_DT;
+const T = CHARACTERS.narae.tune.dmg;
+
+function newRun() {
+  const run = beginRun(createDefaultSave(), getMode('normal'), 1, 11, createInputState(), 'narae');
+  const st = run.player.stats;
+  st.atk = 10; st.dr = 0; st.dmgTakenPct = 0; st.critChance = 0; st.critDamage = 1.5; st.skillDmgPct = 0; st.procDmgPct = 0;
+  st.eliteDmgPct = 0; st.aoePct = 0; st.condDmgPct = 0; st.killHeal = 0; st.maxHp = 170; st.regenPct = 0; st.regenFlat = 0;
+  for (const k of Object.keys(st.uniques)) st.uniques[k] = false;
+  for (const k of Object.keys(run.player.stackN)) run.player.stackN[k] = 0;
+  run.player.hp = 170;
+  run.player.fireT = 1e9;
+  run.camera.yaw = 0;
+  stepKit(run, DT);
+  return run;
+}
+
+function put(run, i, o = {}) {
+  const e = run.enemies[i];
+  const d = ENEMIES.crack;
+  e.alive = true; e.type = 'crack'; e.isBoss = false; e.isElite = false; e.variant = null;
+  e.radius = d.radius; e.height = d.height;
+  e.x = o.x ?? 0; e.y = 0; e.z = o.z ?? 0;
+  e.hp = o.hp ?? 1000; e.maxHp = e.hp;
+  e.shield = 0; e.shieldMax = 0; e.shieldRegenT = 0; e.stunT = 0; e.slowT = 0; e.burnT = 0; e.markT = 0; e.despawnT = 0;
+  e.dmg = 10; e.sealRef = null;
+  run.aliveCount++;
+  return e;
+}
+
+function frames(run, n) {
+  for (let i = 0; i < n; i++) { stepPlayer(run, DT); stepKit(run, DT); stepStrikes(run, DT); run.fx.count = 0; }
+}
+
+function lift(run) {   // 점프해서 정점 가까이까지 간다
+  run.input.jump = true;
+  frames(run, 1);
+  frames(run, 8);
+}
+
+test('등록: 스킬 3개와 이동기가 표에 들어 있다', () => {
+  for (const id of ['quill', 'twister', 'strafe']) assert.equal(typeof SKILL_CAST[id], 'function');
+  assert.equal(typeof DASH_CAST.gust, 'function');
+});
+
+test('꿰는 깃: 지상에서는 한 줄 420%와 감속, 공중에서는 +-12도 두 줄이 70%씩 더 나간다', () => {
+  const run = newRun();
+  const a = put(run, 0, { x: 0, z: -20 });
+  const side = put(run, 1, { x: 20 * Math.sin(12 * Math.PI / 180), z: -20 * Math.cos(12 * Math.PI / 180) });
+  run.input.skillA = true;
+  run.input.castModes[0] = 1; run.input.castUs[0] = 0; run.input.castVs[0] = 1;
+  frames(run, 1);
+  assert.ok(Math.abs((1000 - a.hp) - 42 * T) < 1e-6, `피해 ${1000 - a.hp}`);
+  assert.ok(a.slowT > 1.5);
+  assert.equal(side.hp, 1000, '지상은 한 줄이다');
+  const run2 = newRun();
+  const b = put(run2, 0, { x: 0, z: -20 });
+  const s2 = put(run2, 1, { x: 20 * Math.sin(12 * Math.PI / 180), z: -20 * Math.cos(12 * Math.PI / 180) });
+  lift(run2);
+  assert.ok(!run2.player.onGround);
+  const hp = b.hp;
+  run2.input.skillA = true;
+  run2.input.castModes[0] = 1; run2.input.castUs[0] = 0; run2.input.castVs[0] = 1;
+  frames(run2, 1);
+  const k = 1 + (0.25) ;   // 공중이라 높새 +25%
+  assert.ok(Math.abs((hp - b.hp) - 42 * (T + 0.25)) < 1e-6, `공중 중앙 ${hp - b.hp} ${k}`);
+  assert.ok(Math.abs((1000 - s2.hp) - 7 * (T + 0.25)) < 1e-6, `공중 옆 ${1000 - s2.hp}`);
+});
+
+test('체공: 공중에서 점프를 누르면 4초, 하강 0.5 m/s, 대기시간 4초, 긴 날개 카드는 장당 +0.5초', () => {
+  const run = newRun();
+  const p = run.player;
+  p.cards.loft = 2;
+  lift(run);
+  run.input.jump = true;
+  frames(run, 1);
+  assert.ok(Math.abs(p.glideT - 5) < 0.05, `체공 ${p.glideT}`);
+  assert.ok(Math.abs(p.cd.hover - 4) < 0.1);
+  frames(run, 30);
+  assert.ok(p.vy >= -0.51 && p.vy <= -0.45, `하강 ${p.vy}`);
+});
+
+test('체공: 평지에서 닿는 최고 높이가 2.52 m 이하', () => {
+  const run = newRun();
+  const p = run.player;
+  let top = 0;
+  run.input.jump = true;
+  for (let i = 0; i < 90; i++) {
+    stepPlayer(run, DT); stepKit(run, DT); run.fx.count = 0;
+    if (i > 0 && !p.onGround && p.vy <= 0 && p.cd.hover <= 0 && p.glideT <= 0) run.input.jump = true;
+    if (p.y > top) top = p.y;
+  }
+  assert.ok(top <= 2.52 + 0.02, `최고 ${top}`);
+});
+
+test('솟구침: 지상에서 2.0 m 솟고 공중에서는 높이를 더하지 않는다. 체공 시간이 다시 찬다', () => {
+  const run = newRun();
+  const p = run.player;
+  run.input.moveX = 0; run.input.moveY = 1;
+  run.input.dash = true;
+  let top = 0;
+  for (let i = 0; i < 60; i++) {
+    stepPlayer(run, DT); stepKit(run, DT); run.fx.count = 0;
+    run.input.moveY = 0;
+    if (p.y > top) top = p.y;
+  }
+  assert.ok(top > 1.9 && top < 2.1, `솟음 ${top}`);
+  const run2 = newRun();
+  const q = run2.player;
+  lift(run2);
+  run2.input.jump = true;
+  frames(run2, 1);
+  frames(run2, 60);
+  const before = q.glideT;
+  const y0 = q.y;
+  run2.input.dash = true;
+  frames(run2, 1);
+  assert.ok(q.glideT > before, `체공 ${before} -> ${q.glideT}`);
+  assert.ok(q.y <= y0 + 0.2, '높이를 더하지 않는다');
+  assert.ok(q.invulnT > 0.15);
+});
+
+test('회오리: 6초 동안 반경 4.5 m에 1초마다 110%와 감속, 위를 지나는 나래는 떠오르고 체공이 다시 찬다', () => {
+  const run = newRun();
+  const p = run.player;
+  const e = put(run, 0, { x: 3, z: -10 });
+  const far = put(run, 1, { x: 15, z: -10 });
+  run.input.skillB = true;
+  run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = 1;   // 위쪽 20 m
+  frames(run, 1);
+  assert.equal(countDeploys(run, DEPLOY.AREA), 1);
+  const d = run.deploys.find((x) => x.active);
+  assert.ok(Math.abs(d.z + 20) < 0.1);
+  e.x = d.x + 3; e.z = d.z;
+  far.x = d.x + 15; far.z = d.z;
+  frames(run, Math.round(1.05 / DT));
+  assert.ok(Math.abs((1000 - e.hp) - 11 * T) < 1e-6, `피해 ${1000 - e.hp}`);
+  assert.ok(e.slowT > 1);
+  assert.equal(far.hp, 1000);
+  frames(run, Math.round(6 / DT));
+  assert.equal(countDeploys(run, DEPLOY.AREA), 0);
+  void p;
+});
+
+test('회오리 위: 떠오름은 지면 + 2.5 m가 상한이고 체공 시간이 다시 찬다', () => {
+  const run = newRun();
+  const p = run.player;
+  p.x = 0; p.z = 0;
+  run.input.skillB = true;
+  run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = 0.0001;
+  frames(run, 1);
+  const d = run.deploys.find((x) => x.active);
+  d.x = 0; d.z = 0;
+  lift(run);
+  run.input.jump = true;
+  frames(run, 1);
+  let top = 0;
+  let minGlide = 99;
+  for (let i = 0; i < 20; i++) {
+    frames(run, 1);
+    if (p.y > top) top = p.y;
+    if (i > 2 && p.glideT < minGlide) minGlide = p.glideT;
+  }
+  assert.ok(top <= 2.5 + 0.15, `최고 ${top}`);
+  assert.ok(minGlide > 3.9, `회오리 안에서 체공이 계속 찬다 ${minGlide}`);
+});
+
+test('깃 폭격: 3초 동안 10발, 지상 반경 2.2 m에 120%, 공중 반경 3 m에 170%', () => {
+  const run = newRun();
+  const e = put(run, 0, { x: 0, z: 0.5 });
+  run.input.skillC = true;
+  frames(run, 1);
+  frames(run, Math.round(4 / DT));
+  assert.ok(Math.abs((1000 - e.hp) - 10 * 12 * T) < 1e-6, `피해 ${1000 - e.hp}`);
+  const run2 = newRun();
+  const f = put(run2, 0, { x: 2.7, z: 0 });   // 지상 반경 2.2 밖, 공중 반경 3 안
+  run2.player.onGround = false; run2.player.y = 1.5; run2.player.vy = 0;
+  run2.input.skillC = true;
+  frames(run2, 1);
+  assert.equal(run2.player.kitN[0], 10 - 1);
+});
+
+test('패시브 높새: 공중에서만 주는 피해 +25%(뒷바람 장당 +5%), 받는 피해 15% 감소', () => {
+  const run = newRun();
+  const p = run.player;
+  frames(run, 1);
+  assert.ok(Math.abs(p.kitDmgPct - (T - 1) * 100) < 1e-9);
+  assert.equal(p.kitDmgTaken, 1);
+  p.cards.tailwind = 2;
+  lift(run);
+  assert.ok(!p.onGround);
+  assert.ok(Math.abs(p.kitDmgPct - ((T - 1) * 100 + 35)) < 1e-9, `${p.kitDmgPct}`);
+  assert.ok(Math.abs(p.kitDmgTaken - 0.85) < 1e-9);
+});
+
+test('대기시간: 꿰는 깃 5초(충전 1), 회오리 13초, 깃 폭격 14초, 솟구침 5초', () => {
+  const run = newRun();
+  const p = run.player;
+  run.input.skillA = true; run.input.skillB = true; run.input.skillC = true;
+  frames(run, 1);
+  run.input.dash = true;
+  frames(run, 1);
+  assert.ok(Math.abs(p.cd.quill - 5) < 0.1);
+  assert.ok(Math.abs(p.cd.twister - 13) < 0.1);
+  assert.ok(Math.abs(p.cd.strafe - 14) < 0.1);
+  assert.ok(Math.abs(p.cd.gust - 5) < 0.1);
+});

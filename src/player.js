@@ -352,7 +352,7 @@ function stepMovement(run, dt) {
     if (p.onGround && (fk === FIELD.tailwind || fk === FIELD.drift)) speed *= 1 + run.stageDef.gimmick.movePct / 100; // 순풍 물길, 깊은 눈
     if (p.glideT > 0 && !p.onGround) {
       // 활공(스킬 설계 4.2): 이동 속도의 배수. 조이스틱 방향으로 가고, 놓으면 카메라 정면으로 간다.
-      speed *= SKILLS.glide.speedMult;
+      speed *= SKILL_DEFS[CHARACTERS[run.charId].air].speedMult;
       if (fk === FIELD.updraft) speed *= run.stageDef.gimmick.glideMult; // 상승 기류 안에서는 천천히 날아 구역을 벗어나기 전에 뜬다
       if (ml > 0.05) { p.vx = wx / ml * speed; p.vz = wz / ml * speed; }
       else { p.vx = -sy * speed; p.vz = -cy * speed; }
@@ -380,7 +380,7 @@ function stepMovement(run, dt) {
       p.onGround = false; p.coyoteT = 0;
     } else if (p.glideT > 0) {
       p.glideT = 0;   // 한 번 더 누르면 접고 떨어진다
-    } else if (!p.onGround && p.cd.glide <= 0) {
+    } else if (!p.onGround && p.cd[CHARACTERS[run.charId].air] <= 0) {
       startGlide(run);
     }
   }
@@ -391,7 +391,10 @@ function stepMovement(run, dt) {
   }
   if (!p.onGround) {
     p.vy -= (fk === FIELD.lowgrav ? GRAVITY * run.stageDef.gimmick.gravMult : GRAVITY) * dt;
-    if (p.glideT > 0 && p.vy < -SKILLS.glide.fallSpeed) p.vy = -SKILLS.glide.fallSpeed;
+    if (p.glideT > 0) {
+      const fs = SKILL_DEFS[CHARACTERS[run.charId].air].fallSpeed;
+      if (p.vy < -fs) p.vy = -fs;
+    }
     // 상승 기류(테마 설계 3.6): 구역 안에서 활공하면 위로 뜬다. 상한은 그 자리 지면 + 절벽 한 단(7 m) + 3 m
     if (p.glideT > 0 && fk === FIELD.updraft) {
       const cap = heightAt(layout, p.x, p.z) + run.stageDef.gimmick.capAbove;
@@ -459,12 +462,19 @@ function stepMovement(run, dt) {
 }
 
 // 활공 시작(스킬 설계 4.2). 대기시간은 펴는 순간부터 돈다. 위로 솟는 속도는 최소 liftMin이라 정점에서 펴면 조금 더 뜬다.
+// 활공이나 체공(나래)의 지속 시간. 추진 연료통은 지속 +0.3초씩 최대 +1.5초, 긴 날개 카드는 장당 +0.5초다.
+export function glideDuration(run) {
+  const p = run.player;
+  const fuel = p.stackN.fuel * BOOSTS.fuel.per;
+  return SKILL_DEFS[CHARACTERS[run.charId].air].dur + (fuel > BOOSTS.fuel.max ? BOOSTS.fuel.max : fuel) + 0.5 * p.cards.loft;
+}
+
 function startGlide(run) {
   const p = run.player;
-  const G = SKILLS.glide;
-  const fuel = p.stackN.fuel * BOOSTS.fuel.per;   // 추진 연료통: 지속 +0.3초씩, 최대 +1.5초
-  p.glideT = G.dur + (fuel > BOOSTS.fuel.max ? BOOSTS.fuel.max : fuel);
-  p.cd.glide = p.cdMax.glide;
+  const air = CHARACTERS[run.charId].air;
+  const G = SKILL_DEFS[air];
+  p.glideT = glideDuration(run);
+  p.cd[air] = p.cdMax[air];
   if (p.vy < G.liftMin) p.vy = G.liftMin;
   pushFx(run, FX.GLIDE, p.x, p.y, p.z, 0, 0, 0, null);
 }
@@ -696,12 +706,12 @@ export function stepPlayer(run, dt) {
 
   if (p.diveDur > 0) stepDive(run, dt);
   else if (p.flightDur > 0) {
-    if (input.jump && p.cd.glide <= 0) {
+    if (input.jump && p.cd[CHARACTERS[run.charId].air] <= 0) {
       // 비행 중 점프 입력은 비행을 끊고 활공을 편다
       p.flightDur = 0; p.flightT = 0; p.flightPad = -1; p.padIdx = -1;
       p.coyoteT = 0;
       p.onGround = false;
-      p.vy = Math.min(p.vy, SKILLS.glide.liftMin);   // 비행 중 상승 속도를 들고 나가면 정점보다 높이 오른다
+      p.vy = Math.min(p.vy, SKILL_DEFS[CHARACTERS[run.charId].air].liftMin);   // 비행 중 상승 속도를 들고 나가면 정점보다 높이 오른다
       stepMovement(run, dt);
     } else stepFlight(run, dt);
   } else stepMovement(run, dt);

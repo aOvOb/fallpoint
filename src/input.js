@@ -86,6 +86,13 @@ ICONS.turret = '<svg ' + ICON_ATTR + '><path d="M4 21l2.5-7h11L20 21z" fill="' +
 ICONS.brace = '<svg ' + ICON_ATTR + '><path d="M12 2l5 10h-3.5v8h-3v-8H7z" fill="' + AMB + '"/><path d="M4 21h16" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
 ICONS.barrage = '<svg ' + ICON_ATTR + '><circle cx="5" cy="18" r="3" fill="' + AMB + '"/><circle cx="12" cy="12" r="3.4" fill="' + AMB + '"/><circle cx="19" cy="6" r="3.8" fill="' + AMB + '"/><circle cx="19" cy="6" r="1.6" fill="#fff"/><path d="M7.5 15.5l2-2M14.5 9.5l2-2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
 ICONS.recoil = '<svg ' + ICON_ATTR + '><path d="M3 20c4-1 6-4 9-9s5-6 9-6" fill="none" stroke="' + AMB + '" stroke-width="3" stroke-linecap="round"/><path d="M17 3l5 2-2 5z" fill="#fff"/><path d="M2 14l4 2M6 9l3 3" stroke="' + AMB + '" stroke-width="1.8" stroke-linecap="round" opacity=".7"/></svg>';
+// 나래의 스킬 아이콘(박하)
+const MINT = '#9DFFE0';
+ICONS.quill = '<svg ' + ICON_ATTR + '><path d="M3 21L19 5" stroke="' + MINT + '" stroke-width="3" stroke-linecap="round"/><path d="M19 5l-1 6-5-5z" fill="#fff"/><path d="M7 17l-2-5M11 13l-2-5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>';
+ICONS.twister = '<svg ' + ICON_ATTR + '><path d="M4 5h16M6 10h12M8 15h8M10 20h4" stroke="' + MINT + '" stroke-width="2.8" stroke-linecap="round"/><circle cx="12" cy="3.5" r="1.6" fill="#fff"/></svg>';
+ICONS.strafe = '<svg ' + ICON_ATTR + '><path d="M5 3v6M12 3v6M19 3v6" stroke="' + MINT + '" stroke-width="2.6" stroke-linecap="round"/><circle cx="5" cy="15" r="2.6" fill="#fff"/><circle cx="12" cy="18" r="2.6" fill="#fff"/><circle cx="19" cy="15" r="2.6" fill="#fff"/></svg>';
+ICONS.gust = '<svg ' + ICON_ATTR + '><path d="M12 2l7 9h-4.5v11h-5V11H5z" fill="' + MINT + '"/><path d="M4 21h16" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
+ICONS.hover = '<svg ' + ICON_ATTR + '><path d="M12 9C9.5 7.5 5.5 7.5 1.5 10c2.5.3 4.5 1.4 5.5 3.4 1.4-1.2 3.2-1.9 5-1.9zM12 9c2.5-1.5 6.5-1.5 10.5 1-2.5.3-4.5 1.4-5.5 3.4-1.4-1.2-3.2-1.9-5-1.9z" fill="' + MINT + '"/><path d="M6 19h12" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
 // 여울의 스킬 아이콘(보라)
 const VIO = '#A98BFF';
 ICONS.snare = '<svg ' + ICON_ATTR + '><circle cx="12" cy="13" r="7.5" fill="none" stroke="' + VIO + '" stroke-width="2.6"/><path d="M4.5 13l3-3.5 2 3.5 2.5-4 2.5 4 2-3.5 3 3.5" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M12 3v3" stroke="' + VIO + '" stroke-width="2.4" stroke-linecap="round"/></svg>';
