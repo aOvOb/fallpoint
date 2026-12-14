@@ -22,7 +22,7 @@ import { createChoiceUI } from './choice_ui.js';
 import { createHub } from './hub.js';
 import { createScreens } from './screens.js';
 import { initInstall, registerSw } from './install.js';
-import { vp, initViewport, syncViewport, onViewportChange } from './viewport.js';
+import { vp, isTouchDevice, initViewport, syncViewport, onViewportChange } from './viewport.js';
 import { initAudio, suspendAudio, setVolume, consumeFx as audioConsumeFx } from './audio.js';
 
 const S = Object.freeze({ TITLE: 0, HUB: 1, RUN: 2, PAUSE: 3, RESULT: 4, RUN_END: 5 });
@@ -258,7 +258,6 @@ function showHubScene() {
 }
 
 function toHub() {
-  if (!autoplay) releaseLandscape();
   state = S.HUB;
   hud.setVisible(false);
   inputCtl.setEnabled(false);
@@ -268,26 +267,35 @@ function toHub() {
 }
 
 // ---- 가로 우선 ----
-// 출격 때 전체 화면과 가로 고정을 시도한다. 지원하지 않거나 거부되면(iframe 등) 조용히 넘어간다.
-function tryLandscape() {
-  try {
-    const root = document.documentElement;
-    const fs = root.requestFullscreen ? root.requestFullscreen() : null;
-    const lock = () => {
-      if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
-      return null;
-    };
-    Promise.resolve(fs).then(lock).catch(() => {});
-  } catch (e) { /* 무시 */ }
+// 터치 기기에서 사용자가 손을 뗄 때마다(첫 동작 포함) 전체 화면과 가로 고정을 시도한다.
+// 지원하지 않거나 거부되면(iOS Safari, iframe 등) 조용히 넘어간다. 이미 설치한 앱이면 매니페스트의 가로 방향에 맡긴다.
+// 사용자가 전체 화면에서 나온 뒤에는 다음 동작에서 다시 시도하되, 시도 사이를 8초 비우고 연속 2번 거부되면 그만둔다.
+const FS_RETRY_MS = 8000;
+const FS_MAX_FAILS = 2;
+let fsLastTry = -1e9;
+let fsFails = 0;
+
+function isInstalledApp() {
+  if (navigator.standalone) return true;
+  if (!window.matchMedia) return false;
+  return window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches;
 }
 
-function releaseLandscape() {
+function lockLandscape() {
+  if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
+  return null;
+}
+
+function tryLandscape() {
   try {
-    if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
-    if (document.fullscreenElement && document.exitFullscreen) {
-      const r = document.exitFullscreen();
-      if (r && r.catch) r.catch(() => {});
-    }
+    if (autoplay || save.settings.orientation === 'off' || fsFails >= FS_MAX_FAILS) return;
+    if (!isTouchDevice() || isInstalledApp() || document.fullscreenElement) return;
+    const now = performance.now();
+    if (now - fsLastTry < FS_RETRY_MS) return;
+    fsLastTry = now;
+    const root = document.documentElement;
+    const fs = root.requestFullscreen ? root.requestFullscreen() : null;
+    Promise.resolve(fs).then(lockLandscape).then(() => { fsFails = 0; }).catch(() => { fsFails++; });
   } catch (e) { /* 무시 */ }
 }
 
@@ -344,7 +352,6 @@ function startRun(modeId, tier, seedOverride) {
   }
   const mode = MODES[modeId];
   if (!mode || !mode.canEnter(save, tier)) return;
-  if (!autoplay) tryLandscape(); // 사용자 누름 안에서 불려야 전체 화면이 허용된다
   if (modeId === 'infinite') save.stats.infiniteRuns += 1;
   else save.stats.runs += 1;
   save.selectedTier = tier;
@@ -643,6 +650,7 @@ function boot() {
     // 사용자 입력 안에서 오디오를 만들고, 멈춘 문맥은 다시 깨운다.
     const wake = () => initAudio();
     window.addEventListener('pointerdown', wake, true);
+    window.addEventListener('pointerup', tryLandscape, true);   // 전체 화면 요청은 손을 뗀 사용자 동작 안에서만 허용된다
     window.addEventListener('keydown', wake, true);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { pauseRun(); persistLoot(); suspendAudio(); if (app.account) app.account.flush(); }
