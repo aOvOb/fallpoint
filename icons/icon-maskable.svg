@@ -1,27 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <title>낙하점</title>
-  <defs>
-    <radialGradient id="bg" cx="50%" cy="36%" r="78%">
-      <stop offset="0" stop-color="#2a3a74"/>
-      <stop offset="1" stop-color="#0c1124"/>
-    </radialGradient>
-    <linearGradient id="fl" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffd884"/>
-      <stop offset="1" stop-color="#ff7a1a"/>
-    </linearGradient>
-    <linearGradient id="tr" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffb15c" stop-opacity="0"/>
-      <stop offset="1" stop-color="#ffb15c" stop-opacity=".9"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" fill="url(#bg)"/>
-  <!-- 착지점 표식: 바닥에 놓인 겹원과 눈금 -->
-  <ellipse cx="256" cy="372" rx="136" ry="48" fill="none" stroke="#ff9a2e" stroke-width="14"/>
-  <ellipse cx="256" cy="372" rx="72" ry="25" fill="#ff9a2e" fill-opacity=".28" stroke="#ffb15c" stroke-width="10"/>
-  <path d="M256 322v-14M256 422v14M112 372h-14M400 372h14" stroke="#ff9a2e" stroke-width="12" stroke-linecap="round"/>
-  <!-- 낙하 궤적 -->
-  <path d="M222 84v62M256 66v84M290 84v62" stroke="url(#tr)" stroke-width="16" stroke-linecap="round"/>
-  <!-- 떨어지는 물체: 끝이 아래를 향한 물방울 -->
-  <path d="M256 340C226 296 200 256 200 216a56 56 0 0 1 112 0c0 40-26 80-56 124z" fill="url(#fl)"/>
-  <path d="M232 206a26 26 0 0 1 22-24" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="10" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="0" fill="#0c1732"/>
+  <g transform="translate(7.68 7.68) scale(.76)">
+    <path d="m9 41 10-8 8 6 9-6 18 9v11H9Z" fill="#14294c"/>
+    <path d="M8 20h3m6-8h3m30 13h3" fill="none" stroke="#637da7" stroke-width="2.5" stroke-linecap="round"/>
+    <ellipse cx="32" cy="47" rx="21" ry="8" fill="#101d39" stroke="#f98739" stroke-width="3"/>
+    <ellipse cx="32" cy="46" rx="10" ry="3" fill="#ffae59"/>
+    <path d="M46 9 37 31h6L32 45l-7-15h5l8-21Z" fill="#ff903f"/>
+    <path d="m42 9-8 24h4l-6 9 1-11Z" fill="#ffe0a2"/>
+    <path d="m30 15-6 13m26-10-4 10" fill="none" stroke="#dd663c" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
 </svg>
