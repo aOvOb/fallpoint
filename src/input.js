@@ -4,6 +4,11 @@ import { SKILLS } from './data.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 
 const STICK_RADIUS = 60; // 바탕 지름 120 px(기획 10.2)
+// 끌어서 시전(무기 스킬 설계 5장). 픽셀 값은 화면 배율 --fp-k를 곱해 쓴다.
+const AIM_START = 14;     // 누른 점에서 이만큼 넘게 움직이면 조준 상태
+const AIM_CANCEL = 22;    // 한 번 이 밖으로 나간 손가락이 이 안으로 돌아와 떼면 취소
+const AIM_RADIUS = 90;    // 끈 거리를 (u, v) 길이 1로 바꾸는 반경
+const KEY_HOLD_MS = 180;  // 키보드 스킬 키를 이만큼 넘게 누르면 조준 상태
 
 // 단추 크기와 여백은 --fp-k(main.js가 화면 짧은 변으로 정한 0.85~1 배율)를 곱한다.
 const K = (n) => 'calc(' + n + 'px*var(--fp-k,1))';
@@ -113,6 +118,7 @@ export function createInput(root, input, canvas) {
     wrap.appendChild(b);
   }
   root.appendChild(wrap);
+  clearAimFields();
 
   const cleanups = [];
   const on = (target, type, fn, opts) => {
@@ -197,8 +203,10 @@ export function createInput(root, input, canvas) {
     if (!input.enabled) return;
     if (e.pointerType === 'mouse') {
       input.touch = false;
-      if (e.button === 2) input.skillA = true;
-      else if (e.button === 0 && canvas && canvas.requestPointerLock && document.pointerLockElement !== canvas) {
+      if (e.button === 2) {
+        if (aimName !== '' && input.aimMode === 2) cancelKeyAim(); // 키보드 조준 중 오른쪽 단추는 취소
+        else fireSkill('skillA', 0, 0, 0);
+      } else if (e.button === 0 && canvas && canvas.requestPointerLock && document.pointerLockElement !== canvas) {
         try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* 무시 */ } // alloc-ok: 입력 사건
       }
       return;
@@ -231,22 +239,143 @@ export function createInput(root, input, canvas) {
     input.lookDY += e.movementY || 0;
   });
 
+  // 스킬 단추와 키보드 스킬 키: 뗄 때 시전한다(설계 5.1). 짧게 누르면 자동 조준(castMode 0),
+  // 끌면 지면 조준(castMode 1), 키를 길게 누르면 화면 중심 조준(castMode 2)이다.
+  // 입력 칸: castMode, castSlot, castU, castV(시전 요청), aimSlot, aimU, aimV, aimMode(조준 표시용, aimSlot -1이면 조준 아님)
+  const sk = {};        // 단추 이름 -> 누름 상태
+  const keySk = {};     // 키 코드 -> 누름 상태
+  const savedLabel = {};
+  let aimName = '';
+
+  function clearAimFields() {
+    input.aimSlot = -1;
+    input.aimU = 0;
+    input.aimV = 0;
+    input.aimMode = 0;
+  }
+  function clearAim() {
+    aimName = '';
+    clearAimFields();
+  }
+  function setCancelLabel(name, flag) {
+    const nm = nameEls[name];
+    if (!nm) return;
+    if (flag) {
+      if (savedLabel[name] === undefined) { savedLabel[name] = nm.textContent; nm.textContent = '취소'; }
+    } else if (savedLabel[name] !== undefined) {
+      nm.textContent = savedLabel[name];
+      delete savedLabel[name];
+    }
+  }
+  function fireSkill(name, mode, u, v) {
+    input.castMode = mode;
+    input.castSlot = SLOT_BUTTONS.indexOf(name);
+    input.castU = u;
+    input.castV = v;
+    input[name] = true;
+  }
+  function pxScale() {
+    const k = parseFloat(getComputedStyle(wrap).getPropertyValue('--fp-k'));
+    return k > 0 ? k : 1;
+  }
+  // 조준 중인 모든 단추, 키를 지우고 시전하지 않는다. 카드 화면, 일시정지, 사망, 창 포커스 잃음에서 부른다.
+  function cancelAim() {
+    for (const name of Object.keys(sk)) {
+      const s = sk[name];
+      if (s.captured && buttons[name].releasePointerCapture) { try { buttons[name].releasePointerCapture(s.id); } catch (err) { /* 무시 */ } }
+      buttons[name].classList.remove('fp-down');
+      setCancelLabel(name, false);
+      delete sk[name];
+    }
+    for (const code of Object.keys(keySk)) {
+      if (keySk[code].timer) clearTimeout(keySk[code].timer);
+      delete keySk[code];
+    }
+    clearAim();
+  }
+  function finishSkill(name, release) {
+    const s = sk[name];
+    if (!s) return;
+    delete sk[name];
+    buttons[name].classList.remove('fp-down');
+    setCancelLabel(name, false);
+    if (aimName === name) clearAim();
+    if (s.captured && buttons[name].releasePointerCapture) { try { buttons[name].releasePointerCapture(s.id); } catch (err) { /* 무시 */ } }
+    if (!release || !input.enabled) return;
+    if (!s.aiming) fireSkill(name, 0, 0, 0);
+    else if (!s.cancel) fireSkill(name, 1, s.u, s.v);
+  }
+  function skillDown(name, e) {
+    if (sk[name]) return;
+    const b = buttons[name];
+    const s = { id: e.pointerId, x0: e.clientX, y0: e.clientY, aiming: false, beyond: false, cancel: false,
+      noAim: b.classList.contains('fp-cool'), captured: false, u: 0, v: 0 }; // alloc-ok: 입력 사건
+    sk[name] = s;
+    b.classList.add('fp-down');
+    if (b.setPointerCapture) { try { b.setPointerCapture(e.pointerId); s.captured = true; } catch (err) { /* 무시 */ } }
+  }
+  function skillMove(name, e) {
+    const s = sk[name];
+    if (!s || e.pointerId !== s.id || !input.enabled) return;
+    const k = pxScale();
+    const dx = e.clientX - s.x0;
+    const dy = e.clientY - s.y0;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (!s.aiming) {
+      if (s.noAim || d <= AIM_START * k) return;
+      if (aimName !== '' && aimName !== name) { s.noAim = true; return; } // 조준은 한 번에 하나
+      s.aiming = true;
+    }
+    if (d > AIM_CANCEL * k) s.beyond = true;
+    if (s.beyond && d <= AIM_CANCEL * k) {
+      s.cancel = true;
+      setCancelLabel(name, true);
+      if (aimName === name) clearAim();
+      return;
+    }
+    s.cancel = false;
+    setCancelLabel(name, false);
+    let u = dx / (AIM_RADIUS * k);
+    let v = -dy / (AIM_RADIUS * k);
+    const len = Math.sqrt(u * u + v * v);
+    if (len > 1) { u /= len; v /= len; }
+    s.u = u;
+    s.v = v;
+    aimName = name;
+    input.aimSlot = SLOT_BUTTONS.indexOf(name);
+    input.aimU = u;
+    input.aimV = v;
+    input.aimMode = 1;
+  }
+
   // 단추
-  const pressed = {};
   for (let i = 0; i < BUTTON_NAMES.length; i++) {
     const name = BUTTON_NAMES[i];
     const b = buttons[name];
+    if (SLOT_BUTTONS.indexOf(name) >= 0) {
+      on(b, 'pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!input.enabled) return;
+        if (e.pointerType !== 'mouse') input.touch = true;
+        skillDown(name, e);
+      });
+      on(b, 'pointermove', (e) => skillMove(name, e));
+      on(b, 'pointerup', (e) => { if (sk[name] && sk[name].id === e.pointerId) finishSkill(name, true); });
+      on(b, 'pointercancel', (e) => { if (sk[name] && sk[name].id === e.pointerId) finishSkill(name, false); });
+      on(b, 'pointerleave', (e) => { if (sk[name] && sk[name].id === e.pointerId && !sk[name].captured) finishSkill(name, false); });
+      on(b, 'contextmenu', (e) => e.preventDefault());
+      continue;
+    }
     on(b, 'pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
       if (!input.enabled) return;
       if (e.pointerType !== 'mouse') input.touch = true;
       input[name] = true;
-      pressed[e.pointerId] = name;
       b.classList.add('fp-down');
     });
-    const up = (e) => {
-      if (pressed[e.pointerId] === name) delete pressed[e.pointerId];
+    const up = () => {
       b.classList.remove('fp-down');
     };
     on(b, 'pointerup', up);
@@ -258,6 +387,38 @@ export function createInput(root, input, canvas) {
   // 키보드
   const KEYMAP = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   const ACTION = { KeyQ: 'skillA', KeyE: 'skillB', KeyR: 'skillC', ShiftLeft: 'dash', ShiftRight: 'dash', Space: 'jump', KeyF: 'interact', Tab: 'bag', Escape: 'pause' };
+  const SKILL_KEYS = { KeyQ: 'skillA', KeyE: 'skillB', KeyR: 'skillC' };
+  function keySkillDown(code) {
+    if (keySk[code]) return;
+    const name = SKILL_KEYS[code];
+    const st = { name, timer: 0, aiming: false, cancel: false }; // alloc-ok: 입력 사건
+    keySk[code] = st;
+    if (buttons[name].classList.contains('fp-cool')) return;
+    st.timer = setTimeout(() => {
+      st.timer = 0;
+      if (keySk[code] !== st || aimName !== '') return;
+      st.aiming = true;
+      aimName = name;
+      input.aimSlot = SLOT_BUTTONS.indexOf(name);
+      input.aimU = 0;
+      input.aimV = 0;
+      input.aimMode = 2;
+    }, KEY_HOLD_MS);
+  }
+  function keySkillUp(code) {
+    const st = keySk[code];
+    if (!st) return;
+    delete keySk[code];
+    if (st.timer) clearTimeout(st.timer);
+    if (aimName === st.name && st.aiming) clearAim();
+    if (!input.enabled) return;
+    if (!st.aiming) fireSkill(st.name, 0, 0, 0);
+    else if (!st.cancel) fireSkill(st.name, 2, 0, 0);
+  }
+  function cancelKeyAim() {
+    for (const code of Object.keys(keySk)) if (keySk[code].aiming) keySk[code].cancel = true;
+    clearAim();
+  }
   on(window, 'keydown', (e) => {
     if (!input.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
     const dir = KEYMAP[e.code];
@@ -269,16 +430,19 @@ export function createInput(root, input, canvas) {
       keys[dir] = true;
       applyMove();
     } else if (!e.repeat) {
-      input[act] = true;
+      if (SKILL_KEYS[e.code]) keySkillDown(e.code);
+      else input[act] = true;
     }
   });
   on(window, 'keyup', (e) => {
     const dir = KEYMAP[e.code];
+    if (SKILL_KEYS[e.code]) { keySkillUp(e.code); return; }
     if (!dir) return;
     keys[dir] = false;
     applyMove();
   });
   const releasePointers = () => {
+    cancelAim();
     keys.up = keys.down = keys.left = keys.right = false;
     stickId = -1;
     lookId = -1;
@@ -292,6 +456,8 @@ export function createInput(root, input, canvas) {
   on(document, 'visibilitychange', () => { if (document.hidden) releasePointers(); });
 
   function resetState() {
+    cancelAim();
+    input.castMode = 0;
     keys.up = keys.down = keys.left = keys.right = false;
     stickId = -1;
     lookId = -1;
@@ -311,6 +477,7 @@ export function createInput(root, input, canvas) {
 
   return {
     buttons,
+    cancelAim,
     setEnabled(flag) {
       input.enabled = !!flag;
       wrap.hidden = !flag;

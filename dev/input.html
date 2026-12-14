@@ -66,16 +66,73 @@ function selfCheck() {
   ptr(look, 'pointerup', 2, lx - 10, 305);
   input.lookDX = 0; input.lookDY = 0;
 
-  ptr(ctl.buttons.skillA, 'pointerdown', 3, 0, 0);
-  check('단추 skillA', input.skillA === true);
-  ptr(ctl.buttons.skillA, 'pointerup', 3, 0, 0);
+  // 스킬 단추: 누를 때가 아니라 뗄 때 나간다. 짧게 누르면 자동 조준(castMode 0)
+  const A = ctl.buttons.skillA, B = ctl.buttons.skillB, Cb = ctl.buttons.skillC;
+  ptr(A, 'pointerdown', 3, 100, 100);
+  check('skillA 누르는 동안은 안 나감', input.skillA === false);
+  ptr(A, 'pointermove', 3, 108, 100);
+  check('14 px 안 움직임은 조준 아님', input.aimSlot === -1);
+  ptr(A, 'pointerup', 3, 108, 100);
+  check('skillA 뗄 때 자동 조준', input.skillA === true && input.castMode === 0 && input.castSlot === 0);
   input.skillA = false;
-  ptr(ctl.buttons.skillC, 'pointerdown', 5, 0, 0);
-  check('단추 skillC', input.skillC === true);
-  ptr(ctl.buttons.skillC, 'pointerup', 5, 0, 0);
+  ptr(Cb, 'pointerdown', 5, 100, 100);
+  ptr(Cb, 'pointerup', 5, 100, 100);
+  check('skillC 짧게 누름', input.skillC === true && input.castMode === 0 && input.castSlot === 2);
   input.skillC = false;
+  // 끌기: 오른쪽으로 90 px면 (u, v) = (1, 0), 위로 45 px면 v 0.5, 길이는 1로 자른다
+  ptr(B, 'pointerdown', 6, 100, 200);
+  ptr(B, 'pointermove', 6, 190, 200);
+  check('끌기 조준 표시', input.aimSlot === 1 && input.aimMode === 1 && Math.abs(input.aimU - 1) < 0.01 && Math.abs(input.aimV) < 0.01);
+  ptr(B, 'pointermove', 6, 190, 155);
+  check('끌기 위쪽이 v 양수', input.aimV > 0.2 && Math.hypot(input.aimU, input.aimV) <= 1.0001);
+  ptr(B, 'pointermove', 6, 400, 200);
+  check('끌기 길이 1로 자름', Math.abs(Math.hypot(input.aimU, input.aimV) - 1) < 0.01);
+  ptr(B, 'pointermove', 6, 100, 110);
+  ptr(B, 'pointerup', 6, 100, 110);
+  check('끌어서 뗌', input.skillB === true && input.castMode === 1 && input.castSlot === 1 && Math.abs(input.castU) < 0.01 && Math.abs(input.castV - 1) < 0.01);
+  check('뗀 뒤 조준 해제', input.aimSlot === -1 && input.aimMode === 0);
+  input.skillB = false;
+  // 취소: 22 px 밖으로 나갔다가 안으로 돌아와 떼면 시전하지 않는다
+  ptr(Cb, 'pointerdown', 7, 100, 100);
+  ptr(Cb, 'pointermove', 7, 160, 100);
+  check('취소 전 조준 중', input.aimSlot === 2);
+  ptr(Cb, 'pointermove', 7, 110, 100);
+  check('취소 구역에서 조준 표시 사라짐', input.aimSlot === -1 && Cb.textContent.indexOf('취소') >= 0);
+  ptr(Cb, 'pointerup', 7, 110, 100);
+  check('취소 구역에서 떼면 안 나감', input.skillC === false);
+  check('취소 문구 복구', Cb.textContent.indexOf('내리꽂기') >= 0 && Cb.textContent.indexOf('취소') < 0);
+  // pointercancel도 취소
+  ptr(Cb, 'pointerdown', 8, 100, 100);
+  ptr(Cb, 'pointermove', 8, 160, 100);
+  ptr(Cb, 'pointercancel', 8, 160, 100);
+  check('pointercancel은 취소', input.skillC === false && input.aimSlot === -1);
+  // 대기 중인 단추는 조준하지 않고, 떼면 지금처럼 나간다
+  B.classList.add('fp-cool');
+  ptr(B, 'pointerdown', 9, 100, 200);
+  ptr(B, 'pointermove', 9, 190, 200);
+  check('대기 중 단추는 조준 안 함', input.aimSlot === -1);
+  ptr(B, 'pointerup', 9, 190, 200);
+  check('대기 중 단추를 떼면 자동', input.skillB === true && input.castMode === 0);
+  input.skillB = false;
+  B.classList.remove('fp-cool');
+  // 조준은 한 번에 하나
+  ptr(A, 'pointerdown', 10, 100, 100);
+  ptr(A, 'pointermove', 10, 180, 100);
+  ptr(B, 'pointerdown', 11, 100, 200);
+  ptr(B, 'pointermove', 11, 180, 200);
+  check('다른 단추는 조준에 못 끼어듦', input.aimSlot === 0);
+  ptr(B, 'pointerup', 11, 180, 200);
+  check('끼어든 단추는 자동 조준', input.skillB === true && input.castMode === 0);
+  input.skillB = false;
+  ctl.cancelAim();
+  check('cancelAim', input.aimSlot === -1);
+  ptr(A, 'pointerup', 10, 180, 100);
+  check('cancelAim 뒤 뗌은 안 나감', input.skillA === false);
+  // 키보드: 0.18초 안에 떼면 자동, 넘게 누르면 화면 중심 조준, 떼면 시전
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR', key: 'r', bubbles: true }));
-  check('R 키는 skillC', input.skillC === true);
+  check('R 키를 누르는 동안은 안 나감', input.skillC === false);
+  window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyR', bubbles: true }));
+  check('R 키는 뗄 때 skillC 자동 조준', input.skillC === true && input.castMode === 0 && input.castSlot === 2);
   input.skillC = false;
   check('단추 이름 내리꽂기', ctl.buttons.skillC.textContent.indexOf('내리꽂기') >= 0);
   ctl.setKit(['shatter', 'orbital', 'dive']);
@@ -109,7 +166,36 @@ function selfCheck() {
   check('fmt', fmt(1234567) === '1,234,567' && fmt(-1234) === '-1,234' && fmt(0) === '0');
   check('fmtTime', fmtTime(192) === '03:12' && fmtTime(0) === '00:00');
 }
+// 시간이 필요한 확인(키보드 길게 누르기)
+function key(type, code) { window.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true })); }
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function keyCheck() {
+  key('keydown', 'KeyE');
+  key('keydown', 'KeyE'); // 자동 반복은 무시
+  await wait(260);
+  check('E 길게 누름은 조준', input.aimSlot === 1 && input.aimMode === 2 && input.skillB === false);
+  key('keyup', 'KeyE');
+  check('E 떼면 화면 중심 시전', input.skillB === true && input.castMode === 2 && input.castSlot === 1 && input.aimSlot === -1);
+  input.skillB = false;
+  key('keydown', 'KeyQ');
+  await wait(260);
+  check('Q 길게 누름은 조준', input.aimSlot === 0 && input.aimMode === 2);
+  const look = document.querySelector('.fp-in-look');
+  ptr(look, 'pointerdown', 12, window.innerWidth - 20, 300, { pointerType: 'mouse', button: 2 });
+  check('조준 중 오른쪽 단추는 취소', input.aimSlot === -1 && input.skillA === false);
+  key('keyup', 'KeyQ');
+  check('취소 뒤 키를 떼도 안 나감', input.skillA === false);
+  ptr(look, 'pointerdown', 13, window.innerWidth - 20, 300, { pointerType: 'mouse', button: 2 });
+  check('조준 아닐 때 오른쪽 단추는 파쇄탄', input.skillA === true && input.castMode === 0);
+  input.skillA = false;
+  key('keydown', 'KeyR');
+  await wait(260);
+  ctl.cancelAim();
+  key('keyup', 'KeyR');
+  check('cancelAim은 키 조준도 취소', input.aimSlot === -1 && input.skillC === false);
+}
 try { selfCheck(); } catch (e) { errors.push('selfcheck 예외: ' + e.message); }
+keyCheck().catch((e) => { errors.push('selfcheck 예외: ' + e.message); });
 
 function tick() {
   frames += 1;
@@ -119,6 +205,8 @@ function tick() {
     + '\nlook ' + input.lookDX + ',' + input.lookDY
     + '\njump ' + input.jump + ' dash ' + input.dash + ' A ' + input.skillA + ' B ' + input.skillB + ' C ' + input.skillC
     + '\ninteract ' + input.interact + ' pause ' + input.pause + ' bag ' + input.bag
+    + '\ncast ' + input.castMode + ' slot ' + input.castSlot + ' uv ' + (input.castU || 0).toFixed(2) + ',' + (input.castV || 0).toFixed(2)
+    + '\naim ' + input.aimSlot + ' mode ' + input.aimMode + ' uv ' + (input.aimU || 0).toFixed(2) + ',' + (input.aimV || 0).toFixed(2)
     + '\ntouch ' + input.touch;
   requestAnimationFrame(tick);
 }
