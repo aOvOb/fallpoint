@@ -10,6 +10,7 @@ import { stepEnemyStatus } from './combat.js';
 import { stepPlayer, stepPlayerShots, stepStrikes, stepZones } from './player.js';
 import { stepKit } from './kit_core.js';
 import './kit_noeul.js';   // 인양사 시전 함수 등록(모듈 로드 때 SKILL_CAST 등에 들어간다)
+import './kit_garam.js';
 import { stepEnemies, stepEnemyShots } from './enemies.js';
 import { stepSpawner } from './spawner.js';
 import { stepBoss } from './bosses.js';

@@ -1,0 +1,191 @@
+// 가람(포수)의 스킬 4개와 패시브. 순수 모듈. 설계 CHARACTER_DESIGN 2.3.
+// 모듈 로드 때 player.js의 SKILL_CAST, DASH_CAST와 kit_core.js의 PASSIVE_STEP에 자기 함수를 넣는다.
+// 기본 공격(연발포, 부채포, 관통포)은 player.js의 shot 경로와 kit_core.js의 splash가 맡는다.
+// 전체가 @hot 구역이다(kit_core.js 머리 글과 같은 규칙).
+import { KIND, FX, DEPLOY, OWNER, STRIKE, PLAY_HALF, GRAVITY } from './constants.js';
+import { CHARACTERS } from './kits.js';
+import { SKILL_DEFS } from './skilldefs.js';
+import { pushFx } from './state.js';
+import { steepAt, heightAt } from './terrain.js';
+import {
+  SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2,
+} from './player.js';
+import { explode, spawnStrike } from './combat.js';
+import { PASSIVE_STEP, facingOf, placeDeploy } from './kit_core.js';
+
+const FACE = { x: 0, z: 0 };                    // alloc-ok: 바라보는 방향 출력
+const AIMP = { x: 0, y: 0, z: 0 };              // alloc-ok: aimPoint2 출력
+const SPOT = { x: 0, z: 0 };                    // alloc-ok: 포대 자리 출력
+const GARAM = CHARACTERS.garam;
+const SPOT_SAMPLES = 8;                         // 포대 자리가 안 되면 플레이어 쪽으로 훑는 점 수
+const AUTO_SPOT_FRAC = 0.6;                     // 자동 조준 때 포대는 대상까지 거리의 이 비율 자리에 세운다
+const BRACE_SLOW = 0.1;                         // 말뚝 박기 중 매 단계 거는 감속 시간(초). 제자리에 서게 하는 값이다
+const LEAP_STEP_H = 1.75;                       // 도약 도착점이 출발 높이보다 이만큼 넘게 높으면 제자리에서 뛴다
+
+function groundAt(run, x, z) {
+  return run.layout ? heightAt(run.layout, x, z) : 0;
+}
+
+// @hot
+// 시전 방향을 FACE에 쓴다. 끌어서 시전(mode 1, 2)이면 끈 쪽, 아니면 조준 대상 쪽이나 몸이 향한 쪽이다.
+function castDirection(run, mode, u, v) {
+  const p = run.player;
+  if (mode > 0) {
+    aimPoint2(run, 2, mode, u, v, AIMP);
+    const dx = AIMP.x - p.x;
+    const dz = AIMP.z - p.z;
+    const l = Math.sqrt(dx * dx + dz * dz);
+    if (l > 1e-3) { FACE.x = dx / l; FACE.z = dz / l; return; }
+  }
+  facingOf(run, FACE);
+}
+
+// 세울 수 있는 자리인가(이동 범위 안이고 가파르지 않다)
+function spotOk(run, x, z) {
+  if (x > PLAY_HALF || x < -PLAY_HALF || z > PLAY_HALF || z < -PLAY_HALF) return false;
+  return !(run.layout && steepAt(run.layout, x, z));
+}
+
+// 포대 자리를 SPOT에 쓴다. 끌어서 시전이면 끈 자리, 아니면 대상 쪽으로 거리의 60%(없으면 몸이 향한 쪽 9 m)다.
+// 자리가 안 되면 플레이어 쪽으로 8점을 훑어 처음 되는 자리를, 없으면 발밑을 쓴다.
+function turretSpot(run, mode, u, v) {
+  const p = run.player;
+  const D = SKILL_DEFS.turret;
+  let tx;
+  let tz;
+  if (mode > 0) {
+    aimPoint2(run, 0, mode, u, v, AIMP);
+    tx = AIMP.x; tz = AIMP.z;
+  } else {
+    facingOf(run, FACE);
+    let d = D.aimRange * 0.5;
+    const t = p.target;
+    if (t !== null) {
+      const dx = t.x - p.x;
+      const dz = t.z - p.z;
+      d = Math.sqrt(dx * dx + dz * dz) * AUTO_SPOT_FRAC;
+      if (d > D.aimRange) d = D.aimRange;
+    }
+    tx = p.x + FACE.x * d;
+    tz = p.z + FACE.z * d;
+  }
+  for (let i = 0; i <= SPOT_SAMPLES; i++) {
+    const f = 1 - i / (SPOT_SAMPLES + 1);
+    const x = p.x + (tx - p.x) * f;
+    const z = p.z + (tz - p.z) * f;
+    if (spotOk(run, x, z)) { SPOT.x = x; SPOT.z = z; return; }
+  }
+  SPOT.x = p.x; SPOT.z = p.z;
+}
+
+// 포대 세우기: 끈 자리에 포대를 세운다. 2대까지이고 3대째를 세우면 가장 오래된 것이 사라진다.
+function useTurret(run, mode, u, v) {
+  const p = run.player;
+  if (!skillReady(p, 'turret')) return;
+  const D = SKILL_DEFS.turret;
+  turretSpot(run, mode, u, v);
+  spendSkill(p, 'turret');
+  const d = placeDeploy(run, DEPLOY.TURRET, D.max, false);
+  d.x = SPOT.x; d.z = SPOT.z; d.y = groundAt(run, SPOT.x, SPOT.z);
+  d.t = D.life; d.period = D.period; d.tickT = D.period;
+  d.coef = D.coef; d.range = D.range; d.procCoef = D.procCoef;
+  pushFx(run, FX.KIT_RING, d.x, d.y + 0.2, d.z, 1.6, 1, 0, null);
+  emitSkill(run, 'turret', null, D.procCoef, d.x, d.y, d.z);
+}
+
+// 말뚝 박기: 4초 동안 제자리에 선다. 공격 속도, 피해 감소는 패시브 갱신이 건다. 점프나 이동기를 누르면 풀린다.
+function useBrace(run, mode, u, v) {
+  const p = run.player;
+  if (!skillReady(p, 'brace')) return;
+  const D = SKILL_DEFS.brace;
+  spendSkill(p, 'brace');
+  p.kitT[0] = D.dur;
+  pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, 2.4, 1, 0, null);
+  emitSkill(run, 'brace', null, 0, p.x, p.y, p.z);
+}
+
+// 줄포격: 끈 방향으로 발밑 앞 6 m부터 4 m 간격 5곳에 0.25초 간격으로 차례로 떨어진다.
+function useBarrage(run, mode, u, v) {
+  const p = run.player;
+  if (!skillReady(p, 'barrage')) return;
+  const D = SKILL_DEFS.barrage;
+  castDirection(run, mode, u, v);
+  const fx = FACE.x;
+  const fz = FACE.z;
+  spendSkill(p, 'barrage');
+  for (let i = 0; i < D.count; i++) {
+    const dist = D.start + D.step * i;
+    let x = p.x + fx * dist;
+    let z = p.z + fz * dist;
+    if (x > PLAY_HALF) x = PLAY_HALF; else if (x < -PLAY_HALF) x = -PLAY_HALF;
+    if (z > PLAY_HALF) z = PLAY_HALF; else if (z < -PLAY_HALF) z = -PLAY_HALF;
+    spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, x, z, D.radius, D.delay + D.gap * i, D.coef, 0, D.procCoef, D.stun);
+  }
+  const last = D.start + D.step * (D.count - 1);
+  pushFx(run, FX.KIT_BEAM, p.x, p.y + 1, p.z, p.x + fx * last, p.y + 1, p.z + fz * last, null);
+  emitSkill(run, 'barrage', null, D.procCoef, p.x + fx * last, p.y, p.z + fz * last);
+}
+
+// 반동 도약: 포를 바닥에 쏘고 조이스틱 방향으로 멀리 뛰어넘는다. 떠난 자리 둘레의 적이 잠깐 멈춘다. 무적은 없다.
+// 땅에서 쓰면 점프와 같은 높이(2.2 m)로 솟고, 공중에서 쓰면 높이를 더하지 않는다. 이동은 점멸 추진의 경로(벽에 막히고 절벽에서 떨어진다)다.
+// 도착점이 출발 높이보다 1.75 m 넘게 높으면 제자리에서 뛴다(공중 이동이 높은 턱 위로 올려 주지 못한다).
+function useRecoil(run, dirX, dirZ) {
+  const p = run.player;
+  if (!skillReady(p, 'recoil')) return;
+  const D = SKILL_DEFS.recoil;
+  spendSkill(p, 'recoil');
+  if (p.kitT[0] > 0) { p.kitT[0] = 0; p.slowT = 0; p.slowPct = 0; }   // 말뚝 박기가 풀린다
+  explode(run, p.x, p.y + 0.3, p.z, D.radius, D.coef, KIND.SKILL, D.procCoef, D.stun, 0);
+  pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, D.radius * (1 + p.stats.aoePct / 100), 1, 0, null);
+  const grounded = p.onGround;
+  let time = D.time;
+  let dist = D.dist;
+  if (grounded) {
+    const v0 = Math.sqrt(2 * GRAVITY * D.peak);
+    time = 2 * v0 / GRAVITY;
+    if (groundAt(run, p.x + dirX * dist, p.z + dirZ * dist) > p.y + LEAP_STEP_H) dist = 0;
+    p.vy = v0;
+    p.onGround = false;
+    p.coyoteT = 0;
+  }
+  if (dist > 0) startDashWith(run, dirX, dirZ, dist, time, 0);
+}
+
+// 패시브 든든한 발: 1.5초 넘게 움직이지 않으면 공격력 +15%, 받는 피해 10% 감소. 말뚝 박기 중에는 늘 켜진다.
+// kitT[0] 말뚝 박기 남은 시간, kitT[1] 움직이지 않은 시간.
+function passiveGaram(run, dt) {
+  const p = run.player;
+  const P = GARAM.passive.p;
+  const B = SKILL_DEFS.brace;
+  let braced = p.kitT[0] > 0;
+  if (braced) {
+    p.kitT[0] = p.kitT[0] > dt ? p.kitT[0] - dt : 0;
+    if (!p.onGround || p.dashT > 0 || p.diveDur > 0 || p.flightDur > 0) {   // 점프나 이동기로 풀린다
+      p.kitT[0] = 0;
+      p.slowT = 0; p.slowPct = 0;
+    }
+    braced = p.kitT[0] > 0;
+  }
+  if (braced) {
+    p.slowT = BRACE_SLOW;   // 감속에 걸리지 않고 제자리에 선다(속도 0)
+    p.slowPct = 1;
+    p.kitDmgTaken *= 1 - B.dmgTakenPct / 100;
+    p.kitAtkSpdPct += B.atkSpdPct;
+  }
+  const moving = p.vx * p.vx + p.vz * p.vz > 0.04 || !p.onGround || p.dashT > 0;
+  if (moving) p.kitT[1] = 0;
+  else p.kitT[1] += dt;
+  let need = P.still - 0.3 * p.cards.anchorfoot;
+  if (need < 0.3) need = 0.3;
+  if (braced || p.kitT[1] >= need) {
+    p.kitDmgPct += P.atkPct;
+    p.kitDmgTaken *= 1 - P.dmgTakenPct / 100;
+  }
+}
+// @endhot
+
+SKILL_CAST.turret = useTurret; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.brace = useBrace; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.barrage = useBarrage; // alloc-ok: 모듈 로드 때 한 번
+DASH_CAST.recoil = useRecoil; // alloc-ok: 모듈 로드 때 한 번
+PASSIVE_STEP.garam = passiveGaram; // alloc-ok: 모듈 로드 때 한 번

@@ -80,6 +80,12 @@ ICONS.cleave = '<svg ' + ICON_ATTR + '><path d="M3 21C9 9 14 5 21 3 17 9 13 15 3
 ICONS.burst = '<svg ' + ICON_ATTR + '><path d="M12 2l4.5 10L12 22 7.5 12z" fill="' + MAG + '"/><path d="M12 6l2 6-2 6-2-6z" fill="#fff"/><path d="M2 12h4M18 12h4" stroke="' + MAG + '" stroke-width="2" stroke-linecap="round"/></svg>';
 ICONS.whirl = '<svg ' + ICON_ATTR + '><path d="M12 3a9 9 0 0 1 8.5 6M12 21a9 9 0 0 1-8.5-6" fill="none" stroke="' + MAG + '" stroke-width="3" stroke-linecap="round"/><path d="M21.5 4.5v6h-6M2.5 19.5v-6h6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 ICONS.flit = '<svg ' + ICON_ATTR + '><path d="M3 7h8M1 12h10M3 17h8" stroke="' + MAG + '" stroke-width="2" stroke-linecap="round" opacity=".7"/><path d="M11 5l9 7-9 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 가람의 스킬 아이콘(호박)
+const AMB = '#FFB02E';
+ICONS.turret = '<svg ' + ICON_ATTR + '><path d="M4 21l2.5-7h11L20 21z" fill="' + AMB + '"/><rect x="9" y="5" width="6" height="9" rx="1" fill="#fff"/><rect x="10.5" y="2" width="3" height="5" fill="' + AMB + '"/></svg>';
+ICONS.brace = '<svg ' + ICON_ATTR + '><path d="M12 2l5 10h-3.5v8h-3v-8H7z" fill="' + AMB + '"/><path d="M4 21h16" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
+ICONS.barrage = '<svg ' + ICON_ATTR + '><circle cx="5" cy="18" r="3" fill="' + AMB + '"/><circle cx="12" cy="12" r="3.4" fill="' + AMB + '"/><circle cx="19" cy="6" r="3.8" fill="' + AMB + '"/><circle cx="19" cy="6" r="1.6" fill="#fff"/><path d="M7.5 15.5l2-2M14.5 9.5l2-2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+ICONS.recoil = '<svg ' + ICON_ATTR + '><path d="M3 20c4-1 6-4 9-9s5-6 9-6" fill="none" stroke="' + AMB + '" stroke-width="3" stroke-linecap="round"/><path d="M17 3l5 2-2 5z" fill="#fff"/><path d="M2 14l4 2M6 9l3 3" stroke="' + AMB + '" stroke-width="1.8" stroke-linecap="round" opacity=".7"/></svg>';
 // 아이콘이 아직 없는 스킬은 이름 첫 글자를 큰 글씨로 보인다
 function iconOf(id) {
   if (ICONS[id]) return ICONS[id];

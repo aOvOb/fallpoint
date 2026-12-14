@@ -565,7 +565,7 @@ export function createFxView(scene) {
       let p = s.total > 0 ? 1 - s.delay / s.total : 1;
       p = p < 0 ? 0 : (p > 1 ? 1 : p);
       // 내리꽂기 예고(착지 반복)는 호박색, 적 것은 빨강, 나머지 플레이어 것은 청록
-      const hex = s.owner === OWNER.ENEMY ? RED : (s.kind === STRIKE.DIVE ? AMBER : CYAN);
+      const hex = s.owner === OWNER.ENEMY ? RED : (s.kind === STRIKE.DIVE || run.charId === 'garam' ? AMBER : CYAN);
       // 끝나기 직전에 깜박인다
       const blink = p > 0.8 ? 0.6 + 0.4 * Math.sin(t * 40) : 0.7;
       // 플레이어 타격의 radius는 aoePct 적용 전 값이라 그릴 때 곱한다.
