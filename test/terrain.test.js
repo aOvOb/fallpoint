@@ -73,6 +73,28 @@ test('후보 개수, 상자 후보 간격 6 m, 원기둥과 겹치지 않음', (
   }
 });
 
+// 시작 화면의 탑(설계 BOSS_VIEW_DESIGN 문제 2): 변주 0 시작 지점에서 가장 크게 올려다보이는 탑의 올려본각
+function towerElevations(L) {
+  return L.starts.map((s) => {
+    let best = 0;
+    for (const t of L.towers || []) {
+      const ground = heightAt(L, s.x, s.z);
+      const ang = Math.atan2(t.top - ground - 2, Math.max(1, Math.hypot(t.x - s.x, t.z - s.z) - t.r)) * 180 / Math.PI;
+      if (ang > best) best = ang;
+    }
+    return best;
+  });
+}
+
+test('시작 화면의 탑: 변주 0 올려본각이 평원 4곳 25도, 정거장 4곳 23도, 숲 3곳 25도 이상', () => {
+  const need = { plains: [25, 4], forest: [25, 3], station: [23, 4] };
+  for (let i = 0; i < STAGES.length; i++) {
+    const [deg, count] = need[STAGES[i].id];
+    const ang = towerElevations(layouts[i]);
+    assert.ok(ang.filter((a) => a >= deg).length >= count, `${STAGES[i].id} ${ang.map((a) => a.toFixed(1)).join(', ')}`);
+  }
+});
+
 test('모든 시작 지점마다 60 m 이상 떨어진 비컨 후보가 있다', () => {
   for (const L of layouts) {
     for (const s of L.starts) assert.ok(L.beacons.some((b) => dist(s, b) >= 60));
