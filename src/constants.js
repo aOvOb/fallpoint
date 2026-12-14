@@ -81,6 +81,7 @@ export const BEACON_CHARGE_TIME = 60;
 export const BEACON_HINT_TIME = 150; // 스테이지 시간이 이만큼 지나면 비컨 표식이 늘 보인다(초)
 export const BEACON_MARK_NEAR = 30;  // 이 안이면 비컨 표식이 보인다(m)
 export const CHEST_MARK_NEAR = 15;   // 이 안의 상자 위에 가격표가 뜬다(m)
+export const SCANNER_RANGE = 80;     // 탐사 신호기 1개의 닫힌 상자 표식 거리(m)
 export const BEACON_RADIUS = 30;
 export const BEACON_RADIUS_FINAL = 40;
 export const BOSS_SPAWN_DELAY = 2;

@@ -145,6 +145,18 @@ function restoreScene() {
   }
   for (let i = 4; i < 9; i++) run.interactables[i].active = false;
 }
+function setScanner(n) { run.player.stackN.scanner = n; }
+// 표식 시험용: 플레이어(0, 0)에서 카메라가 보는 쪽(setPose(0.3)의 정면)으로 dist m 떨어진 곳에 상호작용 물체를 둔다.
+function putAhead(i, kind, dist, cost) {
+  const it = run.interactables[i];
+  it.active = true; it.used = false; it.kind = kind; it.cost = cost; it.y = 0;
+  it.x = -Math.cos(0.3) * dist + Math.sin(0.3) * (i % 3 - 1) * 0.8;
+  it.z = -Math.sin(0.3) * dist - Math.cos(0.3) * (i % 3 - 1) * 0.8;
+}
+function clearObjects() { for (let i = 0; i < run.interactables.length; i++) { run.interactables[i].active = false; run.interactables[i].used = true; } }
+function chestMarkers() { return document.querySelectorAll('.fp-hud-mk.fp-chest:not([hidden])'); }
+function beaconMarker() { return document.querySelector('.fp-hud-mk.fp-beacon:not([hidden])'); }
+function markerTexts() { const o = []; const m = chestMarkers(); for (let i = 0; i < m.length; i++) o.push(m[i].textContent); return o.join('|'); }
 function chestArrowCount() {
   return document.querySelectorAll('.fp-hud-mk.fp-chest:not([hidden])').length;
 }
@@ -224,6 +236,93 @@ function stackCheck() {
 }
 let stackDemo = params.get('stacks') === '1';
 
+// 표식 규칙(무기 스킬 설계 3.2~3.4)
+function markerRules() {
+  const bc = run.beacon;
+  const saved = { x: bc.x, z: bc.z, state: bc.state, stageTime: run.stageTime, flux: run.flux, lookout: run.lookoutOn };
+  setPose(0.3);
+  clearObjects();
+  setScanner(0);
+  run.flux = 240;
+  putAhead(0, 'small', 14, 60);
+  hud.update(run, null);
+  check('가격표: 14 m 상자에 가격(' + markerTexts() + ')', chestMarkers().length === 1 && markerTexts() === '◆ 60');
+  putAhead(0, 'small', 16, 60);
+  hud.update(run, null);
+  check('가격표: 16 m 상자는 안 뜸(' + markerTexts() + ')', chestMarkers().length === 0);
+  putAhead(0, 'small', 14, 60);
+  run.flux = 30;
+  hud.update(run, null);
+  check('섬광이 모자라면 회색', chestMarkers().length === 1 && chestMarkers()[0].classList.contains('fp-unaff'));
+  run.flux = 240;
+  hud.update(run, null);
+  check('섬광이 늘면 노랑으로', chestMarkers().length === 1 && !chestMarkers()[0].classList.contains('fp-unaff'));
+  clearObjects();
+  putAhead(0, 'sealed', 5, 0);
+  putAhead(1, 'debris', 5, 0);
+  hud.update(run, null);
+  check('봉인함과 잔해 더미는 안 뜸(' + markerTexts() + ')', chestMarkers().length === 0);
+  putAhead(2, 'repair', 5, 40);
+  hud.update(run, null);
+  check('수리 기둥 가격표(' + markerTexts() + ')', chestMarkers().length === 1 && markerTexts().indexOf('◆ 40') >= 0);
+  clearObjects();
+  for (let i = 0; i < 6; i++) putAhead(i, i % 2 === 0 ? 'small' : 'large', 3 + i, i % 2 === 0 ? 60 : 160);
+  hud.update(run, null);
+  check('가격표는 4개까지(' + chestMarkers().length + ')', chestMarkers().length === 4);
+  // 신호기 1은 80 m, 2 이상은 지도 전체와 봉인함, 수리 기둥. 먼 표식은 가격과 거리를 함께 쓴다.
+  clearObjects();
+  putAhead(0, 'small', 70, 60);
+  putAhead(1, 'small', 90, 60);
+  hud.update(run, null);
+  check('신호기 없이 70 m 상자는 안 뜸', chestMarkers().length === 0);
+  setScanner(1);
+  hud.update(run, null);
+  check('신호기 1: 70 m 상자만 뜸(' + markerTexts() + ')', chestMarkers().length === 1 && markerTexts().indexOf('◆ 60 70m') >= 0);
+  putAhead(2, 'sealed', 120, 0);
+  putAhead(3, 'repair', 120, 40);
+  hud.update(run, null);
+  check('신호기 1은 봉인함, 수리 기둥을 안 보임(' + markerTexts() + ')', chestMarkers().length === 1);
+  setScanner(2);
+  hud.update(run, null);
+  check('신호기 2: 지도 전체 상자, 봉인함, 수리 기둥(' + markerTexts() + ')', chestMarkers().length === 4 && markerTexts().indexOf('상자 120m') >= 0 && markerTexts().indexOf('◆ 40 120m') >= 0);
+  // 비컨 표식: 신호기 없이 31 m에서 안 보이고 29 m에서 보인다. 작동 뒤, 2분 30초 뒤, 전망대, 신호기가 켠다.
+  clearObjects();
+  setScanner(0);
+  run.lookoutOn = false; run.stageTime = 0; bc.state = BEACON.IDLE;
+  bc.x = -Math.cos(0.3) * 31; bc.z = -Math.sin(0.3) * 31;
+  hud.update(run, null);
+  check('비컨 표식: 31 m에서 안 보임', beaconMarker() === null);
+  bc.x = -Math.cos(0.3) * 29; bc.z = -Math.sin(0.3) * 29;
+  hud.update(run, null);
+  check('비컨 표식: 29 m에서 보임', beaconMarker() !== null);
+  bc.x = -Math.cos(0.3) * 31; bc.z = -Math.sin(0.3) * 31;
+  bc.state = BEACON.ARMING;
+  hud.update(run, null);
+  check('비컨 표식: 작동 뒤에는 보임', beaconMarker() !== null);
+  bc.state = BEACON.IDLE;
+  run.stageTime = 149;
+  hud.update(run, null);
+  check('비컨 표식: 2분 29초에는 안 보임', beaconMarker() === null);
+  run.stageTime = 150;
+  hud.update(run, null);
+  check('비컨 표식: 2분 30초에 보임', beaconMarker() !== null);
+  run.stageTime = 0;
+  run.lookoutOn = true;
+  hud.update(run, null);
+  check('비컨 표식: 전망대가 켬', beaconMarker() !== null);
+  run.lookoutOn = false;
+  setScanner(1);
+  hud.update(run, null);
+  check('비컨 표식: 신호기가 켬', beaconMarker() !== null);
+  setScanner(0);
+  hud.update(run, null);
+  check('비컨 표식: 신호기를 빼면 다시 꺼짐', beaconMarker() === null);
+  bc.x = saved.x; bc.z = saved.z; bc.state = saved.state; run.stageTime = saved.stageTime; run.flux = saved.flux; run.lookoutOn = saved.lookout;
+  restoreScene();
+  for (let i = 4; i < 9; i++) run.interactables[i].active = false;
+  hud.update(run, null);
+}
+
 function selfCheck() {
   layoutNow();
   setPose(0.3);
@@ -257,9 +356,12 @@ function selfCheck() {
   hud.update(run, null);
   check('상호작용 단추 다시 보임', ctl.buttons.interact.hidden === false);
   check('대기시간 덮개 4개', document.querySelectorAll('.fp-cd:not([hidden])').length === 4);
+  setScanner(1);
+  hud.update(run, null);
   const markers = document.querySelectorAll('.fp-hud-mk:not([hidden])');
   check('방향 표시 비컨과 상자 2개 이상', markers.length >= 3 && markers.length <= 4);
 
+  setScanner(0);
   stackCheck();
 
   // 3. 풀 상한
@@ -286,17 +388,18 @@ function selfCheck() {
   check('기본 장면 표시 겹침 없음(' + markerOverlaps() + ')', markerOverlaps() === '');
 
   // 4. 뒤쪽에 몰린 표시. 비컨이 가려지지 않고, 겹치지 않고, 화면 밖 상자는 2개 이하다.
+  setScanner(1);
   setCrowd();
   setPose(0.3);
   hud.update(run, null);
   const mk = document.querySelectorAll('.fp-hud-mk:not([hidden])');
-  check('몰린 장면 비컨 1개와 화면 밖 상자 2개(' + mk.length + ')', mk.length === 3);
+  check('몰린 장면 비컨 1개와 화면 밖 상자 4개(' + mk.length + ')', mk.length === 5);
   check('몰린 장면 겹침 없음(' + markerOverlaps() + ')', markerOverlaps() === '');
   check('비컨이 맨 위 층', getComputedStyle(document.querySelector('.fp-hud-mk.fp-beacon')).zIndex === '2');
   let far = 0;
   const all = document.querySelectorAll('.fp-hud-mk.fp-chest:not([hidden])');
   for (let i = 0; i < all.length; i++) if (all[i].firstChild.textContent === '▶') far++;
-  check('화면 밖 상자 표시 2개 이하(' + far + ')', far <= 2);
+  check('화면 밖 상자 표시 4개 이하(' + far + ')', far <= 4);
   // 상호작용 단추가 보이든 숨든 겹치지 않는다.
   run.prompt.active = false;
   hud.update(run, null);
@@ -310,7 +413,7 @@ function selfCheck() {
     const ov = markerOverlaps();
     if (ov) { check('각도 ' + k + ' 겹침 없음(' + ov + ')', false); break; }
   }
-  if (!keepCrowd) { restoreScene(); setPose(0.3); hud.update(run, null); }
+  if (!keepCrowd) { restoreScene(); setScanner(0); setPose(0.3); hud.update(run, null); markerRules(); }
   check('안내 글', root().textContent.indexOf('자동으로 조준') >= 0);
   check('내리꽂기 안내 글', root().textContent.indexOf('내리꽂기: 조준한 곳으로 뛰어들어') >= 0);
   // 내리꽂기 높이 강조: 7 m 이상 높이에서 쓸 수 있으면 켜지고, 평지이거나 대기 중이면 꺼진다.
@@ -332,6 +435,18 @@ function selfCheck() {
 window.addEventListener('resize', layoutNow);
 try { selfCheck(); } catch (e) { errors.push('selfcheck 예외: ' + e.message); }
 if (keepCrowd) setCrowd();
+if (params.get('price') === '1') {   // ?price=1 이면 가격표 장면을 켠 채로 둔다(화면 확인용). ?scanner=N으로 신호기 수를 바꾼다.
+  clearObjects();
+  setScanner(Number(params.get('scanner') || 0));
+  run.flux = 100;
+  putAhead(0, 'small', 5, 60);
+  putAhead(1, 'large', 9, 160);
+  putAhead(2, 'typed', 13, 100);
+  putAhead(3, 'small', 40, 60);
+  putAhead(4, 'sealed', 60, 0);
+  run.beacon.state = BEACON.IDLE;
+  run.beacon.x = -Math.cos(0.3) * 50; run.beacon.z = -Math.sin(0.3) * 50;
+}
 if (stackDemo) {   // ?stacks=1 이면 쌓임 줄을 켠 채로 둔다(화면 확인용)
   const sp = run.player;
   sp.stackN.rifle = 3; sp.stackN.shotgun = 1; sp.stackN.rail = 6; sp.stackN.head = 4; sp.stackN.body = 7; sp.stackN.legs = 2; sp.stackN.core = 5; sp.stackN.module = 3; sp.stackN.scanner = 1;
@@ -346,7 +461,7 @@ engine.start((dt) => {
   frames += 1;
   t += dt;
   acc += dt;
-  setPose(0.3 + t * 0.5);
+  setPose(params.get('price') === '1' ? 0.3 : 0.3 + t * 0.5);
   if (acc > 0.5) {
     acc = 0;
     pushFx(run, FX.DMG_NUM, 0, 2, 0, 1234 + frames, frames % 4, 0, null);
