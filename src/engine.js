@@ -3,10 +3,11 @@ import { FOV_PORTRAIT, FOV_LANDSCAPE } from './constants.js';
 
 const MAX_DPR = 1.5;
 const MAX_DT_REAL = 0.1;
+const NEAR = 0.25;             // 가까운 면 깊이 값. 0.1이면 모바일의 16비트 깊이 버퍼에서 가까운 겹침면이 지글거린다
 
 export function createEngine(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  const camera = new THREE.PerspectiveCamera(FOV_PORTRAIT, 1, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(FOV_PORTRAIT, 1, NEAR, 400);
   let scene = new THREE.Scene();
   const resizeFns = [];
   const tmp = new THREE.Vector3();

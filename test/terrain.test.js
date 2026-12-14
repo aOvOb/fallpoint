@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStageLayout, heightAt, resolveCollision, segmentBlocked, validateLayout, moveBody, steepAt } from '../src/terrain.js';
+import { buildStageLayout, heightAt, resolveCollision, segmentBlocked, validateLayout, moveBody, steepAt, archBoxes } from '../src/terrain.js';
 import { STAGES } from '../src/data.js';
 import { PLAY_HALF } from '../src/constants.js';
 
@@ -201,3 +201,48 @@ test('첨탑: 바깥 것은 변주와 시드가 달라도 가장자리가 항상
     }
   }
 });
+
+// 아치 부품을 아치 방향 좌표(u: 아치 방향, w: 수직, y)의 구간으로 바꾼다
+const overlap = (p, q) => Math.min(p[1], q[1]) - Math.max(p[0], q[0]) > 1e-6;
+
+test('아치 부품끼리 같은 면을 공유하지 않는다(z-fighting 방지)', () => {
+  const EPS = 0.05;
+  let checked = 0;
+  for (let i = 0; i < STAGES.length; i++) {
+    for (let v = 0; v < 6; v++) {
+      const L = buildStageLayout(STAGES[i], v);
+      for (const a of L.arches) {
+        const dx = Math.cos(a.ang);
+        const dz = Math.sin(a.ang);
+        const boxes = archBoxes(L, a).map((b) => {
+          // 중심을 아치 중심 기준 (u, w)로 옮긴다
+          const ex = b.cx - a.x;
+          const ez = b.cz - a.z;
+          const u = ex * dx + ez * dz;
+          const cw = -ex * dz + ez * dx;
+          return { ...b, cu: u, cw };
+        });
+        assert.equal(boxes.length, 3);
+        for (let p = 0; p < boxes.length; p++) {
+          for (let q = p + 1; q < boxes.length; q++) {
+            const A = boxes[p];
+            const B = boxes[q];
+            const ar = { u: [A.cu - A.hd, A.cu + A.hd], w: [A.cw - A.hw, A.cw + A.hw], y: [A.cy - A.hh, A.cy + A.hh] };
+            const br = { u: [B.cu - B.hd, B.cu + B.hd], w: [B.cw - B.hw, B.cw + B.hw], y: [B.cy - B.hh, B.cy + B.hh] };
+            for (const axis of ['u', 'w', 'y']) {
+              const others = ['u', 'w', 'y'].filter((k) => k !== axis);
+              // 다른 두 축에서 면이 겹치는 두 상자만 본다
+              if (!overlap(ar[others[0]], br[others[0]]) || !overlap(ar[others[1]], br[others[1]])) continue;
+              for (const fa of ar[axis]) for (const fb of br[axis]) {
+                assert.ok(Math.abs(fa - fb) > EPS, `${STAGES[i].id} v${v} ${A.kind}/${B.kind} ${axis}축 면이 같다(${fa.toFixed(3)}, ${fb.toFixed(3)})`);
+              }
+            }
+            checked++;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(checked > 0);
+});
+

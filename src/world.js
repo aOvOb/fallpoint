@@ -2,7 +2,7 @@
 import { PLAY_HALF } from './constants.js';
 import { createRng } from './rng.js';
 import { clamp, lerp } from './mathx.js';
-import { heightAt } from './terrain.js';
+import { heightAt, archBoxes } from './terrain.js';
 
 const WALL_BOTTOM = -4;
 const WALL_THICK = 8;
@@ -323,20 +323,12 @@ function buildTerrainGeo(stageDef, layout) {
     const a = arches[k];
     const dx = Math.cos(a.ang);
     const dz = Math.sin(a.ang);
-    const px = -dz;
-    const pz = dx;
-    const gy = heightAt(layout, a.x, a.z);
-    const clear = 5.5;
-    for (let side = -1; side <= 1; side += 2) {
-      const bx = a.x + px * a.span * side;
-      const bz = a.z + pz * a.span * side;
-      const by = heightAt(layout, bx, bz) - 0.6;
-      const top = gy + clear + 1;
-      v = addBox(position, color, index, v, o, bx, (by + top) / 2, bz, dx, dz, 0.8, (top - by) / 2, 0.8, stone);
+    const boxes = archBoxes(layout, a);
+    for (let b = 0; b < boxes.length; b++) {
+      const q = boxes[b];
+      v = addBox(position, color, index, v, o, q.cx, q.cy, q.cz, dx, dz, q.hw, q.hh, q.hd, q.kind === 'lintel' ? lintel : stone);
       o += 36;
     }
-    v = addBox(position, color, index, v, o, a.x, gy + clear + 0.5, a.z, dx, dz, a.span + 0.8, 0.5, 0.8, lintel);
-    o += 36;
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(position.subarray(0, v * 3), 3));

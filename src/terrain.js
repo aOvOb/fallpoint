@@ -60,6 +60,7 @@ const STEP_LEN = 3.2;
 const STEP_W = 3.2;
 const ARCH_PILLAR = 0.8;
 const ARCH_CLEAR = 5.5;           // 가로대 밑 높이
+const ARCH_OVER = 0.12;           // 가로대가 기둥보다 사방으로 더 나오는 길이. 면을 겹치지 않게 해 z-fighting을 막는다
 const EDGE_MARGIN = 6;            // 후보 지점은 PLAY_HALF에서 이만큼 안쪽
 const SPOT_COUNT = 40;
 const SPOT_GAP = 6;
@@ -106,6 +107,27 @@ function swell(t) {
 }
 
 // ---------- 높이 조회와 벽 판정 ----------
+
+// 아치 하나의 상자 부품(기둥 2개, 가로대). 그리는 쪽(world)과 시험이 같은 값을 쓴다.
+// 상자는 중심 (cx, cy, cz), 아치 방향에 수직 반폭 hw, 반높이 hh, 아치 방향 반깊이 hd다.
+// 가로대는 기둥보다 사방으로 ARCH_OVER만큼 크고 아래위로도 기둥 윗면을 덮어, 기둥과 한 면을 공유하지 않는다.
+export function archBoxes(layout, a) {
+  const dx = Math.cos(a.ang);
+  const dz = Math.sin(a.ang);
+  const px = -dz;
+  const pz = dx;
+  const gy = heightAt(layout, a.x, a.z);
+  const top = gy + ARCH_CLEAR + 1;
+  const boxes = [];
+  for (let side = -1; side <= 1; side += 2) {
+    const bx = a.x + px * a.span * side;
+    const bz = a.z + pz * a.span * side;
+    const by = heightAt(layout, bx, bz) - 0.6;
+    boxes.push({ kind: 'pillar', cx: bx, cy: (by + top) / 2, cz: bz, hw: ARCH_PILLAR, hh: (top - by) / 2, hd: ARCH_PILLAR });
+  }
+  boxes.push({ kind: 'lintel', cx: a.x, cy: gy + ARCH_CLEAR + 0.5, cz: a.z, hw: a.span + ARCH_PILLAR + ARCH_OVER, hh: 0.5 + ARCH_OVER, hd: ARCH_PILLAR + ARCH_OVER });
+  return boxes;
+}
 
 export function heightAt(layout, x, z) {
   // @hot
