@@ -109,9 +109,11 @@ function fireArc(run, target, n) {
   const d = SIDEARMS.arc;
   const coef = sidearmCoef('arc', n);
   const jumps = d.jumps[sidearmTier(n)];
+  const p = run.player;
   let hn = 0;
   let cur = target;
   CHOSEN[hn++] = target;
+  pushFx(run, FX.SIDE_BEAM, p.x, p.y + MUZZLE_HEIGHT, p.z, target.x, target.y + target.height * 0.5, target.z, 'arc');
   sideHit(run, target, coef, 'arc', 0);
   for (let j = 0; j < jumps; j++) {
     const ax = cur.x, ay = cur.y + cur.height * 0.5, az = cur.z;

@@ -6,7 +6,7 @@ import {
   ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DROP_CAP, PARTICLE_CAP, BEAM_CAP,
   BEAM_VIS_TIME, FX, OWNER, STRIKE, ZONE, BEACON, MUZZLE_RIGHT, MUZZLE_FWD, MUZZLE_Y,
 } from './constants.js';
-import { RARITIES } from './data.js';
+import { RARITIES, SIDEARMS } from './data.js';
 import { heightAt } from './terrain.js';
 
 const CHEST_CAP = 24;
@@ -26,6 +26,12 @@ const ORANGE = 0xFF9A2E;
 const AMBER = 0xFFB347;
 const WHITE = 0xF2F4F7;
 const PURPLE = 0xB06CFF;
+
+// 보조 무장 색(설계 1.5). 쌓임 연출은 부위 쌓임이면 FLASH, 신호기면 PURPLE을 쓴다.
+const SIDE_HEX = {};
+for (const id of Object.keys(SIDEARMS)) SIDE_HEX[id] = parseInt(SIDEARMS[id].color.slice(1), 16);
+// 빛줄기 종류별 수명(초). 0 1 2는 기본 사격, 3은 번개, 4 갈래탄, 5 관통 섬광, 6 연쇄 방전
+const BEAM_LIFE = [BEAM_VIS_TIME, BEAM_VIS_TIME, BEAM_VIS_TIME, LIGHTNING_TIME, 0.12, 0.25, 0.15];
 
 const SHOT_HEX = [0xFF4D5E, 0xFF8A2B, 0x8FD8FF, 0xFFD84D];
 const RARITY_HEX = RARITIES.map((r) => parseInt(r.color.slice(1), 16));
@@ -141,6 +147,17 @@ function weaponKind(ref) {
   if (ref === 'rail') return 2;
   return 0;
 }
+
+function sideHex(ref) {
+  const h = SIDE_HEX[ref];
+  return h === undefined ? WHITE : h;
+}
+
+function stackHex(ref) {
+  const h = SIDE_HEX[ref];
+  if (h !== undefined) return h;
+  return ref === 'scanner' ? PURPLE : FLASH;
+}
 // @endhot
 
 export function createFxView(scene) {
@@ -255,15 +272,15 @@ export function createFxView(scene) {
     const o = i * 8;
     bm[o] = x0; bm[o + 1] = y0; bm[o + 2] = z0;
     bm[o + 3] = x1; bm[o + 4] = y1; bm[o + 5] = z1;
-    bm[o + 6] = kind === 3 ? LIGHTNING_TIME : BEAM_VIS_TIME;
+    bm[o + 6] = BEAM_LIFE[kind];
     bm[o + 7] = kind;
   }
 
-  function putSeg(v, x0, y0, z0, x1, y1, z1, hex, k0, k1) {
+  function putSeg(v, x0, y0, z0, x1, y1, z1, hex, k0, k1, wm) {
     direction.set(x1 - x0, y1 - y0, z1 - z0);
     const length = direction.length();
     segment.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
-    const width = 0.026 + 0.043 * k1;
+    const width = (0.026 + 0.043 * k1) * wm;
     segment.scale.set(width, length, width);
     segment.quaternion.setFromUnitVectors(segment.up, direction.normalize());
     segment.updateMatrix();
@@ -289,24 +306,36 @@ export function createFxView(scene) {
       const kind = bm[o + 7];
       const x0 = bm[o]; const y0 = bm[o + 1]; const z0 = bm[o + 2];
       const x1 = bm[o + 3]; const y1 = bm[o + 4]; const z1 = bm[o + 5];
-      if (kind === 3) {
-        const f = bm[o + 6] / LIGHTNING_TIME;
+      if (kind === 3 || kind === 6) {
+        const f = bm[o + 6] / BEAM_LIFE[kind];
+        const c1 = kind === 3 ? CYAN : SIDE_HEX.arc;
+        const c2 = kind === 3 ? WHITE : 0xE6D5FF;
         const ax = x0 + (x1 - x0) * 0.33 + (Math.random() - 0.5) * 1.2;
         const ay = y0 + (y1 - y0) * 0.33 + (Math.random() - 0.5) * 1.2;
         const az = z0 + (z1 - z0) * 0.33 + (Math.random() - 0.5) * 1.2;
         const bx = x0 + (x1 - x0) * 0.66 + (Math.random() - 0.5) * 1.2;
         const by = y0 + (y1 - y0) * 0.66 + (Math.random() - 0.5) * 1.2;
         const bz = z0 + (z1 - z0) * 0.66 + (Math.random() - 0.5) * 1.2;
-        putSeg(segs++, x0, y0, z0, ax, ay, az, CYAN, f, f);
-        putSeg(segs++, ax, ay, az, bx, by, bz, WHITE, f, f);
-        putSeg(segs++, bx, by, bz, x1, y1, z1, CYAN, f, f);
+        putSeg(segs++, x0, y0, z0, ax, ay, az, c1, f, f, 1);
+        putSeg(segs++, ax, ay, az, bx, by, bz, c2, f, f, 1);
+        putSeg(segs++, bx, by, bz, x1, y1, z1, c1, f, f, 1);
+      } else if (kind === 4) {
+        // 갈래탄: 노란 빛줄기, 굵기는 기본 사격의 1.5배
+        const f = bm[o + 6] / BEAM_LIFE[4];
+        putSeg(segs++, x0, y0, z0, x1, y1, z1, SIDE_HEX.rifle, f * 0.4, f, 1.5);
+      } else if (kind === 5) {
+        // 관통 섬광: 하늘색 굵은 빛줄기(기본의 3배 굵기)와 바깥 두 겹
+        const f = bm[o + 6] / BEAM_LIFE[5];
+        putSeg(segs++, x0, y0, z0, x1, y1, z1, 0xE8FBFF, f * 0.5, f, 3);
+        putSeg(segs++, x0, y0 + 0.1, z0, x1, y1 + 0.1, z1, SIDE_HEX.rail, f * 0.25, f * 0.8, 2);
+        putSeg(segs++, x0, y0 - 0.1, z0, x1, y1 - 0.1, z1, SIDE_HEX.rail, f * 0.25, f * 0.8, 2);
       } else {
         const f = bm[o + 6] / BEAM_VIS_TIME;
         const hex = kind === 2 ? 0xc2fcff : CYAN;
-        putSeg(segs++, x0, y0, z0, x1, y1, z1, hex, f * 0.3, f);
+        putSeg(segs++, x0, y0, z0, x1, y1, z1, hex, f * 0.3, f, 1);
         if (kind === 2) {
-          putSeg(segs++, x0, y0 + 0.05, z0, x1, y1 + 0.05, z1, CYAN, f * 0.2, f * 0.7);
-          putSeg(segs++, x0, y0 - 0.05, z0, x1, y1 - 0.05, z1, CYAN, f * 0.2, f * 0.7);
+          putSeg(segs++, x0, y0 + 0.05, z0, x1, y1 + 0.05, z1, CYAN, f * 0.2, f * 0.7, 1);
+          putSeg(segs++, x0, y0 - 0.05, z0, x1, y1 - 0.05, z1, CYAN, f * 0.2, f * 0.7, 1);
         }
       }
       i++;
@@ -617,6 +646,7 @@ export function createFxView(scene) {
 
   // 총구 세계 좌표(view.js의 총 위치와 크기 1.21배에 맞춘 값). 결과는 MZX, MZY, MZZ.
   let MZX = 0, MZY = 0, MZZ = 0;
+  let GX = 0;   // 사건 하나의 색(case 안에서 블록을 만들지 않으려고 바깥에 둔다)
   function muzzleOf(p) {
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
     MZX = p.x + c * MUZZLE_RIGHT - s * MUZZLE_FWD;
@@ -639,6 +669,41 @@ export function createFxView(scene) {
         case FX.LIGHTNING:
           addBeam(x, y, z, f.a, f.b, f.c, 3);
           addFlash(f.a, f.b, f.c, 0.3, 1.0, 0.15, CYAN);
+          break;
+        case FX.SIDE_BEAM:
+          // 연쇄 방전은 start가 몸 중심이고 튀는 줄은 적에서 적으로 이어진다. 나머지는 총구에서 나간다.
+          if (f.ref === 'arc') {
+            addBeam(x, y, z, f.a, f.b, f.c, 6);
+            addFlash(f.a, f.b, f.c, 0.2, 0.7, 0.12, SIDE_HEX.arc);
+          } else if (f.ref === 'rail') {
+            muzzleOf(run.player);
+            addBeam(MZX, MZY, MZZ, f.a, f.b, f.c, 5);
+            addFlash(MZX, MZY, MZZ, 0.4, 1.3, 0.15, SIDE_HEX.rail);
+          } else {
+            muzzleOf(run.player);
+            addBeam(MZX, MZY, MZZ, f.a, f.b, f.c, 4);
+          }
+          break;
+        case FX.SIDE_BURST:
+          // 파편 작렬: 주황 섬광과 고리, 바깥으로 튀는 파편 10개. a는 반경
+          GX = sideHex(f.ref);
+          addFlash(x, y, z, f.a * 0.2, f.a * 0.8, 0.2, GX);
+          addRing(x, y - 0.5, z, f.a * 0.3, f.a, 0.3, GX);
+          burst(x, y, z, 10, f.a * 2.2, 2, 0.5, 0.15, GX, 8);
+          break;
+        case FX.SIDE_HIT:
+          // 보조 무장 적중 입자 3개(기본 적중은 6개). a가 0보다 크면 흰 고리(관통 섬광 3부터)
+          GX = sideHex(f.ref);
+          addFlash(x, y, z, 0.12, 0.35, 0.06, GX);
+          burst(x, y, z, 3, 4, 1, 0.25, 0.09, GX, 9);
+          if (f.a > 0.5) addRing(x, y - 0.2, z, 0.2, 1.4, 0.25, WHITE);
+          break;
+        case FX.STACK_GAIN:
+          // 쌓임 획득: 플레이어 둘레에 그 색 고리. c가 2 이상이면(단계가 오르거나 보조 무장을 처음 얻으면) 두 겹
+          GX = stackHex(f.ref);
+          addRing(x, y, z, 0.6, 3.4, 0.5, GX);
+          if (f.c >= 2) addRing(x, y + 0.5, z, 0.3, 4.6, 0.7, GX);
+          burst(x, y + 0.8, z, 8, 2, 4, 0.7, 0.12, GX, -1);
           break;
         case FX.FIRE:
           muzzleOf(run.player);

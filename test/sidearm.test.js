@@ -203,7 +203,7 @@ test('연쇄 방전: 주 대상을 맞히고 8 m 안 안 맞은 가까운 적으
     const hit = chain.filter((e) => lost(e) > 0);
     assert.equal(hit.length, 1 + jumps);
     for (let i = 0; i <= jumps; i++) near(lost(chain[i]), 10 * sidearmCoef('arc', n));
-    assert.equal(fxCount(run, FX.SIDE_BEAM, 'arc'), jumps);
+    assert.equal(fxCount(run, FX.SIDE_BEAM, 'arc'), jumps + 1);   // 총구에서 주 대상까지 한 줄과 튄 줄
   }
   const run = newRun();
   run.player.stackN.arc = 6;

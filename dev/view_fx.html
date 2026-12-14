@@ -77,6 +77,9 @@ const evTypes = [FX.HIT, FX.CRIT, FX.EXPLODE, FX.ENEMY_DIE, FX.PLAYER_HURT, FX.I
   FX.LEVEL_UP, FX.CHEST_OPEN, FX.BEACON_ON, FX.BEACON_DONE, FX.BOSS_SPAWN, FX.DASH, FX.SHATTER, FX.ORBITAL,
   FX.FIRE, FX.ENEMY_SHOT, FX.SPAWN, FX.HEAL];
 const wtypes = ['rifle', 'shotgun', 'rail'];
+const sideIds = ['rifle', 'rail', 'arc', 'shotgun'];
+let sideAcc = 0;
+let sideIdx = 0;
 let frames = 0;
 let t = 0;
 let evAcc = 0;
@@ -113,6 +116,20 @@ engine.start((dt) => {
   for (let i = 0; i < 6; i++) {
     const ang = t * 3 + i;
     pushFx(run, i % 3 === 2 ? FX.LIGHTNING : FX.BEAM, 0, 1.4, 0, Math.cos(ang) * 20, 1.2, Math.sin(ang) * 20, wtypes[i % 3]);
+  }
+  // 보조 무장 연출(무기 스킬 설계 2.3): 갈래탄, 관통 섬광, 연쇄 방전 빛줄기, 파편 작렬, 적중, 쌓임 획득
+  for (let i = 0; i < 3; i++) {
+    const ang = t * 2 + i * 2.1;
+    pushFx(run, FX.SIDE_BEAM, 0, 1.4, 0, Math.cos(ang) * 14, 1.2, Math.sin(ang) * 14, sideIds[i]);
+  }
+  sideAcc += dt;
+  if (sideAcc > 0.3) {
+    sideAcc = 0;
+    const k = sideIdx++;
+    const x = Math.cos(k * 1.7) * 12; const z = Math.sin(k * 1.7) * 12;
+    pushFx(run, FX.SIDE_BURST, x, 1, z, 3 + (k % 3) * 0.5, 0, 0, 'shotgun');
+    pushFx(run, FX.SIDE_HIT, x + 1, 1, z, k % 2, 0, 0, sideIds[k % 4]);
+    pushFx(run, FX.STACK_GAIN, 0, 0, 0, 1 + k, 1, 1 + (k % 2), sideIds[k % 4]);
   }
   view.sync(run, dt);
   view.consumeFx(run);

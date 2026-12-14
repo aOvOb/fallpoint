@@ -6,6 +6,7 @@ import { RARITY, WEAPON_TYPES } from './data.js';
 export const SOUND_IDS = [
   'fire_rifle', 'fire_shotgun', 'fire_rail', 'hit', 'crit', 'shatter', 'orbital', 'dash', 'dive', 'dive_hit', 'hurt', 'enemy_die',
   'flux', 'chest', 'drop', 'drop_rare', 'levelup', 'beacon_on', 'beacon_done', 'boss', 'ui', 'enhance',
+  'side_rifle', 'side_shotgun', 'side_rail', 'side_arc', 'stack',
 ];
 
 // 같은 소리는 이 창(초) 안에 최대 개수까지만 낸다.
@@ -209,6 +210,26 @@ const SYNTH = {
   ui(t) {
     osc('sine', 1000, 1000, t, 0.03, 0.12);
   },
+  // 보조 무장(무기 스킬 설계 2.3)
+  side_rifle(t) {
+    osc('square', 1500, 1000, t, 0.05, 0.05);
+  },
+  side_shotgun(t) {
+    noise(t, 0.16, 0.35, 'lowpass', 1200, 200);
+    osc('sine', 110, 45, t, 0.14, 0.3);
+  },
+  side_rail(t) {
+    osc('sine', 300, 1800, t, 0.12, 0.1);
+    osc('sawtooth', 2200, 300, t + 0.1, 0.25, 0.1);
+    noise(t + 0.1, 0.1, 0.25, 'highpass', 3500, 3500);
+  },
+  side_arc(t) {
+    noise(t, 0.12, 0.25, 'bandpass', 3000, 1500);
+    osc('sawtooth', 900, 400, t, 0.1, 0.06);
+  },
+  stack(t) {
+    arp([660, 880], 0.05, 'sine', t, 0.1, 0.12);
+  },
   enhance(t) {
     osc('sine', 660, 990, t, 0.15, 0.2);
     osc('sine', 1320, 1320, t + 0.12, 0.25, 0.15);
@@ -241,9 +262,19 @@ export function consumeFx(run) {
   if (!ctx) return;
   const list = run.fx.list;
   const n = run.fx.count;
+  let sideRifle = false;   // 보조 무장은 한 발에 줄이 여럿이라 이 프레임에 종류마다 한 번만 낸다
+  let sideRail = false;
+  let sideArc = false;
   for (let i = 0; i < n; i++) {
     const r = list[i];
     switch (r.type) {
+      case FX.SIDE_BEAM:
+        if (r.ref === 'arc') { if (!sideArc) { sideArc = true; play('side_arc'); } }
+        else if (r.ref === 'rail') { if (!sideRail) { sideRail = true; play('side_rail'); } }
+        else if (!sideRifle) { sideRifle = true; play('side_rifle'); }
+        break;
+      case FX.SIDE_BURST: play('side_shotgun'); break;
+      case FX.STACK_GAIN: play('stack'); break;
       case FX.FIRE: play(FIRE_IDS[weaponIndex(r.ref)] || 'fire_rifle'); break;
       case FX.HIT: play('hit'); break;
       case FX.CRIT: play('crit'); break;
