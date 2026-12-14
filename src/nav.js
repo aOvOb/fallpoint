@@ -10,6 +10,8 @@ import { segPointDist2 } from './mathx.js';
 
 const N = NAV_RES;
 const COUNT = N * N;
+const N_SHIFT = Math.round(Math.log2(N)); // N은 2의 거듭제곱이라 나눗셈 대신 비트 연산을 쓴다(solve가 뜨겁다)
+const N_MASK = N - 1;
 const WORLD = 160;
 const ORIGIN = -WORLD / 2;
 const CELL = WORLD / N;           // 2.5
@@ -252,8 +254,8 @@ function solve(layout, flow, seed) {
     size--;
     inq[u] = 0;
     const du = dist[u];
-    const ux = u % N;
-    const uz = Math.floor(u / N);
+    const ux = u & N_MASK;
+    const uz = u >> N_SHIFT;
     // 도착 칸이 u인 연결의 출발 칸 거리를 줄인다
     for (let li = 0; li < linkLen; li += 3) {
       if (links[li + 1] !== u) continue;
@@ -274,7 +276,7 @@ function solve(layout, flow, seed) {
       const px = ux + DX[k];
       const pz = uz + DZ[k];
       if (px < 0 || px >= N || pz < 0 || pz >= N) continue;
-      const p = pz * N + px;
+      const p = (pz << N_SHIFT) + px;
       if ((edges[p] & (1 << ((k + 4) & 7))) === 0) continue;
       const nd = du + COST[k];
       if (nd < dist[p]) {
