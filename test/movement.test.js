@@ -944,3 +944,18 @@ test('상승 기류: 구역 안에서 활공하면 초당 6 m로 뜨고 지면 +
   for (let i = 0; i < 400; i++) { stepPlayer(inside, DT); inside.player.x = 0; inside.player.z = 0; inside.player.glideT = 30; top = Math.max(top, inside.player.y); }
   assert.ok(top <= 10 + 0.5 && top >= 10 - 0.5, `상한 ${top}`);
 });
+
+test('쇳물 못: 안에 서 있으면 초당 최대 체력의 3% 화상이고, 벗어나면 1초 뒤 꺼진다', () => {
+  const run = fieldRun('lava', 0, 0);
+  const p = run.player;
+  p.stats.maxHp = 200; p.hp = 200;
+  for (let i = 0; i < Math.round(2 / DT); i++) stepPlayer(run, DT);
+  const lost = 200 - p.hp;
+  assert.ok(lost >= 10 && lost <= 16, `2초 피해 ${lost}`);
+  p.x = -40; p.z = 0;
+  for (let i = 0; i < Math.round(1.6 / DT); i++) stepPlayer(run, DT);
+  const hpOff = p.hp;
+  for (let i = 0; i < Math.round(2 / DT); i++) stepPlayer(run, DT);
+  assert.equal(p.hp, hpOff);
+  assert.equal(p.burnT, 0);
+});

@@ -9,7 +9,7 @@ import { SKILLS, BOOSTS } from './data.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { skillReady } from './player.js';
-import { steepAt, slopeAt, heightAt } from './terrain.js';
+import { steepAt, slopeAt, heightAt, fieldAt, FIELD } from './terrain.js';
 import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable, nearestWalkable } from './nav.js';
 
 const SLOT_KEY = ['skillA', 'skillB', 'skillC'];   // 스킬 칸 번호 -> 입력 이름
@@ -244,6 +244,7 @@ function nearestDrop(run, p) {
   for (let i = 0; i < drops.length; i++) {
     const d = drops[i];
     if (!d.active || isSkipped(d)) continue;
+    if (run.layout !== null && run.layout.fields !== undefined && fieldAt(run.layout, d.x, d.z) === FIELD.lava) continue; // 쇳물 위 드롭은 쫓지 않는다
     const dx = d.x - p.x;
     const dz = d.z - p.z;
     const dd = dx * dx + dz * dz;

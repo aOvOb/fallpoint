@@ -220,7 +220,7 @@ test('비컨 보정: 시작 지점이 60 m 밖 비컨을 가진다, 모든 시�
 });
 
 test('첨탑: 스테이지마다 안쪽 2~3개와 바깥 6개, 높이 45~60 m, 안쪽은 충돌체로 걷는 길을 막지 않는다', () => {
-  const want = [[2, 6], [3, 6], [2, 6], [2, 6], [3, 6]];
+  const want = [[2, 6], [3, 6], [2, 6], [2, 6], [3, 6], [2, 6]];
   for (let i = 0; i < STAGES.length; i++) {
     const L = layouts[i];
     assert.equal(L.spires.filter((sp) => sp.inside).length, want[i][0], STAGES[i].id + ' 안쪽');

@@ -313,6 +313,13 @@ function stepMovement(run, dt) {
     pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, run.stageDef.gimmick.toast);
   }
 
+  // 쇳물 못: 닿아 있는 동안 초당 최대 체력의 일부가 화상으로 들어가고, 벗어나도 1초 더 탄다
+  if (fk === FIELD.lava) {
+    const dps = st.maxHp * run.stageDef.gimmick.burnPct;
+    if (p.burnDps < dps) p.burnDps = dps;
+    if (p.burnT < 1) p.burnT = 1;
+  }
+
   if (input.dash) {
     input.dash = false;
     if (p.cd.dash <= 0 && p.dashT <= 0) {

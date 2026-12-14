@@ -449,6 +449,42 @@ export const STAGES = deepFreeze([
       { kind: 'wildflower', count: 24, radius: 0.3, height: 0.7, clear: 0.5, blocksSight: false },
       { kind: 'totem',      count: 8,  radius: 0.4, height: 3,   clear: 0.8, blocksSight: false },
     ] },
+  // 쇳물 가마(자리 2의 신규 테마). STAGE_SLOTS에는 9단계에서 넣는다.
+  { id: 'forge', name: '쇳물 가마', seed: 6029, maxHeight: 29, slot: 2,
+    terrain: {
+      kind: 'station', ground: 7, undul: 1.0, spires: [2, 6],
+      // 정거장과 같은 원형 극장 뼈대. 테라스를 넓히고(36) 테두리 폭을 6 m로 좁혔으며 바깥 비탈은 60까지 완만하다
+      floorR: 20, terraceR: 36, rimR: 42, slopeR: 60, bowl: 0.8, padR: 60, padSize: 12,
+      starts: [[-45, -45], [45, -45], [45, 45], [-45, 45]],
+      seals: [[-62, -30], [30, 64], [62, 30]],
+    },
+    look: {
+      zenith: '#1A0E12', horizon: '#7A2E1E', skyline: '#2A1A1C', skylineStyle: 'chimney',
+      fog: { color: '#5A2418', near: 25, far: 115 },
+      ground: ['#3A3336', '#241E22'], cliff: '#1C1719', low: '#2A1C1A', rim: '#8A4A30',
+      cliffStyle: 'columns', scatter: ['#2E2629', '#4A3E40'], scatterShape: 'ash', seam: 0,
+      hemi: { sky: '#6A4A48', ground: '#FF7A3A', intensity: 0.95 },
+      sun: { color: '#FFB07A', intensity: 0.6, dir: [0.3, 0.5, 0.6] },
+      body: 'ember', stars: 0, wall: { top: 18, ridge: 0.5, steps: 0 }, spire: 'chimney',
+      weather: { kind: 'sparks', count: 70, color: '#FF9A3A', size: [0.05, 0.05, 0.05], vel: [0.2, 1.4, 0.1] },
+      palette: { a: '#3C3436', b: '#6A5A52', accent: '#E87A22', glow: '#F28A1A' },
+      door: null, overlay: { rim: 'controlRim' },
+      enemyTint: { color: '#6E5A52', amount: 0.15 },
+    },
+    weights: { crack: 25, spitter: 20, shell: 20, eye: 20, seed: 15 }, boss: 'eiron', beaconRadius: 40, fixedBeacon: true,
+    gimmick: { kind: 'lava', count: 4, radius: [5, 7], burnPct: 0.03, toast: '쇳물에 닿으면 불이 붙습니다.' },
+    structures: [
+      { kind: 'chimney',        count: 4, radius: 2.6, height: 14, blocksSight: true },
+      { kind: 'crucible',       count: 3, radius: 2.6, height: 3,  blocksSight: true },
+      { kind: 'basaltColumns',  count: 4, radius: 2.6, height: 6,  blocksSight: true },
+      { kind: 'crane',          count: 3, radius: 2.5, height: 9,  blocksSight: true },
+    ],
+    props: [
+      { kind: 'slagDrop',  count: 24, radius: 0.8, height: 0.5, blocksSight: false },
+      { kind: 'emberCrack', count: 22, radius: 0.2, height: 0.1, clear: 3.6, blocksSight: false, on: 'top' },
+      { kind: 'moldFrame', count: 10, radius: 1.2, height: 0.9, blocksSight: false },
+      { kind: 'tongs',     count: 8,  radius: 0.5, height: 1.4, clear: 0.8, blocksSight: false },
+    ] },
 ]);
 // 자리(slot)마다 고를 수 있는 테마 번호(STAGES의 인덱스). 새 테마를 STAGES에 넣어도 여기에 넣기 전에는 원정에 나오지 않는다.
 // 번호 0, 1, 2는 시험이 STAGES[0..2]를 직접 쓰므로 그대로 둔다.

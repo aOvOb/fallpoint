@@ -176,12 +176,13 @@ function buildTerrainGeo(stageDef, layout) {
   const look = stageDef.look;
   const sunDir = look.sun.dir;
   const fields = layout.fields !== undefined && layout.fields.length > 0 ? layout.fields : undefined;
+  const lavaRim = new THREE.Color('#1B1517');
   const fieldCol = new THREE.Color(fields === undefined ? '#ffffff' : look.palette[stageDef.gimmick.kind === 'tailwind' ? 'accent' : 'glow']);
   colA.set(look.ground[0]);
   colB.set(look.ground[1]);
   const dust = new THREE.Color(look.rim);
   const low = new THREE.Color(look.low);
-  const ring = new THREE.Color(0x4df0d8);
+  const ring = new THREE.Color(look.palette.glow); // 분화구 가장자리 발광 띠(정거장은 청록, 가마는 주황)
   const cliffCol = new THREE.Color(look.cliff);
   const maxH = stageDef.maxHeight || 1;
   for (let iz = 0; iz <= n; iz++) {
@@ -231,7 +232,12 @@ function buildTerrainGeo(stageDef, layout) {
         // 기믹 구역 바탕색과 테두리를 정점 색에 굽는다(별도 메시 없음)
         for (let k = 0; k < fields.length; k += 4) {
           const fd = Math.sqrt((x - fields[k]) * (x - fields[k]) + (z - fields[k + 1]) * (z - fields[k + 1]));
-          if (fd > fields[k + 2] + 0.5) continue;
+          if (fd > fields[k + 2] + (fields[k + 3] === 6 ? 1.0 : 0.5)) continue;
+          if (fields[k + 3] === 6) { // 쇳물 못: 안쪽은 발광 주황, 둘레 1 m는 어두운 굳은 띠
+            if (fd <= fields[k + 2]) tmpCol.lerp(fieldCol, 0.92);
+            else tmpCol.lerp(lavaRim, 0.7);
+            continue;
+          }
           const rimK = clamp(1 - Math.abs(fd - fields[k + 2]) / 0.7, 0, 1);
           tmpCol.lerp(fieldCol, fd <= fields[k + 2] ? 0.38 + rimK * 0.4 : rimK * 0.5);
         }
@@ -438,6 +444,7 @@ function addSpires(scene, tk, layout, look) {
   const g = style === 'crystal' ? new THREE.CylinderGeometry(0.05, 1, 1, 5, 2, true)
     : style === 'ring' ? new THREE.CylinderGeometry(0.5, 1, 1, 6, 12, true)
       : style === 'mast' ? new THREE.CylinderGeometry(0.16, 0.8, 1, 5, 2, true)
+      : style === 'chimney' ? new THREE.CylinderGeometry(0.75, 1, 1, 8, 4, true)
       : new THREE.CylinderGeometry(0.42, 1, 1, 7, 6, true);
   g.translate(0, 0.5, 0);
   const pos = g.attributes.position;
@@ -535,6 +542,11 @@ function skyBodyGeo(kind) {
       { geo: new THREE.IcosahedronGeometry(18, 2), color: 0xcabbe9 },
     ], 1.12, 0.62);
   }
+  if (kind === 'ember') { // 연기에 가린 붉은 원반
+    return bake([
+      { geo: new THREE.SphereGeometry(22, 20, 10), color: 0xd8452a },
+    ], 1, 0.7);
+  }
   if (kind === 'veiled') { // 구름에 가린 흰 원반
     return bake([
       { geo: new THREE.SphereGeometry(20, 20, 10), color: 0xf4f8fb },
@@ -569,7 +581,7 @@ function makeTracker() {
   };
 }
 
-const SKYLINE_STYLE = { ridge: 0, spikes: 1, steps: 2, floes: 3, mesa: 4 };
+const SKYLINE_STYLE = { ridge: 0, spikes: 1, steps: 2, floes: 3, mesa: 4, chimney: 5 };
 
 function addSky(scene, tk, look, seed) {
   const sky = tk.mat(new THREE.ShaderMaterial({
@@ -614,6 +626,7 @@ function addSky(scene, tk, look, seed) {
         float ridge = 0.026 + 0.043 * sin(angle * 5.0) + 0.021 * sin(angle * 13.0 + 1.4);
         if (skylineStyle == 1.0) ridge += 0.095 * pow(max(0.0, cos(angle * 17.0)), 10.0);
         if (skylineStyle == 2.0) ridge += 0.071 * step(0.62, fract(angle * 4.0));
+        if (skylineStyle == 5.0) ridge = 0.03 + 0.018 * sin(angle * 7.0) + 0.1 * step(0.94, fract(angle * 3.1)) + 0.05 * step(0.9, fract(angle * 5.0 + 0.4));
         if (skylineStyle == 4.0) ridge = 0.03 + 0.02 * sin(angle * 6.0) + 0.05 * step(0.7, fract(angle * 2.5 + 0.1));
         if (skylineStyle == 3.0) ridge = 0.012 + 0.012 * sin(angle * 9.0) + 0.034 * step(0.78, fract(angle * 3.0 + 0.2));
         col = mix(col, mix(skyline, horizon, 0.45),

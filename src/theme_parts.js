@@ -29,6 +29,7 @@ export const KIND_INFO = {
   crystalA: { glow: true }, crystalB: { glow: true }, crystalCluster: { glow: true },
   glowShroom: { glow: true }, crystalSprout: { glow: true },
   glowLine: { glow: true, flat: true, lift: 0.12, tilt: true },
+  emberCrack: { glow: true, flat: true, lift: 0.12, tilt: true },
   platform: { flat: true },
   snowMound: { flat: false }, // 얼음 닻터 소품은 모두 서는 물체다
 };
@@ -185,6 +186,47 @@ export const PARTS = {
   totem: (r, h) => [
     P('cyl', [0.07, 0.1, h + 1.0, 5], { y: (h - 1.0) * 0.5, color: 'a' }),
     P('cone', [0.26, 0.6, 3], { x: 0.22, y: h, rz: -PI / 2, color: 'accent' }),
+  ],
+
+  // 쇳물 가마
+  chimney: (r, h) => [
+    P('cyl', [r * 0.38, r * 0.62, h + 1.0, 8], { y: (h - 1.0) * 0.5, ry: PI / 8, color: 'a' }),
+    P('cyl', [r * 0.68, r * 0.68, 0.35, 8], { y: h * 0.45, ry: PI / 8, color: 'accent' }),
+    P('cyl', [r * 0.5, r * 0.4, 0.5, 8], { y: h + 0.1, ry: PI / 8, color: 'b' }),
+  ],
+  crucible: (r, h) => [
+    P('hemi', [r * 0.85, 8, 0.8], { y: 0.1, rz: 0.22, color: 'a' }),
+    P('cyl', [r * 0.9, r * 0.85, 1.4, 8], { y: -0.5, color: 'a', shade: 0.95 }),
+    P('box', [r * 0.5, 0.25, 0.9], { x: r * 0.6, y: 0.2, rz: -0.12, color: 'accent' }),
+  ],
+  basaltColumns: (r, h) => [
+    P('cyl', [0.7, 0.75, h + 1.0, 6], { x: 0.0, y: (h - 1.0) * 0.5, color: 'a' }),
+    P('cyl', [0.65, 0.7, h * 0.7 + 1.0, 6], { x: 1.2, y: (h * 0.7 - 1.0) * 0.5, z: 0.4, color: 'b', shade: 0.9 }),
+    P('cyl', [0.6, 0.65, h * 0.45 + 1.0, 6], { x: -1.1, y: (h * 0.45 - 1.0) * 0.5, z: 0.6, color: 'a', shade: 1.15 }),
+    P('cyl', [0.6, 0.65, h * 0.85 + 1.0, 6], { x: 0.3, y: (h * 0.85 - 1.0) * 0.5, z: -1.2, color: 'b', shade: 1.1 }),
+    P('cyl', [0.55, 0.6, h * 0.35 + 1.0, 6], { x: -0.5, y: (h * 0.35 - 1.0) * 0.5, z: -1.1, color: 'a', shade: 0.85 }),
+  ],
+  crane: (r, h) => [
+    P('box', [0.8, h + 1.0, 0.8], { y: (h - 1.0) * 0.5, color: 'a' }),
+    P('box', [4.2, 0.4, 0.5], { x: 1.5, y: h - 0.3, rz: -0.22, color: 'b' }),
+    P('cyl', [0.04, 0.04, 2.6, 4], { x: 3.4, y: h - 1.7, color: 'accent' }),
+    P('box', [0.5, 0.3, 0.5], { x: 3.4, y: h - 3.1, color: 'accent' }),
+  ],
+  slagDrop: (r, h) => [
+    P('hemi', [r, 8, h / r], { color: 'a', shade: 0.9 }),
+    P('cyl', [r * 0.85, r * 0.9, 1.2, 6], { y: -0.4, color: 'a', shade: 0.85 }),
+  ],
+  emberCrack: (r, h) => [
+    P('box', [r * 2, 0.12 + h, 7], { color: 'glow' }),
+  ],
+  moldFrame: (r, h) => [
+    P('box', [1.7, 0.35, 1.3], { y: 0.2, color: 'a' }),
+    P('box', [1.1, 0.3, 0.7], { y: 0.45, color: 'b' }),
+    P('box', [0.3, 1.8, 0.3], { x: 0.6, y: -0.2, z: 0.6, color: 'a', shade: 0.9 }),
+  ],
+  tongs: (r, h) => [
+    P('box', [0.1, h + 1.4, 0.1], { x: -0.12, y: (h - 1.4) * 0.5, rz: 0.12, color: 'b' }),
+    P('box', [0.1, h + 1.4, 0.1], { x: 0.14, y: (h - 1.4) * 0.5, rz: -0.12, color: 'a', shade: 0.9 }),
   ],
 
   // 가라앉은 정거장

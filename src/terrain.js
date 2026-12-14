@@ -1957,7 +1957,7 @@ function bakeHeights(comp, rng, undulAmp) {
 }
 
 // seed 칸에서 간선을 따라 닿는 칸 표. withLinks가 참이면 연결 간선(부양구)도 탄다.
-function reachableCells(L, seed, withLinks) {
+function reachableCells(L, seed, withLinks, blocked) {
   const edges = L.navEdges;
   const links = L.navLinks;
   const fwd = new Uint8Array(NAV_CELL_COUNT);
@@ -1973,11 +1973,11 @@ function reachableCells(L, seed, withLinks) {
     for (let k = 0; k < 8; k++) {
       if ((edges[u] & (1 << k)) === 0) continue;
       const v = (uz + DZ8[k]) * 64 + ux + DX8[k];
-      if (fwd[v] === 0) { fwd[v] = 1; q[qt++] = v; }
+      if (fwd[v] === 0 && (blocked === undefined || blocked[v] === 0)) { fwd[v] = 1; q[qt++] = v; }
     }
     if (withLinks && links !== undefined) {
       for (let i = 0; i < links.length; i += 3) {
-        if (links[i] === u && fwd[links[i + 1]] === 0) { fwd[links[i + 1]] = 1; q[qt++] = links[i + 1]; }
+        if (links[i] === u && fwd[links[i + 1]] === 0 && (blocked === undefined || blocked[links[i + 1]] === 0)) { fwd[links[i + 1]] = 1; q[qt++] = links[i + 1]; }
       }
     }
   }
@@ -2103,7 +2103,13 @@ function placeFields(L, comp, def, seed, starts, beacons, padPts) {
       if (p.structure && dist2XZ(p.x, p.z, x, z) < (r + p.foot) * (r + p.foot)) ok = false;
     }
     if (!ok) continue;
-    if (g.kind === 'lowgrav' && dist2XZ(0, 0, x, z) < (comp.craterRadius + r + 4) * (comp.craterRadius + r + 4)) continue;
+    if ((g.kind === 'lowgrav' || g.kind === 'lava') && dist2XZ(0, 0, x, z) < (comp.craterRadius + r + 4) * (comp.craterRadius + r + 4)) continue;
+    if (g.kind === 'lava') {
+      // 쇳물은 봉인 터에도 놓지 않는다
+      let nearSeal = false;
+      for (let i = 0; i < L.sealSpots.length && !nearSeal; i++) if (dist2XZ(L.sealSpots[i].x, L.sealSpots[i].z, x, z) < (r + 3) * (r + 3)) nearSeal = true;
+      if (nearSeal) continue;
+    }
     if (inCorridor(comp, x, z, r + 2)) continue;
     areaStats(L, x, z, r);
     if (AS.steep > 0 || AS.ramp > 0 || AS.hi - AS.lo > FIELD_FLAT) continue;
@@ -2661,6 +2667,30 @@ export function validateLayout(L) {
     for (let k = i + 4; k < F.length; k += 4) {
       if (dist2XZ(F[i], F[i + 1], F[k], F[k + 1]) < (F[i + 2] + F[k + 2] + FIELD_SELF_GAP - 1e-6) ** 2) bad.push('기믹 구역 ' + i / 4 + '와 ' + k / 4 + '가 가깝다');
     }
+  }
+  // 쇳물 못은 길을 끊지 않는다: 못 칸을 막힌 칸으로 본 길찾기에서도 시작, 비컨, 봉인 터, 상자 후보, 부양구에 닿는다
+  let hasLava = false;
+  for (let i = 0; i < F.length; i += 4) if (F[i + 3] === FIELD.lava) hasLava = true;
+  if (hasLava && L.navEdges !== undefined) {
+    const blocked = new Uint8Array(NAV_CELL_COUNT);
+    for (let c = 0; c < NAV_CELL_COUNT; c++) {
+      navCellCenter(c, TMP);
+      for (let i = 0; i < F.length; i += 4) {
+        if (F[i + 3] === FIELD.lava && dist2XZ(F[i], F[i + 1], TMP.x, TMP.z) < (F[i + 2] + 0.9) * (F[i + 2] + 0.9)) { blocked[c] = 1; break; }
+      }
+    }
+    const seedC = navCellOf(L.starts[0].x, L.starts[0].z);
+    const fwd = reachableCells(L, seedC, true, blocked);
+    const need = (p, what) => {
+      const c = navCellOf(p.x, p.z);
+      if (blocked[c] === 1) bad.push('쇳물 안의 ' + what);
+      else if (fwd[c] === 0) bad.push('쇳물을 피하면 닿지 못하는 ' + what);
+    };
+    for (let i = 0; i < L.starts.length; i++) need(L.starts[i], '시작 ' + i);
+    for (let i = 0; i < L.beacons.length; i++) need(L.beacons[i], '비컨 ' + i);
+    for (let i = 0; i < L.sealSpots.length; i++) need(L.sealSpots[i], '봉인 터 ' + i);
+    for (let i = 0; i < L.spots.length; i++) need(L.spots[i], '상자 후보 ' + i);
+    for (let i = 0; i < L.pads.length; i++) { need(L.pads[i], '부양구 ' + i); need({ x: L.pads[i].lx, z: L.pads[i].lz }, '부양구 착지점 ' + i); }
   }
   if (fieldArea > FIELD_AREA_MAX * (WORLD - 2 * 12) * (WORLD - 2 * 12)) bad.push('기믹 구역 넓이 합 ' + fieldArea.toFixed(0) + ' m2가 너무 크다');
   return bad;
