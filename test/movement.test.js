@@ -8,7 +8,7 @@ import { getMode } from '../src/modes.js';
 import { SIM_DT, SLOPE_WALK_MAX, COYOTE_TIME, FX, PAD_CAMERA_DIST, CAMERA_DIST, LAND_DIP_TIME } from '../src/constants.js';
 import { heightAt, steepAt, makePad, padFlightAt } from '../src/terrain.js';
 import { damagePlayer } from '../src/combat.js';
-import { stepPlayer } from '../src/player.js';
+import { stepPlayer, aimPreview } from '../src/player.js';
 
 const DT = SIM_DT;
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
@@ -521,4 +521,31 @@ test('할당: 내리꽂기 반복이 실행 중 힙을 늘리지 않는다', () 
   for (let i = 0; i < 400; i++) cycle();
   const grown = process.memoryUsage().heapUsed - before;
   assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
+});
+
+test('끌어서 내리꽂기: 높은 단 쪽으로 끌어도 출발 높이 + 1.75 m보다 높은 곳에는 착지하지 않는다', () => {
+  const L = synth((x) => (x >= 4 ? 7 : 0));
+  const run = diveRun(L, 0, 0, 0);
+  run.camera.yaw = 0;
+  run.input.castMode = 1; run.input.castSlot = 2; run.input.castU = 1; run.input.castV = 0;   // +x 쪽 끝까지 끈다
+  runDive(run);
+  const p = run.player;
+  assert.ok(p.x < 4 && p.x > 0, `x=${p.x}`);
+  assert.ok(p.y <= 1.75 + 1e-9);
+  assert.ok(p.onGround);
+});
+
+test('끌어서 내리꽂기: 미리 보기의 착지점이 실제 착지점과 같다', () => {
+  const L = synth((x) => (x >= 4 ? 7 : 0));
+  const run = diveRun(L, 0, 0, 0);
+  run.camera.yaw = 0;
+  run.input.aimSlot = 2; run.input.aimMode = 1; run.input.aimU = 1; run.input.aimV = 0;
+  const o = {};
+  assert.equal(aimPreview(run, o), true);
+  assert.equal(o.differs, true);   // 끈 곳(x=16)은 7 m 단 위라 착지점이 다르다
+  run.input.aimSlot = -1;
+  run.input.castMode = 1; run.input.castSlot = 2; run.input.castU = 1; run.input.castV = 0;
+  runDive(run);
+  near(run.player.x, o.lx, 1e-6);
+  near(run.player.z, o.lz, 1e-6);
 });

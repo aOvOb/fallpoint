@@ -70,7 +70,7 @@ for (let i = 0; i < ic.length; i++) {
   ic[i].x = -26 + (i % 10) * 5.5; ic[i].z = -40 + Math.floor(i / 10) * 5; ic[i].y = 0;
 }
 run.beacon.x = 0; run.beacon.z = 0; run.beacon.y = 0; run.beacon.state = BEACON.ACTIVE; run.beacon.charge = 0.5;
-run.player.x = 5; run.player.z = 5;
+run.player.x = 5; run.player.z = 5; run.player.hp = 100;
 
 const camPose = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
 const evTypes = [FX.HIT, FX.CRIT, FX.EXPLODE, FX.ENEMY_DIE, FX.PLAYER_HURT, FX.ITEM_DROP, FX.ITEM_PICKUP, FX.FLUX,
@@ -117,6 +117,11 @@ engine.start((dt) => {
     const ang = t * 3 + i;
     pushFx(run, i % 3 === 2 ? FX.LIGHTNING : FX.BEAM, 0, 1.4, 0, Math.cos(ang) * 20, 1.2, Math.sin(ang) * 20, wtypes[i % 3]);
   }
+  // 끌어서 시전 조준 표시(무기 스킬 설계 5.4): 2초마다 스킬 칸을 바꿔 가며 끈 벡터를 천천히 돌린다
+  run.input.aimSlot = Math.floor(t / 2) % 3;
+  run.input.aimMode = 1;
+  run.input.aimU = Math.sin(t * 0.7) * 0.8;
+  run.input.aimV = 0.3 + Math.abs(Math.cos(t * 0.7)) * 0.7;
   // 보조 무장 연출(무기 스킬 설계 2.3): 갈래탄, 관통 섬광, 연쇄 방전 빛줄기, 파편 작렬, 적중, 쌓임 획득
   for (let i = 0; i < 3; i++) {
     const ang = t * 2 + i * 2.1;
@@ -156,6 +161,7 @@ window.__fp = {
       check('드롭 가득', s.pillars === DROP_CAP);
       check('상자 가득', s.chests === ic.length);
       check('빛줄기 상한', maxBeams <= BEAM_CAP);
+      check('조준 표시 고리와 띠', s.aim >= 2);
     }
     return { frames, simTime: t, calls: i.calls, depth: 0, geometries: i.geometries, errors: errors.slice(), maxParticles, maxBeams, maxCalls };
   },

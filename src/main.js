@@ -350,6 +350,7 @@ function pickCard(slot) {
 
 function showChoice() {
   const p = run.player;
+  inputCtl.cancelAim();   // 끌어서 조준 중이던 손가락은 시전하지 않고 취소한다(무기 스킬 설계 5.2)
   choiceUI.show(run.choice, p.cards, run.choice.level, p.pendingPicks - 1, pickCard);
 }
 
@@ -554,6 +555,8 @@ function runFrame(dt) {
       if (autoPickT >= AUTO_PICK_WAIT) { choiceUI.hide(); pickCard(0); }
     }
   }
+
+  if (run.phase === PHASE.DEAD) inputCtl.cancelAim();   // 사망 중에는 조준을 취소한다
 
   if (run.pendingSettle) {
     settleDepthComplete(save, run, app.rng);

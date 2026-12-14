@@ -35,6 +35,11 @@ const MB = { x: 0, z: 0, blocked: false, fall: false }; // moveBody 출력
 const SL = { x: 0, z: 0, ox: 0, oz: 0 }; // slideBody 출력과 미끄러지기 시작한 자리
 const SLIDE_STUCK_FRAC = 0.6;     // 미끄러진 거리가 기대치의 이 비율보다 작으면 막혔다고 본다
 const AIM = { x: 0, y: 0, z: 0 }; // 스킬 조준점
+const AP = { x: 0, y: 0, z: 0 };  // aimPoint2 출력(끌어서 시전한 목표점)
+const LAND = { x: 0, y: 0, z: 0 }; // diveLanding 출력
+const AIM_RAY_STEP = 2;           // 화면 중심 조준 시선을 따라가는 걸음(m)
+const AIM_RAY_MAX = 60;           // 화면 중심 조준 시선 최대 거리(m)
+const AIM_SHATTER_LIFT = 1;       // 끌어서 쏜 파쇄탄이 향하는 지면 위 높이(m)
 const FL = { x: 0, y: 0, z: 0 };  // padFlightFrom 출력
 const SKILL_INPUT = ['skillA', 'skillB', 'skillC']; // 스킬 칸 순서. 칸 번호 -> 입력 이름
 const DIVE_SAMPLES = 8;           // 착지점 후보 수(목표 쪽 끝에서 출발점 쪽으로)
@@ -119,6 +124,53 @@ function aimPoint(run) {
   return null;
 }
 
+// 스킬 칸 slot의 최대 조준 거리. 파쇄탄과 궤도 낙하는 aimRange, 내리꽂기는 reach.
+function aimRangeOf(run, slot) {
+  const id = CHARACTERS[run.charId].skills[slot];
+  const d = SKILLS[id];
+  return d.aimRange !== undefined ? d.aimRange : d.reach;
+}
+
+// 끌어서 시전한 목표점을 out(x, y, z)에 쓴다. y는 그 자리의 지면 높이다.
+// mode 1: 끈 벡터 (u, v)를 조이스틱처럼 읽는다(화면 위쪽이 카메라 정면). 길이는 1로 자르고 사거리를 곱한다.
+// mode 2: 화면 중심 시선이 지면과 만나는 점. 사거리를 넘으면 그 방향 사거리 지점으로 자르고, 지면을 못 만나면 카메라 정면 사거리 지점이다.
+// 어느 쪽이든 PLAY_HALF 밖이면 안쪽으로 자른다. 미리 보기와 실제 시전이 이 함수 하나를 쓴다.
+export function aimPoint2(run, slot, mode, u, v, out) {
+  const p = run.player;
+  const range = aimRangeOf(run, slot);
+  const yaw = run.camera.yaw;
+  let dx, dz;
+  if (mode === 2) {
+    const pose = run.camera.pose;
+    dx = -Math.sin(yaw) * range;
+    dz = -Math.cos(yaw) * range;
+    for (let s = AIM_RAY_STEP; s <= AIM_RAY_MAX; s += AIM_RAY_STEP) {
+      const qx = pose.x + pose.fx * s;
+      const qy = pose.y + pose.fy * s;
+      const qz = pose.z + pose.fz * s;
+      if (qy >= groundAt(run, qx, qz)) continue;
+      dx = qx - p.x; dz = qz - p.z;
+      const len = Math.sqrt(dx * dx + dz * dz);
+      if (len > range) { dx *= range / len; dz *= range / len; }
+      break;
+    }
+  } else {
+    const len = Math.sqrt(u * u + v * v);
+    if (len > 1) { u /= len; v /= len; }
+    const sy = Math.sin(yaw);
+    const cy = Math.cos(yaw);
+    dx = range * (cy * u - sy * v);
+    dz = range * (-sy * u - cy * v);
+  }
+  let x = p.x + dx;
+  let z = p.z + dz;
+  if (x > PLAY_HALF) x = PLAY_HALF; else if (x < -PLAY_HALF) x = -PLAY_HALF;
+  if (z > PLAY_HALF) z = PLAY_HALF; else if (z < -PLAY_HALF) z = -PLAY_HALF;
+  out.x = x; out.z = z;
+  out.y = groundAt(run, x, z);
+  return out;
+}
+
 function emitSkill(run, name, target, procCoef, x, y, z) {
   const ev = run.ev;
   ev.target = target;
@@ -128,21 +180,34 @@ function emitSkill(run, name, target, procCoef, x, y, z) {
   emit(run, 'onSkillUse', ev);
 }
 
-function useShatter(run) {
+// 끌어서 시전(무기 스킬 설계 5장). mode는 0 자동 조준(지금), 1 끌기(u, v), 2 화면 중심. 봇은 항상 0이다.
+function useShatter(run, mode, u, v) {
   const p = run.player;
   if (p.shatterCharges <= 0) return;
-  const target = aimPoint(run);
+  let target = null;
+  if (mode > 0) {
+    aimPoint2(run, 0, mode, u, v, AP);
+    AIM.x = AP.x; AIM.y = AP.y + AIM_SHATTER_LIFT; AIM.z = AP.z;
+  } else {
+    target = aimPoint(run);
+  }
   const ax = AIM.x, ay = AIM.y, az = AIM.z;
-  if (!castShatter(run, 1)) return;
+  if (!castShatter(run, 1, mode > 0)) return;
   if (p.shatterCharges >= p.shatterMax) p.cd.shatter = p.cdMax.shatter;
   p.shatterCharges--;
   emitSkill(run, 'shatter', target, SKILLS.shatter.procCoef, ax, ay, az);
 }
 
-function useOrbital(run) {
+function useOrbital(run, mode, u, v) {
   const p = run.player;
   if (p.cd.orbital > 0) return;
-  const target = aimPoint(run);
+  let target = null;
+  if (mode > 0) {
+    aimPoint2(run, 1, mode, u, v, AP);
+    AIM.x = AP.x; AIM.y = AP.y; AIM.z = AP.z;
+  } else {
+    target = aimPoint(run);
+  }
   const ax = AIM.x, ay = AIM.y, az = AIM.z;
   p.cd.orbital = p.cdMax.orbital;
   // 기본 타격을 먼저 만든다. L4 처리기가 onSkillUse에서 이 타격을 찾아 coef를 줄이고 추가 타격을 만든다.
@@ -315,25 +380,14 @@ function stepFlight(run, dt) {
 
 // 내리꽂기(스킬 설계 2.3). 대상이 있으면 그 발밑, 없으면 카메라 정면을 목표로 하고, 수평 reach 안에서 먼 쪽부터 착지점을 고른다.
 // 맞는 점이 없으면 제자리에서 솟았다 내려찍는다. 스킬은 항상 나간다.
-function useDive(run) {
+// 착지점 고르기. (dx, dz)는 목표까지 수평 벡터(사거리 안으로 잘린 것)다. 목표 쪽 끝에서 출발점 쪽으로 DIVE_SAMPLES개를 훑어
+// 첫 번째로 맞는 점을 out(x, y, z)에 쓴다. 맞는 점이 없으면 제자리다. 미리 보기와 실제 시전이 같은 함수를 쓴다.
+export function diveLanding(run, dx, dz, out) {
   const p = run.player;
-  if (p.cd.dive > 0 || p.diveDur > 0) return;
-  const D = SKILLS.dive;
   const layout = run.layout;
-  const target = p.target;
-  let dx, dz;
-  if (target !== null) {
-    dx = target.x - p.x; dz = target.z - p.z;
-    const len = Math.sqrt(dx * dx + dz * dz);
-    if (len > D.reach) { dx *= D.reach / len; dz *= D.reach / len; }
-  } else {
-    dx = -Math.sin(run.camera.yaw) * D.fallbackReach;
-    dz = -Math.cos(run.camera.yaw) * D.fallbackReach;
-  }
-  const grounded = p.onGround;
+  const D = SKILLS.dive;
   const y0 = p.y;
-  const hop = grounded ? D.hop : 0;
-  const top = grounded ? y0 : (p.fallTop > y0 ? p.fallTop : y0);   // 이번 공중 최고점
+  const hop = p.onGround ? D.hop : 0;
   let lx = p.x, lz = p.z, ly = groundAt(run, lx, lz);
   for (let i = DIVE_SAMPLES; i >= 1; i--) {
     const f = i / DIVE_SAMPLES;
@@ -359,6 +413,34 @@ function useDive(run) {
     lx = qx; lz = qz; ly = qy;
     break;
   }
+  out.x = lx; out.y = ly; out.z = lz;
+  return out;
+}
+
+function useDive(run, mode, u, v) {
+  const p = run.player;
+  if (p.cd.dive > 0 || p.diveDur > 0) return;
+  const D = SKILLS.dive;
+  const layout = run.layout;
+  const target = mode > 0 ? null : p.target;
+  let dx, dz;
+  if (mode > 0) {
+    aimPoint2(run, 2, mode, u, v, AP);
+    dx = AP.x - p.x; dz = AP.z - p.z;
+  } else if (target !== null) {
+    dx = target.x - p.x; dz = target.z - p.z;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    if (len > D.reach) { dx *= D.reach / len; dz *= D.reach / len; }
+  } else {
+    dx = -Math.sin(run.camera.yaw) * D.fallbackReach;
+    dz = -Math.cos(run.camera.yaw) * D.fallbackReach;
+  }
+  const grounded = p.onGround;
+  const y0 = p.y;
+  const hop = grounded ? D.hop : 0;
+  const top = grounded ? y0 : (p.fallTop > y0 ? p.fallTop : y0);   // 이번 공중 최고점
+  diveLanding(run, dx, dz, LAND);
+  const lx = LAND.x, ly = LAND.y, lz = LAND.z;
   let h = top - ly;
   if (h < 0) h = 0;
   else if (h > D.hMax) h = D.hMax;
@@ -446,6 +528,7 @@ export function stepPlayer(run, dt) {
   if (p.hp <= 0) {
     p.vx = 0; p.vz = 0;
     input.jump = false; input.dash = false; input.skillA = false; input.skillB = false; input.skillC = false;
+    input.castMode = 0;
     return;
   }
 
@@ -499,14 +582,49 @@ export function stepPlayer(run, dt) {
   stepSidearms(run, dt, target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
 
   // 스킬 입력. 단추 칸 순서대로 캐릭터 표의 스킬 id를 찾아 시전 함수를 부른다.
+  // 끌어서 시전이면 input.castMode, castU, castV가 그 단추 칸(castSlot)의 것이다. 다른 칸은 자동 조준으로 나간다.
   const ids = CHARACTERS[run.charId].skills;
   for (let i = 0; i < SKILL_INPUT.length; i++) {
     const key = SKILL_INPUT[i];
     if (input[key]) {
       input[key] = false;
-      SKILL_CAST[ids[i]](run);
+      const aimed = input.castSlot === i;
+      SKILL_CAST[ids[i]](run, aimed ? input.castMode : 0, aimed ? input.castU : 0, aimed ? input.castV : 0);
     }
   }
+  input.castMode = 0;
+}
+
+// 조준 표시용. 지금 조준 중이면(input.aimSlot 0 이상) 참을 돌려주고 out에 목표와 반경을 쓴다.
+// out.slot, out.x, out.y, out.z는 끈 곳이고 out.radius는 그 스킬의 반경(A10 적용)이다.
+// 내리꽂기는 착지 검사를 통과한 실제 착지점을 out.lx, ly, lz에 쓰고 반경은 예상 낙차의 반경이다. out.differs는 끈 곳과 착지점이 다른지다.
+export function aimPreview(run, out) {
+  const input = run.input;
+  const slot = input.aimSlot;
+  if (!(slot >= 0) || run.player.hp <= 0) return false;
+  const p = run.player;
+  const id = CHARACTERS[run.charId].skills[slot];
+  aimPoint2(run, slot, input.aimMode, input.aimU, input.aimV, AP);
+  const aoe = 1 + p.stats.aoePct / 100;
+  out.slot = slot;
+  out.x = AP.x; out.y = AP.y; out.z = AP.z;
+  out.lx = AP.x; out.ly = AP.y; out.lz = AP.z;
+  out.differs = false;
+  if (id === 'dive') {
+    const D = SKILLS.dive;
+    diveLanding(run, AP.x - p.x, AP.z - p.z, LAND);
+    out.lx = LAND.x; out.ly = LAND.y; out.lz = LAND.z;
+    const dd = dist2XZ(LAND.x, LAND.z, AP.x, AP.z);
+    out.differs = dd > 1;
+    const top = p.onGround ? p.y : (p.fallTop > p.y ? p.fallTop : p.y);
+    let h = top - LAND.y;
+    if (h < 0) h = 0;
+    else if (h > D.hMax) h = D.hMax;
+    out.radius = (D.radius + D.radiusPerM * h) * aoe;
+  } else {
+    out.radius = SKILLS[id].radius * aoe;
+  }
+  return true;
 }
 
 // 기획 3.2. 사거리 안, 시야가 열린 적 중 카메라 정면 원뿔(전체 각 AIM_CONE_DEG, 수평면 기준) 안에서 화면 중심에 가장 가까운 적.
@@ -631,11 +749,12 @@ export function fireWeapon(run, target, extraShot) {
 }
 
 // 파쇄탄 하나를 조준점 방향으로 쏜다. 충전과 대기시간은 부른 쪽이 다룬다. 탄 풀이 가득이면 false.
-export function castShatter(run, coefMult) {
+// keepAim이 참이면 AIM에 이미 들어 있는 점(끌어서 시전한 목표)을 쓰고 다시 조준하지 않는다.
+export function castShatter(run, coefMult, keepAim) {
   const s = acquire(run.playerShots);
   if (s === null) return false;
   const p = run.player;
-  aimPoint(run);
+  if (!keepAim) aimPoint(run);
   const ox = p.x;
   const oy = p.y + MUZZLE_HEIGHT;
   const oz = p.z;

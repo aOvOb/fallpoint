@@ -621,3 +621,184 @@ test('내리꽂기: 착지점은 소품에서 밀어낸 뒤의 점으로 검사�
   near(p.diveY1, gy, 1e-6);
   near(p.diveH, 0, 1e-6);
 });
+
+// ---- 끌어서 시전(무기 스킬 설계 5장, 9장 6단계) ----
+import { aimPoint2, aimPreview } from '../src/player.js';
+import { PLAY_HALF } from '../src/constants.js';
+
+const PI = Math.PI;
+
+test('aimPoint2: 끈 벡터(u, v)와 yaw 네 방향의 목표 좌표(사거리 24)', () => {
+  const run = newRun();
+  const o = { x: 0, y: 0, z: 0 };
+  // 화면 위쪽(v=1)이 카메라 정면이다. yaw 0의 정면은 -z.
+  const cases = [
+    [0, 0, 1, 0, -24], [PI / 2, 0, 1, -24, 0], [PI, 0, 1, 0, 24], [-PI / 2, 0, 1, 24, 0],
+    [0, 1, 0, 24, 0], [PI / 2, 1, 0, 0, -24], [PI, 1, 0, -24, 0], [-PI / 2, 1, 0, 0, 24],
+    [0, 0, -1, 0, 24], [0, 0.5, 0, 12, 0],
+  ];
+  for (const [yaw, u, v, ex, ez] of cases) {
+    run.camera.yaw = yaw;
+    aimPoint2(run, 0, 1, u, v, o);
+    near(o.x, ex, 1e-9); near(o.z, ez, 1e-9);
+    assert.equal(o.y, 0);
+  }
+});
+
+test('aimPoint2: (u, v) 길이는 1로 자르고, 스킬마다 사거리가 다르다(파쇄탄 24, 궤도 낙하 24, 내리꽂기 16)', () => {
+  const run = newRun();
+  const o = { x: 0, y: 0, z: 0 };
+  aimPoint2(run, 0, 1, 3, 4, o);
+  near(o.x, 24 * 0.6, 1e-9); near(o.z, -24 * 0.8, 1e-9);
+  aimPoint2(run, 1, 1, 0, 1, o);
+  near(o.z, -24, 1e-9);
+  aimPoint2(run, 2, 1, 0, 1, o);
+  near(o.z, -16, 1e-9);
+});
+
+test('aimPoint2: PLAY_HALF 밖이면 안쪽으로 자른다', () => {
+  const run = newRun();
+  const o = { x: 0, y: 0, z: 0 };
+  run.player.x = 60; run.player.z = -60;
+  aimPoint2(run, 0, 1, 1, 1, o);   // yaw 0: 오른쪽 위 = +x, -z
+  assert.equal(o.x, PLAY_HALF);
+  assert.equal(o.z, -PLAY_HALF);
+});
+
+test('aimPoint2: 화면 중심 시선이 지면과 만나는 점, 사거리를 넘으면 사거리에서 자르고, 못 만나면 카메라 정면 사거리 지점', () => {
+  const run = newRun();
+  const o = { x: 0, y: 0, z: 0 };
+  const pose = run.camera.pose;
+  pose.x = 0; pose.y = 10; pose.z = 10;
+  pose.fx = 0; pose.fy = -0.5; pose.fz = -Math.sqrt(0.75);
+  aimPoint2(run, 0, 2, 0, 0, o);
+  assert.ok(Math.abs(o.x) < 1e-9);
+  assert.ok(o.z < -8 && o.z > -10, `z=${o.z}`);   // 2 m 걸음이라 지면 아래로 처음 내려간 s = 22 m 지점
+  // 멀리 보면 사거리 24에서 자른다
+  pose.z = 0; pose.y = 5; pose.fy = -0.1; pose.fz = -Math.sqrt(1 - 0.01);
+  aimPoint2(run, 0, 2, 0, 0, o);
+  near(Math.sqrt(o.x * o.x + o.z * o.z), 24, 1e-6);
+  // 땅을 못 만나면(위를 본다) 카메라 정면 사거리 지점
+  pose.fy = 0.3; pose.fz = -Math.sqrt(1 - 0.09);
+  run.camera.yaw = PI / 2;
+  aimPoint2(run, 1, 2, 0, 0, o);
+  near(o.x, -24, 1e-9); near(o.z, 0, 1e-9);
+});
+
+test('끌어서 파쇄탄: 끈 곳의 지면 위 1 m로 날아가 거기서 터진다. 대상이 있어도 대상이 아니라 끈 곳이다', () => {
+  const run = newRun();
+  run.player.fireT = 100;
+  put(run, 0, { x: 0, z: -15 });                // 정면의 적. 끌기는 오른쪽을 가리킨다
+  stepPlayer(run, DT);
+  const used = [];
+  run.effects.onSkillUse.push((r, ev) => used.push([ev.skill, ev.x, ev.y, ev.z, ev.target]));
+  run.input.castMode = 1; run.input.castSlot = 0; run.input.castU = 0.5; run.input.castV = 0;
+  run.input.skillA = true;
+  stepPlayer(run, DT);
+  assert.equal(run.input.castMode, 0, '시전 뒤 castMode는 0으로 돌아간다');
+  const shot = run.playerShots.find((s) => s.active);
+  assert.ok(shot);
+  near(shot.maxTravel, Math.sqrt(12 * 12 + (1 - 1.4) ** 2), 1e-6);
+  assert.ok(shot.dx > 0.99, `dx=${shot.dx}`);
+  assert.equal(used[0][0], 'shatter');
+  near(used[0][1], 12, 1e-9);
+  near(used[0][2], 1, 1e-9);
+  assert.equal(used[0][4], null);
+});
+
+test('끌어서 궤도 낙하: 끈 곳에 타격이 생긴다', () => {
+  const run = newRun();
+  run.player.fireT = 100;
+  run.input.castMode = 1; run.input.castSlot = 1; run.input.castU = 0; run.input.castV = -1;
+  run.input.skillB = true;
+  stepPlayer(run, DT);
+  const s = run.strikes.find((q) => q.active);
+  assert.ok(s);
+  near(s.x, 0, 1e-9); near(s.z, 24, 1e-9);
+  near(run.player.cd.orbital, 14, 0.02);
+});
+
+test('끌어서 내리꽂기: 끈 곳으로 착지점을 고른다(사거리 16)', () => {
+  const run = newRun();
+  run.player.fireT = 100;
+  run.input.castMode = 1; run.input.castSlot = 2; run.input.castU = -1; run.input.castV = 0;
+  run.input.skillC = true;
+  stepPlayer(run, DT);
+  assert.ok(run.player.diveDur > 0);
+  near(run.player.diveX1, -16, 1e-9);
+  near(run.player.diveZ1, 0, 1e-9);
+});
+
+test('castMode 0이면 castU, castV가 남아 있어도 지금 결과와 같다(자동 조준)', () => {
+  const run = newRun();
+  run.player.fireT = 100;
+  const e = put(run, 0, { x: 0, z: -15, hp: 1000 });
+  stepPlayer(run, DT);
+  run.input.castMode = 0; run.input.castSlot = 0; run.input.castU = 1; run.input.castV = 0;
+  run.input.skillA = true;
+  stepPlayer(run, DT);
+  const shot = run.playerShots.find((s) => s.active);
+  assert.ok(shot.dz < -0.99, '대상 쪽으로 간다');
+  assert.equal(run.player.target, e);
+});
+
+test('끌기 칸이 아닌 단추를 같은 프레임에 누르면 그 단추는 자동 조준이다', () => {
+  const run = newRun();
+  run.player.fireT = 100;
+  put(run, 0, { x: 0, z: -15, hp: 1000 });
+  stepPlayer(run, DT);
+  run.input.castMode = 1; run.input.castSlot = 1; run.input.castU = 1; run.input.castV = 0;
+  run.input.skillA = true;   // 파쇄탄은 자동
+  run.input.skillB = true;   // 궤도 낙하만 끌기
+  stepPlayer(run, DT);
+  const shot = run.playerShots.find((s) => s.active);
+  assert.ok(shot.dz < -0.99);
+  const strike = run.strikes.find((q) => q.active);
+  near(strike.x, 24, 1e-9);
+});
+
+test('aimPreview: 조준 중이 아니면 거짓, 조준 중이면 끈 곳과 반경(A10 적용)', () => {
+  const run = newRun();
+  const o = {};
+  assert.equal(aimPreview(run, o), false);
+  run.input.aimSlot = 1; run.input.aimMode = 1; run.input.aimU = 0; run.input.aimV = 1;
+  assert.equal(aimPreview(run, o), true);
+  near(o.z, -24, 1e-9);
+  near(o.radius, SKILLS.orbital.radius, 1e-9);
+  run.player.stats.aoePct = 50;
+  aimPreview(run, o);
+  near(o.radius, SKILLS.orbital.radius * 1.5, 1e-9);
+  run.input.aimSlot = 0;
+  aimPreview(run, o);
+  near(o.radius, SKILLS.shatter.radius * 1.5, 1e-9);
+  run.input.aimSlot = 2;
+  aimPreview(run, o);
+  near(o.z, -16, 1e-9);
+  near(o.lz, -16, 1e-9);
+  assert.equal(o.differs, false);
+  run.player.hp = 0;
+  assert.equal(aimPreview(run, o), false);
+});
+
+test('할당 시험: 끌어서 시전과 미리 보기를 되풀이해도 힙이 늘지 않는다', () => {
+  const run = newRun();
+  run.player.fireT = 1e9;
+  const o = {};
+  const loop = (n) => {
+    for (let i = 0; i < n; i++) {
+      run.input.aimSlot = i % 3; run.input.aimMode = 1 + (i & 1); run.input.aimU = 0.3; run.input.aimV = 0.8;
+      aimPreview(run, o);
+      run.input.castMode = 1; run.input.castSlot = 1; run.input.castU = 0.2; run.input.castV = 0.9;
+      run.input.skillB = true;
+      run.player.cd.orbital = 0;
+      stepPlayer(run, DT);
+      for (let k = 0; k < run.strikes.length; k++) run.strikes[k].active = false;
+    }
+  };
+  loop(2000);
+  if (global.gc) global.gc();
+  const before = process.memoryUsage().heapUsed;
+  loop(20000);
+  const grown = process.memoryUsage().heapUsed - before;
+  assert.ok(grown < 3e6, `힙 증가 ${grown} 바이트`);
+});

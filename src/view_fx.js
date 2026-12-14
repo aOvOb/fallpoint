@@ -1,6 +1,6 @@
 // 원정 효과 그리기: 탄환, 지연 타격 예고 원, 지대, 드롭 빛기둥, 상자, 비컨, 빛줄기, 입자. 설계 4.23.
 // 브라우저 모듈. 전역 THREE(r128)를 쓴다. 모든 풀은 InstancedMesh로, 행렬과 색은 배열에 직접 쓴다.
-// 그리기 호출 목표 16 이하: 적 탄환, 아군 탄환, 예고 고리, 지대 원, 지대 띠, 드롭 기둥, 드롭 보석,
+// 그리기 호출 목표 17 이하: 조준 표시, 적 탄환, 아군 탄환, 예고 고리, 지대 원, 지대 띠, 드롭 기둥, 드롭 보석,
 // 상자 몸체, 상자 띠, 비컨 기둥, 비컨 고리, 충격 고리, 섬광, 입자, 빛줄기.
 import {
   ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DROP_CAP, PARTICLE_CAP, BEAM_CAP,
@@ -8,6 +8,7 @@ import {
 } from './constants.js';
 import { RARITIES, SIDEARMS } from './data.js';
 import { heightAt } from './terrain.js';
+import { aimPreview } from './player.js';
 
 const CHEST_CAP = 24;
 const RING_CAP = 24;
@@ -33,6 +34,12 @@ for (const id of Object.keys(SIDEARMS)) SIDE_HEX[id] = parseInt(SIDEARMS[id].col
 // 빛줄기 종류별 수명(초). 0 1 2는 기본 사격, 3은 번개, 4 갈래탄, 5 관통 섬광, 6 연쇄 방전
 const BEAM_LIFE = [BEAM_VIS_TIME, BEAM_VIS_TIME, BEAM_VIS_TIME, LIGHTNING_TIME, 0.12, 0.25, 0.15];
 
+// 끌어서 시전 조준 표시 색(스킬 아이콘 색): 파쇄탄, 궤도 낙하, 내리꽂기
+const AIM_HEX = [0xFF8A3D, 0x8FE8FF, 0xFFB347];
+const AIM_GRAY = 0x9AA0A6;
+const AIM_LIFT = 0.15;
+const AIM_BAR_HALF_WIDTH = 0.12;
+
 const SHOT_HEX = [0xFF4D5E, 0xFF8A2B, 0x8FD8FF, 0xFFD84D];
 const RARITY_HEX = RARITIES.map((r) => parseInt(r.color.slice(1), 16));
 
@@ -50,6 +57,27 @@ let res = null;   // 모듈 범위 공용 지오메트리와 재질. 첫 createF
 function flat(geo) {
   geo.rotateX(-Math.PI / 2);
   return geo;
+}
+
+// 속이 찬 원판과 테두리 고리를 한 지오메트리로 합친다(조준 표시: 겹친 테두리가 더 밝다).
+function mergeFlat(a, b) {
+  const pa = a.attributes.position.array;
+  const pb = b.attributes.position.array;
+  const pos = new Float32Array(pa.length + pb.length);
+  pos.set(pa);
+  pos.set(pb, pa.length);
+  const ia = a.index.array;
+  const ib = b.index.array;
+  const nv = a.attributes.position.count;
+  const idx = new Uint16Array(ia.length + ib.length);
+  idx.set(ia);
+  for (let i = 0; i < ib.length; i++) idx[ia.length + i] = ib[i] + nv;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  a.dispose();
+  b.dispose();
+  return g;
 }
 
 function buildResources() {
@@ -76,6 +104,7 @@ function buildResources() {
   }
   pillar.setAttribute('color', new THREE.BufferAttribute(pillarTint, 3));
   const gem = new THREE.OctahedronGeometry(1, 0);
+  const aim = mergeFlat(flat(new THREE.CircleGeometry(1, 32)), flat(new THREE.RingGeometry(0.92, 1, 32)));
   const solid = new THREE.MeshBasicMaterial({});
   const glow = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   const ground = new THREE.MeshBasicMaterial({
@@ -90,7 +119,7 @@ function buildResources() {
     depthWrite: false, side: THREE.DoubleSide, fog: false,
   });
   const shell = new THREE.MeshLambertMaterial({ flatShading: true });
-  return { sphere, box, caseGeo, ring, beaconRing, disc, pillar, gem, solid, glow, ground, beaconGround, beam, shell };
+  return { sphere, box, caseGeo, ring, beaconRing, disc, pillar, gem, aim, solid, glow, ground, beaconGround, beam, shell };
 }
 
 function makeInst(geo, mat, cap, parent) {
@@ -181,6 +210,7 @@ export function createFxView(scene) {
   const mShock = makeInst(R.ring, R.ground, RING_CAP, root);
   const mFlash = makeInst(R.sphere, R.glow, FLASH_CAP, root);
   const mPart = makeInst(R.box, R.glow, PARTICLE_CAP + MOTE_COUNT, root);
+  const mAim = makeInst(R.aim, R.ground, 3, root);   // 끌어서 시전 조준 표시: 목표 원판과 고리, 발밑에서 이어지는 띠, 내리꽂기의 끈 곳 표시
 
   // 입체 탄도를 한 번에 그리고 조각의 방향 계산용 객체를 공유한다.
   const lines = makeInst(R.box, R.glow, BEAM_CAP * 3, root);
@@ -229,6 +259,7 @@ export function createFxView(scene) {
 
   let t = 0;
   let trailT = 0;
+  const AP = { slot: 0, x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, radius: 0, differs: false };
 
   // @hot
   function emit(x, y, z, vx, vy, vz, life, size, hex, grav) {
@@ -626,8 +657,32 @@ export function createFxView(scene) {
     setC(mGem, DROP_CAP, GREEN, 1);
   }
 
+  // 끌어서 시전 조준 표시(무기 스킬 설계 5.4). 실제 시전과 같은 함수(aimPoint2, diveLanding)로 그린다.
+  function syncAim(run) {
+    if (!aimPreview(run, AP)) { finish(mAim, 0); return; }
+    const hex = AIM_HEX[AP.slot] === undefined ? WHITE : AIM_HEX[AP.slot];
+    const p = run.player;
+    const k = 0.45 + 0.15 * Math.sin(t * 8);
+    setM(mAim, 0, AP.lx, AP.ly + AIM_LIFT, AP.lz, AP.radius, 1, AP.radius, 0);
+    setC(mAim, 0, hex, k);
+    const dx = AP.lx - p.x;
+    const dz = AP.lz - p.z;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    const ya = (p.y > AP.ly ? p.y : AP.ly) + AIM_LIFT;
+    setM(mAim, 1, p.x + dx * 0.5, ya, p.z + dz * 0.5, len * 0.5, 1, AIM_BAR_HALF_WIDTH, Math.atan2(-dz, dx));
+    setC(mAim, 1, hex, 0.35);
+    let n = 2;
+    if (AP.differs) {   // 내리꽂기: 끈 곳과 실제 착지점이 다르면 끈 곳에 회색 작은 표시를 하나 더 그린다
+      setM(mAim, 2, AP.x, AP.y + AIM_LIFT, AP.z, 0.8, 1, 0.8, 0);
+      setC(mAim, 2, AIM_GRAY, 0.7);
+      n = 3;
+    }
+    finish(mAim, n);
+  }
+
   function sync(run, dt) {
     t += dt;
+    syncAim(run);
     syncShots(run);
     syncStrikes(run);
     syncZones(run);
@@ -841,10 +896,10 @@ export function createFxView(scene) {
     if (parentScene) parentScene.remove(root);
     parentScene = null;
     const all = [mEnemyShot, mPlayerShot, mStrike, mZoneDisc, mZoneBar, mPillar, mGem, mChest, mBand,
-      mBeacon, mBeaconRing, mShock, mFlash, mPart, lines];
+      mBeacon, mBeaconRing, mShock, mFlash, mPart, mAim, lines];
     for (let i = 0; i < all.length; i++) disposeMesh(all[i]);
     if (res) {
-      const g = ['sphere', 'box', 'caseGeo', 'ring', 'beaconRing', 'disc', 'pillar', 'gem'];
+      const g = ['sphere', 'box', 'caseGeo', 'ring', 'beaconRing', 'disc', 'pillar', 'gem', 'aim'];
       for (let i = 0; i < g.length; i++) res[g[i]].dispose();
       const m = ['solid', 'glow', 'ground', 'beaconGround', 'beam', 'shell'];
       for (let i = 0; i < m.length; i++) res[m[i]].dispose();
@@ -857,7 +912,7 @@ export function createFxView(scene) {
     return {
       particles: pN, rings: rN, flashes: fN, beams: bN,
       enemyShots: mEnemyShot.count, playerShots: mPlayerShot.count, strikes: mStrike.count,
-      zoneDiscs: mZoneDisc.count, pillars: mPillar.count, chests: mChest.count,
+      zoneDiscs: mZoneDisc.count, pillars: mPillar.count, chests: mChest.count, aim: mAim.count,
     };
   }
 
