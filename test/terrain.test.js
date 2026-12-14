@@ -162,7 +162,19 @@ test('첨탑: 스테이지마다 안쪽 2~3개와 바깥 6개, 높이 45~60 m, �
       const h = sp.top - sp.y;
       assert.ok(h >= 45 && h <= 60, STAGES[i].id + ' 높이 ' + h);
       if (sp.inside) assert.ok(sp.r >= 3 && sp.r <= 5);
-      else assert.ok(Math.max(Math.abs(sp.x), Math.abs(sp.z)) >= 80, '바깥 첨탑이 경기장 안');
+      else assert.ok(Math.max(Math.abs(sp.x), Math.abs(sp.z)) - sp.r >= 80, '바깥 첨탑이 경기장 경계(80 m, 정사각) 안');
+    }
+  }
+});
+
+test('첨탑: 바깥 것은 변주와 시드가 달라도 가장자리가 항상 경기장 경계 밖이다(대각 방위 포함)', () => {
+  for (let i = 0; i < STAGES.length; i++) {
+    for (let v = 0; v < 6; v++) {
+      const L = buildStageLayout(STAGES[i], v);
+      for (const sp of L.spires) {
+        if (sp.inside) continue;
+        assert.ok(Math.max(Math.abs(sp.x), Math.abs(sp.z)) - sp.r >= 80, `${STAGES[i].id} 변주 ${v} (${sp.x.toFixed(1)}, ${sp.z.toFixed(1)}) r ${sp.r.toFixed(1)}`);
+      }
     }
   }
 });

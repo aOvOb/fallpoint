@@ -1929,6 +1929,7 @@ const SPIRE_COUNT = { plains: [2, 6], forest: [3, 6], station: [2, 6] };
 const SPIRE_H = [45, 60];
 const SPIRE_R_IN = [3, 5];
 const SPIRE_RING = [100, 135];
+const SPIRE_OUT_GAP = 2;          // 바깥 첨탑 가장자리와 경기장 경계(WORLD / 2) 사이 최소 여유
 const SPIRE_SIDE_GAP = 18;        // 안쪽 첨탑과 시작, 비컨, 부양구, 탑 사이 최소 거리(기둥 가장자리 기준 여유 포함)
 
 function buildSpires(L, comp, T, seed, starts, beacons, padPts) {
@@ -1960,8 +1961,16 @@ function buildSpires(L, comp, T, seed, starts, beacons, padPts) {
   if (out.length < cnt[0]) return null;
   for (let i = 0; i < cnt[1]; i++) {
     const a = ((i + rng.range(0.1, 0.9)) / cnt[1]) * Math.PI * 2;
-    const d = rng.range(SPIRE_RING[0], SPIRE_RING[1]);
-    out.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r: rng.range(6, 10), y: 0, top: rng.range(SPIRE_H[0], SPIRE_H[1]), inside: false });
+    let d = rng.range(SPIRE_RING[0], SPIRE_RING[1]);
+    const r = rng.range(6, 10);
+    const top = rng.range(SPIRE_H[0], SPIRE_H[1]);
+    // 대각 방위에서는 반지름 d가 정사각 경계보다 안쪽(45도에서 d / 1.414)일 수 있다. 기둥 가장자리가 항상 경계 밖에 놓이게 민다.
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const axis = Math.max(Math.abs(ca), Math.abs(sa));
+    const dMin = (WORLD / 2 + r + SPIRE_OUT_GAP) / axis;
+    if (d < dMin) d = dMin;
+    out.push({ x: ca * d, z: sa * d, r, y: 0, top, inside: false });
   }
   return out;
 }
