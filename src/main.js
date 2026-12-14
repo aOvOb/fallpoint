@@ -22,7 +22,7 @@ import { createChoiceUI } from './choice_ui.js';
 import { createHub } from './hub.js';
 import { createScreens } from './screens.js';
 import { initInstall, registerSw } from './install.js';
-import { vp, isTouchDevice, initViewport, syncViewport, onViewportChange } from './viewport.js';
+import { vp, isTouchDevice, setOrientationMode, initViewport, syncViewport, onViewportChange } from './viewport.js';
 import { initAudio, suspendAudio, setVolume, consumeFx as audioConsumeFx } from './audio.js';
 
 const S = Object.freeze({ TITLE: 0, HUB: 1, RUN: 2, PAUSE: 3, RESULT: 4, RUN_END: 5 });
@@ -201,6 +201,7 @@ window.__fp.app = app;
 // ---- 화면 요소 ----
 const canvas = document.getElementById('gl');
 const input = createInputState();
+window.__fp.input = input;   // 진단과 자동 확인용(입력 칸 읽기)
 let inputCtl = null;
 let hud = null;
 let choiceUI = null;
@@ -228,6 +229,7 @@ let lootSavedAt = 0;
 function applySettings(force) {
   const st = save.settings;
   input.sensitivity = st.lookSensitivity;
+  setOrientationMode(st.orientation);
   if (force || st.sfxVolume !== lastVolume) {
     lastVolume = st.sfxVolume;
     setVolume(st.sfxVolume);

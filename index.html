@@ -13,8 +13,8 @@
 
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: manipulation; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-  /* 화면 크기는 main.js가 visualViewport에서 읽어 --fp-v* 값으로 넣는다. 확대나 주소창 변화가 있어도 보이는 영역에 맞춘다. */
-  #app { position: fixed; left: var(--fp-vx, 0px); top: var(--fp-vy, 0px); width: var(--fp-vw, 100%); height: var(--fp-vh, 100%); overflow: hidden; }
+  /* 화면 크기와 돌림(--fp-rot)은 viewport.js가 visualViewport에서 읽어 --fp-v* 값으로 넣는다. 확대나 주소창 변화가 있어도 보이는 영역에 맞춘다. */
+  #app { position: fixed; left: var(--fp-vx, 0px); top: var(--fp-vy, 0px); width: var(--fp-vw, 100%); height: var(--fp-vh, 100%); overflow: hidden; transform: var(--fp-rot, none); transform-origin: 0 0; }
   @supports (height: 100dvh) { #app { width: var(--fp-vw, 100dvw); height: var(--fp-vh, 100dvh); } }
   #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   #hud, #controls, #screens, #sheet { position: absolute; inset: 0; pointer-events: none; }

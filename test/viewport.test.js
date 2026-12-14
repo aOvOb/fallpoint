@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { vp, toLogical, toLogicalRect } from '../src/viewport.js';
+import { vp, toLogical, toLogicalRect, adaptCss, swapMedia } from '../src/viewport.js';
 
 // 390 x 844 보이는 영역. 돌리면 #app의 왼쪽 위 모서리(논리 원점)가 화면 오른쪽 위 (390, 0)에 온다.
 function setView(rot) {
@@ -55,4 +55,18 @@ test('toLogicalRect: 돌린 화면의 사각형을 논리 사각형으로', () =
   setView(false);
   toLogicalRect(node);
   assert.deepEqual([vp.rl, vp.rt, vp.rr, vp.rb], [300, 100, 340, 200]);
+});
+
+test('adaptCss: 안전 영역과 vw, vh를 논리 크기 변수로 바꾼다', () => {
+  assert.equal(adaptCss('top:calc(8px + env(safe-area-inset-top))'), 'top:calc(8px + var(--fp-sat))');
+  assert.equal(adaptCss('padding:env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'), 'padding:var(--fp-sar) var(--fp-sab) var(--fp-sal)');
+  assert.equal(adaptCss('width:min(46vw,210px)'), 'width:min(calc(var(--fp-vw,100vw)*0.46),210px)');
+  assert.equal(adaptCss('max-height:calc(100dvh - 262px)'), 'max-height:calc(calc(var(--fp-vh,100vh)*1) - 262px)');
+  assert.equal(adaptCss('.fp-vw{color:#1b1d24;flex:.7fr}'), '.fp-vw{color:#1b1d24;flex:.7fr}');
+});
+
+test('swapMedia: 가로와 세로를 맞바꾼다', () => {
+  assert.equal(swapMedia('(orientation: landscape) and (max-height: 560px)'), '(orientation:portrait) and (max-width: 560px)');
+  assert.equal(swapMedia('(orientation:landscape) and (min-width:700px)'), '(orientation:portrait) and (min-height:700px)');
+  assert.equal(swapMedia('(hover:hover) and (pointer:fine)'), '(hover:hover) and (pointer:fine)');
 });

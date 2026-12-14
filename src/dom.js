@@ -1,4 +1,5 @@
 // DOM 도우미. 브라우저 전용 모듈.
+import { adaptCss, syncMediaRules } from './viewport.js';
 
 export function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -18,7 +19,11 @@ export function injectCss(id, cssText) {
     style.id = id;
     document.head.appendChild(style);
   }
-  if (style.textContent !== cssText) style.textContent = cssText;
+  const css = adaptCss(cssText);
+  if (style.textContent !== css) {
+    style.textContent = css;
+    syncMediaRules();
+  }
 }
 
 export function fmt(n) {
