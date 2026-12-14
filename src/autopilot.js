@@ -8,7 +8,7 @@ import {
 import { SKILLS, BOOSTS } from './data.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
-import { skillReady } from './player.js';
+import { skillReady, glideDuration } from './player.js';
 import { segPointDist2 } from './mathx.js';
 import { steepAt, slopeAt, heightAt, fieldAt, FIELD } from './terrain.js';
 import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable, nearestWalkable } from './nav.js';
@@ -54,6 +54,8 @@ const DIVE_CLUSTER_N = 3;         // 정예와 보스가 아니면 이만큼 모
 // 활공(설계 4.4)
 const GLIDE_FALL = 7;             // 공중에서 낙차(이번 공중 최고점 - 발밑 지면)가 이 이상이면 활공을 편다(m)
 const GLIDE_SWARM_N = 3;          // 체력이 낮고 점멸이 대기 중일 때 3 m 안 근접 적이 이만큼이면 점프해 활공으로 빠진다
+const AIR_RANGE = 12;             // 나래: 공중에서 깃 폭격을 쓸 때 적을 세는 거리
+const HOVER_RANGE = 12;           // 나래: 이 거리 안에 적이 있으면 뛰어올라 체공한다
 const GLIDE_CHARGE_FRAC = 0.8;    // 비컨 충전 중에는 예상 착지점이 충전 반경의 이 비율 안일 때만 편다
 // 본 상자만 알기(설계 3.5)
 const SEE_R = 25;                 // 이 수평 거리 안에 들어온 상자는 안다(한 번 알면 유지)
@@ -619,16 +621,15 @@ function resetState(run) {
 // 활공을 펼 때인가. 공중에서 낙차가 GLIDE_FALL 이상이거나, 체력이 낮고 점멸이 대기 중인데 근접 적이 붙은 때다.
 // 비컨 충전 중에는 예상 착지점이 충전 반경 안일 때만 편다. 부양구 비행, 내리꽂기 중이거나 이번에 내리꽂기를 쓰면 안 편다.
 function wantGlide(run, p, st, wx, wz, lowHp, stay, diving) {
-  if (diving || p.glideT > 0 || p.cd.glide > 0 || p.flightDur > 0 || p.diveDur > 0 || !run.layout) return false;
+  if (diving || p.glideT > 0 || p.cd[CHARACTERS[run.charId].air] > 0 || p.flightDur > 0 || p.diveDur > 0 || !run.layout) return false;
   const gy = heightAt(run.layout, p.x, p.z);
   const swarm = lowHp && p.cd.dash > 0 && K.close >= GLIDE_SWARM_N;
   if (p.fallTop - gy < GLIDE_FALL && !swarm) return false;
   if (stay) {
-    const G = SKILLS.glide;
+    const G = SKILL_DEFS[CHARACTERS[run.charId].air];
     const bc = run.beacon;
-    const fuel = p.stackN.fuel * BOOSTS.fuel.per;
     let t = (p.y - gy) / G.fallSpeed;
-    const dur = G.dur + (fuel > BOOSTS.fuel.max ? BOOSTS.fuel.max : fuel);
+    const dur = glideDuration(run);
     if (t > dur) t = dur;
     const l = Math.sqrt(wx * wx + wz * wz);
     const reach = l > 1e-4 ? BASE_MOVE_SPEED * (1 + st.moveSpdPct / 100) * G.speedMult * t / l : 0;
@@ -753,7 +754,15 @@ function botWants(run, p, st, id, b, stay, enemy) {
     return false;
   }
   if (b.when === 'near') return countAround(run, p, b.r, false) >= b.n;
+  if (b.when === 'air') {   // 공중이면 12 m 안에 적 n마리 이상, 지상이면 near 안에 3마리 이상
+    if (!p.onGround) return countAround(run, p, AIR_RANGE, false) >= b.n;
+    return countAround(run, p, b.near, false) >= 3;
+  }
   return false;
+}
+
+function hpLow2(p, st, b) {
+  return p.hp < st.maxHp * b.lowHp;
 }
 
 // 이동기(대시 칸)를 지금 쓸 때인가. flit: 대상이 min~range 안이거나, 체력이 낮고 가까운 곳에 적이 있을 때.
@@ -762,6 +771,13 @@ function botWantsDash(run, p, st, b, stay, enemy) {
   const t = enemy;
   if (b.when === 'near') {   // 가까이 붙은 적이 n마리 이상이면 쓴다(방향은 이동 입력이 정한다. 거리 두기가 이미 적 반대쪽이다)
     return countAround(run, p, b.r, false) >= b.n;
+  }
+  if (b.when === 'gust') {   // 체력이 낮고 near 안에 적 2마리 이상이면 빠져나온다. 지상에서 대상이 range 안이면 솟아 체공을 이어 간다
+    if (hpLow2(p, st, b) && countAround(run, p, b.near, false) >= 2) return true;
+    if (t === null || !p.onGround) return false;
+    const dx = t.x - p.x;
+    const dz = t.z - p.z;
+    return dx * dx + dz * dz <= b.range * b.range && p.cd.hover <= 0;
   }
   if (b.when === 'flit') {
     if (p.hp < st.maxHp * b.lowHp && countAround(run, p, 4, false) >= 1) return true;
@@ -1072,7 +1088,23 @@ export function autopilotStep(run, input, dt) {
 
   // 활공(설계 4.4). 방향은 위에서 정한 이동 입력 그대로다.
   if (!p.onGround && wantGlide(run, p, st, wx, wz, lowHp, stay, input.skillC)) input.jump = true;
-  else if (p.onGround && lowHp && p.cd.dash > 0 && p.cd.glide <= 0 && K.close >= GLIDE_SWARM_N && p.flightDur <= 0 && !p.sliding) input.jump = true;
+  else if (p.onGround && lowHp && p.cd.dash > 0 && p.cd[CHARACTERS[run.charId].air] <= 0 && K.close >= GLIDE_SWARM_N && p.flightDur <= 0 && !p.sliding) input.jump = true;
+
+  // 체공 규칙(나래, 설계 3.3): 지상이고 12 m 안에 적이 있으면 점프하고, 정점을 지나면 체공을 편다.
+  // 비컨 충전 중에는 충전 반경의 80% 안에서만 한다. 활공 규칙이 이미 누르기로 했으면 그대로 둔다.
+  if (CHARACTERS[run.charId].bot.style === 'hover' && !input.jump && p.flightDur <= 0 && p.diveDur <= 0 && !p.sliding && run.layout) {
+    let ok = true;
+    if (stay) {
+      const lx = p.x - bc.x;
+      const lz = p.z - bc.z;
+      const r = (bc.radius > 0 ? bc.radius : BEACON_RADIUS) * GLIDE_CHARGE_FRAC;
+      ok = lx * lx + lz * lz <= r * r;
+    }
+    if (ok) {
+      if (p.onGround) { if (ed <= HOVER_RANGE) input.jump = true; }
+      else if (p.glideT <= 0 && p.vy <= 0 && p.cd.hover <= 0) input.jump = true;
+    }
+  }
 
   // 시점: 사냥할 적이 있으면 적을, 아니면 목표를 본다
   if (K.look !== null) {

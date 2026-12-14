@@ -44,7 +44,7 @@ export const KIT_SKILLS = deepFreeze({
   quill:   { name: '꿰는 깃', cd: 5, charges: 1, aim: 'dir', aimRange: 24, coef: 4.2, width: 1.2, slow: 2, spreadDeg: 12, extraCoef: 0.7, procCoef: 1.0,
              desc: '끈 방향 일직선의 적을 꿰뚫고 느리게 만든다. 공중에서 쓰면 깃이 두 줄 더 나간다.',
              bot: { when: 'target', range: 24 } },
-  twister: { name: '회오리', cd: 13, aim: 'point', aimRange: 20, life: 6, radius: 4.5, period: 1, coef: 1.1, rise: 2.5, procCoef: 0.3,
+  twister: { name: '회오리', cd: 13, aim: 'point', aimRange: 20, life: 6, radius: 4.5, period: 1, coef: 1.1, slow: 2, rise: 2.5, procCoef: 0.3,
              desc: '끈 자리에 6초 동안 회오리를 세운다. 안의 적이 느려지고, 그 위를 지나면 몸이 떠오른다.',
              bot: { when: 'cluster', r: 4.5, n: 3 } },
   strafe:  { name: '깃 폭격', cd: 14, aim: 'none', dur: 3, period: 0.3, airRadius: 3, airCoef: 1.7, groundRadius: 2.2, groundCoef: 1.2, procCoef: 0.3,
@@ -139,7 +139,7 @@ export const CHARACTERS = deepFreeze({
     skills: ['quill', 'twister', 'strafe'], dash: 'gust', air: 'hover',
     passive: { id: 'aloft', p: { dmgPct: 25, dmgTakenPct: 15 } },
     cards: ['edge', 'overload', 'tailwind', 'plating', 'buffer', 'mend', 'stride', 'thruster', 'loft'],
-    look: 'narae', fx: '#9DFFE0', bars: [2, 3, 5], tune: { dmg: 1, hp: 1 }, bot: { style: 'hover' }, ready: false,
+    look: 'narae', fx: '#9DFFE0', bars: [2, 3, 5], tune: { dmg: 0.75, hp: 1 }, bot: { style: 'hover' }, ready: true,
   },
   yeoul: {
     name: '여울', title: '덫놓이', concept: '적이 올 길에 덫과 줄을 깔고, 걸린 적을 석궁으로 잡는다.',
