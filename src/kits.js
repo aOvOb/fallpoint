@@ -1,4 +1,4 @@
-// 캐릭터와 레벨 업 카드 표. 설계 SKILLS_LEVELUP_DESIGN 3장, 1.3.
+// 캐릭터와 레벨 업 카드 표. 설계 SKILLS_LEVELUP_DESIGN 3장, 1.3, CHARACTER_DESIGN 2, 3, 5.1장.
 // 순수 데이터 모듈이다. 다른 모듈을 import하지 않는다(data와 같은 층). 모듈 로드 때 한 번 깊은 동결한다.
 
 function deepFreeze(o) {
@@ -9,23 +9,184 @@ function deepFreeze(o) {
   return o;
 }
 
+// 새 인양사의 스킬 표. 기존 SKILLS(data.js)와 같은 꼴(name, cd, coef, radius, procCoef, aimRange 또는 reach)에
+// aim(point, dir, none), charges(충전식이면 최대 충전), desc(한 줄 설명), bot(봇 규칙)을 더했다.
+// coef는 공격력 배수(3.8은 380%)다. 거리는 m, 시간은 초다.
+// bot.when 조건 이름: target, cluster, near, lowHp, still, air, marked(노을), trapped(여울), shots(다온). 설계 4.3.
+export const KIT_SKILLS = deepFreeze({
+  // 노을
+  cleave: { name: '가르기', cd: 6, charges: 1, aim: 'dir', reach: 9, coef: 3.8, width: 2, time: 0.22, invuln: 0.25, mark: 5, procCoef: 1.0,
+            desc: '끈 방향으로 9 m를 내달리며 길 위의 적을 베고 표식을 붙인다. 달리는 동안 잠깐 피해를 받지 않는다.',
+            bot: { when: 'target', min: 3, range: 9 } },
+  burst:  { name: '표식 터뜨리기', cd: 10, aim: 'none', range: 20, coef: 5.2, healPct: 2, healMaxPct: 10, fallbackRadius: 4, fallbackCoef: 2.6, procCoef: 1.0,
+            desc: '표식 붙은 적을 모두 터뜨린다. 한 마리당 체력을 조금 되찾는다. 표식이 없으면 둘레를 벤다.',
+            bot: { when: 'marked', n: 3, lowHp: 0.5 } },
+  whirl:  { name: '칼춤', cd: 12, aim: 'none', dur: 1.6, tick: 0.2, radius: 3.5, coef: 0.9, dmgTakenPct: 40, procCoef: 0.3,
+            desc: '1.6초 동안 둘레를 계속 벤다. 움직일 수 있고 받는 피해가 줄어든다.',
+            bot: { when: 'near', r: 3.5, n: 3 } },
+  flit:   { name: '스침', cd: 5, charges: 2, aim: 'none', dist: 6, time: 0.15, invuln: 0.25, width: 1.5, mark: 5,
+            desc: '조이스틱 방향으로 짧게 스친다. 지나친 적에게 표식을 붙인다.',
+            bot: { when: 'flit', min: 6, range: 12, lowHp: 0.35 } },
+  // 가람
+  turret:  { name: '포대 세우기', cd: 9, charges: 2, aim: 'point', aimRange: 18, coef: 0.6, period: 0.6, range: 22, life: 18, max: 2, procCoef: 0.3,
+             desc: '끈 자리에 포대를 세운다. 포대는 18초 동안 가까운 적을 쏜다. 2대까지 세울 수 있다.',
+             bot: { when: 'target', range: 22, maxDeploy: 2 } },
+  brace:   { name: '말뚝 박기', cd: 16, aim: 'none', dur: 4, atkSpdPct: 70, dmgTakenPct: 35,
+             desc: '4초 동안 제자리에 선다. 공격이 빨라지고 받는 피해가 줄며 감속에 걸리지 않는다.',
+             bot: { when: 'still', range: 22 } },
+  barrage: { name: '줄포격', cd: 12, aim: 'dir', aimRange: 22, coef: 2.6, radius: 3.5, start: 6, step: 4, count: 5, gap: 0.25, delay: 0.8, stun: 0.5, procCoef: 0.5,
+             desc: '끈 방향으로 포탄 5발이 차례로 떨어진다. 맞은 적은 잠깐 멈춘다.',
+             bot: { when: 'cluster', r: 4, n: 3 } },
+  recoil:  { name: '반동 도약', cd: 7, aim: 'none', dist: 10, time: 0.55, peak: 2.2, coef: 1.5, radius: 4, stun: 0.5, procCoef: 0.5,
+             desc: '포를 바닥에 쏴 멀리 뛰어넘는다. 떠난 자리에 있던 적이 잠깐 멈춘다.',
+             bot: { when: 'near', r: 3, n: 3, away: true } },
+  // 나래
+  quill:   { name: '꿰는 깃', cd: 5, charges: 1, aim: 'dir', aimRange: 24, coef: 4.2, width: 1.2, slow: 2, spreadDeg: 12, extraCoef: 0.7, procCoef: 1.0,
+             desc: '끈 방향 일직선의 적을 꿰뚫고 느리게 만든다. 공중에서 쓰면 깃이 두 줄 더 나간다.',
+             bot: { when: 'target', range: 24 } },
+  twister: { name: '회오리', cd: 13, aim: 'point', aimRange: 20, life: 6, radius: 4.5, period: 1, coef: 1.1, rise: 2.5, procCoef: 0.3,
+             desc: '끈 자리에 6초 동안 회오리를 세운다. 안의 적이 느려지고, 그 위를 지나면 몸이 떠오른다.',
+             bot: { when: 'cluster', r: 4.5, n: 3 } },
+  strafe:  { name: '깃 폭격', cd: 14, aim: 'none', dur: 3, period: 0.3, airRadius: 3, airCoef: 1.7, groundRadius: 2.2, groundCoef: 1.2, procCoef: 0.3,
+             desc: '3초 동안 발밑에 깃 폭탄을 떨군다. 공중에서 쓰면 더 세다.',
+             bot: { when: 'air', n: 2, near: 3 } },
+  gust:    { name: '솟구침', cd: 5, aim: 'none', dist: 7, time: 0.25, rise: 2.0, invuln: 0.2,
+             desc: '조이스틱 방향으로 솟구친다. 땅에서 쓰면 높이 뜨고 체공 시간이 다시 찬다.',
+             bot: { when: 'gust', range: 12, lowHp: 0.4, near: 4 } },
+  hover:   { name: '체공', cd: 4, dur: 4, fallSpeed: 0.5, speedMult: 1.25, liftMin: 4,
+             desc: '공중에서 점프를 누르면 천천히 떨어지며 떠 있다.' },
+  // 여울
+  snare:   { name: '물림 덫', cd: 6, charges: 3, aim: 'point', aimRange: 16, coef: 3.2, radius: 4, trigger: 2, arm: 0.5, life: 30, stun: 1.5, max: 5, procCoef: 0.5,
+             desc: '끈 자리에 덫을 놓는다. 적이 다가오면 터져 적을 묶는다. 5개까지 놓을 수 있다.',
+             bot: { when: 'target', range: 16, minCharge: 1 } },
+  wire:    { name: '올무 줄', cd: 11, aim: 'point', aimRange: 14, life: 8, width: 1.2, period: 1, coef: 0.8, slow: 2, procCoef: 0.3,
+             desc: '발밑에서 끈 자리까지 줄을 친다. 줄 가까이 있는 적이 상처를 입고 느려진다.',
+             bot: { when: 'cluster', r: 5, n: 3, range: 14 } },
+  spring:  { name: '몰아 터뜨리기', cd: 14, aim: 'none', trapCoef: 4.8, lineCoef: 3.0, lineStun: 1, fallbackCoef: 3.2, procCoef: 0.5,
+             desc: '깔아 둔 덫과 줄을 모두 바로 터뜨린다. 깔린 것이 없으면 발밑에서 덫 하나가 터진다.',
+             bot: { when: 'trapped', n: 3, r: 4, lowHp: 0.4 } },
+  roll:    { name: '구르기', cd: 5, aim: 'none', dist: 6.5, time: 0.25, invuln: 0.3,
+             desc: '조이스틱 방향으로 구른다. 출발한 자리에 덫 하나를 남긴다.',
+             bot: { when: 'near', r: 4, n: 2, away: true } },
+  // 다온
+  seekers: { name: '달려드는 반디', cd: 7, charges: 1, aim: 'point', aimRange: 22, count: 4, gap: 0.15, speed: 14, radius: 2.5, coef: 1.5, life: 6, hoverH: 1.2, procCoef: 0.3,
+             desc: '반디 4마리를 내보낸다. 반디는 가까운 적에게 날아가 터진다.',
+             bot: { when: 'target', range: 22 } },
+  nest:    { name: '등지', cd: 18, aim: 'point', aimRange: 18, life: 15, period: 2.5, coef: 1.2, max: 1,
+             desc: '끈 자리에 등지를 세운다. 등지는 15초 동안 반디를 내보낸다.',
+             bot: { when: 'still', range: 18 } },
+  ward:    { name: '지킴 고리', cd: 16, aim: 'none', dur: 5, clear: 2.5, clearMax: 8, radius: 3, period: 1, coef: 1.2, procCoef: 0.3,
+             desc: '5초 동안 반디가 몸 가까이 돈다. 날아오는 탄을 지우고 가까운 적을 쏜다.',
+             bot: { when: 'shots', n: 3, r: 6, near: 3 } },
+  lift:    { name: '실려 가기', cd: 6, aim: 'none', dist: 9, time: 0.45, invuln: 0.3,
+             desc: '반디에 매달려 조이스틱 방향으로 멀리 움직인다.',
+             bot: { when: 'lowHp', lowHp: 0.4, range: 10 } },
+});
+
+// 인양사 표. ready가 참이어야 해금과 선택이 열린다(설계 6.1 끝). attack이 null이면 WEAPONS 그대로다.
+// attack의 틀마다 WEAPONS와 같은 꼴에 name, mode를 더했다. mode는 shot(총알), melee(부채꼴), thrust(직선 찌르기).
+// bars는 거점 능력치 막대(체력, 화력, 속도) 1~5칸이다. tune은 밸런스 조정 배수다. look은 모델 id, fx는 이펙트 색이다.
 export const CHARACTERS = deepFreeze({
   haram: {
-    name: '하람', title: '인양사',
+    name: '하람', title: '인양사', concept: '파쇄탄과 궤도 낙하로 멀리서 무리를 지운다.',
     base: { hp: 200, atk: 10, armor: 0, critChance: 0.05, critDamage: 1.5, moveSpeed: 7, regenPct: 0.005 },
     weapons: ['rifle', 'shotgun', 'rail'],   // 쓸 수 있는 무기 종류
+    attack: null,
     skills: ['shatter', 'orbital', 'dive'],  // 단추 A, B, C 순서. SKILLS의 id
     dash: 'dash',
+    air: 'glide',
     passive: null,                           // 나중에 { id, p }
-    cards: null,                             // null이면 LEVEL_CARDS 전체
+    cards: ['edge', 'overload', 'rapid', 'plating', 'buffer', 'mend', 'stride', 'thruster', 'afterimage'],
+    look: 'haram', fx: '#7DF9FF', bars: [3, 3, 3], tune: { dmg: 1, hp: 1 }, bot: { style: 'kite' }, ready: true,
+  },
+  noeul: {
+    name: '노을', title: '칼잡이', concept: '적 사이를 가르고 표식을 한꺼번에 터뜨린다.',
+    base: { hp: 240, atk: 10, armor: 10, critChance: 0.05, critDamage: 1.5, moveSpeed: 7.6, regenPct: 0.005 },
+    weapons: ['rifle', 'shotgun', 'rail'],
+    attack: {
+      rifle:   { name: '빠른 베기', mode: 'melee',  interval: 0.40, coef: 2.0, pellets: 1, spreadDeg: 0, range: 3.2, arcDeg: 110, pierce: false, procCoef: 1.0, critBonus: 0 },
+      shotgun: { name: '넓은 베기', mode: 'melee',  interval: 0.90, coef: 4.2, pellets: 1, spreadDeg: 0, range: 3.8, arcDeg: 170, pierce: false, procCoef: 1.8, critBonus: 0 },
+      rail:    { name: '찌르기',    mode: 'thrust', interval: 1.20, coef: 6.2, pellets: 1, spreadDeg: 0, range: 6, width: 1.2, pierce: true, procCoef: 2.5, critBonus: 0.10 },
+    },
+    skills: ['cleave', 'burst', 'whirl'], dash: 'flit', air: 'glide',
+    passive: { id: 'closeFight', p: { radius: 5, dmgTakenPct: 20, healPct: 1.5, markCrit: 0.15 } },
+    cards: ['edge', 'overload', 'keen', 'plating', 'buffer', 'drain', 'stride', 'thruster', 'afterimage'],
+    look: 'noeul', fx: '#FF6AD5', bars: [4, 3, 4], tune: { dmg: 1, hp: 1 }, bot: { style: 'brawl', keep: 2.5 }, ready: false,
+  },
+  garam: {
+    name: '가람', title: '포수', concept: '인양포와 포대로 한 자리를 지킨다.',
+    base: { hp: 260, atk: 10, armor: 20, critChance: 0.05, critDamage: 1.5, moveSpeed: 6.3, regenPct: 0.005 },
+    weapons: ['rifle', 'shotgun', 'rail'],
+    attack: {
+      rifle:   { name: '연발포', mode: 'shot', interval: 0.50, coef: 1.7, pellets: 1, spreadDeg: 0,  range: 26, pierce: false, procCoef: 1.2, critBonus: 0, splash: { radius: 1.8, coef: 0.85 } },
+      shotgun: { name: '부채포', mode: 'shot', interval: 1.10, coef: 0.55, pellets: 8, spreadDeg: 16, range: 13, pierce: false, procCoef: 0.3, critBonus: 0 },
+      rail:    { name: '관통포', mode: 'shot', interval: 1.50, coef: 6.0, pellets: 1, spreadDeg: 0,  range: 38, pierce: true,  procCoef: 2.5, critBonus: 0.10 },
+    },
+    skills: ['turret', 'brace', 'barrage'], dash: 'recoil', air: 'glide',
+    passive: { id: 'plant', p: { still: 1.5, atkPct: 15, dmgTakenPct: 10 } },
+    cards: ['edge', 'overload', 'widebore', 'plating', 'buffer', 'mend', 'stride', 'thruster', 'anchorfoot'],
+    look: 'garam', fx: '#FFB02E', bars: [5, 3, 2], tune: { dmg: 1, hp: 1 }, bot: { style: 'kite' }, ready: false,
+  },
+  narae: {
+    name: '나래', title: '바람타기', concept: '떠 있는 동안 세지고, 높은 곳에서 적 머리 위를 지나며 싸운다.',
+    base: { hp: 170, atk: 10, armor: 0, critChance: 0.08, critDamage: 1.5, moveSpeed: 7.7, regenPct: 0.005 },
+    weapons: ['rifle', 'shotgun', 'rail'],
+    attack: {
+      rifle:   { name: '쌍깃',   mode: 'shot', interval: 0.20, coef: 0.75, pellets: 1, spreadDeg: 0,  range: 28, pierce: false, procCoef: 0.8, critBonus: 0 },
+      shotgun: { name: '깃 부채', mode: 'shot', interval: 0.80, coef: 0.42, pellets: 8, spreadDeg: 14, range: 15, pierce: false, procCoef: 0.3, critBonus: 0 },
+      rail:    { name: '긴 깃',   mode: 'shot', interval: 1.10, coef: 4.6, pellets: 1, spreadDeg: 0,  range: 40, pierce: true,  procCoef: 2.5, critBonus: 0.10 },
+    },
+    skills: ['quill', 'twister', 'strafe'], dash: 'gust', air: 'hover',
+    passive: { id: 'aloft', p: { dmgPct: 25, dmgTakenPct: 15 } },
+    cards: ['edge', 'overload', 'tailwind', 'plating', 'buffer', 'mend', 'stride', 'thruster', 'loft'],
+    look: 'narae', fx: '#9DFFE0', bars: [2, 3, 5], tune: { dmg: 1, hp: 1 }, bot: { style: 'hover' }, ready: false,
+  },
+  yeoul: {
+    name: '여울', title: '덫놓이', concept: '적이 올 길에 덫과 줄을 깔고, 걸린 적을 석궁으로 잡는다.',
+    base: { hp: 185, atk: 10, armor: 0, critChance: 0.05, critDamage: 1.5, moveSpeed: 7.2, regenPct: 0.005 },
+    weapons: ['rifle', 'shotgun', 'rail'],
+    attack: {
+      rifle:   { name: '연발 석궁', mode: 'shot', interval: 0.33, coef: 1.25, pellets: 1, spreadDeg: 0,  range: 28, pierce: false, procCoef: 1.0, critBonus: 0 },
+      shotgun: { name: '갈래 살',   mode: 'shot', interval: 0.95, coef: 0.5,  pellets: 8, spreadDeg: 12, range: 14, pierce: false, procCoef: 0.3, critBonus: 0 },
+      rail:    { name: '쇠살',     mode: 'shot', interval: 1.25, coef: 5.4,  pellets: 1, spreadDeg: 0,  range: 40, pierce: true,  procCoef: 2.5, critBonus: 0.10 },
+    },
+    skills: ['snare', 'wire', 'spring'], dash: 'roll', air: 'glide',
+    passive: { id: 'quarry', p: { dmgPct: 25 } },
+    cards: ['edge', 'overload', 'rapid', 'plating', 'buffer', 'knot', 'stride', 'thruster', 'afterimage'],
+    look: 'yeoul', fx: '#A98BFF', bars: [2, 3, 4], tune: { dmg: 1, hp: 1 }, bot: { style: 'kite' }, ready: false,
+  },
+  daon: {
+    name: '다온', title: '반디 몰이꾼', concept: '등의 벌집에서 반디를 풀어, 반디가 대신 쫓아가 싸우게 한다.',
+    base: { hp: 190, atk: 10, armor: 0, critChance: 0.05, critDamage: 1.5, moveSpeed: 7, regenPct: 0.005 },
+    weapons: ['rifle', 'shotgun', 'rail'],
+    attack: {
+      rifle:   { name: '반디 침',   mode: 'shot', interval: 0.30, coef: 1.05, pellets: 1, spreadDeg: 0,  range: 28, pierce: false, procCoef: 1.0, critBonus: 0 },
+      shotgun: { name: '반디 떼',   mode: 'shot', interval: 1.00, coef: 0.5,  pellets: 8, spreadDeg: 18, range: 14, pierce: false, procCoef: 0.3, critBonus: 0 },
+      rail:    { name: '반디 빛줄', mode: 'shot', interval: 1.30, coef: 5.0,  pellets: 1, spreadDeg: 0,  range: 40, pierce: true,  procCoef: 2.5, critBonus: 0.10 },
+    },
+    skills: ['seekers', 'nest', 'ward'], dash: 'lift', air: 'glide',
+    passive: { id: 'brood', p: { kills: 5, coef: 1.0 } },
+    cards: ['edge', 'overload', 'chill', 'plating', 'buffer', 'mend', 'stride', 'thruster', 'afterimage'],
+    look: 'daon', fx: '#C6FF4A', bars: [2, 2, 3], tune: { dmg: 1, hp: 1 }, bot: { style: 'kite' }, ready: false,
   },
 });
 export const DEFAULT_CHARACTER = 'haram';
+export const CHARACTER_ORDER = deepFreeze(['haram', 'noeul', 'garam', 'narae', 'yeoul', 'daon']);
+
+// 해금 조건. stat은 세는 값의 이름이다. bossKills, lookouts, seals는 save.chars.tally, clears는 save.stats, deepBest는 심층 낙하 최고 깊이.
+export const UNLOCKS = deepFreeze({
+  noeul: { stat: 'bossKills', need: 3, text: '보스를 3번 쓰러뜨리면 합류합니다.' },
+  narae: { stat: 'lookouts',  need: 3, text: '탑 꼭대기 전망대를 3번 밟으면 합류합니다.' },
+  garam: { stat: 'clears',    need: 1, text: '원정을 1번 완주하면 합류합니다.' },
+  yeoul: { stat: 'seals',     need: 6, text: '봉인함을 6개 열면 합류합니다.' },
+  daon:  { stat: 'deepBest',  need: 5, text: '심층 낙하에서 깊이 5에 도달하면 합류합니다.' },
+});
 
 export const CARD_CATEGORIES = deepFreeze(['attack', 'survival', 'mobility']);
 
 // stat은 능력치 이름이다. value는 1장당 값이고 단위는 stats.js와 같다(Pct는 퍼센트, regenPct는 비율, 초는 초).
-// atkLevel, hpLevel은 레벨 배수에 더하는 값이다. cap 0은 상한 없음.
+// atkLevel, hpLevel은 레벨 배수에 더하는 값이다. cap 0은 상한 없음. stat이 'kit'이면 인양사 스킬 코드가 장수를 직접 읽는다.
+// 기존 9장이 앞이고 새 8장이 뒤다(카드 뽑기 순서를 지키려고 순서를 바꾸지 않는다).
 export const LEVEL_CARDS = deepFreeze({
   edge:       { cat: 'attack',   name: '날 세우기',   desc: '공격력이 8% 오른다.', stat: 'atkLevel',         value: 0.08,  cap: 0 },
   overload:   { cat: 'attack',   name: '과충전',      desc: '스킬 피해가 12% 오른다.', stat: 'skillDmgPct',      value: 12,    cap: 5 },
@@ -34,6 +195,14 @@ export const LEVEL_CARDS = deepFreeze({
   buffer:     { cat: 'survival', name: '충격 흡수',   desc: '받는 피해가 6% 줄어든다.', stat: 'dmgTakenPct',      value: 6,     cap: 5 },
   mend:       { cat: 'survival', name: '자가 수복',   desc: '1초마다 최대 체력의 0.2%만큼 체력이 더 찬다.', stat: 'regenPct',         value: 0.002, cap: 4 },
   stride:     { cat: 'mobility', name: '가벼운 발',   desc: '이동 속도가 6% 오른다.', stat: 'moveSpdPct',       value: 6,     cap: 4 },
-  thruster:   { cat: 'mobility', name: '추진기 정비', desc: '점멸 추진을 다시 쓸 수 있을 때까지 걸리는 시간이 10% 줄어든다.', stat: 'dashCdrPct',       value: 10,    cap: 4 },
-  afterimage: { cat: 'mobility', name: '잔상',        desc: '점멸 추진할 때 피해를 받지 않는 시간이 0.1초 늘어난다.', stat: 'dashInvulnBonus',  value: 0.1,   cap: 3 },
+  thruster:   { cat: 'mobility', name: '추진기 정비', desc: '이동기를 다시 쓸 수 있을 때까지 걸리는 시간이 10% 줄어든다.', stat: 'dashCdrPct',       value: 10,    cap: 4 },
+  afterimage: { cat: 'mobility', name: '잔상',        desc: '이동기를 쓸 때 피해를 받지 않는 시간이 0.1초 늘어난다.', stat: 'dashInvulnBonus',  value: 0.1,   cap: 3 },
+  keen:       { cat: 'attack',   name: '날 벼리기',   desc: '치명타 확률이 4% 오른다.', stat: 'critChancePct',    value: 4,     cap: 5 },
+  drain:      { cat: 'survival', name: '피 거두기',   desc: '적을 처치할 때 체력이 3 더 찬다.', stat: 'killHeal',         value: 3,     cap: 5 },
+  widebore:   { cat: 'attack',   name: '넓은 포구',   desc: '범위 공격의 반경이 8% 늘어난다.', stat: 'aoePct',           value: 8,     cap: 4 },
+  anchorfoot: { cat: 'mobility', name: '굳센 발',     desc: '든든한 발이 켜지기까지 걸리는 시간이 0.3초 줄어든다.', stat: 'kit',              value: 0.3,   cap: 3 },
+  tailwind:   { cat: 'attack',   name: '뒷바람',      desc: '공중에서 주는 피해가 5% 오른다.', stat: 'kit',              value: 5,     cap: 5 },
+  loft:       { cat: 'mobility', name: '긴 날개',     desc: '체공 시간이 0.5초 늘어난다.', stat: 'kit',              value: 0.5,   cap: 4 },
+  knot:       { cat: 'survival', name: '질긴 매듭',   desc: '적이 묶이거나 느려지는 시간이 15% 늘어난다.', stat: 'kit',              value: 15,    cap: 4 },
+  chill:      { cat: 'attack',   name: '서늘한 벌집', desc: '스킬을 다시 쓸 수 있을 때까지 걸리는 시간이 5% 줄어든다.', stat: 'cdrPct',           value: 5,     cap: 4 },
 });

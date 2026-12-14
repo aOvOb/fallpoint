@@ -2,14 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/constants.js';
 import { SKILLS, WEAPON_TYPES } from '../src/data.js';
-import { CHARACTERS, DEFAULT_CHARACTER, CARD_CATEGORIES, LEVEL_CARDS } from '../src/kits.js';
+import { CHARACTERS, DEFAULT_CHARACTER, CARD_CATEGORIES, LEVEL_CARDS, KIT_SKILLS, UNLOCKS, CHARACTER_ORDER } from '../src/kits.js';
+import { SKILL_DEFS, aimKindOf } from '../src/skilldefs.js';
 
-test('카드는 9장이고 범주마다 3장이다', () => {
+test('카드는 17장이고 인양사마다 범주별 3장씩 9장을 쓴다', () => {
   const ids = Object.keys(LEVEL_CARDS);
-  assert.equal(ids.length, 9);
+  assert.equal(ids.length, 17);
   assert.deepEqual(CARD_CATEGORIES, ['attack', 'survival', 'mobility']);
-  for (const cat of CARD_CATEGORIES) {
-    assert.equal(ids.filter((id) => LEVEL_CARDS[id].cat === cat).length, 3, cat);
+  for (const cid of CHARACTER_ORDER) {
+    const pool = CHARACTERS[cid].cards;
+    assert.equal(pool.length, 9, cid);
+    for (const id of pool) assert.ok(LEVEL_CARDS[id], id);
+    for (const cat of CARD_CATEGORIES) {
+      assert.equal(pool.filter((id) => LEVEL_CARDS[id].cat === cat).length, 3, cid + ' ' + cat);
+    }
+    assert.ok(pool.includes('edge') && pool.includes('plating'), cid);
   }
   for (const id of ids) {
     const c = LEVEL_CARDS[id];
@@ -37,13 +44,13 @@ test('기본 캐릭터 haram의 스킬 칸', () => {
   assert.deepEqual(h.skills, ['shatter', 'orbital', 'dive']);
   assert.equal(h.dash, 'dash');
   assert.equal(h.passive, null);
-  assert.equal(h.cards, null);
+  assert.deepEqual(h.cards, ['edge', 'overload', 'rapid', 'plating', 'buffer', 'mend', 'stride', 'thruster', 'afterimage']);
   for (const id of h.skills) assert.ok(id in SKILLS, id);
   assert.ok(h.dash in SKILLS);
   for (const w of h.weapons) assert.ok(WEAPON_TYPES.includes(w), w);
 });
 
-test('haram.base가 constants.js 값과 같다', () => {
+test('haram.base가 constants.js 값과 같다(하람만 해당)', () => {
   const b = CHARACTERS.haram.base;
   assert.equal(b.hp, C.BASE_HP);
   assert.equal(b.atk, C.BASE_ATK);
@@ -52,4 +59,31 @@ test('haram.base가 constants.js 값과 같다', () => {
   assert.equal(b.critDamage, C.BASE_CRIT_DAMAGE);
   assert.equal(b.moveSpeed, C.BASE_MOVE_SPEED);
   assert.equal(b.regenPct, C.BASE_REGEN_PCT);
+});
+
+test('모든 인양사의 스킬 id가 SKILL_DEFS에 있고 이동기와 공중 칸도 있다', () => {
+  for (const cid of CHARACTER_ORDER) {
+    const c = CHARACTERS[cid];
+    assert.equal(c.skills.length, 3, cid);
+    for (const id of [...c.skills, c.dash, c.air]) assert.ok(SKILL_DEFS[id], cid + ' ' + id);
+    for (const w of c.weapons) assert.ok(WEAPON_TYPES.includes(w), w);
+    if (c.attack) for (const w of WEAPON_TYPES) assert.ok(c.attack[w] && c.attack[w].name && c.attack[w].interval > 0, cid + ' ' + w);
+    assert.equal(c.bars.length, 3, cid);
+    assert.match(c.fx, /^#[0-9A-F]{6}$/);
+  }
+  assert.equal(Object.keys(KIT_SKILLS).length, 21);
+  for (const id of Object.keys(KIT_SKILLS)) {
+    const d = KIT_SKILLS[id];
+    assert.ok(d.name && d.desc && d.cd > 0, id);
+    assert.ok(['point', 'dir', 'none'].includes(aimKindOf(id)), id);
+  }
+  assert.equal(aimKindOf('shatter'), 'point');
+  assert.equal(aimKindOf('dash'), 'none');
+  assert.equal(aimKindOf('cleave'), 'dir');
+});
+
+test('해금 표는 하람을 뺀 5명이고 CHARACTER_ORDER가 6명이다', () => {
+  assert.deepEqual(CHARACTER_ORDER, ['haram', 'noeul', 'garam', 'narae', 'yeoul', 'daon']);
+  assert.deepEqual(Object.keys(UNLOCKS).sort(), ['daon', 'garam', 'narae', 'noeul', 'yeoul']);
+  for (const id of Object.keys(UNLOCKS)) assert.ok(UNLOCKS[id].need > 0 && UNLOCKS[id].text, id);
 });
