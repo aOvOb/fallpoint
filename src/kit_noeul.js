@@ -10,7 +10,7 @@ import { pushFx } from './state.js';
 import {
   SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2,
 } from './player.js';
-import { playerHit, explode, healPlayer } from './combat.js';
+import { playerHit, explode, healPlayer, lineOfSight } from './combat.js';
 import {
   PASSIVE_STEP, facingOf, collectCircle, collectSegment, markEnemy, placeDeploy,
 } from './kit_core.js';
@@ -52,6 +52,7 @@ function useCleave(run, mode, u, v) {
     const e = LIST[i];
     LIST[i] = null;
     if (!e.alive) continue;
+    if (!lineOfSight(run, sx, p.y + 1, sz, e.x, e.y + e.height * 0.5, e.z)) continue;   // 벽 뒤의 적은 베지 못한다
     playerHit(run, e, D.coef, KIND.SKILL, D.procCoef, 0);
     markEnemy(e, D.mark);
   }

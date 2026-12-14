@@ -8,6 +8,8 @@ import { ENEMIES } from '../src/data.js';
 import { SIM_DT } from '../src/constants.js';
 import { stepPlayer, SKILL_CAST, DASH_CAST } from '../src/player.js';
 import { stepKit } from '../src/kit_core.js';
+import { dropBoost } from '../src/combat.js';
+import { BOOSTS } from '../src/data.js';
 import '../src/kit_noeul.js';
 
 const DT = SIM_DT;
@@ -201,4 +203,43 @@ test('가르기는 이동기가 아니므로 onDash를 내지 않고 스침은 �
   run.input.dash = true;
   frames(run, 1);
   assert.equal(n, 1);
+});
+
+test('근접 기본 공격: 지면 높이 차가 2.5 m를 넘는 단의 적은 맞지 않고 떠 있는 적은 맞는다', () => {
+  const run = newRun();
+  const p = run.player;
+  p.fireT = 0;
+  const e = put(run, 0, { x: 0, z: -2 });
+  p.y = 5; p.onGround = false;   // 배치가 없으면 지면은 0이다(공중이면 이동 단계가 지면에 붙이지 않는다)
+  frames(run, 2);
+  assert.equal(e.hp, 1000, '5 m 위에서는 닿지 않는다');
+  assert.equal(p.target, null);
+  p.y = 1; p.onGround = false; p.vy = 0; p.fireT = 0; p.retargetT = 0;
+  frames(run, 2);
+  assert.ok(e.hp < 1000, '1 m 차이는 닿는다');
+  const f = put(run, 1, { x: 0, z: 2 });
+  f.y = 4;   // 발밑 지면은 0이고 몸만 떠 있다
+  p.y = 0; p.onGround = true; p.fireT = 0; p.retargetT = 0; e.alive = false;
+  frames(run, 2);
+  assert.ok(f.hp < 1000, '떠 있는 적은 닿는다');
+});
+
+test('낙하 증폭기는 내리꽂기가 없는 인양사에게 나오지 않는다', () => {
+  const run = newRun();
+  let amp = 0;
+  for (let i = 0; i < 400; i++) {
+    dropBoost(run, 'chest', 0, 0, 1, 'plain', null);
+    for (const d of run.drops) { if (d.active) { if (d.item === BOOSTS.amp.item) amp++; d.active = false; d.item = null; } }
+  }
+  assert.equal(amp, 0);
+});
+
+test('근접 인양사의 보조 무장은 조준 대상이 없어도 20 m 안의 적을 쏜다', () => {
+  const run = newRun();
+  const p = run.player;
+  p.stackN.rifle = 3;
+  put(run, 0, { x: 0, z: -12, hp: 1e6 });
+  const hp0 = run.enemies[0].hp;
+  frames(run, 30);
+  assert.ok(run.enemies[0].hp < hp0, '12 m 밖이라 베기는 닿지 않지만 보조 무장이 쏜다');
 });

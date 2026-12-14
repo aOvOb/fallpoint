@@ -16,7 +16,7 @@ import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
 import { acquire } from './pool.js';
 import { pushFx } from './state.js';
 import { heightAt } from './terrain.js';
-import { ATTACK_CAST } from './player.js';
+import { ATTACK_CAST, meleeDyOk } from './player.js';
 import { lineOfSight, playerHit, explode, healPlayer } from './combat.js';
 
 const TICK_EPS = 1e-6;
@@ -117,7 +117,7 @@ function healOnKill(run) {
   if (ps !== null && ps.p.healPct > 0) healPlayer(run, run.player.stats.maxHp * ps.p.healPct / 100);
 }
 
-// 근접 기본 공격(mode 'melee'). 대상 쪽 부채꼴 안의 모든 적을 맞힌다. 칼바람이 위로도 뻗어 높이는 보지 않는다.
+// 근접 기본 공격(mode 'melee'). 대상 쪽 부채꼴 안의 모든 적을 맞힌다. 칼바람이 위로도 뻗어 뜬 적은 맞지만, 다른 단(지면 높이 차 2.5 m 초과)의 적은 맞지 않는다.
 function attackMelee(run, target, weapon, dx, dz) {
   const p = run.player;
   facingOf(run, FACE);
@@ -128,7 +128,7 @@ function attackMelee(run, target, weapon, dx, dz) {
   for (let i = 0; i < n; i++) {
     const e = LIST[i];
     LIST[i] = null;
-    if (!e.alive) continue;
+    if (!e.alive || !meleeDyOk(run, e)) continue;
     playerHit(run, e, weapon.coef, KIND.BASIC, weapon.procCoef, 0);
     if (!e.alive) healOnKill(run);
   }
@@ -145,7 +145,7 @@ function attackThrust(run, target, weapon, dx, dz) {
   for (let i = 0; i < n; i++) {
     const e = LIST[i];
     LIST[i] = null;
-    if (!e.alive) continue;
+    if (!e.alive || !meleeDyOk(run, e)) continue;
     playerHit(run, e, weapon.coef, KIND.BASIC, weapon.procCoef, 0);
     if (!e.alive) healOnKill(run);
   }

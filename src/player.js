@@ -54,6 +54,13 @@ function groundAt(run, x, z) {
   return run.layout ? heightAt(run.layout, x, z) : 0;
 }
 
+// 근접 공격이 닿는 높이 차(m). 적이 선 지면과 플레이어 발밑의 차가 이 안이어야 한다. 뜬눈과 떠 있는 보스는 발밑 지면으로 재므로 늘 닿는다.
+const MELEE_DY = 2.5;
+export function meleeDyOk(run, e) {
+  const d = groundAt(run, e.x, e.z) - run.player.y;
+  return d <= MELEE_DY && d >= -MELEE_DY;
+}
+
 function tickTimers(p, dt) {
   if (p.invulnT > 0) p.invulnT = p.invulnT > dt ? p.invulnT - dt : 0;
   if (p.hurtFlashT > 0) p.hurtFlashT = p.hurtFlashT > dt ? p.hurtFlashT - dt : 0;
@@ -647,6 +654,22 @@ function stepDive(run, dt) {
   }
 }
 
+const SIDE_MELEE_RANGE = 20;      // 근접 인양사의 보조 무장 대상 거리(m)
+
+// 수평 거리 r 안에서 가장 가까운 맞힐 수 있는 적(보스 포함). 거리가 같으면 칸 번호가 작은 쪽이다. 없으면 null.
+function nearestWithin(run, r) {
+  const p = run.player;
+  let best = null;
+  let bd = r * r;
+  for (let i = 0; i <= ENEMY_CAP; i++) {
+    const e = i < ENEMY_CAP ? run.enemies[i] : run.boss;
+    if (!e.alive || e.despawnT > 0) continue;
+    const d2 = dist2XZ(e.x, e.z, p.x, p.z);
+    if (d2 < bd && lineOfSight(run, p.x, p.y + MUZZLE_HEIGHT, p.z, e.x, e.y + e.height * 0.5, e.z)) { bd = d2; best = e; }
+  }
+  return best;
+}
+
 // 순서: 상태 시간 감소, 시점, 이동과 점멸, 점프와 중력, 충돌, 재생과 화상, 조준, 발사, 스킬 입력.
 export function stepPlayer(run, dt) {
   const p = run.player;
@@ -722,7 +745,7 @@ export function stepPlayer(run, dt) {
   if (target !== null) {
     const reach = weapon.range + target.radius;
     const ty = target.y + target.height * 0.5 - (p.y + MUZZLE_HEIGHT);
-    if (!target.alive || target.despawnT > 0 || dist2XZ(target.x, target.z, p.x, p.z) + (melee ? 0 : ty * ty) > reach * reach) target = null;
+    if (!target.alive || target.despawnT > 0 || dist2XZ(target.x, target.z, p.x, p.z) + (melee ? 0 : ty * ty) > reach * reach || (melee && !meleeDyOk(run, target))) target = null;
   }
   if (target === null || p.retargetT <= 0) {
     target = selectTarget(run);
@@ -737,7 +760,8 @@ export function stepPlayer(run, dt) {
     fireWeapon(run, target, false);
     p.fireT += attackInterval(st, p.hungerStacks * HUNGER_ATK_SPD + p.kitAtkSpdPct);
   }
-  stepSidearms(run, dt, target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
+  // 근접 인양사는 조준 대상(3 m 안)이 드물어 보조 무장이 놀므로, 20 m 안 가장 가까운 적을 보조 무장의 대상으로 쓴다
+  stepSidearms(run, dt, melee ? nearestWithin(run, SIDE_MELEE_RANGE) : target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
 
   // 스킬 입력. 단추 칸 순서대로 캐릭터 표의 스킬 id를 찾아 시전 함수를 부른다.
   // 끌어서 시전이면 input.castModes, castUs, castVs의 그 단추 칸 값을 쓴다. 칸마다 따로라서 다른 칸의 요청을 덮지 않는다.
@@ -823,6 +847,7 @@ export function selectTarget(run) {
     const r3 = melee ? d2 : d2 + dy * dy;   // 사거리는 3차원 거리로 잰다(수직 설계 3장). 근접은 수평 거리다. 원뿔 판정은 수평 방향만 본다.
     const reach = range + e.radius;
     if (r3 > reach * reach) continue;
+    if (melee && !meleeDyOk(run, e)) continue;   // 다른 단의 적은 근접으로 닿지 않는다
     const d = Math.sqrt(d2);
     const c = d < 1e-4 ? 1 : (dx * fx + dz * fz) / d;
     if (c >= AIM_HALF_COS) {
