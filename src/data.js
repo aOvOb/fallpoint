@@ -173,7 +173,7 @@ export const STAGES = deepFreeze([
       { kind: 'ringShard', count: 14, radius: 2.5, height: 5, color: '#8A7F76', blocksSight: true, on: 'field' },
       { kind: 'deadTree',  count: 40, radius: 0.5, height: 5, color: '#4A403A', blocksSight: false },
     ] },
-  { id: 'forest',  name: '유리 숲',         seed: 2255, maxHeight: 43,
+  { id: 'forest',  name: '유리 숲',         seed: 2255, maxHeight: 36,
     terrain: {
       kind: 'forest', ground: 0, undul: 0.6,
       // 단 경계(대각 좌표 s = (x - z) / 루트2)와 굽는 폭, 경계 줄마다 경사로와 징검 단 수
@@ -181,7 +181,7 @@ export const STAGES = deepFreeze([
       canyon: { u: 14, s0: -12, w: 10, neckW: 6, basinS: 3, basinR: 8 },
       island: { x: 8, z: -44, r: 11, gap: 8, causeW: 6, causeLen: 8 },
       // 수정 탑(수직 설계 6장): 4층(21 m) 위 +14 m, 반 바퀴 나선(170도)과 부양구 1개. base와 top은 절대 높이
-      towers: [{ x: 42, z: -42, r: 9, ro: 19, base: 21, top: 42, span: 170, a0: 100 }],
+      towers: [{ x: 42, z: -42, r: 9, ro: 19, base: 21, top: 35, span: 170, a0: 100 }],
       arches: 2,
       starts: [[-35, 35], [56, -10], [-8, -24], [18, -24]],
       // 비컨 후보(단 번호, 힌트 좌표)
