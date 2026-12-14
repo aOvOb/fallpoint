@@ -345,6 +345,7 @@ function stepSpitter(run, e, def, dt, d, ux, uz) {
   const dy = p.y + BODY_Y - sy;
   const d3 = Math.sqrt(d * d + dy * dy);
   if (!los && e.losT > LOS_REPATH) approach(run, e, ux, uz, e.speed, dt);
+  else if (!los && d <= def.keepMax && d3 <= def.keepMax + 4) halt(e);   // 시야가 막힌 채 물러나거나 돌아도 소용없다. 서서 기다리다 LOS_REPATH 뒤 흐름장으로 간다
   else if (d < def.keepMin) moveDir(run, e, -ux, -uz, e.speed, dt);
   else if (d > def.keepMax || d3 > def.keepMax + 4) approach(run, e, ux, uz, e.speed, dt);
   else moveDir(run, e, -uz * e.orbitDir, ux * e.orbitDir, e.speed * 0.5, dt);
