@@ -55,7 +55,8 @@ command -v curl > /dev/null || die "curl이 없습니다."
 if [ "${#SUDO[@]}" -gt 0 ]; then
   sudo -n true 2> /dev/null || die "sudo -n 이 비밀번호를 요구합니다. 비밀번호 없이 sudo가 되는 계정으로 실행하세요."
 fi
-if [ -n "$PREFIX" ] || docker ps > /dev/null 2>&1; then DOCKER=(docker); else DOCKER=(sudo -n docker); fi
+# compose 검사가 root 전용 env 파일(game.env 등)을 읽어야 해서 실제 서버에서는 늘 sudo로 docker를 부른다.
+if [ -n "$PREFIX" ]; then DOCKER=(docker); else DOCKER=(sudo -n docker); fi
 dc() { "${DOCKER[@]}" compose -f "$COMPOSE" "$@"; }
 
 [ -f "$COMPOSE" ] || die "$COMPOSE 가 없습니다. OwL 서버 구성이 먼저 필요합니다."
