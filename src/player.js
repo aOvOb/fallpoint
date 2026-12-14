@@ -14,6 +14,7 @@ import { pushFx } from './state.js';
 import { applyLook } from './camera.js';
 import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padIndexAt, padFlightFrom } from './terrain.js';
 import { attackInterval } from './stats.js';
+import { stepSidearms } from './sidearm.js';
 import {
   emit, raycastEnemies, lineOfSight, playerHit, explode, explodeDive, flatDamage, damagePlayer, healPlayer, spawnStrike, spawnZone,
 } from './combat.js';
@@ -495,6 +496,7 @@ export function stepPlayer(run, dt) {
     fireWeapon(run, target, false);
     p.fireT += attackInterval(st, p.hungerStacks * HUNGER_ATK_SPD);
   }
+  stepSidearms(run, dt, target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
 
   // 스킬 입력. 단추 칸 순서대로 캐릭터 표의 스킬 id를 찾아 시전 함수를 부른다.
   const ids = CHARACTERS[run.charId].skills;

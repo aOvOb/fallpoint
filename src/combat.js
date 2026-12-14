@@ -14,6 +14,7 @@ import { rollHit } from './stats.js';
 import { grantXp, addToBag } from './runlogic.js';
 
 export const NO_EVENTS = 1;
+export const NO_HIT_FX = 2;   // 적중 입자(FX.HIT, FX.CRIT)를 내지 않는다. 보조 무장이 자기 입자(FX.SIDE_HIT)를 낸다.
 
 const NEST_MAX = 8;
 const HIT = { damage: 0, crit: false };
@@ -155,7 +156,7 @@ export function playerHit(run, target, coef, kind, procCoef, flags) {
   rollHit(st, run.rng, coef, kind, target.isElite || target.isBoss, cond, extraCrit, HIT);
   const crit = HIT.crit;
   const dmg = dealDamage(run, target, HIT.damage, crit ? DMG_STYLE.CRIT : (kind === KIND.PROC ? DMG_STYLE.PROC : DMG_STYLE.NORMAL));
-  pushFx(run, crit ? FX.CRIT : FX.HIT, target.x, target.y + target.height * 0.5, target.z, 0, 0, 0, null);
+  if (!(flags & NO_HIT_FX)) pushFx(run, crit ? FX.CRIT : FX.HIT, target.x, target.y + target.height * 0.5, target.z, 0, 0, 0, null);
   if (!(flags & NO_EVENTS)) {
     // L3는 치명타가 아닌 기본 공격도 센다. 그래서 기본 공격은 치명타 여부와 관계없이 onCrit을 부른다.
     if (crit || kind === KIND.BASIC) {

@@ -10,7 +10,7 @@ const SRC = resolve(fileURLToPath(new URL('../src', import.meta.url)));
 const PURE = new Set([
   'constants', 'data', 'rng', 'mathx', 'pool', 'state', 'items', 'stats', 'save', 'modes',
   'inventory', 'runlogic', 'nav', 'terrain', 'camera', 'combat', 'effects', 'player', 'enemies',
-  'spawner', 'bosses', 'stage', 'sim', 'autopilot', 'kits',
+  'spawner', 'bosses', 'stage', 'sim', 'autopilot', 'kits', 'sidearm',
 ].map((n) => n + '.js'));
 
 // 설계 1.3의 의존 방향 표. 위 줄은 아래 줄만 import한다. 같은 줄끼리와 위 줄 import는 위반이다.
@@ -18,13 +18,14 @@ const LAYERS = [
   ['main'],
   ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'world', 'audio', 'input', 'engine', 'choice_ui'],
   ['ui_item'],
-  ['dom'],
+  ['dom', 'icons', 'install'],
   ['sim', 'autopilot'],
   ['stage'],
   ['bosses'],
   ['spawner'],
   ['effects'],
   ['player', 'enemies'],
+  ['sidearm'],
   ['combat'],
   ['runlogic', 'inventory'],
   ['modes', 'camera'],

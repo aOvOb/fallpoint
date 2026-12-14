@@ -35,6 +35,8 @@ function newRun(weapon = 'rifle') {
   p.hp = 200; p.x = 0; p.z = 0; p.y = 0;
   p.cdMax.shatter = 5; p.cdMax.orbital = 14; p.cdMax.dash = 4;
   p.shatterMax = 1; p.shatterCharges = 1;
+  // 시작 무기의 보조 무장 쌓임 1은 끈다. 이 파일은 기본 사격과 스킬만 잰다(보조 무장은 sidearm.test.js).
+  for (const k of Object.keys(p.stackN)) p.stackN[k] = 0;
   run.camera.yaw = 0;
   return run;
 }

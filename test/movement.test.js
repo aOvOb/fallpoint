@@ -43,6 +43,7 @@ function newRun(layout, x, z) {
   st.maxHp = 200; st.moveSpdPct = 0; st.regenFlat = 0; st.regenPct = 0;
   const p = run.player;
   p.hp = 200;
+  for (const k of Object.keys(p.stackN)) p.stackN[k] = 0;   // 시작 무기의 보조 무장은 끈다. 이 파일은 이동과 내리꽂기만 잰다
   run.layout = layout;
   run.camera.yaw = 0;
   p.x = x; p.z = z; p.y = heightAt(layout, x, z);
