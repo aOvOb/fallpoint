@@ -415,3 +415,27 @@ test('잿더미 4: 버프 중 조건 피해 +25가 combat 피해에 반영된다
   playerHit(run, t, 1, KIND.SKILL, 1, NO_EVENTS);
   near(t.hp, 990 - 12.5);
 });
+
+test('L10: 내리꽂기는 30%로 diveEcho만 예약하고 스트라이크는 만들지 않는다. 실패하면 예약하지 않는다', () => {
+  const run = newRun(['L10']);
+  run.rng.chance = (q) => { near(q, 0.3); return true; };
+  setEv(run, { skill: 'dive', x: 3, z: 4 });
+  run.effects.onSkillUse[0](run, run.ev);
+  assert.equal(run.player.diveEcho, true);
+  assert.equal(activeStrikes(run).length, 0);
+  run.player.diveEcho = false;
+  run.rng.chance = () => false;
+  run.effects.onSkillUse[0](run, run.ev);
+  assert.equal(run.player.diveEcho, false);
+});
+
+test('잿더미 4: 처치하면 내리꽂기 대기시간도 0.4 감소한다', () => {
+  const run = newRun([], { ash: 4 });
+  const p = run.player;
+  p.cd.dive = 5;
+  killEnemy(run, put(run, 0, { hp: 1 }), 0);
+  near(p.cd.dive, 4.6);
+  p.cd.dive = 0.1;
+  killEnemy(run, put(run, 1, { hp: 1 }), 0);
+  near(p.cd.dive, 0);
+});

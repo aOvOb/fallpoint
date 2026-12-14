@@ -546,3 +546,29 @@ test('KIND 상수 확인: 파쇄탄 피해는 스킬 피해 증가를 받는다'
   assert.equal(KIND.SKILL, 1);
   assert.equal(SKILLS.shatter.coef, 4.5);
 });
+
+test('스킬 칸: 단추 A, B, C가 캐릭터 표의 파쇄탄, 궤도 낙하, 내리꽂기로 이어진다', () => {
+  const run = newRun();
+  const p = run.player;
+  p.fireT = 1e6;
+  put(run, 0, { x: 0, z: -10 });
+  run.input.skillA = true;
+  stepPlayer(run, DT);
+  assert.equal(run.playerShots.filter((s) => s.active).length, 1);
+  assert.equal(p.cd.orbital, 0);
+  run.input.skillB = true;
+  stepPlayer(run, DT);
+  assert.ok(p.cd.orbital > 13);
+  assert.equal(p.diveDur, 0);
+  run.input.skillC = true;
+  stepPlayer(run, DT);
+  assert.ok(p.diveDur > 0);
+  assert.ok(p.cd.dive > 8);
+  assert.equal(run.input.skillC, false);
+});
+
+test('내리꽂기 데이터: 대기시간 9초, 계수 3.0 + 0.25 x H, 반경 4 + 0.07 x H, 기절 0.6초', () => {
+  const D = SKILLS.dive;
+  assert.deepEqual([D.cd, D.coef, D.coefPerM, D.radius, D.radiusPerM, D.stun], [9, 3.0, 0.25, 4, 0.07, 0.6]);
+  assert.deepEqual([D.timeBase, D.timePerM, D.tail, D.reach, D.fallbackReach, D.hop, D.hMax], [0.45, 0.015, 0.2, 16, 8, 2.0, 28]);
+});

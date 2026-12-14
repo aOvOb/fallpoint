@@ -203,10 +203,13 @@ function onFireL9(run, ev) {
 // L10 메아리 상자. ev.x, ev.z는 스킬의 목표 지점이다. 되풀이는 onSkillUse를 부르지 않는다.
 function onSkillUseL10(run, ev) {
   const skill = ev.skill;
-  if (skill !== 'shatter' && skill !== 'orbital') return;
+  if (skill !== 'shatter' && skill !== 'orbital' && skill !== 'dive') return;
   const P = L.L10.p;
   if (!run.rng.chance(P.chance)) return;
-  if (skill === 'shatter') {
+  if (skill === 'dive') {
+    // 내리꽂기는 착지 P.delay초 뒤 같은 자리에 충격파가 난다. 예약만 하고 player가 착지 때 만든다.
+    run.player.diveEcho = true;
+  } else if (skill === 'shatter') {
     const S = SKILLS.shatter;
     spawnStrike(run, OWNER.PLAYER, STRIKE.SHATTER_LAUNCH, ev.x, ev.z, S.radius, P.delay, S.coef * P.dmgMult, 0, S.procCoef, 0);
   } else {
@@ -237,6 +240,7 @@ function onKillAsh4(run) {
   const d = SETS.ash.four.cdrOnKill;
   p.cd.shatter = p.cd.shatter > d ? p.cd.shatter - d : 0;
   p.cd.orbital = p.cd.orbital > d ? p.cd.orbital - d : 0;
+  p.cd.dive = p.cd.dive > d ? p.cd.dive - d : 0;
 }
 
 function onSkillUseAsh4(run) {

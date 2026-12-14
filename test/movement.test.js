@@ -325,3 +325,199 @@ test('할당: 비행과 부양구 판정 프레임이 실행 중 힙을 늘리�
   const grown = process.memoryUsage().heapUsed - before;
   assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
 });
+
+// ---- 내리꽂기(스킬 설계 2장) ----
+const DIVE_COEF = [[0, 3.0, 4.0, 0.45], [7, 4.75, 4.49, 0.555], [14, 6.5, 4.98, 0.66], [28, 10, 5.96, 0.87], [40, 10, 5.96, 0.87]];
+
+// z >= 4가 높이 hi의 판이다. 판 가장자리 z = 5에 서서 앞(yaw 0은 -z)으로 내리꽂으면 z = -3의 바닥에 닿는다.
+function diveWorld(hi) {
+  return synth((x, z) => (z >= 4 ? hi : 0));
+}
+
+function putEnemy(run, i, x, z, hp = 1e6) {
+  const e = run.enemies[i];
+  e.alive = true; e.type = 'crack'; e.isBoss = false; e.isElite = false; e.variant = null;
+  e.radius = 0; e.height = 1.2;
+  e.x = x; e.y = 0; e.z = z;
+  e.hp = hp; e.maxHp = hp;
+  e.shield = 0; e.shieldMax = 0; e.shieldRegenT = 0; e.stunT = 0; e.burnT = 0; e.despawnT = 0; e.sealRef = null;
+  e.dmg = 10;
+  run.aliveCount++;
+  return e;
+}
+
+function diveRun(L, x, z, y) {
+  const run = newRun(L, x, z);
+  const st = run.player.stats;
+  st.atk = 10; st.critChance = 0; st.skillDmgPct = 0; st.aoePct = 0; st.dr = 0; st.cdrPct = 0; st.uniques.L10 = false;
+  run.player.cdMax.dive = 9;
+  run.player.fireT = 1e6;   // 자동 사격이 피해 계산에 섞이지 않게 한다
+  if (y !== undefined) run.player.y = y;
+  return run;
+}
+
+function runDive(run, maxSteps = 200) {
+  run.input.skillC = true;
+  stepPlayer(run, DT);
+  for (let i = 0; i < maxSteps && run.player.diveDur > 0; i++) stepPlayer(run, DT);
+}
+
+test('내리꽂기: 낙차 0, 7, 14, 28, 40 m의 계수, 반경, 이동 시간(28 m에서 자른다)', () => {
+  for (const [hi, coef, radius, dur] of DIVE_COEF) {
+    const L = diveWorld(hi);
+    const run = diveRun(L, 0, 5, hi);
+    const c = putEnemy(run, 0, 0, -3);
+    const inside = putEnemy(run, 1, radius - 0.03, -3);
+    const outside = putEnemy(run, 2, radius + 0.03, -3);
+    const p = run.player;
+    run.input.skillC = true;
+    stepPlayer(run, DT);
+    near(p.diveDur, dur, 1e-9);
+    near(p.cd.dive, 9, 1e-9);
+    let n = 0;
+    while (p.diveDur > 0 && n++ < 200) stepPlayer(run, DT);
+    assert.ok(p.onGround, `${hi} m 착지`);
+    near(p.x, 0, 1e-6); near(p.z, -3, 1e-6); near(p.y, 0, 1e-6);
+    near((1e6 - c.hp) / 10, coef, 1e-6);
+    assert.ok(c.stunT > 0.59, '기절 0.6초');
+    assert.ok(inside.hp < 1e6, `${hi} m 반경 안`);
+    assert.equal(outside.hp, 1e6, `${hi} m 반경 밖`);
+  }
+});
+
+test('내리꽂기: 이동 시간 동안 이동, 점프, 점멸 입력은 무시한다', () => {
+  const L = diveWorld(7);
+  const a = diveRun(L, 0, 5, 7);
+  const b = diveRun(L, 0, 5, 7);
+  for (const r of [a, b]) { r.input.skillC = true; stepPlayer(r, DT); }   // 시작 프레임: 이동이 먼저 돌고 끝에서 스킬이 나간다
+  for (let i = 0; i < 20; i++) {
+    b.input.moveX = 1; b.input.moveY = -1; b.input.jump = true; b.input.dash = true;
+    stepPlayer(a, DT);
+    stepPlayer(b, DT);
+    near(a.player.x, b.player.x, 1e-9);
+    near(a.player.y, b.player.y, 1e-9);
+    near(a.player.z, b.player.z, 1e-9);
+  }
+  assert.equal(b.player.dashT, 0);
+  assert.equal(b.camera.wantDist, PAD_CAMERA_DIST);
+});
+
+test('내리꽂기: 이동 중과 착지 뒤 0.2초는 무적, 그 뒤에는 피해를 받는다', () => {
+  const L = diveWorld(7);
+  const run = diveRun(L, 0, 5, 7);
+  const p = run.player;
+  run.input.skillC = true;
+  stepPlayer(run, DT);
+  assert.ok(p.invulnT > 0.7, `무적 ${p.invulnT}`);
+  assert.equal(damagePlayer(run, 10, null, null), 0);
+  let n = 0;
+  while (p.diveDur > 0 && n++ < 200) stepPlayer(run, DT);
+  near(p.invulnT, 0.2, 0.02);
+  assert.equal(damagePlayer(run, 10, null, null), 0, '착지 직후');
+  for (let i = 0; i < 9; i++) stepPlayer(run, DT);
+  assert.equal(damagePlayer(run, 10, null, null), 0, '착지 0.15초 뒤');
+  for (let i = 0; i < 9; i++) stepPlayer(run, DT);
+  assert.ok(damagePlayer(run, 10, null, null) > 0, '착지 0.3초 뒤');
+});
+
+test('내리꽂기: 대기시간 중에는 다시 나가지 않는다', () => {
+  const L = diveWorld(0);
+  const run = diveRun(L, 0, 0, 0);
+  runDive(run);
+  const cd = run.player.cd.dive;
+  assert.ok(cd > 8 && cd < 9);
+  run.input.skillC = true;
+  stepPlayer(run, DT);
+  assert.equal(run.player.diveDur, 0);
+  assert.equal(run.input.skillC, false);
+});
+
+test('내리꽂기: 대상이 없으면 정면 8 m, 대상이 멀면 16 m에서 멈춘다', () => {
+  const L = diveWorld(0);
+  const a = diveRun(L, 0, 0, 0);
+  runDive(a);
+  near(a.player.x, 0, 1e-6); near(a.player.z, -8, 1e-6);
+  const b = diveRun(L, 0, 0, 0);
+  putEnemy(b, 0, 0, -22);
+  runDive(b);
+  near(b.player.z, -16, 1e-6);
+  const c = diveRun(L, 0, 0, 0);
+  c.camera.yaw = -Math.PI / 2;   // 정면이 +x
+  runDive(c);
+  near(c.player.x, 8, 1e-6); near(c.player.z, 0, 1e-6);
+});
+
+test('내리꽂기: 출발 높이 + 1.75 m보다 높은 곳과 가파른 칸에는 착지하지 않는다', () => {
+  const L = synth((x) => (x >= 4 ? 7 : 0));
+  const run = diveRun(L, 0, 0, 0);
+  run.camera.yaw = -Math.PI / 2;   // +x 방향의 7 m 단을 향한다
+  runDive(run);
+  const p = run.player;
+  assert.ok(p.x < 4 && p.x > 0, `x=${p.x}`);
+  assert.ok(p.y <= 1.75 + 1e-9);
+  assert.equal(steepAt(L, p.x, p.z), false);
+  assert.ok(p.onGround);
+});
+
+test('내리꽂기: 갈 곳이 없으면 제자리에서 솟았다 내려찍는다', () => {
+  const L = synth((x) => (x >= 0.5 ? 7 : 0));
+  const run = diveRun(L, -0.5, 0, 0);
+  run.camera.yaw = -Math.PI / 2;
+  const e = putEnemy(run, 0, -0.5, 0);
+  runDive(run);
+  near(run.player.x, -0.5, 1e-6);
+  assert.ok(e.hp < 1e6, '제자리 충격파');
+});
+
+test('내리꽂기: 부양구 비행을 끊고 정점 높이만큼 세진다', () => {
+  const L = padWorld(7);
+  const run = diveRun(L, -6, 0);
+  run.camera.yaw = Math.PI / 2;   // 정면이 -x: 비행하던 높은 쪽에서 낮은 바닥으로 뛰어든다
+  const p = run.player;
+  stepPlayer(run, DT);
+  run.input.jump = true;
+  stepPlayer(run, DT);
+  assert.ok(p.flightDur > 0);
+  for (let i = 0; i < 5; i++) stepPlayer(run, DT);
+  let n = 0;
+  while (p.vy > 0 && n++ < 200) stepPlayer(run, DT);
+  const top = p.y;
+  assert.ok(top > 9.3 && top < 9.7, `정점 ${top}`);
+  run.input.skillC = true;
+  stepPlayer(run, DT);
+  assert.equal(p.flightDur, 0, '비행이 끊겼다');
+  assert.ok(p.diveDur > 0);
+  assert.ok(p.diveH > 9.3 && p.diveH <= top + 1e-6, `낙차 ${p.diveH}`);
+  n = 0;
+  while (p.diveDur > 0 && n++ < 200) stepPlayer(run, DT);
+  assert.ok(p.onGround);
+  near(p.y, 0, 1e-6);
+});
+
+test('내리꽂기: 높이 차가 4 m 넘는 적은 충격파에 맞지 않는다(발밑 지면 기준)', () => {
+  const L = synth((x, z) => (x >= 3 ? 7 : 0));
+  const run = diveRun(L, 0, 0, 0);
+  const lowEnemy = putEnemy(run, 0, 0, -2);
+  const highEnemy = putEnemy(run, 1, 3.5, -2);   // 위층, 수평으로는 반경 4 m 안
+  runDive(run);
+  assert.ok(lowEnemy.hp < 1e6);
+  assert.equal(highEnemy.hp, 1e6);
+});
+
+test('할당: 내리꽂기 반복이 실행 중 힙을 늘리지 않는다', () => {
+  const L = diveWorld(7);
+  const run = diveRun(L, 0, 5, 7);
+  const p = run.player;
+  const e = putEnemy(run, 0, 0, -3);
+  const cycle = () => {
+    p.x = 0; p.z = 5; p.y = 7; p.onGround = true; p.cd.dive = 0; p.diveDur = 0; p.hp = 200;
+    e.hp = 1e6; e.alive = true;
+    run.input.skillC = true;
+    for (let i = 0; i < 60; i++) { stepPlayer(run, DT); run.fx.count = 0; }
+  };
+  for (let i = 0; i < 50; i++) cycle();
+  const before = process.memoryUsage().heapUsed;
+  for (let i = 0; i < 400; i++) cycle();
+  const grown = process.memoryUsage().heapUsed - before;
+  assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
+});

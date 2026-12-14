@@ -28,6 +28,9 @@ for (let i = 0; i < NEST_MAX - 1; i++) {
 let nest = 0;
 // playerHit이 처치를 부를 때 넘길 연쇄 단계. explode가 감싸 설정하고 되돌린다.
 let chainNow = 0;
+// explodeDive가 다음 explode 한 번에만 거는 높이 제한. 기준 높이(착지 지면)와 허용 차. 0이면 제한 없음.
+let dyLimit = 0;
+let dyRef = 0;
 
 // 처리기를 순서대로 (run, ev)로 부른다.
 // @hot
@@ -172,6 +175,9 @@ export function playerHit(run, target, coef, kind, procCoef, flags) {
 export function explode(run, x, y, z, radius, coef, kind, procCoef, stun, chainDepth) {
   if (nest >= NEST_MAX) return 0;
   const r = radius * (1 + run.player.stats.aoePct / 100);
+  const lim = dyLimit;
+  const ref = dyRef;
+  dyLimit = 0;   // 처치 연쇄로 중첩되는 폭발에는 걸지 않는다
   pushFx(run, FX.EXPLODE, x, y, z, r, 0, 0, null);
   const buf = nest === 0 ? run.scratch.combat : EXTRA_BUFS[nest - 1];
   const savedChain = chainNow;
@@ -183,6 +189,7 @@ export function explode(run, x, y, z, radius, coef, kind, procCoef, stun, chainD
     const e = buf[i];
     buf[i] = null;
     if (!e.alive) continue;
+    if (lim > 0 && Math.abs(groundY(run, e.x, e.z) - ref) > lim) continue;
     playerHit(run, e, coef, kind, procCoef, 0);
     hit++;
     if (stun > 0 && !e.isBoss && e.alive && e.stunT < stun) e.stunT = stun;
@@ -190,6 +197,14 @@ export function explode(run, x, y, z, radius, coef, kind, procCoef, stun, chainD
   chainNow = savedChain;
   nest--;
   return hit;
+}
+
+// 내리꽂기 충격파. explode와 같고, 적이 선 자리의 지면 높이가 착지 지면(gy)과 dyMax 넘게 다르면 맞지 않는다.
+// 떠 있는 적도 발밑 지면으로 잰다. 높이 차 제한은 내리꽂기에만 둔다(스킬 설계 확인 필요 항목).
+export function explodeDive(run, x, gy, z, radius, coef, procCoef, stun, dyMax) {
+  dyLimit = dyMax;
+  dyRef = gy;
+  return explode(run, x, gy + 0.5, z, radius, coef, KIND.SKILL, procCoef, stun, 0);
 }
 
 // 공격력 대신 고정값. 치명타 판정과 종류 배수를 그대로 받는다.

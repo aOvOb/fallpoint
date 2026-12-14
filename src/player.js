@@ -4,9 +4,10 @@
 import {
   BASE_MOVE_SPEED, JUMP_HEIGHT, GRAVITY, AIM_CONE_DEG, AIM_FALLBACK_RANGE_MULT, AIM_RETARGET_INTERVAL,
   PLAYER_RADIUS, MUZZLE_HEIGHT, ENEMY_CAP, COYOTE_TIME, BURN_TICK, ZONE_TICK, KIND, FX, DMG_STYLE, OWNER, STRIKE, ZONE,
-  CAMERA_DIST, PAD_CAMERA_DIST, PAD_RADIUS, LAND_DIP_FALL, LAND_DIP_TIME,
+  CAMERA_DIST, PAD_CAMERA_DIST, PAD_RADIUS, LAND_DIP_FALL, LAND_DIP_TIME, STEP_H, PLAY_HALF,
 } from './constants.js';
 import { WEAPONS, SKILLS, LEGENDARIES } from './data.js';
+import { CHARACTERS } from './kits.js';
 import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
 import { acquire } from './pool.js';
 import { pushFx } from './state.js';
@@ -14,7 +15,7 @@ import { applyLook } from './camera.js';
 import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padIndexAt, padFlightFrom } from './terrain.js';
 import { attackInterval } from './stats.js';
 import {
-  emit, raycastEnemies, lineOfSight, playerHit, explode, flatDamage, damagePlayer, healPlayer, spawnStrike, spawnZone,
+  emit, raycastEnemies, lineOfSight, playerHit, explode, explodeDive, flatDamage, damagePlayer, healPlayer, spawnStrike, spawnZone,
 } from './combat.js';
 
 const JUMP_SPEED = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
@@ -34,6 +35,10 @@ const SL = { x: 0, z: 0, ox: 0, oz: 0 }; // slideBody 출력과 미끄러지기 
 const SLIDE_STUCK_FRAC = 0.6;     // 미끄러진 거리가 기대치의 이 비율보다 작으면 막혔다고 본다
 const AIM = { x: 0, y: 0, z: 0 }; // 스킬 조준점
 const FL = { x: 0, y: 0, z: 0 };  // padFlightFrom 출력
+const SKILL_INPUT = ['skillA', 'skillB', 'skillC']; // 스킬 칸 순서. 칸 번호 -> 입력 이름
+const DIVE_SAMPLES = 8;           // 착지점 후보 수(목표 쪽 끝에서 출발점 쪽으로)
+const DIVE_PATH_POINTS = 4;       // 궤적 검사 점 수
+const DIVE_PATH_CLEAR = 0.5;      // 궤적 점이 지면보다 높아야 하는 간격
 
 // @hot
 function groundAt(run, x, z) {
@@ -58,6 +63,7 @@ function tickTimers(p, dt) {
   const cd = p.cd;
   if (cd.dash > 0) cd.dash = cd.dash > dt ? cd.dash - dt : 0;
   if (cd.orbital > 0) cd.orbital = cd.orbital > dt ? cd.orbital - dt : 0;
+  if (cd.dive > 0) cd.dive = cd.dive > dt ? cd.dive - dt : 0;
   // 파쇄탄은 충전식이다. 충전이 가득이 아닐 때만 타이머가 돈다. 외부 효과가 cd를 0으로 깎아도 충전으로 이어진다.
   if (p.shatterCharges < p.shatterMax) {
     if (cd.shatter > 0) cd.shatter -= dt;
@@ -141,6 +147,8 @@ function useOrbital(run) {
   castOrbital(run, ax, az, 1, 0);
   emitSkill(run, 'orbital', target, SKILLS.orbital.procCoef, ax, ay, az);
 }
+
+const SKILL_CAST = { shatter: useShatter, orbital: useOrbital, dive: useDive }; // alloc-ok: 모듈 로드 때 한 번. 스킬 id -> 시전 함수
 
 // 이동, 점멸, 점프(부양구 위면 비행), 중력, 충돌, 지면 붙이기.
 function stepMovement(run, dt) {
@@ -300,6 +308,121 @@ function stepFlight(run, dt) {
   p.x = FL.x; p.y = FL.y; p.z = FL.z;
   p.vy = pad.g * (pad.ts - p.flightT);
   p.vx = 0; p.vz = 0;
+  if (p.y > p.fallTop) p.fallTop = p.y;   // 비행 중 내리꽂기의 낙차가 정점 높이를 쓰게 한다
+}
+
+// 내리꽂기(스킬 설계 2.3). 대상이 있으면 그 발밑, 없으면 카메라 정면을 목표로 하고, 수평 reach 안에서 먼 쪽부터 착지점을 고른다.
+// 맞는 점이 없으면 제자리에서 솟았다 내려찍는다. 스킬은 항상 나간다.
+function useDive(run) {
+  const p = run.player;
+  if (p.cd.dive > 0 || p.diveDur > 0) return;
+  const D = SKILLS.dive;
+  const layout = run.layout;
+  const target = p.target;
+  let dx, dz;
+  if (target !== null) {
+    dx = target.x - p.x; dz = target.z - p.z;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    if (len > D.reach) { dx *= D.reach / len; dz *= D.reach / len; }
+  } else {
+    dx = -Math.sin(run.camera.yaw) * D.fallbackReach;
+    dz = -Math.cos(run.camera.yaw) * D.fallbackReach;
+  }
+  const grounded = p.onGround;
+  const y0 = p.y;
+  const hop = grounded ? D.hop : 0;
+  const top = grounded ? y0 : (p.fallTop > y0 ? p.fallTop : y0);   // 이번 공중 최고점
+  let lx = p.x, lz = p.z, ly = groundAt(run, lx, lz);
+  for (let i = DIVE_SAMPLES; i >= 1; i--) {
+    const f = i / DIVE_SAMPLES;
+    const qx = p.x + dx * f;
+    const qz = p.z + dz * f;
+    if (qx > PLAY_HALF || qx < -PLAY_HALF || qz > PLAY_HALF || qz < -PLAY_HALF) continue;
+    const qy = groundAt(run, qx, qz);
+    if (qy > y0 + STEP_H) continue;
+    if (layout && steepAt(layout, qx, qz)) continue;
+    let clear = true;
+    for (let k = 1; k <= DIVE_PATH_POINTS; k++) {
+      const s = k / (DIVE_PATH_POINTS + 1);
+      const sx = p.x + (qx - p.x) * s;
+      const sz = p.z + (qz - p.z) * s;
+      const sy = y0 + (qy - y0) * s * s + hop * 4 * s * (1 - s);
+      if (sy <= groundAt(run, sx, sz) + DIVE_PATH_CLEAR) { clear = false; break; }
+    }
+    if (!clear) continue;
+    lx = qx; lz = qz; ly = qy;
+    break;
+  }
+  let h = top - ly;
+  if (h < 0) h = 0;
+  else if (h > D.hMax) h = D.hMax;
+  const dur = D.timeBase + D.timePerM * h;
+  // 부양구 비행과 점멸은 끊고 그 자리에서 시작한다
+  p.flightDur = 0; p.flightT = 0; p.flightPad = -1; p.padIdx = -1;
+  p.dashT = 0; p.sliding = false;
+  p.diveT = 0; p.diveDur = dur; p.diveH = h; p.diveHop = hop; p.diveEcho = false;
+  p.diveLayout = layout;
+  p.diveX0 = p.x; p.diveY0 = y0; p.diveZ0 = p.z;
+  p.diveX1 = lx; p.diveY1 = ly; p.diveZ1 = lz;
+  p.onGround = false; p.coyoteT = 0;
+  p.vx = 0; p.vy = 0; p.vz = 0;
+  p.cd.dive = p.cdMax.dive;
+  if (p.invulnT < dur + D.tail) p.invulnT = dur + D.tail;
+  pushFx(run, FX.DIVE, p.x, y0, p.z, 0, dur, h, null);
+  emitSkill(run, 'dive', target, D.procCoef, lx, ly, lz);
+}
+
+// 내리꽂기 이동 한 프레임. 이동, 점프, 점멸 입력은 버리고 위치를 곡선으로 정한다. moveBody와 소품 충돌은 거치지 않는다.
+function stepDive(run, dt) {
+  const p = run.player;
+  const input = run.input;
+  const cam = run.camera;
+  input.jump = false;
+  input.dash = false;
+  if (p.diveLayout !== run.layout) {   // 이동 중 스테이지가 바뀌면 그대로 끊는다
+    p.diveDur = 0; p.diveEcho = false; p.fallTop = p.y;
+    return;
+  }
+  p.diveT += dt;
+  cam.wantDist = PAD_CAMERA_DIST;
+  p.vx = 0; p.vy = 0; p.vz = 0;
+  if (p.diveT < p.diveDur) {
+    const s = p.diveT / p.diveDur;
+    p.x = p.diveX0 + (p.diveX1 - p.diveX0) * s;
+    p.z = p.diveZ0 + (p.diveZ1 - p.diveZ0) * s;
+    p.y = p.diveY0 + (p.diveY1 - p.diveY0) * s * s + p.diveHop * 4 * s * (1 - s);
+    p.fallTop = p.y;
+    return;
+  }
+  // 착지. 소품 충돌을 한 번 걸고 지면에 붙인다.
+  p.x = p.diveX1; p.z = p.diveZ1;
+  if (run.layout) {
+    resolveCollision(run.layout, p.x, p.z, PLAYER_RADIUS, COL);
+    p.x = COL.x;
+    p.z = COL.z;
+  }
+  const gy = groundAt(run, p.x, p.z);
+  p.y = gy;
+  p.onGround = true;
+  p.fallTop = gy;
+  p.diveDur = 0;
+  cam.wantDist = CAMERA_DIST;
+  const D = SKILLS.dive;
+  const h = p.diveH;
+  const coef = D.coef + D.coefPerM * h;
+  const radius = D.radius + D.radiusPerM * h;
+  if (h >= LAND_DIP_FALL) {
+    pushFx(run, FX.LAND, p.x, gy, p.z, h, 0, 0, null);
+    cam.dipT = LAND_DIP_TIME;
+  }
+  pushFx(run, FX.DIVE, p.x, gy, p.z, 1, radius * (1 + p.stats.aoePct / 100), h, null);
+  explodeDive(run, p.x, gy, p.z, radius, coef, D.procCoef, D.stun, D.hitDy);
+  if (p.diveEcho) {
+    // L10: 착지 뒤 같은 자리에 충격파가 한 번 더 난다
+    p.diveEcho = false;
+    const E = LEGENDARIES.L10.p;
+    spawnStrike(run, OWNER.PLAYER, STRIKE.DIVE, p.x, p.z, radius, E.delay, coef * E.dmgMult, 0, D.procCoef, D.stun);
+  }
 }
 
 // 순서: 상태 시간 감소, 시점, 이동과 점멸, 점프와 중력, 충돌, 재생과 화상, 조준, 발사, 스킬 입력.
@@ -314,11 +437,12 @@ export function stepPlayer(run, dt) {
 
   if (p.hp <= 0) {
     p.vx = 0; p.vz = 0;
-    input.jump = false; input.dash = false; input.skillA = false; input.skillB = false;
+    input.jump = false; input.dash = false; input.skillA = false; input.skillB = false; input.skillC = false;
     return;
   }
 
-  if (p.flightDur > 0) stepFlight(run, dt);
+  if (p.diveDur > 0) stepDive(run, dt);
+  else if (p.flightDur > 0) stepFlight(run, dt);
   else stepMovement(run, dt);
 
   // 재생, 화상
@@ -365,14 +489,14 @@ export function stepPlayer(run, dt) {
     p.fireT += attackInterval(st, p.hungerStacks * HUNGER_ATK_SPD);
   }
 
-  // 스킬 입력
-  if (input.skillA) {
-    input.skillA = false;
-    useShatter(run);
-  }
-  if (input.skillB) {
-    input.skillB = false;
-    useOrbital(run);
+  // 스킬 입력. 단추 칸 순서대로 캐릭터 표의 스킬 id를 찾아 시전 함수를 부른다.
+  const ids = CHARACTERS[run.charId].skills;
+  for (let i = 0; i < SKILL_INPUT.length; i++) {
+    const key = SKILL_INPUT[i];
+    if (input[key]) {
+      input[key] = false;
+      SKILL_CAST[ids[i]](run);
+    }
   }
 }
 
@@ -602,6 +726,9 @@ export function stepStrikes(run, dt) {
       // strike.radius는 aoePct 적용 전 기본 반경이다. explode가 aoePct를 곱한다.
       if (kind === STRIKE.SHATTER_LAUNCH) {
         shatterBlast(run, x, y + 0.5, z, coef, procCoef);
+      } else if (kind === STRIKE.DIVE) {
+        pushFx(run, FX.DIVE, x, y, z, 1, radius * (1 + p.stats.aoePct / 100), 0, null);
+        explodeDive(run, x, y, z, radius, coef, procCoef, stun, SKILLS.dive.hitDy);
       } else {
         pushFx(run, FX.ORBITAL, x, y, z, radius, 0, 0, null);
         explode(run, x, y + 0.5, z, radius, coef, KIND.SKILL, procCoef, stun, 0);
