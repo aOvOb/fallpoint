@@ -1568,6 +1568,23 @@ function buildBeacons(L, comp, starts, walk) {
   return out;
 }
 
+// 소품(반지름 radius)이 아치 부품(기둥, 가로대) 밑면 영역에서 pad 안에 들어오는가. 아치 안쪽 통로도 포함한다.
+const ARCH_PROP_PAD = 1;
+function inArchFootprint(comp, x, z, radius) {
+  for (let i = 0; i < comp.arches.length; i++) {
+    const a = comp.arches[i];
+    const dx = x - a.x;
+    const dz = z - a.z;
+    const c = Math.cos(a.ang);
+    const s = Math.sin(a.ang);
+    const u = dx * c + dz * s;
+    const w = -dx * s + dz * c;
+    const m = radius + ARCH_PROP_PAD;
+    if (Math.abs(u) < ARCH_PILLAR + ARCH_OVER + m && Math.abs(w) < a.span + ARCH_PILLAR + ARCH_OVER + m) return true;
+  }
+  return false;
+}
+
 function buildProps(L, comp, def, rng, keepOut) {
   const props = [];
   const lim = PLAY_HALF - EDGE_MARGIN;
@@ -1589,6 +1606,8 @@ function buildProps(L, comp, def, rng, keepOut) {
           if (dist2XZ(keepOut[k].x, keepOut[k].z, x, z) < m * m) ok = false;
         }
         if (!ok) continue;
+        // 아치 기둥, 가로대와 그 안쪽 통로에는 놓지 않는다(나무가 가로대를 뚫고 서는 것을 막는다)
+        if (inArchFootprint(comp, x, z, radius)) continue;
         const zn = zoneAt(L, x, z);
         if (zn === ZN_RAMP || zn === ZN_JUMP) continue;
         if (on === 'field' && zn !== ZN_FIELD) continue;
