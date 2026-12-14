@@ -1,13 +1,13 @@
 // 원정 HUD. 체력, 경험치, 시간, 위협도, 깊이, 보스 체력, 비컨 충전, 방향 표시, 피해 숫자,
 // 줍기 이름표, 단추 대기시간, 안내 글. 브라우저 전용 모듈. 설계 4.27, 기획 10.2와 13.7.
 import { el, injectCss, fmt, fmtTime } from './dom.js';
-import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE, FLOOR_H, BEACON_HINT_TIME, BEACON_MARK_NEAR, CHEST_MARK_NEAR, SCANNER_RANGE } from './constants.js';
+import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE, FLOOR_H, BEACON_HINT_TIME, BEACON_MARK_NEAR, CHEST_MARK_NEAR, SCANNER_RANGE, INTERACTABLE_COUNT } from './constants.js';
 import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS, SLOT_INFO, SIDEARMS, STACKS, STACK_IDS, RELICS } from './data.js';
 import { itemName } from './items.js';
 import { heightAt } from './terrain.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 
-const MARKER_CAP = 20;          // 방향 표시 요소 풀(비컨 1 + 상호작용 물체 19)
+const MARKER_CAP = INTERACTABLE_COUNT + 1;   // 방향 표시 요소 풀(비컨 1 + 상호작용 물체 전부)
 const TAG_CAP = 4;              // 줍기 이름표 풀
 // 표식 규칙(무기 스킬 설계 3.2~3.4). 신호기 없이는 비컨 표식이 조건부이고, 상자는 15 m 안 가격표뿐이다.
 const BEACON_NEAR2 = BEACON_MARK_NEAR * BEACON_MARK_NEAR;
@@ -16,11 +16,13 @@ const SCANNER_RANGE2 = SCANNER_RANGE * SCANNER_RANGE;
 const TAG_NEAR_MAX = 4;         // 가격표(15 m 안, 화면 안) 최대 개수
 const MARKER_FAR_SCAN1 = 4;     // 화면 밖(가장자리) 표식 최대 개수: 신호기 1
 const MARKER_FAR_SCAN2 = 6;     // 신호기 2 이상이나 전망대
-// 표식 종류: 0 비컨, 1 상자(가격 없음), 2 상자(가격과 거리), 3 가격표(가격만)
+// 표식 종류: 0 비컨, 1 상자(가격 없음), 2 상자(가격과 거리), 3 가격표(가격만), 4 봉인함, 5 수리 기둥(가격과 거리)
 const MK_BEACON = 0;
 const MK_CHEST = 1;
 const MK_PRICED = 2;
 const MK_TAG = 3;
+const MK_SEALED = 4;
+const MK_REPAIR = 5;
 const MK_HH = 12;               // 방향 표시 높이의 절반(px)
 const MK_BASE_W = 44;           // 표시 너비 어림: 안쪽 여백, 테두리, 아이콘, 간격
 const MK_CHAR_W = 8;            // 글자 하나당 너비 어림(한글 12px 글꼴 기준)
@@ -153,10 +155,12 @@ function moveText(x, y) {
   return 'translate(calc(' + x + 'px - 50%),calc(' + y + 'px - 50%))'; // 요소 중심을 좌표에 맞춘다
 }
 
-function markerLabel(kind, dist, cost) {
+export function markerLabel(kind, dist, cost) {
   if (kind === MK_BEACON) return '비컨 ' + dist + 'm';
   if (kind === MK_TAG) return '◆ ' + cost;
   if (kind === MK_PRICED) return '◆ ' + cost + ' ' + dist + 'm';
+  if (kind === MK_SEALED) return '봉인함 ' + dist + 'm';
+  if (kind === MK_REPAIR) return '수리 ' + cost + ' ' + dist + 'm';
   return '상자 ' + dist + 'm';
 }
 
@@ -679,12 +683,13 @@ export function createHud(root, inputCtl, engine) {
     for (let v = cost; v >= 10; v = (v / 10) | 0) cdigits++;
     placeMarker(wx, wy, wz);
     mkNK[i] = kind;
-    mkND[i] = (kind === MK_TAG ? 0 : dist) + (kind >= MK_PRICED ? cost * 1000 : 0);
+    mkND[i] = (kind === MK_TAG ? 0 : dist) + (kind === MK_PRICED || kind === MK_TAG || kind === MK_REPAIR ? cost * 1000 : 0);
     mkNA[i] = aff;
     mkNF[i] = far;
     mkD2[i] = d2;
-    // 글자 수: 비컨과 상자는 '상자 ' 3 + 숫자 + 'm' 1, 가격표는 '◆ ' 2 + 가격, 가격과 거리는 둘 다
-    const chars = kind === MK_TAG ? 2 + cdigits : (kind === MK_PRICED ? 4 + cdigits + digits : 4 + digits);
+    // 글자 수: 비컨과 상자는 '상자 ' 3 + 숫자 + 'm' 1, 봉인함은 '봉인함 ' 4 + 숫자 + 'm' 1, 가격표는 '◆ ' 2 + 가격,
+    // 가격과 거리는 둘 다, 수리 기둥은 '수리 ' 3 + 가격 + 공백 1 + 숫자 + 'm' 1
+    const chars = kind === MK_TAG ? 2 + cdigits : (kind === MK_PRICED ? 4 + cdigits + digits : (kind === MK_REPAIR ? 5 + cdigits + digits : (kind === MK_SEALED ? 5 + digits : 4 + digits)));
     mkHW[i] = (MK_BASE_W + chars * MK_CHAR_W) * 0.5;
     mkNX[i] = mkPos.x;
     mkNY[i] = mkPos.y;
@@ -702,7 +707,7 @@ export function createHud(root, inputCtl, engine) {
     if (mkKind[i] !== key) { mkKind[i] = key; setMarkerKind(i, key); mkDist[i] = -1; }
     if (mkDist[i] !== dist) { mkDist[i] = dist; writeMarker(i, kind, dist); }
     const arrow = mkClamped[i];
-    const iconMode = arrow === 1 ? 1 : (kind >= MK_PRICED ? 2 : 0);
+    const iconMode = arrow === 1 ? 1 : (kind === MK_PRICED || kind === MK_TAG ? 2 : 0);
     if (mkArrow[i] !== iconMode) { mkArrow[i] = iconMode; setMarkerIcon(i, iconMode); if (arrow === 0) mkRot[i] = 0; }
     if (arrow === 1 && mkRot[i] !== mkNDeg[i]) { mkRot[i] = mkNDeg[i]; writeMarkerRot(i, mkNDeg[i]); }
     if (mkX[i] !== mkNX[i] || mkY[i] !== mkNY[i]) {
@@ -733,7 +738,7 @@ export function createHud(root, inputCtl, engine) {
     // 상자 표식과 가격표. 신호기 1은 80 m 안 닫힌 상자, 2 이상은 지도 전체와 봉인함, 수리 기둥. 전망대는 닫힌 상자 전부.
     // 신호기와 전망대가 켠 표식은 화면 밖에서도 그리고(far = 1), 나머지는 15 m 안이고 화면 안일 때만 가격표로 그린다.
     const list = run.interactables;
-    for (let i = 0; i < list.length && n < MARKER_CAP; i++) {
+    for (let i = 0; i < list.length; i++) {
       const it = list[i];
       if (!it.active || it.used) continue;
       const ik = it.kind;
@@ -748,14 +753,21 @@ export function createHud(root, inputCtl, engine) {
       const priced = it.cost > 0;
       const tag = priced && dd <= CHEST_NEAR2;
       if (far === 0 && !tag) continue;
-      const kind = tag ? MK_TAG : (priced ? MK_PRICED : MK_CHEST);
-      showMarker(n, kind, it.x, it.y + 1, it.z, p.x, p.z, it.cost, run.flux >= it.cost ? 1 : 0, far);
+      const kind = ik === 'sealed' ? MK_SEALED : (ik === 'repair' ? MK_REPAIR : (tag ? MK_TAG : (priced ? MK_PRICED : MK_CHEST)));
+      // 풀이 차면 가장 먼 표식의 자리를 물려받는다(가까운 것이 남는다)
+      let slot = n;
+      if (n >= MARKER_CAP) {
+        slot = nc > 0 ? mkOrd[nc - 1] : -1;
+        if (slot < 0 || dd >= mkD2[slot]) continue;
+        nc--;
+      }
+      showMarker(slot, kind, it.x, it.y + 1, it.z, p.x, p.z, it.cost, run.flux >= it.cost ? 1 : 0, far);
       // 가까운 순으로 끼워 넣는다.
       let k = nc;
-      while (k > 0 && mkD2[mkOrd[k - 1]] > mkD2[n]) { mkOrd[k] = mkOrd[k - 1]; k--; }
-      mkOrd[k] = n;
+      while (k > 0 && mkD2[mkOrd[k - 1]] > mkD2[slot]) { mkOrd[k] = mkOrd[k - 1]; k--; }
+      mkOrd[k] = slot;
       nc++;
-      n++;
+      if (slot === n) n++;
     }
     for (let i = n; i < MARKER_CAP; i++) mkOn[i] = 0;
 

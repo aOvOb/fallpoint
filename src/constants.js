@@ -19,6 +19,7 @@ export const XP_STEP = 60;
 export const LEVEL_CAP = 20;
 export const PICKUP_RADIUS = 3;
 export const INTERACT_RADIUS = 4;
+export const INTERACTABLE_COUNT = 19;   // 상호작용 물체 풀 크기. HUD 표식 풀도 이 값에서 만든다
 export const BAG_SIZE = 30;
 export const STASH_SIZE = 120;
 export const CAMERA_DIST = 10;

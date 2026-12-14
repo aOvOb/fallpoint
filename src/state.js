@@ -1,14 +1,13 @@
 // 공유 상태 생성 함수와 fx 기록. 순수 모듈.
 import {
   ENEMY_CAP, ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DROP_CAP, FX_CAP,
-  PHASE, XP_BASE, BEACON_RADIUS, CAMERA_DIST, PAD_MAX,
+  PHASE, XP_BASE, BEACON_RADIUS, CAMERA_DIST, PAD_MAX, INTERACTABLE_COUNT,
 } from './constants.js';
 import { createRng } from './rng.js';
 import { createPool, releaseAll } from './pool.js';
 import { DEFAULT_CHARACTER, LEVEL_CARDS } from './kits.js';
 import { STACK_IDS, SKILLS } from './data.js';
 
-const INTERACTABLE_COUNT = 19;
 const NAV_CELLS = 64 * 64;
 const SCRATCH_SIZE = 48;
 
