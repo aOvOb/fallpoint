@@ -41,8 +41,9 @@ const GLIDE_CHARGE_FRAC = 0.8;    // 비컨 충전 중에는 예상 착지점이
 const SEE_R = 25;                 // 이 수평 거리 안에 들어온 상자는 안다(한 번 알면 유지)
 const SEE_R2 = SEE_R * SEE_R;
 const SCAN_R2 = SCANNER_RANGE * SCANNER_RANGE;
-const ZONE_N = 3;                 // 탐색은 지도를 ZONE_N x ZONE_N 구역으로 나눈다
-const ZONE_ARRIVE = 12;           // 구역 중심 이 안에 들면 간 것으로 본다
+// 탐색은 지도를 3 x 3 구역으로 나누고, 다 돌고도 모르는 상자가 남으면 5 x 5, 9 x 9로 촘촘히 다시 돈다(구역 중심 반경은 12, 6, 4 m).
+const ZONE_PASS_N = [3, 5, 9];
+const ZONE_PASS_ARRIVE = [12, 6, 4];   // 구역 중심 이 안에 들면 간 것으로 본다(m)
 const ZONE_TIMEOUT = 40;          // 한 구역을 이 시간 안에 못 가면 간 것으로 친다(걷는 길이 없는 구역 포함)
 const TWO_PI = Math.PI * 2;
 // 거리 두기: 졸개에게서 멀어지는 방향을 이동에 섞는다
@@ -73,12 +74,13 @@ const TURN_SIN = [0.565, -0.565, 0.932, -0.932];
 const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
-const S = { zone: -1, zoneT: 0, run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null };
+const S = { zone: -1, zoneT: 0, zonePass: 0, run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null };
 // 측정 도구가 --know로 바꾼다. 'seen'은 본 상자만 안다(새 기본), 'all'은 모든 상자를 처음부터 안다(옛 방식).
 export const AUTOPILOT_CONFIG = { know: 'seen' };
-const ZV = new Uint8Array(ZONE_N * ZONE_N);      // 구역별 간 여부
-const ZX = new Float64Array(ZONE_N * ZONE_N);    // 구역 중심(걷는 칸으로 맞춘 값)
-const ZZ = new Float64Array(ZONE_N * ZONE_N);
+const ZONE_MAX = 81;
+const ZV = new Uint8Array(ZONE_MAX);             // 구역별 간 여부
+const ZX = new Float64Array(ZONE_MAX);           // 구역 중심(걷는 칸으로 맞춘 값)
+const ZZ = new Float64Array(ZONE_MAX);
 const ZW = { x: 0, z: 0 };
 let unknownLeft = 0;                             // 아직 모르는 닫힌 상자 수(nearestChest가 센다)
 const SKIP = new Array(SKIP_MAX).fill(null); // 포기한 드롭 객체(풀 재사용에 대비해 포기 때의 age를 함께 둔다)
@@ -230,11 +232,13 @@ function nearestDrop(run, p) {
 }
 
 // ---- 탐색(설계 3.5): 아는 상자가 없고 모르는 상자가 남아 있으면 아직 안 간 구역 중 가장 가까운 구역 중심으로 간다 ----
-function zoneInit(run) {
-  const step = (PLAY_HALF * 2) / ZONE_N;
-  for (let i = 0; i < ZONE_N * ZONE_N; i++) {
-    const cx = -PLAY_HALF + ((i % ZONE_N) + 0.5) * step;
-    const cz = -PLAY_HALF + (((i / ZONE_N) | 0) + 0.5) * step;
+function zoneInit(run, pass) {
+  const zn = ZONE_PASS_N[pass];
+  const step = (PLAY_HALF * 2) / zn;
+  S.zonePass = pass;
+  for (let i = 0; i < zn * zn; i++) {
+    const cx = -PLAY_HALF + ((i % zn) + 0.5) * step;
+    const cz = -PLAY_HALF + (((i / zn) | 0) + 0.5) * step;
     ZX[i] = cx; ZZ[i] = cz; ZV[i] = 0;
     // 걷는 칸으로 맞춘다. 걷는 칸이 없는 구역은 간 것으로 친다
     if (run.layout) {
@@ -247,12 +251,13 @@ function zoneInit(run) {
 
 // 갈 구역 중심을 ZW에 쓰고 true. 갈 구역이 없으면 false.
 function exploreGoal(run, p, dt) {
-  const n = ZONE_N * ZONE_N;
+  let n = ZONE_PASS_N[S.zonePass] * ZONE_PASS_N[S.zonePass];
+  const arrive = ZONE_PASS_ARRIVE[S.zonePass];
   for (let i = 0; i < n; i++) {
     if (ZV[i] === 1) continue;
     const dx = ZX[i] - p.x;
     const dz = ZZ[i] - p.z;
-    if (dx * dx + dz * dz <= ZONE_ARRIVE * ZONE_ARRIVE) ZV[i] = 1;   // 지나가며 닿은 구역도 간 것으로 본다
+    if (dx * dx + dz * dz <= arrive * arrive) ZV[i] = 1;   // 지나가며 닿은 구역도 간 것으로 본다
   }
   if (S.zone >= 0) {
     S.zoneT += dt;
@@ -269,7 +274,12 @@ function exploreGoal(run, p, dt) {
       const d = dx * dx + dz * dz;
       if (d < bestD) { bestD = d; best = i; }
     }
-    if (best < 0) return false;
+    if (best < 0) {
+      // 구역을 다 돌았는데 모르는 상자가 남았으면 더 촘촘한 격자로 다시 돈다
+      if (S.zonePass + 1 >= ZONE_PASS_N.length) return false;
+      zoneInit(run, S.zonePass + 1);
+      return exploreGoal(run, p, dt);
+    }
     S.zone = best;
     S.zoneT = 0;
   }
@@ -518,7 +528,7 @@ function resetState(run) {
   S.flowZ = NaN;
   S.skipN = 0;
   S.lock = null;
-  zoneInit(run);
+  zoneInit(run, 0);
   resetFlow(GF);
 }
 
