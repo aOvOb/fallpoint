@@ -1,5 +1,7 @@
 // 입력. 터치 조이스틱, 시점 끌기, 터치 단추, 키보드와 마우스, 포인터 잠금. 브라우저 전용 모듈.
 import { el, injectCss } from './dom.js';
+import { SKILLS } from './data.js';
+import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 
 const STICK_RADIUS = 60; // 바탕 지름 120 px(기획 10.2)
 
@@ -32,7 +34,8 @@ const CSS = `
 @keyframes fp-ready{0%{box-shadow:0 0 0 0 rgba(255,224,138,.95)}100%{box-shadow:0 0 0 16px rgba(255,224,138,0)}}
 @media (prefers-reduced-motion:reduce){.fp-in-btn.fp-ready{animation:none;box-shadow:0 0 0 4px rgba(255,224,138,.8)}}
 .fp-in-a{width:${K(76)};height:${K(76)};right:${R(16)};bottom:${B(24)}}
-.fp-in-b{width:${K(64)};height:${K(64)};right:${R(22)};bottom:${B(112)}}
+.fp-in-c{width:${K(64)};height:${K(64)};right:${R(22)};bottom:${B(112)}}
+.fp-in-b{width:${K(60)};height:${K(60)};right:${R(162)};bottom:${B(120)}}
 .fp-in-dash{width:${K(64)};height:${K(64)};right:${R(92)};bottom:${B(106)}}
 .fp-in-jump{width:${K(56)};height:${K(56)};right:${R(102)};bottom:${B(28)}}
 .fp-in-interact{width:160px;height:56px;border-radius:14px;right:${R(16)};bottom:${B(190)}}
@@ -42,20 +45,35 @@ const CSS = `
 
 // 스킬과 이동 단추의 아이콘(인라인 SVG), 이름, 데스크톱 키 표시
 const ICON_ATTR = 'viewBox="0 0 24 24" aria-hidden="true"';
+// 스킬 아이콘은 스킬 id가 키다. 단추 칸(skillA, B, C)에 어떤 스킬이 들어가는지는 setKit이 정한다.
 const ICONS = {
   // 폭발하는 탄: 불꽃 별 위에 탄 알맹이
-  skillA: '<svg ' + ICON_ATTR + '><path d="M12 1l2 5.5L19.5 4 17 9.5 23 12l-6 2.5 2.5 5.5-5.5-2.5L12 23l-2-5.5L4.5 20 7 14.5 1 12l6-2.5L4.5 4 10 6.5z" fill="#ff8a3d"/><circle cx="12" cy="12" r="4.6" fill="#ffe08a"/><circle cx="12" cy="12" r="2" fill="#fff"/></svg>',
+  shatter: '<svg ' + ICON_ATTR + '><path d="M12 1l2 5.5L19.5 4 17 9.5 23 12l-6 2.5 2.5 5.5-5.5-2.5L12 23l-2-5.5L4.5 20 7 14.5 1 12l6-2.5L4.5 4 10 6.5z" fill="#ff8a3d"/><circle cx="12" cy="12" r="4.6" fill="#ffe08a"/><circle cx="12" cy="12" r="2" fill="#fff"/></svg>',
   // 내려꽂히는 빛기둥: 기둥, 끝 화살촉, 바닥 고리
-  skillB: '<svg ' + ICON_ATTR + '><rect x="9.2" y="0.5" width="5.6" height="14" rx="1.5" fill="#8fe8ff"/><rect x="11" y="0.5" width="2" height="14" fill="#fff"/><path d="M5.5 13.5L12 20.5l6.5-7z" fill="#8fe8ff"/><ellipse cx="12" cy="21.8" rx="9.5" ry="1.8" fill="none" stroke="#8fe8ff" stroke-width="1.4"/></svg>',
+  orbital: '<svg ' + ICON_ATTR + '><rect x="9.2" y="0.5" width="5.6" height="14" rx="1.5" fill="#8fe8ff"/><rect x="11" y="0.5" width="2" height="14" fill="#fff"/><path d="M5.5 13.5L12 20.5l6.5-7z" fill="#8fe8ff"/><ellipse cx="12" cy="21.8" rx="9.5" ry="1.8" fill="none" stroke="#8fe8ff" stroke-width="1.4"/></svg>',
+  // 내리꽂기: 왼쪽 위에서 오른쪽 아래로 떨어지는 알맹이와 꼬리 두 줄, 닿는 곳의 반원 충격파 두 겹(호박색)
+  dive: '<svg ' + ICON_ATTR + '><path d="M2.5 3.5l5.5 6M6.5 1.5l4.5 5" fill="none" stroke="#FFB347" stroke-width="1.8" stroke-linecap="round" opacity=".75"/><circle cx="12.5" cy="13" r="4.2" fill="#FFB347"/><circle cx="13" cy="13.4" r="1.8" fill="#fff"/><path d="M7.5 22a8 8 0 0 1 16 0" fill="none" stroke="#FFB347" stroke-width="1.6" stroke-linecap="round"/><path d="M11.5 22a4 4 0 0 1 8 0" fill="none" stroke="#FFB347" stroke-width="1.6" stroke-linecap="round"/></svg>',
   dash: '<svg ' + ICON_ATTR + '><path d="M3.5 5l8 7-8 7M12.5 5l8 7-8 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   jump: '<svg ' + ICON_ATTR + '><path d="M12 21V5M5 11.5L12 4.5l7 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
-const NAMES = { skillA: '파쇄탄', skillB: '궤도 낙하', dash: '대시', jump: '점프' };
-const KEYS = { skillA: 'Q', skillB: 'E', dash: 'Shift', jump: 'Space' };
+const NAMES = { dash: '대시', jump: '점프' };
+const KEYS = { skillA: 'Q', skillB: 'E', skillC: 'R', dash: 'Shift', jump: 'Space' };
+const SLOT_BUTTONS = ['skillA', 'skillB', 'skillC'];   // 스킬 칸 순서(캐릭터 표의 skills와 같다)
+const KIT_DEFAULT = CHARACTERS[DEFAULT_CHARACTER].skills;
+
+// 단추 이름에 해당하는 아이콘 키와 표시 이름. 스킬 칸은 ids의 스킬 id를 따른다.
+function artKey(name, ids) {
+  const slot = SLOT_BUTTONS.indexOf(name);
+  return slot >= 0 ? ids[slot] : name;
+}
+function artName(name, ids) {
+  const slot = SLOT_BUTTONS.indexOf(name);
+  return slot >= 0 ? SKILLS[ids[slot]].name : NAMES[name];
+}
 
 const LABELS = { interact: '상호작용', pause: 'II' };
-const CLASSES = { skillA: 'fp-in-a', skillB: 'fp-in-b', dash: 'fp-in-dash', jump: 'fp-in-jump', interact: 'fp-in-interact', pause: 'fp-in-pause' };
-const BUTTON_NAMES = ['skillA', 'skillB', 'dash', 'jump', 'interact', 'pause'];
+const CLASSES = { skillA: 'fp-in-a', skillB: 'fp-in-b', skillC: 'fp-in-c', dash: 'fp-in-dash', jump: 'fp-in-jump', interact: 'fp-in-interact', pause: 'fp-in-pause' };
+const BUTTON_NAMES = ['skillA', 'skillB', 'skillC', 'dash', 'jump', 'interact', 'pause'];
 
 export function createInput(root, input, canvas) {
   injectCss('fp-input-css', CSS);
@@ -72,16 +90,22 @@ export function createInput(root, input, canvas) {
   wrap.appendChild(lookZone);
 
   const buttons = {};
+  const iconEls = {};
+  const nameEls = {};
   for (let i = 0; i < BUTTON_NAMES.length; i++) {
     const name = BUTTON_NAMES[i];
-    const b = el('button', 'fp-in-btn ' + CLASSES[name] + (ICONS[name] ? ' fp-skill' : ''), ICONS[name] ? '' : LABELS[name]);
-    if (ICONS[name]) {
+    const art = ICONS[artKey(name, KIT_DEFAULT)];
+    const b = el('button', 'fp-in-btn ' + CLASSES[name] + (art ? ' fp-skill' : ''), art ? '' : LABELS[name]);
+    if (art) {
       const ic = el('span', 'fp-ic');
-      ic.innerHTML = ICONS[name]; // 위 상수의 고정 SVG만 넣는다
+      ic.innerHTML = art; // 위 상수의 고정 SVG만 넣는다
+      const nm = el('span', 'fp-nm', artName(name, KIT_DEFAULT));
       b.appendChild(ic);
-      b.appendChild(el('span', 'fp-nm', NAMES[name]));
+      b.appendChild(nm);
       b.appendChild(el('span', 'fp-key', KEYS[name]));
-      b.setAttribute('aria-label', NAMES[name]);
+      b.setAttribute('aria-label', artName(name, KIT_DEFAULT));
+      iconEls[name] = ic;
+      nameEls[name] = nm;
     }
     b.type = 'button';
     b.dataset.tap = name;
@@ -233,7 +257,7 @@ export function createInput(root, input, canvas) {
 
   // 키보드
   const KEYMAP = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-  const ACTION = { KeyQ: 'skillA', KeyE: 'skillB', ShiftLeft: 'dash', ShiftRight: 'dash', Space: 'jump', KeyF: 'interact', Tab: 'bag', Escape: 'pause' };
+  const ACTION = { KeyQ: 'skillA', KeyE: 'skillB', KeyR: 'skillC', ShiftLeft: 'dash', ShiftRight: 'dash', Space: 'jump', KeyF: 'interact', Tab: 'bag', Escape: 'pause' };
   on(window, 'keydown', (e) => {
     if (!input.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
     const dir = KEYMAP[e.code];
@@ -293,6 +317,17 @@ export function createInput(root, input, canvas) {
       if (!flag) {
         resetState();
         if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+      }
+    },
+    // 스킬 단추 칸(A, B, C)의 아이콘과 이름을 캐릭터의 스킬 id 목록으로 채운다.
+    setKit(skillIds) {
+      for (let i = 0; i < SLOT_BUTTONS.length; i++) {
+        const name = SLOT_BUTTONS[i];
+        const art = ICONS[skillIds[i]];
+        if (!art || !SKILLS[skillIds[i]]) continue;
+        iconEls[name].innerHTML = art; // 위 상수의 고정 SVG만 넣는다
+        nameEls[name].textContent = SKILLS[skillIds[i]].name;
+        buttons[name].setAttribute('aria-label', SKILLS[skillIds[i]].name);
       }
     },
     setLayout(orientation) {

@@ -70,6 +70,26 @@ function selfCheck() {
   check('단추 skillA', input.skillA === true);
   ptr(ctl.buttons.skillA, 'pointerup', 3, 0, 0);
   input.skillA = false;
+  ptr(ctl.buttons.skillC, 'pointerdown', 5, 0, 0);
+  check('단추 skillC', input.skillC === true);
+  ptr(ctl.buttons.skillC, 'pointerup', 5, 0, 0);
+  input.skillC = false;
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR', key: 'r', bubbles: true }));
+  check('R 키는 skillC', input.skillC === true);
+  input.skillC = false;
+  check('단추 이름 내리꽂기', ctl.buttons.skillC.textContent.indexOf('내리꽂기') >= 0);
+  ctl.setKit(['shatter', 'orbital', 'dive']);
+  check('setKit 뒤 이름 유지', ctl.buttons.skillA.textContent.indexOf('파쇄탄') >= 0 && ctl.buttons.skillB.textContent.indexOf('궤도 낙하') >= 0);
+  // 단추 5개가 서로 겹치지 않고 48 px 이상이다
+  const names = ['skillA', 'skillB', 'skillC', 'dash', 'jump'];
+  const rs = names.map((n) => ctl.buttons[n].getBoundingClientRect());
+  for (let i = 0; i < rs.length; i++) {
+    check('단추 크기 48 px 이상 ' + names[i], rs[i].width >= 48 && rs[i].height >= 48);
+    for (let j = i + 1; j < rs.length; j++) {
+      const hit = rs[i].left < rs[j].right && rs[j].left < rs[i].right && rs[i].top < rs[j].bottom && rs[j].top < rs[i].bottom;
+      check('단추 겹침 없음 ' + names[i] + ' ' + names[j], !hit);
+    }
+  }
 
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w', bubbles: true }));
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', key: 'd', bubbles: true }));
@@ -97,7 +117,7 @@ function tick() {
   ctl.setLayout(w > hh ? 'landscape' : 'portrait');
   dbg.textContent = 'move ' + input.moveX.toFixed(2) + ',' + input.moveY.toFixed(2)
     + '\nlook ' + input.lookDX + ',' + input.lookDY
-    + '\njump ' + input.jump + ' dash ' + input.dash + ' A ' + input.skillA + ' B ' + input.skillB
+    + '\njump ' + input.jump + ' dash ' + input.dash + ' A ' + input.skillA + ' B ' + input.skillB + ' C ' + input.skillC
     + '\ninteract ' + input.interact + ' pause ' + input.pause + ' bag ' + input.bag
     + '\ntouch ' + input.touch;
   requestAnimationFrame(tick);
