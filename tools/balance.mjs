@@ -8,6 +8,7 @@
 //   node tools/balance.mjs --profiles base,novice,skilled   조작 모사 단계 목록(아래 설명)
 //   node tools/balance.mjs --src <폴더>       다른 src 폴더로 측정(상수를 바꾼 사본 검증용)
 //   node tools/balance.mjs --inf-depth 15     심층 낙하 깊이 상한
+//   node tools/balance.mjs --pick attack      레벨 업 카드 봇 정책: balanced(기본), attack, survival, mobility(스킬 설계 1.5)
 //   node tools/balance.mjs --gears plus,max   일반 원정에서 측정할 장비 구성(기본: 등급 1은 start,fit / 그 밖은 start,entry,plus,fit)
 //
 // 조작 모사 단계. src/autopilot.js가 사람에 가깝게 움직이므로(거리 두기, 뜬눈과 침꾼 우선 조준, 상자를 다 열고 비컨,
@@ -48,6 +49,7 @@ const DODGES = argOf('--profiles', 'base,novice,skilled').split(',').map((s) => 
 const INF_DEPTH_CAP = parseInt(argOf('--inf-depth', '15'), 10);
 const AUTO_EQUIP = !args.includes('--no-equip');
 const GEARS = argOf('--gears', '');
+const PICK = argOf('--pick', 'balanced');
 const SRC_DIR = resolve(argOf('--src', resolve(HERE, '..', 'src')));
 const SRC_URL = pathToFileURL(SRC_DIR).href + '/';
 const load = (name) => import(SRC_URL + name);
@@ -63,6 +65,7 @@ const { autopilotStep, AUTOPILOT_STATE } = await load('autopilot.js');
 const { steepAt, heightAt } = await load('terrain.js');
 const { buildEffects } = await load('effects.js');
 const { createItem, baseStatValue } = await load('items.js');
+const { LEVEL_CARDS, CARD_CATEGORIES } = await load('kits.js');
 const { equipFromBag } = await load('inventory.js');
 
 const { PHASE, BEACON, FX, SIM_DT, OWNER, DMG_STYLE, PLAYER_RADIUS, ENEMY_CAP } = C;
@@ -229,6 +232,7 @@ function setup(modeId, tier, seed, opts) {
   const input = createInputState();
   const run = newRun(save, modeId, tier, seed, input);
   if (opts.god) run.debug.god = true;
+  run.pickPolicy = PICK;
   const ctx = {
     save, input, run, rng: createRng(seed * 31 + 7), dodgeRng: createRng(seed * 977 + 13), dodge: opts.dodge || PROFILE_DEFS.base,
     drops: 0, rarity: [0, 0, 0, 0, 0, 0], picked: 0,
@@ -239,6 +243,7 @@ function setup(modeId, tier, seed, opts) {
     startStats: { atk: run.player.stats.atk, maxHp: run.player.stats.maxHp, dr: run.player.stats.dr },
     onDamaged: null, orbTotal: 0, orbHit: 0,
     padUses: 0, hiTicks: 0, allTicks: 0, wasFlying: false, stuckEvents: 0, stuckN: 0, stuckX: 0, stuckZ: 0,
+    wasDiving: false, diveUses: 0, diveFall: 0, lastDiveT: -1e9, diveStuck: 0,
   };
   ctx.onDamaged = (r, ev) => {
     const p = r.player;
@@ -314,6 +319,10 @@ function tick(ctx) {
   const flying = p.flightPad >= 0;
   if (flying && !ctx.wasFlying) ctx.padUses++;
   ctx.wasFlying = flying;
+  // 내리꽂기 지표: 시작 순간의 낙차를 모으고, 시작 시각을 기억해 사망과 끼임을 사용 직후로 가른다
+  const diving = p.diveDur > 0;
+  if (diving && !ctx.wasDiving) { ctx.diveUses++; ctx.diveFall += p.diveH; ctx.lastDiveT = run.runTime; }
+  ctx.wasDiving = diving;
   ctx.allTicks++;
   if (p.y >= HIGH_Y) ctx.hiTicks++;
   if (run.phase === PHASE.EXPLORE && !flying) {
@@ -321,7 +330,7 @@ function tick(ctx) {
     if (++ctx.stuckN >= STUCK_WINDOW) {
       const dx = p.x - ctx.stuckX;
       const dz = p.z - ctx.stuckZ;
-      if (dx * dx + dz * dz < STUCK_MOVE * STUCK_MOVE) { ctx.stuckEvents++; if (process.env.DBG_STUCK) stuckReport(ctx); }
+      if (dx * dx + dz * dz < STUCK_MOVE * STUCK_MOVE) { ctx.stuckEvents++; if (run.runTime - ctx.lastDiveT <= STUCK_WINDOW * SIM_DT + 3) ctx.diveStuck++; if (process.env.DBG_STUCK) stuckReport(ctx); }
       ctx.stuckN = 0;
     }
   } else ctx.stuckN = 0;
@@ -438,7 +447,11 @@ function playRun(modeId, tier, seed, opts) {
     const phase = run.boss.alive ? '보스전' : (ctx.lastPhase === PHASE.CHARGING ? '충전' : '탐색');
     endAt = { depth: run.depth, phase, x: pl.x, z: pl.z };
   }
+  const cards = {};
+  for (const id of Object.keys(LEVEL_CARDS)) cards[id] = run.player.cards[id] || 0;
   return {
+    cards, diveUses: ctx.diveUses, diveFall: ctx.diveFall, diveStuck: ctx.diveStuck,
+    deathAfterDive: outcome === '사망' ? run.runTime - ctx.lastDiveT : NaN,
     orbTotal: ctx.orbTotal, orbHit: ctx.orbHit, endAt,
     padUses: ctx.padUses, highShare: ctx.allTicks > 0 ? ctx.hiTicks / ctx.allTicks : 0, stuckEvents: ctx.stuckEvents,
     seed, outcome, depthsDone, runTime: run.runTime, kills: run.totalKills, level: run.player.level,
@@ -593,6 +606,31 @@ function printNormal(configs) {
   table(['등급', '장비', '조작', '궤도 포격 적중률(적중/낙하)', '사망 깊이와 국면(판 수)', '시간 초과 위치(시드, 깊이, 국면, x z)'], rows5);
 }
 
+// 레벨 업 카드와 내리꽂기 지표(스킬 설계 5장): 범주별 카드 장수, 판당 내리꽂기 횟수와 평균 낙차, 사용 뒤 3초와 5초 안 사망 비율
+function printDive(configs, label) {
+  console.log(`### ${label} 카드 분포와 내리꽂기(카드 정책 ${PICK})
+`);
+  const catOf = (id) => LEVEL_CARDS[id].cat;
+  const rows = configs.map((c) => {
+    const cat = {};
+    for (const k of CARD_CATEGORIES) cat[k] = mean(c.runs.map((r) => Object.keys(r.cards).filter((id) => catOf(id) === k).reduce((a, id) => a + r.cards[id], 0)));
+    const cardText = Object.keys(LEVEL_CARDS).map((id) => `${id} ${f(mean(c.runs.map((r) => r.cards[id])), 1)}`).join(', ');
+    const uses = c.runs.reduce((a, r) => a + r.diveUses, 0);
+    const fall = c.runs.reduce((a, r) => a + r.diveFall, 0);
+    const dead = c.runs.filter((r) => r.outcome === '사망');
+    const within = (sec) => dead.filter((r) => r.deathAfterDive <= sec).length;
+    return [
+      `${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name,
+      CARD_CATEGORIES.map((k) => `${k} ${f(cat[k], 1)}`).join(' / '), cardText,
+      f(uses / c.runs.length, 1), f(uses ? fall / uses : NaN, 1) + ' m',
+      dead.length ? `${pct(within(3) / dead.length)} (${within(3)}/${dead.length})` : '없음',
+      dead.length ? `${pct(within(5) / dead.length)} (${within(5)}/${dead.length})` : '없음',
+      `${c.runs.reduce((a, r) => a + r.diveStuck, 0)}`,
+    ];
+  });
+  table(['등급', '장비', '조작', '판당 카드 범주별 장수', '카드별 장수', '판당 내리꽂기', '평균 낙차', '사용 뒤 3초 안 사망 / 전체 사망', '사용 뒤 5초 안 사망 / 전체 사망', '내리꽂기 직후 끼임'], rows);
+}
+
 function printGod(configs) {
   console.log('## 2. 무적(god) 진행 속도\n');
   console.log('죽지 않는 상태로 끝까지 돌려 화력과 봇 동선만으로 걸리는 시간을 본다. 드롭 수와 레벨의 기준값이다.\n');
@@ -666,7 +704,7 @@ function printVertical(configs, label) {
 const t0 = Date.now();
 console.log(`# 밸런스 실측 결과\n`);
 console.log(`src: ${SRC_DIR}`);
-console.log(`시드 수 ${SEEDS}, 등급 ${TIER_LIST.join(', ')}, 조작 모사 ${DODGES.map((d) => `${d.name}(예고 ${d.tele}, 근접 ${d.melee})`).join(', ')}, 깊이 시간 상한 ${DEPTH_TIME_CAP}초\n`);
+console.log(`시드 수 ${SEEDS}, 등급 ${TIER_LIST.join(', ')}, 조작 모사 ${DODGES.map((d) => `${d.name}(예고 ${d.tele}, 근접 ${d.melee})`).join(', ')}, 깊이 시간 상한 ${DEPTH_TIME_CAP}초, 카드 정책 ${PICK}\n`);
 
 if (!ONLY || ONLY === 'normal') {
   const configs = [];
@@ -682,6 +720,7 @@ if (!ONLY || ONLY === 'normal') {
   }
   printNormal(configs);
   printVertical(configs, '1.7');
+  printDive(configs, '1.8');
 }
 
 if (!ONLY || ONLY === 'god') {
@@ -697,6 +736,7 @@ if (!ONLY || ONLY === 'god') {
   }
   printGod(configs);
   printVertical(configs, '2.1');
+  printDive(configs, '2.2');
 }
 
 if (!ONLY || ONLY === 'inf') {
@@ -708,6 +748,7 @@ if (!ONLY || ONLY === 'inf') {
   }
   printInfinite(configs);
   printVertical(configs, '3.2');
+  printDive(configs, '3.3');
 }
 
 console.log(`실행 시간 ${((Date.now() - t0) / 1000).toFixed(0)}초`);
