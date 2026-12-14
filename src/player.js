@@ -363,6 +363,7 @@ function useDive(run) {
   p.dashT = 0; p.sliding = false;
   p.diveT = 0; p.diveDur = dur; p.diveH = h; p.diveHop = hop; p.diveEcho = false;
   p.diveLayout = layout;
+  p.diveStageT = run.stageTime;
   p.diveX0 = p.x; p.diveY0 = y0; p.diveZ0 = p.z;
   p.diveX1 = lx; p.diveY1 = ly; p.diveZ1 = lz;
   p.onGround = false; p.coyoteT = 0;
@@ -380,10 +381,11 @@ function stepDive(run, dt) {
   const cam = run.camera;
   input.jump = false;
   input.dash = false;
-  if (p.diveLayout !== run.layout) {   // 이동 중 스테이지가 바뀌면 그대로 끊는다
+  if (p.diveLayout !== run.layout || run.stageTime < p.diveStageT) {   // 이동 중 스테이지가 바뀌면 그대로 끊는다(배치 객체가 같아도 스테이지 시간은 0으로 돌아간다)
     p.diveDur = 0; p.diveEcho = false; p.fallTop = p.y;
     return;
   }
+  p.diveStageT = run.stageTime;
   p.diveT += dt;
   cam.wantDist = PAD_CAMERA_DIST;
   p.vx = 0; p.vy = 0; p.vz = 0;

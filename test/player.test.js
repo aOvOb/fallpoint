@@ -581,3 +581,20 @@ test('점멸: 잔상 카드 3장이면 무적이 0.6초다', () => {
   stepPlayer(run, DT);
   near(run.player.invulnT, 0.6, 1e-9);
 });
+
+test('내리꽂기: 같은 배치 객체로 다음 스테이지에 들어가도(스테이지 시간이 0으로 돌아감) 이동을 끊는다', () => {
+  const run = newRun();
+  run.layout = flatLayout();
+  const p = run.player;
+  p.fireT = 1e6;
+  run.stageTime = 5;
+  run.input.skillC = true;
+  stepPlayer(run, DT);
+  assert.ok(p.diveDur > 0);
+  run.stageTime = 5.02;
+  stepPlayer(run, DT);
+  assert.ok(p.diveDur > 0);
+  run.stageTime = 0;   // stage.js는 배치를 캐시하므로 같은 객체가 이어질 수 있다
+  stepPlayer(run, DT);
+  assert.equal(p.diveDur, 0);
+});
