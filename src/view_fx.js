@@ -18,6 +18,7 @@ const CHEST_BLINK_ON = 0.15;    // 주기 중 켜져 있는 비율
 const TRAIL_LIMIT = 130;     // 입자가 이 수를 넘으면 탄 꼬리를 더 만들지 않는다
 const LIGHTNING_TIME = 0.18;
 const PILLAR_H = 14;
+const BOOST_PILLAR_H = 2;    // 드묾, 전설, 특수 강화 아이템의 짧은 기둥(흔함은 기둥 없음). 장비의 14 m 기둥과 구분된다
 const BEACON_H = 60;
 const MOTE_COUNT = 22;
 
@@ -205,6 +206,8 @@ export function createFxView(scene) {
   const mZoneBar = makeInst(R.box, R.ground, ZONE_CAP, root);
   const mPillar = makeInst(R.pillar, R.beam, DROP_CAP, root);
   const mGem = makeInst(R.gem, R.solid, DROP_CAP + 1, root);
+  const mCube = makeInst(R.box, R.solid, DROP_CAP, root);          // 강화 아이템: 낮게 뜬 작은 정육면체
+  const mDropRing = makeInst(R.ring, R.ground, DROP_CAP, root);    // 강화 아이템: 바닥 고리
   const mChest = makeInst(R.caseGeo, R.shell, CHEST_CAP + 1, root);
   const mBand = makeInst(R.box, R.solid, CHEST_CAP + 1, root);
   const mBeacon = makeInst(R.pillar, R.beam, 2, root);
@@ -599,17 +602,34 @@ export function createFxView(scene) {
       const hex = RARITY_HEX[rar < 0 ? 0 : (rar > 5 ? 5 : rar)];
       const grow = d.age * 3 + 0.2 > 1 ? 1 : d.age * 3 + 0.2;
       const w = 0.32 + 0.06 * Math.sin(t * 5 + i);
-      setM(mPillar, n, d.x, d.y, d.z, w, PILLAR_H * grow, w, 0);
-      setC(mPillar, n, hex, 0.5 + 0.15 * Math.sin(t * 3 + i * 2));
-      const g = 0.34 + (rar >= 3 ? 0.1 : 0);
-      setM(mGem, n, d.x, d.y + 1.1 + 0.18 * Math.sin(t * 3 + i), d.z, g, g * 1.4, g, t * 2.2 + i);
-      setC(mGem, n, hex, 1);
+      if (d.item && d.item.relic) {
+        // 강화 아이템: 기둥 없이 낮게 뜬 작은 정육면체와 바닥 고리. 흔함이 아니면 2 m 짧은 기둥만 세운다
+        setM(mPillar, n, d.x, d.y, d.z, w * 0.8, rar === 0 ? 0 : BOOST_PILLAR_H * grow, w * 0.8, 0);
+        setC(mPillar, n, hex, 0.5 + 0.15 * Math.sin(t * 3 + i * 2));
+        setM(mGem, n, d.x, -100, d.z, 0, 0, 0, 0);
+        const cs = 0.3;
+        setM(mCube, n, d.x, d.y + 0.55 + 0.1 * Math.sin(t * 3 + i), d.z, cs, cs, cs, t * 1.8 + i);
+        setC(mCube, n, hex, 1);
+        const rr = 0.8 + 0.08 * Math.sin(t * 4 + i);
+        setM(mDropRing, n, d.x, d.y + 0.12, d.z, rr, 1, rr, 0);
+        setC(mDropRing, n, hex, 0.7);
+      } else {
+        setM(mPillar, n, d.x, d.y, d.z, w, PILLAR_H * grow, w, 0);
+        setC(mPillar, n, hex, 0.5 + 0.15 * Math.sin(t * 3 + i * 2));
+        const g = 0.34 + (rar >= 3 ? 0.1 : 0);
+        setM(mGem, n, d.x, d.y + 1.1 + 0.18 * Math.sin(t * 3 + i), d.z, g, g * 1.4, g, t * 2.2 + i);
+        setC(mGem, n, hex, 1);
+        setM(mCube, n, d.x, -100, d.z, 0, 0, 0, 0);
+        setM(mDropRing, n, d.x, -100, d.z, 0, 0, 0, 0);
+      }
       n++;
       if (rar >= 2 && pN < TRAIL_LIMIT && Math.random() < 0.08) {
         emit(d.x + (Math.random() - 0.5) * 0.8, d.y + 0.2, d.z + (Math.random() - 0.5) * 0.8, 0, 2.2, 0, 0.9, 0.12, hex, 0);
       }
     }
     finish(mPillar, n);
+    finish(mCube, n);
+    finish(mDropRing, n);
     return n;
   }
 
@@ -859,6 +879,13 @@ export function createFxView(scene) {
           addRing(x, y, z, 0.5, 2.6, 0.25, CYAN);
           burst(x, y + 0.8, z, 6, 3, 0, 0.3, 0.1, CYAN, 0);
           break;
+        case FX.WICK:
+          // 불사 심지: 주황 충격 고리가 반경까지 퍼지고 불꽃이 솟는다
+          addFlash(x, y + 1, z, 0.4, 3, 0.35, WHITE);
+          addRing(x, y + 0.1, z, 1, f.a, 0.45, ORANGE);
+          addRing(x, y + 0.1, z, 0.5, f.a * 0.6, 0.35, AMBER);
+          burst(x, y + 0.8, z, 18, 6, 5, 0.8, 0.16, ORANGE, 6);
+          break;
         case FX.GLIDE:
           // 날개를 펴는 순간: 하늘색 고리와 양옆으로 퍼지는 알갱이
           addRing(x, y + 0.5, z, 0.5, 3.2, 0.35, CYAN);
@@ -929,7 +956,7 @@ export function createFxView(scene) {
   function dispose() {
     if (parentScene) parentScene.remove(root);
     parentScene = null;
-    const all = [mEnemyShot, mPlayerShot, mStrike, mZoneDisc, mZoneBar, mPillar, mGem, mChest, mBand,
+    const all = [mEnemyShot, mPlayerShot, mStrike, mZoneDisc, mZoneBar, mPillar, mGem, mCube, mDropRing, mChest, mBand,
       mBeacon, mBeaconRing, mShock, mFlash, mPart, mAim, lines];
     for (let i = 0; i < all.length; i++) disposeMesh(all[i]);
     if (res) {
