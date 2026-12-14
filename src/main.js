@@ -20,6 +20,7 @@ import { createHud } from './hud.js';
 import { createChoiceUI } from './choice_ui.js';
 import { createHub } from './hub.js';
 import { createScreens } from './screens.js';
+import { initInstall, registerSw } from './install.js';
 import { initAudio, suspendAudio, setVolume, consumeFx as audioConsumeFx } from './audio.js';
 
 const S = Object.freeze({ TITLE: 0, HUB: 1, RUN: 2, PAUSE: 3, RESULT: 4, RUN_END: 5 });
@@ -41,6 +42,8 @@ const debugFast = params.get('fast') === '1';
 const debugPickUi = params.get('pick') === 'ui' || params.get('pick') === 'hold';
 const debugPickHold = params.get('pick') === 'hold';   // 카드를 자동으로 고르지 않고 열어 둔다(화면 확인용)
 const debugXp = Math.max(0, Math.floor(Number(params.get('xp')) || 0));
+initInstall();
+if (!autoplay) registerSw(params.get('sw') === '1');
 const AUTO_PICK_WAIT = 0.8;   // pick=ui일 때 카드를 고르기까지 기다리는 시간(초)
 
 // ---- 보이는 영역 ----

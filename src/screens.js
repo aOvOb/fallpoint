@@ -8,6 +8,7 @@ import { getMode } from './modes.js';
 import { el, clear, injectCss, confirmDialog, fmt, fmtTime } from './dom.js';
 import { renderItemCell, openItemSheet, itemTitle, itemSubtitle } from './ui_item.js';
 import { withIcon } from './icons.js';
+import { installState, promptInstall, onInstallChange, IOS_GUIDE } from './install.js';
 
 const TOAST_MS = 1800;
 const SALVAGE_CHOICES = Object.freeze([
@@ -96,6 +97,8 @@ function buildCss() {
 .fps-slider .fps-val{flex:none;min-width:52px;text-align:right;font-weight:700}
 .fps-set{font-size:13px;color:#2ee6c8}
 @media (max-height:480px){.fps-panel{gap:6px;padding:12px 18px}.fps-h1{font-size:20px}.fps-slider{min-height:44px}}
+.fps-link{margin-top:12px;min-width:180px;background:transparent;border:1px solid #ffffff66;font-size:14px;font-weight:600}
+.fps-hint{margin:0;font-size:13px;color:#aab}
 .fps-info,.fps-col{display:flex;flex-direction:column;gap:12px;min-width:0}
 @media (orientation:landscape) and (max-height:560px){
 .fps-big{font-size:38px}
@@ -111,6 +114,7 @@ function buildCss() {
 .fps-setp{width:min(92vw,700px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;align-content:start}
 .fps-setp .fps-h1{grid-column:1/-1}
 .fps-col{gap:6px}
+.fps-hint{display:none}
 }
 @keyframes fps-pop{0%{transform:scale(.94);opacity:0}100%{transform:scale(1);opacity:1}}
 @keyframes fps-glint{0%,100%{box-shadow:0 0 6px 0 var(--fps-c)}50%{box-shadow:0 0 18px 3px var(--fps-c)}}
@@ -229,6 +233,7 @@ export function createScreens(root, app) {
     const l = layers.get(name);
     if (!l) return;
     layers.delete(name);
+    if (l._cleanup) l._cleanup();
     if (l.parentNode) l.parentNode.removeChild(l);
   }
 
@@ -254,6 +259,18 @@ export function createScreens(root, app) {
     toastTimer = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, TOAST_MS);
   }
 
+  // "앱으로 설치" 단추. 설치할 수 없거나 이미 설치했으면 숨기고, 상태가 바뀌면 다시 맞춘다. 레이어가 닫힐 때 구독을 끊도록 해제 함수를 돌려준다.
+  function installButton(cls) {
+    const b = button('앱으로 설치', cls, () => {
+      if (installState() === 'ios') showNotice(IOS_GUIDE);
+      else promptInstall();
+    });
+    withIcon(b, 'install');
+    const sync = (st) => { b.hidden = st === 'hidden'; };
+    sync(installState());
+    return { node: b, off: onInstallChange(sync) };
+  }
+
   function showTitle(onStart) {
     const n = layer('fps-title fps-center');
     n.appendChild(el('div', 'fps-big', '낙하점'));
@@ -261,6 +278,9 @@ export function createScreens(root, app) {
     n.appendChild(button('시작', 'fps-main', () => { if (onStart) onStart(); }));
     n.lastChild.style.minWidth = '180px';
     n.lastChild.style.minHeight = '56px';
+    const ins = installButton('fps-link');
+    n.appendChild(ins.node);
+    n._cleanup = ins.off;
     open('title', n);
   }
 
@@ -566,6 +586,16 @@ export function createScreens(root, app) {
     paintPortrait();
     colB.appendChild(portraitSeg);
 
+    const ins = installButton('fps-wide');
+    const insBox = el('div', 'fps-col');
+    insBox.appendChild(el('div', 'fps-h2', '앱으로 설치'));
+    insBox.appendChild(el('div', 'fps-hint', '홈 화면에 넣으면 전체 화면으로 바로 켜집니다.'));
+    insBox.appendChild(ins.node);
+    const syncBox = () => { insBox.hidden = ins.node.hidden; };
+    syncBox();
+    const offSync = onInstallChange(() => { syncBox(); });
+    n._cleanup = () => { ins.off(); offSync(); };
+    colB.appendChild(insBox);
     colB.appendChild(button('닫기', 'fps-main fps-wide', () => { drop('settings'); if (onClose) onClose(); }));
     n.appendChild(p);
     open('settings', n);

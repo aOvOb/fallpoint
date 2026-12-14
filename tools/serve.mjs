@@ -14,6 +14,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json',
 };
 
 // URL 경로를 ROOT 안의 파일 경로로 바꾼다. ".." 세그먼트나 ROOT 밖 경로는 null을 돌려준다.
