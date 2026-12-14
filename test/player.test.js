@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
-import { ENEMIES, SKILLS } from '../src/data.js';
+import { ENEMIES, SKILLS, WEAPONS } from '../src/data.js';
 import { FX, OWNER, STRIKE, ZONE, KIND, SIM_DT, PLAYER_SHOT_CAP } from '../src/constants.js';
 import { spawnStrike, spawnZone } from '../src/combat.js';
 import { heightAt } from '../src/terrain.js';
@@ -26,7 +26,7 @@ function fakeMode() {
 function newRun(weapon = 'rifle') {
   const run = beginRun(createDefaultSave(), fakeMode(), 1, 11, createInputState());
   const st = run.player.stats;
-  st.atk = 10; st.dr = 0; st.critChance = 0; st.critDamage = 1.5; st.weaponType = weapon;
+  st.atk = 10; st.dr = 0; st.critChance = 0; st.critDamage = 1.5; st.weaponType = weapon; st.atkDef = WEAPONS[weapon];
   st.skillDmgPct = 0; st.procDmgPct = 0; st.eliteDmgPct = 0; st.aoePct = 0;
   st.fluxPct = 0; st.findPct = 0; st.killHeal = 0; st.condDmgPct = 0; st.moveSpdPct = 0;
   st.regenFlat = 0; st.regenPct = 0; st.maxHp = 200;
@@ -34,7 +34,7 @@ function newRun(weapon = 'rifle') {
   const p = run.player;
   p.hp = 200; p.x = 0; p.z = 0; p.y = 0;
   p.cdMax.shatter = 5; p.cdMax.orbital = 14; p.cdMax.dash = 4;
-  p.shatterMax = 1; p.shatterCharges = 1;
+  p.chargeMax.shatter = 1; p.charges.shatter = 1;
   // 시작 무기의 보조 무장 쌓임 1은 끈다. 이 파일은 기본 사격과 스킬만 잰다(보조 무장은 sidearm.test.js).
   for (const k of Object.keys(p.stackN)) p.stackN[k] = 0;
   run.camera.yaw = 0;
@@ -305,7 +305,7 @@ test('파쇄탄: 초속 60 m, 목표 위치에서 450% 폭발, 충전 1, 대기 
   run.input.skillA = true;
   stepPlayer(run, DT);
   assert.equal(run.input.skillA, false);
-  assert.equal(run.player.shatterCharges, 0);
+  assert.equal(run.player.charges.shatter, 0);
   near(run.player.cd.shatter, 5, 0.02);
   assert.deepEqual(used.map((u) => u[0]), ['shatter']);
   assert.equal(used[0][3], e);
@@ -323,14 +323,14 @@ test('파쇄탄: 초속 60 m, 목표 위치에서 450% 폭발, 충전 1, 대기 
   assert.equal(run.playerShots.filter((s) => s.active).length, 0);
   // 5초 뒤 충전
   steps(run, 5 * 60);
-  assert.equal(run.player.shatterCharges, 1);
+  assert.equal(run.player.charges.shatter, 1);
   near(run.player.cd.shatter, 0);
 });
 
 test('파쇄탄: 충전 2(L7)면 연속 두 번, 폭발 자리에 불길 지대', () => {
   const run = newRun();
   run.player.stats.uniques.L7 = true;
-  run.player.shatterMax = 2; run.player.shatterCharges = 2;
+  run.player.chargeMax.shatter = 2; run.player.charges.shatter = 2;
   run.player.fireT = 100;
   put(run, 0, { x: 0, z: -10, hp: 1000 });
   stepPlayer(run, DT);
@@ -339,7 +339,7 @@ test('파쇄탄: 충전 2(L7)면 연속 두 번, 폭발 자리에 불길 지대'
   near(run.player.cd.shatter, 5, 0.02);
   run.input.skillA = true;
   stepPlayer(run, DT);
-  assert.equal(run.player.shatterCharges, 0);
+  assert.equal(run.player.charges.shatter, 0);
   assert.equal(run.playerShots.filter((s) => s.active).length, 2);
   steps(run, 60);
   const zones = run.zones.filter((z) => z.active);
@@ -347,11 +347,11 @@ test('파쇄탄: 충전 2(L7)면 연속 두 번, 폭발 자리에 불길 지대'
   assert.equal(zones[0].kind, ZONE.PLAYER_FIRE);
   near(zones[0].dps, 8);
   near(zones[0].radius, 5);
-  assert.equal(run.player.shatterCharges >= 1, false);
+  assert.equal(run.player.charges.shatter >= 1, false);
   steps(run, 5 * 60);
-  assert.equal(run.player.shatterCharges, 1);
+  assert.equal(run.player.charges.shatter, 1);
   steps(run, 5 * 60);
-  assert.equal(run.player.shatterCharges, 2);
+  assert.equal(run.player.charges.shatter, 2);
 });
 
 test('파쇄탄: 대상이 없으면 카메라 앞 20 m, 지형에 막히면 그 자리에서 폭발', () => {
@@ -516,11 +516,11 @@ test('상태 시간: 감속, 가시, 잿더미 버프, 무적 감소', () => {
 
 test('잿더미 4 같은 외부 효과가 cd.shatter를 0으로 깎으면 충전된다', () => {
   const run = newRun();
-  run.player.shatterCharges = 0;
+  run.player.charges.shatter = 0;
   run.player.cd.shatter = 3;
   run.player.cd.shatter = 0;
   stepPlayer(run, DT);
-  assert.equal(run.player.shatterCharges, 1);
+  assert.equal(run.player.charges.shatter, 1);
 });
 
 test('체력 0이면 움직이지도 쏘지도 않고 입력만 비운다', () => {

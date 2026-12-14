@@ -2,6 +2,8 @@
 // 처리기는 모듈 최상위 함수이고 신호는 (run, ev)다. 장착이 바뀔 때 buildEffects가 run.effects에 넣는다.
 import { KIND, FX, OWNER, STRIKE, ZONE } from './constants.js';
 import { LEGENDARIES, SETS, SKILLS } from './data.js';
+import { CHARACTERS } from './kits.js';
+import { SKILL_DEFS } from './skilldefs.js';
 import { dist2XZ } from './mathx.js';
 import { pushFx } from './state.js';
 import { fireWeapon } from './player.js';
@@ -203,8 +205,13 @@ function onFireL9(run, ev) {
 // L10 메아리 상자. ev.x, ev.z는 스킬의 목표 지점이다. 되풀이는 onSkillUse를 부르지 않는다.
 function onSkillUseL10(run, ev) {
   const skill = ev.skill;
-  if (skill !== 'shatter' && skill !== 'orbital' && skill !== 'dive') return;
   const P = L.L10.p;
+  if (skill !== 'shatter' && skill !== 'orbital' && skill !== 'dive') {
+    // 새 인양사: 30% 확률로 그 스킬의 대기시간이 절반만 남는다(설계 CHARACTER_DESIGN 2.1)
+    if (SKILL_DEFS[skill] === undefined || !run.rng.chance(P.chance)) return;
+    run.player.cd[skill] *= 0.5;
+    return;
+  }
   if (!run.rng.chance(P.chance)) return;
   if (skill === 'dive') {
     // 내리꽂기는 착지 P.delay초 뒤 같은 자리에 충격파가 난다. 예약만 하고 player가 착지 때 만든다.
@@ -238,9 +245,11 @@ function onHitStorm4(run, ev) {
 function onKillAsh4(run) {
   const p = run.player;
   const d = SETS.ash.four.cdrOnKill;
-  p.cd.shatter = p.cd.shatter > d ? p.cd.shatter - d : 0;
-  p.cd.orbital = p.cd.orbital > d ? p.cd.orbital - d : 0;
-  p.cd.dive = p.cd.dive > d ? p.cd.dive - d : 0;
+  const ids = CHARACTERS[run.charId].skills;   // 스킬 칸 3개(하람은 파쇄탄, 궤도 낙하, 내리꽂기)
+  for (let i = 0; i < 3; i++) {
+    const k = ids[i];
+    p.cd[k] = p.cd[k] > d ? p.cd[k] - d : 0;
+  }
 }
 
 function onSkillUseAsh4(run) {

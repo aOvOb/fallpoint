@@ -10,7 +10,8 @@ import { SLOTS, THREAT_LABELS, RARITY_RANK, RARITY, STACK_STEPS, SIDEARMS, SIDEA
 import { createRunState, pushFx } from './state.js';
 import { computeStats, xpToNext, skillCooldown } from './stats.js';
 import { salvageYield, rollClearReward } from './items.js';
-import { CHARACTERS, CARD_CATEGORIES, LEVEL_CARDS } from './kits.js';
+import { CHARACTERS, DEFAULT_CHARACTER, CARD_CATEGORIES, LEVEL_CARDS } from './kits.js';
+import { SKILL_DEFS } from './skilldefs.js';
 
 // 기획 6.1, 13.3. 상한 없음
 export function threatValue(threatTimeSec, depth) {
@@ -58,19 +59,32 @@ export function enemyDmgScale(tier, C) {
   return tierDmgMult(tier) * (1 + THREAT_DMG_FACTOR * (C - 1));
 }
 
-// 능력치를 다시 계산하고 쿨다운 상한과 파쇄탄 충전 상한을 갱신한다. 체력은 비율을 유지한다.
+// 스킬 id별 표의 키 순서와 충전식 스킬 목록. 모듈 로드 때 한 번 만든다.
+const SKILL_KEYS = Object.keys(SKILL_DEFS);
+const CHARGE_IDS = SKILL_KEYS.filter((id) => id === 'shatter' || SKILL_DEFS[id].charges > 0);
+
+// 이 인양사가 가진 스킬(칸 3개, 이동기, 공중)인가
+function ownsSkill(ch, id) {
+  return ch.skills[0] === id || ch.skills[1] === id || ch.skills[2] === id || ch.dash === id || ch.air === id;
+}
+
+// 능력치를 다시 계산하고 쿨다운 상한과 충전 상한을 갱신한다. 체력은 비율을 유지한다.
 export function refreshPlayerStats(run) {
   const p = run.player;
   const oldMax = p.stats.maxHp;
   const ratio = oldMax > 0 ? p.hp / oldMax : 1;
-  const s = computeStats(run.equipped, p.level, p.stats, p.cards, p);
-  p.cdMax.shatter = skillCooldown(s, 'shatter');
-  p.cdMax.orbital = skillCooldown(s, 'orbital');
-  p.cdMax.dash = skillCooldown(s, 'dash');
-  p.cdMax.dive = skillCooldown(s, 'dive');
-  p.cdMax.glide = skillCooldown(s, 'glide');
-  p.shatterMax = s.uniques.L7 ? 2 : 1;
-  if (p.shatterCharges > p.shatterMax) p.shatterCharges = p.shatterMax;
+  const ch = CHARACTERS[run.charId];
+  const s = computeStats(run.equipped, p.level, p.stats, p.cards, p, ch);
+  for (let i = 0; i < SKILL_KEYS.length; i++) p.cdMax[SKILL_KEYS[i]] = skillCooldown(s, SKILL_KEYS[i]);
+  // 충전식 스킬은 이 인양사가 가진 것만 상한을 둔다. L7(이중 약실)은 A칸 스킬의 충전을 1 늘린다.
+  for (let i = 0; i < CHARGE_IDS.length; i++) {
+    const id = CHARGE_IDS[i];
+    if (!ownsSkill(ch, id)) continue;
+    let mx = id === 'shatter' ? 1 : SKILL_DEFS[id].charges;
+    if (s.uniques.L7 && ch.skills[0] === id) mx++;
+    p.chargeMax[id] = mx;
+    if (p.charges[id] > mx) p.charges[id] = mx;
+  }
   p.hp = Math.min(s.maxHp, ratio * s.maxHp);
 }
 
@@ -210,8 +224,11 @@ function copyEquipped(save, run) {
 }
 
 // mode는 RunMode 객체. save.equipped의 id를 save.stash에서 찾아 Item 참조로 복사한다.
-export function beginRun(save, mode, tier, seed, input) {
-  const run = createRunState({ tier, seed, input, mode });
+// charId를 안 주면 저장에서 고른 인양사를 쓴다(save.chars.selected). 알 수 없는 id는 하람이다.
+export function beginRun(save, mode, tier, seed, input, charId) {
+  let cid = charId || (save.chars ? save.chars.selected : DEFAULT_CHARACTER);
+  if (!CHARACTERS[cid]) cid = DEFAULT_CHARACTER;
+  const run = createRunState({ tier, seed, input, mode, charId: cid });
   copyEquipped(save, run);
   run.autoSalvage = save.settings.autoSalvage;
   const p = run.player;
@@ -221,7 +238,7 @@ export function beginRun(save, mode, tier, seed, input) {
   p.hp = 0;
   refreshPlayerStats(run);
   p.hp = p.stats.maxHp;
-  p.shatterCharges = p.shatterMax;
+  for (let i = 0; i < CHARGE_IDS.length; i++) p.charges[CHARGE_IDS[i]] = p.chargeMax[CHARGE_IDS[i]];
   // 장착한 무기는 그 종류의 보조 무장 쌓임 1을 준다(설계 1.1의 3번). 시작부터 추가 공격이 보이게 한다.
   const w = run.equipped.weapon;
   if (w) {

@@ -578,7 +578,7 @@ export function autopilotStep(run, input, dt) {
 
   // 스킬. 대상이 있고 사거리 안일 때만 쓴다
   if (p.target !== null) {
-    if (p.shatterCharges > 0) input.skillA = true;
+    if (p.charges.shatter > 0) input.skillA = true;
     if (p.cd.orbital <= 0) input.skillB = true;
   }
   // 내리꽂기. 비컨 충전 중인지는 아래 목표 정하기와 같은 식으로 미리 본다. 부양구 비행 중에도 조건이 맞으면 쓴다.

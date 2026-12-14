@@ -184,7 +184,7 @@ test('rollHit: 치명 확률은 시드 수열과 확률에 맞고 레일건은 �
   const N = 50000;
   for (let i = 0; i < N; i++) { rollHit(s, rng, 1, KIND.BASIC, false, 0, 0, out); if (out.crit) n++; }
   assert.ok(Math.abs(n / N - 0.3) < 0.01);
-  s.weaponType = 'rail';
+  s.weaponType = 'rail'; s.atkDef = WEAPONS.rail;
   n = 0;
   for (let i = 0; i < N; i++) { rollHit(s, rng, 1, KIND.BASIC, false, 0, 0, out); if (out.crit) n++; }
   assert.ok(Math.abs(n / N - 0.4) < 0.01);
@@ -282,7 +282,7 @@ test('카드: 계산 결과가 out을 재사용해도 이전 카드 값이 남�
 });
 
 // ---- 강화 아이템 쌓임(무기 스킬 설계 1.2, 1.3) ----
-import { BOOST_IDS, BOOST_TUNE } from '../src/data.js';
+import { BOOST_IDS, BOOST_TUNE, WEAPONS } from '../src/data.js';
 function stacks(over) {
   const stackN = {};
   for (const id of BOOST_IDS) stackN[id] = 0;

@@ -6,7 +6,8 @@ import {
 import { createRng } from './rng.js';
 import { createPool, releaseAll } from './pool.js';
 import { DEFAULT_CHARACTER, LEVEL_CARDS } from './kits.js';
-import { BOOST_IDS, SKILLS } from './data.js';
+import { BOOST_IDS, WEAPONS } from './data.js';
+import { SKILL_DEFS } from './skilldefs.js';
 
 const NAV_CELLS = 64 * 64;
 const SCRATCH_SIZE = 48;
@@ -37,6 +38,7 @@ export function createEmptyStats() {
     killHeal: 0, regenFlat: 0, regenPct: 0, condDmgPct: 0,
     dmgTakenPct: 0, dashInvulnBonus: 0,   // 레벨 업 카드(스킬 설계 1.3)
     weaponType: 'rifle',
+    atkDef: WEAPONS.rifle,   // 기본 공격 표 한 줄(인양사의 attack[틀], 없으면 WEAPONS[틀]). computeStats가 채운다
     uniques: { L1: false, L2: false, L3: false, L4: false, L5: false, L6: false, L7: false, L8: false, L9: false, L10: false },
     setCounts: { storm: 0, ash: 0 },
     level: 1, levelMult: 1, atkLevelMult: 1, hpLevelMult: 1,
@@ -47,6 +49,14 @@ export function createEmptyStats() {
 function createStackCounts() {
   const o = {};
   for (let i = 0; i < BOOST_IDS.length; i++) o[BOOST_IDS[i]] = 0;
+  return o;
+}
+
+// 스킬 id별 표(키는 SKILL_DEFS 전체). 처음 값은 fn(id)가 정한다.
+function createSkillTable(fn) {
+  const o = {};
+  const ids = Object.keys(SKILL_DEFS);
+  for (let i = 0; i < ids.length; i++) o[ids[i]] = fn(ids[i]);
   return o;
 }
 
@@ -65,14 +75,16 @@ export function createPlayer() {
     level: 1, xp: 0, xpNext: XP_BASE,
     cards: createCardCounts(), pendingPicks: 0, pickCount: 0,   // 레벨 업 카드: 고른 장수, 남은 선택, 지금까지 고른 횟수
     target: null, retargetT: 0, fireT: 0,
-    cd: { shatter: 0, orbital: 0, dash: 0, dive: 0, glide: 0 },
-    cdMax: { shatter: 5, orbital: 14, dash: 4, dive: 9, glide: SKILLS.glide.cd },
+    cd: createSkillTable(() => 0),
+    cdMax: createSkillTable((id) => (id === 'shatter' ? 5 : id === 'orbital' ? 14 : id === 'dash' ? 4 : id === 'dive' ? 9 : SKILL_DEFS[id].cd)),
+    // 충전식 스킬(설계 CHARACTER_DESIGN 5.2). chargeMax가 0이면 충전식이 아니다. 파쇄탄은 하나 들고 시작한다. 인양사별 값은 refreshPlayerStats가 채운다
+    charges: createSkillTable((id) => (id === 'shatter' ? 1 : 0)),
+    chargeMax: createSkillTable((id) => (id === 'shatter' ? 1 : 0)),
     // 원정 중 강화 아이템(무기 스킬 설계 1, 6장). stackN은 쌓임 id별 정수, wickLeft는 불사 심지가 이번 스테이지에 더 막을 수 있는 횟수.
     // sideT는 보조 무장 4종 타이머(SIDEARMS 칸 순서, 0이면 발사 가능), sideDmg는 보조 무장 누적 피해(측정용), glideT는 활공 남은 시간.
     stackN: createStackCounts(),
     wickLeft: 0,
     sideT: new Float32Array(4), sideDmg: 0, glideT: 0,
-    shatterCharges: 1, shatterMax: 1,
     dashT: 0, dashDirX: 0, dashDirZ: 0, dashFromX: 0, dashFromZ: 0, invulnT: 0,
     slowT: 0, slowPct: 0, burnT: 0, burnDps: 0, burnTickT: 0, regenAcc: 0,
     railStacks: 0, railShotCrit: false, hungerStacks: 0, hungerT: 0, stormHits: 0, ashBuffT: 0, thornsT: 0,
@@ -163,11 +175,11 @@ export function createFlowState() {
   };
 }
 
-export function createRunState({ tier, seed, input, mode }) {
+export function createRunState({ tier, seed, input, mode, charId }) {
   const enemies = createEnemyArray(ENEMY_CAP);
   const run = {
     tier, seed, rng: createRng(seed), mode: mode || null,
-    charId: DEFAULT_CHARACTER,
+    charId: charId || DEFAULT_CHARACTER,
     // 레벨 업 카드(스킬 설계 1.5). pickPolicy가 null이면 사람이 고른다(카드 화면). 기본값은 봇과 도구가 멈추지 않는 'balanced'.
     // cardRng는 전투 난수(rng)와 분리한 카드 전용 난수다. choice.ids는 길이 3 고정, n은 보이는 카드 수.
     pickPolicy: 'balanced', cardRng: createRng((seed ^ 0x5bd1e995) | 0),

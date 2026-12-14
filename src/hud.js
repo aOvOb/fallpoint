@@ -129,9 +129,19 @@ const BEACON_TEXT_DONE = '비컨으로 돌아가 상호작용을 누르세요';
 const LV_TEXT = [];
 for (let i = 0; i <= LEVEL_CAP; i++) LV_TEXT.push('레벨 업 Lv' + i);
 // 대기시간 덮개를 붙일 단추와 스킬 id. 스킬 칸은 캐릭터 표의 순서를 따른다.
+// 단추 이름과 스킬 id 짝. 인양사가 바뀌면 setHudChar가 스킬 id를 바꿔 끼운다(원정마다 한 번).
 const KIT = CHARACTERS[DEFAULT_CHARACTER].skills;
-const CD_BUTTONS = Object.freeze([['skillA', KIT[0]], ['skillB', KIT[1]], ['dash', 'dash'], ['skillC', KIT[2]], ['jump', 'glide']]);
-const DIVE_BTN = 3;             // CD_BUTTONS에서 내리꽂기 단추 번호
+const CD_BUTTONS = [['skillA', KIT[0]], ['skillB', KIT[1]], ['dash', 'dash'], ['skillC', KIT[2]], ['jump', 'glide']];
+const DIVE_BTN = 3;             // CD_BUTTONS에서 내리꽂기 단추 번호(하람의 C칸)
+const CHG_BTNS = [0, 2];        // 충전 수를 보이는 단추 번호(A칸과 이동기)
+function setHudChar(id) {
+  const ch = CHARACTERS[id];
+  CD_BUTTONS[0][1] = ch.skills[0];
+  CD_BUTTONS[1][1] = ch.skills[1];
+  CD_BUTTONS[2][1] = ch.dash;
+  CD_BUTTONS[3][1] = ch.skills[2];
+  CD_BUTTONS[4][1] = ch.air;
+}
 
 function itemLabel(item) {
   if (!item) return '장비';
@@ -385,12 +395,18 @@ export function createHud(root, inputCtl, engine) {
     if (btn) btn.appendChild(ov);
     cdOverlay[i] = ov; cdLast[i] = -1; cdCount[i] = -1; cdBtn[i] = btn; cdReadyEnd[i] = 0;
   }
-  // 파쇄탄 충전 수(L7 이중 약실처럼 최대 충전이 2 이상일 때만 보인다)
-  const chgBadge = el('div', 'fp-chg', '');
-  chgBadge.hidden = true;
-  if (cdBtn[0]) cdBtn[0].appendChild(chgBadge);
-  let lastChg = -1;
-  let lastChgMax = -1;
+  // 충전 수(최대 충전이 2 이상일 때만 보인다). A칸과 이동기에 하나씩.
+  const chgBadge = new Array(CHG_BTNS.length);
+  const lastChg = new Array(CHG_BTNS.length);
+  const lastChgMax = new Array(CHG_BTNS.length);
+  for (let i = 0; i < CHG_BTNS.length; i++) {
+    chgBadge[i] = el('div', 'fp-chg', '');
+    chgBadge[i].hidden = true;
+    if (cdBtn[CHG_BTNS[i]]) cdBtn[CHG_BTNS[i]].appendChild(chgBadge[i]);
+    lastChg[i] = -1;
+    lastChgMax[i] = -1;
+  }
+  let hudChar = DEFAULT_CHARACTER;
 
   root.appendChild(wrap);
 
@@ -481,9 +497,9 @@ export function createHud(root, inputCtl, engine) {
       cdOverlay[i].textContent = secs > 0 ? String(secs) : '';
     }
   }
-  function writeChg(n, max) {
-    chgBadge.hidden = max <= 1;
-    chgBadge.textContent = String(n);
+  function writeChg(i, n, max) {
+    chgBadge[i].hidden = max <= 1;
+    chgBadge[i].textContent = String(n);
   }
   function setCool(i, on) {
     if (cdBtn[i]) cdBtn[i].classList.toggle('fp-cool', on);
@@ -864,12 +880,15 @@ export function createHud(root, inputCtl, engine) {
   }
 
   function updateCooldowns(p, now) {
-    if (p.shatterCharges !== lastChg || p.shatterMax !== lastChgMax) { lastChg = p.shatterCharges; lastChgMax = p.shatterMax; writeChg(lastChg, lastChgMax); }
+    for (let c = 0; c < CHG_BTNS.length; c++) {
+      const id = CD_BUTTONS[CHG_BTNS[c]][1];
+      if (p.charges[id] !== lastChg[c] || p.chargeMax[id] !== lastChgMax[c]) { lastChg[c] = p.charges[id]; lastChgMax[c] = p.chargeMax[id]; writeChg(c, lastChg[c], lastChgMax[c]); }
+    }
     for (let i = 0; i < CD_BUTTONS.length; i++) {
       const key = CD_BUTTONS[i][1];
       let cd = p.cd[key];
       const mx = p.cdMax[key];
-      if (i === 0 && p.shatterCharges > 0) cd = 0; // 충전이 남아 있으면 쓸 수 있다
+      if (p.chargeMax[key] > 0 && p.charges[key] > 0) cd = 0; // 충전이 남아 있으면 쓸 수 있다
       if (cdReadyEnd[i] !== 0 && now >= cdReadyEnd[i]) { cdReadyEnd[i] = 0; setReady(i, false); }
       if (cd <= 0 || mx <= 0) {
         if (cdLast[i] !== -1) {
@@ -891,6 +910,12 @@ export function createHud(root, inputCtl, engine) {
 
   function update(run, save) {
     if (!visible) return;
+    if (run.charId !== hudChar) {   // 인양사가 바뀌었으면 단추와 스킬 id 짝을 바꾸고 덮개를 비운다
+      hudChar = run.charId;
+      setHudChar(hudChar);
+      for (let i = 0; i < CD_BUTTONS.length; i++) { cdLast[i] = -1; cdCount[i] = -1; cdOverlay[i].hidden = true; setCool(i, false); }
+      for (let c = 0; c < CHG_BTNS.length; c++) { lastChg[c] = -1; lastChgMax[c] = -1; }
+    }
     const now = performance.now();
     const p = run.player;
     const maxHp = p.stats.maxHp > 0 ? p.stats.maxHp : 1;
@@ -981,7 +1006,7 @@ export function createHud(root, inputCtl, engine) {
     }
 
     // 공중이고 활공 대기시간이 0이면 점프 단추가 활공 단추가 된다(날개 아이콘, 하늘색 테두리)
-    const air = !p.onGround && p.glideT <= 0 && p.cd.glide <= 0 && p.diveDur <= 0 && p.hp > 0;
+    const air = !p.onGround && p.glideT <= 0 && p.cd[CD_BUTTONS[4][1]] <= 0 && p.diveDur <= 0 && p.hp > 0;
     if (air !== airGlow) {
       airGlow = air;
       if (inputCtl.buttons.jump) inputCtl.buttons.jump.classList.toggle('fp-air', air);
@@ -989,7 +1014,7 @@ export function createHud(root, inputCtl, engine) {
 
     // 예상 낙차가 한 층(7 m) 이상이면 내리꽂기 단추가 호박색으로 빛난다. 대상이 없으면 이번 공중 최고점 기준.
     let high = false;
-    if (run.layout && p.hp > 0 && p.cd.dive <= 0 && p.diveDur <= 0) {
+    if (run.layout && p.hp > 0 && CD_BUTTONS[3][1] === 'dive' && p.cd.dive <= 0 && p.diveDur <= 0) {
       const tg = p.target;
       const top = p.onGround || p.y > p.fallTop ? p.y : p.fallTop;
       const gy = tg !== null ? heightAt(run.layout, tg.x, tg.z) : heightAt(run.layout, p.x, p.z);

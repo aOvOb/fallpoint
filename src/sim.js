@@ -15,8 +15,9 @@ import { startStage, stepStage } from './stage.js';
 import { updateFlow } from './nav.js';
 
 // 원정 생성. 방식 객체를 받아 beginRun, 효과 처리기 구성, 깊이 1 시작까지 한다.
-export function newRun(save, modeId, tier, seed, input) {
-  const run = beginRun(save, getMode(modeId), tier, seed, input);
+// charId를 안 주면 저장에서 고른 인양사(save.chars.selected)를 쓴다.
+export function newRun(save, modeId, tier, seed, input, charId) {
+  const run = beginRun(save, getMode(modeId), tier, seed, input, charId);
   buildEffects(run.player.stats, run.effects);
   startStage(run, 1);
   return run;

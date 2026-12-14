@@ -1,10 +1,11 @@
 // 능력치 합산, 레벨 배수, 경험치 식, 피해 굴림, 능력치 비교. 순수 모듈. 설계 3.3, 4.6, 기획 3.1, 4.4, 4.5, 4.8.
 import {
-  BASE_HP, BASE_ATK, BASE_ARMOR, BASE_CRIT_CHANCE, BASE_CRIT_DAMAGE, BASE_REGEN_PCT,
+  BASE_HP, BASE_ATK, BASE_ARMOR, BASE_CRIT_CHANCE, BASE_CRIT_DAMAGE, BASE_REGEN_PCT, BASE_MOVE_SPEED,
   ARMOR_K, DR_CAP, LEVEL_STAT_STEP, XP_BASE, XP_STEP, CAPS, KIND,
 } from './constants.js';
 import { SLOTS, AFFIX_IDS, WEAPONS, SKILLS, SETS, SET_SLOTS, BOOSTS, SIDEARMS, SIDEARM_TUNE, STACK_STEPS } from './data.js';
 import { LEVEL_CARDS } from './kits.js';
+import { SKILL_DEFS } from './skilldefs.js';
 import { createEmptyStats } from './state.js';
 import { baseStatValue } from './items.js';
 
@@ -61,10 +62,20 @@ export function setCounts(equipped, out) {
   return o;
 }
 
+// ch는 인양사 표 한 줄(CHARACTERS[id]). 없으면 하람의 기본 상수로 계산한다(기존 시험과 도구가 그대로 동작한다).
+// 인양사의 기본 능력치, 기본 공격 표, tune(체력 배수), 기본 이동 속도가 여기서 반영된다.
 // cards는 카드 id별 장수(없으면 카드 0장으로 계산한다). 카드 효과는 한 줄로 합산해 아래 식에 넣는다.
 // stacks는 원정 중 강화 아이템 쌓임({ stackN } 모양. run.player가 그대로 맞는다). 없으면 쌓임 0으로 계산한다.
-export function computeStats(equipped, level, out, cards, stacks) {
+export function computeStats(equipped, level, out, cards, stacks, ch) {
   const s = out || createEmptyStats();
+  const B = ch ? ch.base : null;
+  const bHp = B ? B.hp : BASE_HP;
+  const bAtk = B ? B.atk : BASE_ATK;
+  const bArmor = B ? B.armor : BASE_ARMOR;
+  const bCrit = B ? B.critChance : BASE_CRIT_CHANCE;
+  const bCritDmg = B ? B.critDamage : BASE_CRIT_DAMAGE;
+  const bRegen = B ? B.regenPct : BASE_REGEN_PCT;
+  let cCrit = 0, cKillHeal = 0, cAoe = 0, cCdr = 0;
   let cAtkLv = 0, cHpLv = 0, cSkill = 0, cAtkSpd = 0, cTaken = 0, cRegen = 0, cMove = 0, cDashCdr = 0, cInvuln = 0;
   const sn = stacks ? stacks.stackN : null;
   if (cards) {
@@ -83,6 +94,10 @@ export function computeStats(equipped, level, out, cards, stacks) {
         case 'moveSpdPct': cMove += v; break;
         case 'dashCdrPct': cDashCdr += v; break;
         case 'dashInvulnBonus': cInvuln += v; break;
+        case 'critChancePct': cCrit += v; break;
+        case 'killHeal': cKillHeal += v; break;
+        case 'aoePct': cAoe += v; break;
+        case 'cdrPct': cCdr += v; break;
         default: break;
       }
     }
@@ -141,28 +156,33 @@ export function computeStats(equipped, level, out, cards, stacks) {
   s.atkLevelMult = atkLv;
   s.hpLevelMult = hpLv;
   s.weaponType = weaponType;
-  s.atk = (BASE_ATK + weaponBase + SUM[I_A1]) * (1 + (corePct + SUM[I_A2]) / 100) * atkLv;
-  s.maxHp = (BASE_HP + headBase + legsBase + SUM[I_D1]) * (1 + (modulePct + SUM[I_D2]) / 100) * hpLv;
-  s.armor = BASE_ARMOR + bodyBase + SUM[I_D3];
+  s.atkDef = ch && ch.attack ? ch.attack[weaponType] : WEAPONS[weaponType];
+  s.atk = (bAtk + weaponBase + SUM[I_A1]) * (1 + (corePct + SUM[I_A2]) / 100) * atkLv;
+  s.maxHp = (bHp + headBase + legsBase + SUM[I_D1]) * (1 + (modulePct + SUM[I_D2]) / 100) * hpLv;
+  if (ch && ch.tune.hp !== 1) s.maxHp *= ch.tune.hp;
+  s.armor = bArmor + bodyBase + SUM[I_D3];
   s.dr = damageReduction(s.armor);
-  s.critChance = Math.min(CAPS.critChance, BASE_CRIT_CHANCE + SUM[I_A4] / 100 + kCrit);
-  s.critDamage = BASE_CRIT_DAMAGE + (SUM[I_A5] + kCritPct) / 100 + (L3 ? L3_CRIT_DAMAGE : 0);
+  s.critChance = Math.min(CAPS.critChance, bCrit + SUM[I_A4] / 100 + kCrit + cCrit / 100);
+  s.critDamage = bCritDmg + (SUM[I_A5] + kCritPct) / 100 + (L3 ? L3_CRIT_DAMAGE : 0);
   s.atkSpdPct = SUM[I_A3] + (s.setCounts.storm >= 2 ? STORM_2_ATK_SPD : 0) + cAtkSpd + kAtkSpd;
   s.moveSpdPct = Math.min(CAPS.moveSpdPct, SUM[I_D5] + cMove + kMove);
-  s.cdrPct = Math.min(CAPS.cdrPct, SUM[I_A7] + kCdr);
+  const moveGear = s.moveSpdPct;   // 장비와 카드로 오른 값(L8 피해 증가는 이 값을 쓴다)
+  s.cdrPct = Math.min(CAPS.cdrPct, SUM[I_A7] + kCdr + cCdr);
   s.dashCdrPct = Math.min(CAPS.dashCdrPct, SUM[I_A7] + SUM[I_D6] + cDashCdr);
   s.skillDmgPct = SUM[I_A6] + (s.setCounts.ash >= 2 ? ASH_2_SKILL_DMG : 0) + cSkill + kSkill;
   s.eliteDmgPct = SUM[I_A8];
   s.procDmgPct = SUM[I_A9];
-  s.aoePct = SUM[I_A10];
+  s.aoePct = SUM[I_A10] + cAoe;
   s.fluxPct = SUM[I_U1] + kFlux;
   s.findPct = Math.min(CAPS.findPct, SUM[I_U2]);
-  s.killHeal = SUM[I_A11];
+  s.killHeal = SUM[I_A11] + cKillHeal;
   s.regenFlat = SUM[I_D4];
-  s.regenPct = BASE_REGEN_PCT + cRegen + kRegen;
+  s.regenPct = bRegen + cRegen + kRegen;
   s.dmgTakenPct = kTaken < 1 ? 100 * (1 - (1 - cTaken / 100) * kTaken) : cTaken;
   s.dashInvulnBonus = cInvuln;
-  s.condDmgPct = L8 ? s.moveSpdPct : 0;
+  s.condDmgPct = L8 ? moveGear : 0;
+  // 인양사의 기본 이동 속도는 퍼센트 값에 곱으로 녹인다. player와 autopilot이 BASE_MOVE_SPEED x (1 + moveSpdPct / 100)로 읽기 때문이다.
+  if (B && B.moveSpeed !== BASE_MOVE_SPEED) s.moveSpdPct = ((1 + moveGear / 100) * (B.moveSpeed / BASE_MOVE_SPEED) - 1) * 100;
   return s;
 }
 
@@ -174,12 +194,13 @@ export function damageReduction(armor) {
 // @hot
 export function attackInterval(stats, extraAtkSpdPct) {
   const spd = Math.min(CAPS.atkSpdPct, stats.atkSpdPct + extraAtkSpdPct);
-  return WEAPONS[stats.weaponType].interval / (1 + spd / 100);
+  return stats.atkDef.interval / (1 + spd / 100);
 }
 
 export function skillCooldown(stats, key) {
-  if (key === 'dash') return SKILLS.dash.cd * (1 - stats.dashCdrPct / 100);
-  return SKILLS[key].cd * (1 - stats.cdrPct / 100);
+  const d = SKILL_DEFS[key];
+  if (key === 'dash' || d.move) return d.cd * (1 - stats.dashCdrPct / 100);
+  return d.cd * (1 - stats.cdrPct / 100);
 }
 
 // 한 번의 피해(기획 4.5). stats.condDmgPct는 여기서 더한다. condPct는 상황에 따라 붙는 값만(예: 잿더미 세트 4부위 버프 +25, 백분율 수) 받는다.
@@ -189,7 +210,7 @@ export function rollHit(stats, rng, coef, kind, isEliteOrBoss, condPct, extraCri
   if (kind === KIND.SKILL) kindMult = 1 + stats.skillDmgPct / 100;
   else if (kind === KIND.PROC) kindMult = 1 + stats.procDmgPct / 100;
   let chance = stats.critChance + extraCrit;
-  if (kind === KIND.BASIC) chance += WEAPONS[stats.weaponType].critBonus;
+  if (kind === KIND.BASIC) chance += stats.atkDef.critBonus;
   if (chance > CAPS.critChance) chance = CAPS.critChance;
   const crit = rng.next() < chance;
   const targetMult = isEliteOrBoss ? 1 + stats.eliteDmgPct / 100 : 1;

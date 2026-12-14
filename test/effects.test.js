@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
-import { ENEMIES, SKILLS } from '../src/data.js';
+import { ENEMIES, SKILLS, WEAPONS } from '../src/data.js';
 import { KIND, FX, OWNER, STRIKE, ZONE } from '../src/constants.js';
 import { fireWeapon } from '../src/player.js';
 import { playerHit, killEnemy, damagePlayer, NO_EVENTS } from '../src/combat.js';
@@ -181,7 +181,7 @@ test('L3: 처리기는 기본 공격 치명만 railShotCrit에 기록하고 쌓�
 
 function railRun() {
   const run = newRun(['L3']);
-  run.player.stats.weaponType = 'rail';
+  run.player.stats.weaponType = 'rail'; run.player.stats.atkDef = WEAPONS.rail;
   return run;
 }
 

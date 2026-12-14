@@ -24,7 +24,7 @@ export const KIT_SKILLS = deepFreeze({
   whirl:  { name: '칼춤', cd: 12, aim: 'none', dur: 1.6, tick: 0.2, radius: 3.5, coef: 0.9, dmgTakenPct: 40, procCoef: 0.3,
             desc: '1.6초 동안 둘레를 계속 벤다. 움직일 수 있고 받는 피해가 줄어든다.',
             bot: { when: 'near', r: 3.5, n: 3 } },
-  flit:   { name: '스침', cd: 5, charges: 2, aim: 'none', dist: 6, time: 0.15, invuln: 0.25, width: 1.5, mark: 5,
+  flit:   { name: '스침', cd: 5, move: true, charges: 2, aim: 'none', dist: 6, time: 0.15, invuln: 0.25, width: 1.5, mark: 5,
             desc: '조이스틱 방향으로 짧게 스친다. 지나친 적에게 표식을 붙인다.',
             bot: { when: 'flit', min: 6, range: 12, lowHp: 0.35 } },
   // 가람
@@ -37,7 +37,7 @@ export const KIT_SKILLS = deepFreeze({
   barrage: { name: '줄포격', cd: 12, aim: 'dir', aimRange: 22, coef: 2.6, radius: 3.5, start: 6, step: 4, count: 5, gap: 0.25, delay: 0.8, stun: 0.5, procCoef: 0.5,
              desc: '끈 방향으로 포탄 5발이 차례로 떨어진다. 맞은 적은 잠깐 멈춘다.',
              bot: { when: 'cluster', r: 4, n: 3 } },
-  recoil:  { name: '반동 도약', cd: 7, aim: 'none', dist: 10, time: 0.55, peak: 2.2, coef: 1.5, radius: 4, stun: 0.5, procCoef: 0.5,
+  recoil:  { name: '반동 도약', cd: 7, move: true, aim: 'none', dist: 10, time: 0.55, peak: 2.2, coef: 1.5, radius: 4, stun: 0.5, procCoef: 0.5,
              desc: '포를 바닥에 쏴 멀리 뛰어넘는다. 떠난 자리에 있던 적이 잠깐 멈춘다.',
              bot: { when: 'near', r: 3, n: 3, away: true } },
   // 나래
@@ -50,7 +50,7 @@ export const KIT_SKILLS = deepFreeze({
   strafe:  { name: '깃 폭격', cd: 14, aim: 'none', dur: 3, period: 0.3, airRadius: 3, airCoef: 1.7, groundRadius: 2.2, groundCoef: 1.2, procCoef: 0.3,
              desc: '3초 동안 발밑에 깃 폭탄을 떨군다. 공중에서 쓰면 더 세다.',
              bot: { when: 'air', n: 2, near: 3 } },
-  gust:    { name: '솟구침', cd: 5, aim: 'none', dist: 7, time: 0.25, rise: 2.0, invuln: 0.2,
+  gust:    { name: '솟구침', cd: 5, move: true, aim: 'none', dist: 7, time: 0.25, rise: 2.0, invuln: 0.2,
              desc: '조이스틱 방향으로 솟구친다. 땅에서 쓰면 높이 뜨고 체공 시간이 다시 찬다.',
              bot: { when: 'gust', range: 12, lowHp: 0.4, near: 4 } },
   hover:   { name: '체공', cd: 4, dur: 4, fallSpeed: 0.5, speedMult: 1.25, liftMin: 4,
@@ -65,7 +65,7 @@ export const KIT_SKILLS = deepFreeze({
   spring:  { name: '몰아 터뜨리기', cd: 14, aim: 'none', trapCoef: 4.8, lineCoef: 3.0, lineStun: 1, fallbackCoef: 3.2, procCoef: 0.5,
              desc: '깔아 둔 덫과 줄을 모두 바로 터뜨린다. 깔린 것이 없으면 발밑에서 덫 하나가 터진다.',
              bot: { when: 'trapped', n: 3, r: 4, lowHp: 0.4 } },
-  roll:    { name: '구르기', cd: 5, aim: 'none', dist: 6.5, time: 0.25, invuln: 0.3,
+  roll:    { name: '구르기', cd: 5, move: true, aim: 'none', dist: 6.5, time: 0.25, invuln: 0.3,
              desc: '조이스틱 방향으로 구른다. 출발한 자리에 덫 하나를 남긴다.',
              bot: { when: 'near', r: 4, n: 2, away: true } },
   // 다온
@@ -78,7 +78,7 @@ export const KIT_SKILLS = deepFreeze({
   ward:    { name: '지킴 고리', cd: 16, aim: 'none', dur: 5, clear: 2.5, clearMax: 8, radius: 3, period: 1, coef: 1.2, procCoef: 0.3,
              desc: '5초 동안 반디가 몸 가까이 돈다. 날아오는 탄을 지우고 가까운 적을 쏜다.',
              bot: { when: 'shots', n: 3, r: 6, near: 3 } },
-  lift:    { name: '실려 가기', cd: 6, aim: 'none', dist: 9, time: 0.45, invuln: 0.3,
+  lift:    { name: '실려 가기', cd: 6, move: true, aim: 'none', dist: 9, time: 0.45, invuln: 0.3,
              desc: '반디에 매달려 조이스틱 방향으로 멀리 움직인다.',
              bot: { when: 'lowHp', lowHp: 0.4, range: 10 } },
 });
@@ -180,6 +180,14 @@ export const UNLOCKS = deepFreeze({
   garam: { stat: 'clears',    need: 1, text: '원정을 1번 완주하면 합류합니다.' },
   yeoul: { stat: 'seals',     need: 6, text: '봉인함을 6개 열면 합류합니다.' },
   daon:  { stat: 'deepBest',  need: 5, text: '심층 낙하에서 깊이 5에 도달하면 합류합니다.' },
+});
+
+// 스킬 전용 전설(L4, L7, L8, L10)의 새 인양사용 문구. 하람은 data.js의 문구를 쓴다. 설계 CHARACTER_DESIGN 2.1.
+export const LEGEND_VARIANT = deepFreeze({
+  L4:  '고유: 이 인양사는 B칸 스킬 피해가 40% 오른다.',
+  L7:  '고유: 이 인양사는 A칸 스킬을 하나 더 모아 둘 수 있다.',
+  L8:  '고유: 이동기로 지나간 길에 불길이 3초 동안 남아 1초마다 공격력의 150% 피해를 준다. 이동 속도가 1% 오를 때마다 모든 피해도 1% 오른다.',
+  L10: '고유: 스킬을 쓰면 30% 확률로 그 스킬의 대기시간이 절반만 돈다.',
 });
 
 export const CARD_CATEGORIES = deepFreeze(['attack', 'survival', 'mobility']);
