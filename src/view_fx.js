@@ -4,7 +4,7 @@
 // 상자 몸체, 상자 띠, 비컨 기둥, 비컨 고리, 충격 고리, 섬광, 입자, 빛줄기.
 import {
   ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DROP_CAP, PARTICLE_CAP, BEAM_CAP,
-  BEAM_VIS_TIME, FX, OWNER, ZONE, BEACON, MUZZLE_RIGHT, MUZZLE_FWD, MUZZLE_Y,
+  BEAM_VIS_TIME, FX, OWNER, STRIKE, ZONE, BEACON, MUZZLE_RIGHT, MUZZLE_FWD, MUZZLE_Y,
 } from './constants.js';
 import { RARITIES } from './data.js';
 import { heightAt } from './terrain.js';
@@ -446,7 +446,8 @@ export function createFxView(scene) {
       if (!s.active) continue;
       let p = s.total > 0 ? 1 - s.delay / s.total : 1;
       p = p < 0 ? 0 : (p > 1 ? 1 : p);
-      const hex = s.owner === OWNER.ENEMY ? RED : CYAN;
+      // 내리꽂기 예고(착지 반복)는 호박색, 적 것은 빨강, 나머지 플레이어 것은 청록
+      const hex = s.owner === OWNER.ENEMY ? RED : (s.kind === STRIKE.DIVE ? AMBER : CYAN);
       // 끝나기 직전에 깜박인다
       const blink = p > 0.8 ? 0.6 + 0.4 * Math.sin(t * 40) : 0.7;
       // 플레이어 타격의 radius는 aoePct 적용 전 값이라 그릴 때 곱한다.
