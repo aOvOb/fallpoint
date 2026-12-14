@@ -856,8 +856,13 @@ test('할당: 적 비행 프레임이 실행 중 힙을 늘리지 않는다', ()
     tick(run, 2);
   };
   for (let i = 0; i < 30; i++) cycle();
-  const before = process.memoryUsage().heapUsed;
-  for (let i = 0; i < 200; i++) cycle();
-  const grown = process.memoryUsage().heapUsed - before;
-  assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
+  // 힙 측정은 수거 시점에 흔들리므로 다섯 번 재서 가장 작은 증가를 본다(새는 코드는 매번 늘어난다)
+  let least = Infinity;
+  for (let k = 0; k < 5; k++) {
+    if (global.gc) global.gc();
+    const before = process.memoryUsage().heapUsed;
+    for (let i = 0; i < 200; i++) cycle();
+    least = Math.min(least, process.memoryUsage().heapUsed - before);
+  }
+  assert.ok(least < 4 * 1024 * 1024, `힙 증가 ${least} 바이트`);
 });

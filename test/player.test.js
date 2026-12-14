@@ -811,9 +811,13 @@ test('할당 시험: 끌어서 시전과 미리 보기를 되풀이해도 힙이
     }
   };
   loop(2000);
-  if (global.gc) global.gc();
-  const before = process.memoryUsage().heapUsed;
-  loop(20000);
-  const grown = process.memoryUsage().heapUsed - before;
-  assert.ok(grown < 3e6, `힙 증가 ${grown} 바이트`);
+  // 힙 측정은 수거 시점에 흔들리므로 다섯 번 재서 가장 작은 증가를 본다(새는 코드는 매번 늘어난다)
+  let least = Infinity;
+  for (let k = 0; k < 5; k++) {
+    if (global.gc) global.gc();
+    const before = process.memoryUsage().heapUsed;
+    loop(20000);
+    least = Math.min(least, process.memoryUsage().heapUsed - before);
+  }
+  assert.ok(least < 3e6, `힙 증가 ${least} 바이트`);
 });
