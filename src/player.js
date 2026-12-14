@@ -253,14 +253,17 @@ export const ATTACK_CAST = {}; // alloc-ok: 모듈 로드 때 한 번
 
 // 이동기를 점멸 추진의 이동 경로로 실행한다(`dashT`, `moveBody`). 속도는 방향 벡터의 크기로 맞춘다: stepMovement는 방향 x 40 m/s로 움직이므로
 // 크기를 (dist / time) / 40으로 주면 time초 동안 dist만큼 간다. stepMovement 본문은 그대로다.
-export function startDashWith(run, dirX, dirZ, dist, time, invuln) {
+// asMove가 참이면 이동기다: 잔상 카드의 무적 보너스를 더하고 onDash를 낸다(L8 꼬리별 불길이 이 사건을 받는다). 가르기처럼 공격 스킬의 달리기는 거짓이다.
+export function startDashWith(run, dirX, dirZ, dist, time, invuln, asMove = true) {
   const p = run.player;
   const k = dist / time / DASH_SPEED;
   p.dashT = time;
   p.glideT = 0;
   p.dashDirX = dirX * k; p.dashDirZ = dirZ * k;
   p.dashFromX = p.x; p.dashFromZ = p.z;
-  if (p.invulnT < invuln) p.invulnT = invuln;
+  const inv = asMove ? invuln + p.stats.dashInvulnBonus : invuln;
+  if (p.invulnT < inv) p.invulnT = inv;
+  if (!asMove) return;
   const ev = run.ev;
   ev.target = null;
   ev.x = p.x; ev.y = p.y; ev.z = p.z;

@@ -57,7 +57,7 @@ function useCleave(run, mode, u, v) {
   }
   pushFx(run, FX.SLASH, sx + fx * D.reach * 0.5, p.y + 0.9, sz + fz * D.reach * 0.5, Math.atan2(fx, fz), D.reach * 0.55, 2.2, null);
   pushFx(run, FX.KIT_BEAM, sx, p.y + 1, sz, ex, p.y + 1, ez, null);
-  startDashWith(run, fx, fz, D.reach, D.time, D.invuln);
+  startDashWith(run, fx, fz, D.reach, D.time, D.invuln, false);   // 가르기는 이동기가 아니다(잔상 카드와 onDash 없음)
   emitSkill(run, 'cleave', null, D.procCoef, ex, p.y, ez);
 }
 

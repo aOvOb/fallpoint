@@ -173,3 +173,32 @@ test('대기시간: 가르기는 충전 1이고 5초, 표식 터뜨리기는 10�
   assert.ok(Math.abs(p.cd.burst - 10) < 0.05);
   assert.ok(Math.abs(p.cd.whirl - 12) < 0.05);
 });
+
+test('잔상 카드: 스침의 무적이 늘고, 가르기는 늘지 않는다', () => {
+  const run = newRun();
+  const p = run.player;
+  p.stats.dashInvulnBonus = 0.2;
+  run.input.moveX = 0; run.input.moveY = 1;
+  run.input.dash = true;
+  frames(run, 1);
+  assert.ok(Math.abs(p.invulnT - (0.25 + 0.2 - DT)) < 0.02, `스침 무적 ${p.invulnT}`);
+  const run2 = newRun();
+  run2.player.stats.dashInvulnBonus = 0.2;
+  run2.input.skillA = true;
+  frames(run2, 1);
+  assert.ok(Math.abs(run2.player.invulnT - (0.25 - DT)) < 0.02, `가르기 무적 ${run2.player.invulnT}`);
+});
+
+test('가르기는 이동기가 아니므로 onDash를 내지 않고 스침은 낸다', () => {
+  const run = newRun();
+  let n = 0;
+  run.effects.onDash.push(() => { n++; });
+  run.input.skillA = true;
+  frames(run, 1);
+  assert.equal(n, 0);
+  frames(run, 20);
+  run.input.moveX = 0; run.input.moveY = 1;
+  run.input.dash = true;
+  frames(run, 1);
+  assert.equal(n, 1);
+});
