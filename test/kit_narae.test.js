@@ -9,6 +9,7 @@ import { DEPLOY, SIM_DT } from '../src/constants.js';
 import { stepPlayer, stepStrikes, SKILL_CAST, DASH_CAST } from '../src/player.js';
 import { stepKit, countDeploys } from '../src/kit_core.js';
 import { CHARACTERS } from '../src/kits.js';
+import { FIELD } from '../src/terrain.js';
 import '../src/kit_narae.js';
 
 const DT = SIM_DT;
@@ -200,6 +201,39 @@ test('회오리 위: 떠오름은 지면 + 2.5 m가 상한이고 체공 시간�
   }
   assert.ok(top <= 2.5 + 0.15, `최고 ${top}`);
   assert.ok(minGlide > 3.9, `회오리 안에서 체공이 계속 찬다 ${minGlide}`);
+});
+
+// 평지 배치(높이 0, 가파른 칸 없음). fieldList는 [x, z, 반경, 종류] 묶음
+function flatLayout(fieldList) {
+  const n = 128;
+  return { res: n, cell: 1.25, heights: new Float32Array((n + 1) * (n + 1)), steep: new Uint8Array(n * n), colliders: new Float32Array(3), colliderCount: 0, fields: new Float32Array(fieldList) };
+}
+
+test('회오리 위: 회오리가 띄운 것이 아닌 상승은 상한 때문에 지워지지 않는다', () => {
+  const run = newRun();
+  const p = run.player;
+  run.input.skillB = true;
+  run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = 0.0001;
+  frames(run, 1);
+  const d = run.deploys.find((x) => x.active);
+  d.x = 0; d.z = 0;
+  p.x = 0; p.z = 0; p.y = 6; p.vy = 5; p.onGround = false; p.kitN[1] = 0;   // 상한(지면 + 2.5 m)보다 높은 곳에서 솟구치는 중
+  frames(run, 5);
+  assert.ok(p.y > 6.2, `상승이 지워졌다 y=${p.y}`);
+});
+
+test('회오리 위: 상승 기류 안에서는 상한을 걸지 않는다', () => {
+  const run = newRun();
+  const p = run.player;
+  run.layout = flatLayout([0, 0, 8, FIELD.updraft]);
+  run.input.skillB = true;
+  run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = 0.0001;
+  frames(run, 1);
+  const d = run.deploys.find((x) => x.active);
+  d.x = 0; d.z = 0;
+  p.x = 0; p.z = 0; p.y = 6; p.vy = 5; p.onGround = false; p.kitN[1] = 1;
+  frames(run, 5);
+  assert.ok(p.y > 6.2, `상승 기류의 상승이 지워졌다 y=${p.y}`);
 });
 
 test('깃 폭격: 3초 동안 10발, 지상 반경 2.2 m에 120%, 공중 반경 3 m에 170%', () => {

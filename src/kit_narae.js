@@ -7,7 +7,7 @@ import { CHARACTERS } from './kits.js';
 import { DEG } from './mathx.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { pushFx } from './state.js';
-import { steepAt, heightAt } from './terrain.js';
+import { steepAt, heightAt, fieldAt, FIELD } from './terrain.js';
 import {
   SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2, glideDuration,
 } from './player.js';
@@ -111,7 +111,7 @@ function useTwister(run, mode, u, v) {
 }
 
 // 깃 폭격: 3초 동안 0.3초마다 발밑 지면에 폭탄을 떨군다(10발). 공중이면 반경 3 m에 170%, 지상이면 반경 2.2 m에 120%.
-// kitT[0] 남은 시간, kitT[1] 다음 투하까지, kitN[0] 남은 발수.
+// kitT[0] 남은 시간, kitT[1] 다음 투하까지, kitN[0] 남은 발수. kitN[1]은 회오리가 띄우는 중이면 1(패시브가 갱신).
 function useStrafe(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'strafe')) return;
@@ -170,6 +170,7 @@ function passiveNarae(run, dt) {
     p.kitT[0] = p.kitT[0] > dt ? p.kitT[0] - dt : 0;
     if (p.kitN[0] <= 0) p.kitT[0] = 0;
   }
+  let inTwister = false;
   if (!p.onGround && p.flightDur <= 0 && p.diveDur <= 0) {
     const list = run.deploys;
     const D = SKILL_DEFS.twister;
@@ -182,11 +183,13 @@ function passiveNarae(run, dt) {
       if (dx * dx + dz * dz > r * r) continue;
       if (p.glideT > 0) p.glideT = glideDuration(run);
       const cap = groundAt(run, p.x, p.z) + D.rise;
-      if (p.y < cap) { if (p.vy < RISE_SPEED) p.vy = RISE_SPEED; }
-      else if (p.vy > 0) p.vy = 0;
+      inTwister = true;
+      if (p.y < cap) { if (p.vy < RISE_SPEED) p.vy = RISE_SPEED; p.kitN[1] = 1; }
+      else if (p.vy > 0 && p.kitN[1] === 1 && !(run.layout && fieldAt(run.layout, p.x, p.z) === FIELD.updraft)) p.vy = 0;   // 상한은 회오리가 띄우는 중일 때만(솟구침, 상승 기류의 상승은 지우지 않는다)
       break;
     }
   }
+  if (!inTwister) p.kitN[1] = 0;
 }
 // @endhot
 
