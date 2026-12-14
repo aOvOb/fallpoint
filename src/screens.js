@@ -586,6 +586,50 @@ export function createScreens(root, app) {
     paintPortrait();
     colB.appendChild(portraitSeg);
 
+    // 계정(구글 로그인). /api가 없는 환경이거나 확인 중이면 통째로 숨긴다.
+    const acct = a.account;
+    let offAcct = () => {};
+    if (acct) {
+      const box = el('div', 'fps-col');
+      box.appendChild(el('div', 'fps-h2', '계정'));
+      const info = el('div', 'fps-hint');
+      const btns = el('div', 'fps-col');
+      box.appendChild(info);
+      box.appendChild(btns);
+      const paintAcct = () => {
+        box.hidden = !acct.visible();
+        clear(btns);
+        if (acct.status === 'online') {
+          info.textContent = '로그인됨. 저장이 자동으로 서버에 맞춰집니다.';
+          btns.appendChild(button('로그아웃', 'fps-wide', async () => {
+            const r = await acct.logout();
+            if (!r.ok) showNotice(r.error);
+          }));
+          btns.appendChild(button('계정 삭제', 'fps-danger fps-wide', async () => {
+            const first = await confirmDialog('계정을 삭제할까요?
+서버에 저장된 데이터가 지워집니다. 이 기기의 저장은 남습니다.', '계속', '취소');
+            if (!first) return;
+            const second = await confirmDialog('정말 삭제할까요?
+되돌릴 수 없습니다.', '삭제', '취소');
+            if (!second) return;
+            const r = await acct.deleteAccount();
+            showNotice(r.ok ? '계정을 삭제했어요. 이 기기에서는 계속 게스트로 플레이할 수 있어요.' : r.error);
+          }));
+        } else if (acct.status === 'guest') {
+          info.textContent = '게스트로 플레이 중입니다. 저장은 이 기기에만 있습니다.';
+          btns.appendChild(button('구글로 로그인', 'fps-wide', () => {
+            if (acct.login()) return;
+            showNotice(acct.takeNotice() || '원정 중에는 로그인할 수 없어요. 거점에서 다시 눌러 주세요.');
+          }));
+        } else {
+          info.textContent = '서버에 연결할 수 없어 이 기기에만 저장합니다.';
+        }
+      };
+      paintAcct();
+      offAcct = acct.subscribe(paintAcct);
+      colB.appendChild(box);
+    }
+
     const ins = installButton('fps-wide');
     const insBox = el('div', 'fps-col');
     insBox.appendChild(el('div', 'fps-h2', '앱으로 설치'));
@@ -594,7 +638,7 @@ export function createScreens(root, app) {
     const syncBox = () => { insBox.hidden = ins.node.hidden; };
     syncBox();
     const offSync = onInstallChange(() => { syncBox(); });
-    n._cleanup = () => { ins.off(); offSync(); };
+    n._cleanup = () => { ins.off(); offSync(); offAcct(); };
     colB.appendChild(insBox);
     colB.appendChild(button('닫기', 'fps-main fps-wide', () => { drop('settings'); if (onClose) onClose(); }));
     n.appendChild(p);

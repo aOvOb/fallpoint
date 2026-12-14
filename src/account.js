@@ -113,7 +113,8 @@ export function createAccount(opts) {
   const save = opts.save;
   const storage = opts.storage;
   const isBusy = opts.isBusy || (() => false);
-  const onChange = opts.onChange || (() => {});
+  const listeners = opts.onChange ? [opts.onChange] : [];
+  const onChange = () => { for (const f of listeners.slice()) f(); };
   const onApplied = opts.onApplied || (() => {});
   const now = opts.now || (() => Date.now());
   const loc = opts.location || (typeof location !== 'undefined' ? location : null);
@@ -146,6 +147,11 @@ export function createAccount(opts) {
     } catch (e) { /* 저장소를 못 쓰면 이번 실행에서만 유지 */ }
   }
 
+  // 상태가 바뀔 때 부르는 함수를 더한다. 해제 함수를 돌려준다.
+  A.subscribe = (fn) => {
+    listeners.push(fn);
+    return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+  };
   A.loggedIn = () => A.status === 'online';
   // 메뉴에 로그인 UI를 보일지(/api가 없는 환경에서는 숨긴다)
   A.visible = () => A.status !== 'unavailable' && A.status !== 'checking';
