@@ -240,7 +240,7 @@ export const BOSSES = deepFreeze({
 //   weather: 날씨 입자(kind, count 96 이하, color, size 상자 크기, vel 초당 속도). cliffStyle: 절벽 결(bands, diagonal, panels, ice, columns)
 //   gimmick: 기믹 구역 { kind, count, radius [최소, 최대], 효과 값, toast }. 구역은 높이를 바꾸지 않는다(terrain.js placeFields)
 //   spire: 풍경 첨탑 모양(ring, crystal, lean, mast, vane, chimney). enemyTint: 적 색조 { color, amount }(없으면 기준 색)
-//   palette: 구조물 부품 색(a, b, accent, glow). door: 아치 대신 그리는 문, overlay: 탑 윗면 덧씌움(theme_parts.js)
+//   palette: 구조물 부품 색(a, b, accent, glow). field는 있으면 기믹 구역 바탕색. door: 아치 대신 그리는 문, overlay: 탑 윗면 덧씌움(theme_parts.js)
 // structures는 충돌이 있고 시야를 막는 큰 물체(반경 2.5 m 이상), props는 작은 장식(충돌이 없거나 반경 1.5 m 이하)이다.
 // 구조물이 소품보다 먼저 놓인다. clear는 자리를 잡을 때 쓰는 발자국 반경(기본은 radius)이다.
 // props의 개수와 크기는 기획에 없어 임시로 정했다.
@@ -386,15 +386,15 @@ export const STAGES = deepFreeze([
     look: {
       zenith: '#8FA9C4', horizon: '#E6EEF2', skyline: '#B4C4D2', skylineStyle: 'floes',
       fog: { color: '#DDE8EE', near: 45, far: 150 },
-      ground: ['#C8D4E0', '#8FB4CC'], cliff: '#5E7A94', low: '#3F6F92', rim: '#EEF4F8',
+      ground: ['#B4C2D0', '#8FB4CC'], cliff: '#5E7A94', low: '#3F6F92', rim: '#EEF4F8',
       cliffStyle: 'ice', scatter: ['#B6C6D6', '#E8F0F6'], scatterShape: 'chip', seam: 0,
       hemi: { sky: '#FFFFFF', ground: '#8FA3B8', intensity: 1.15 },
       sun: { color: '#F4FAFF', intensity: 0.9, dir: [0.2, 0.8, 0.35] },
       body: 'veiled', stars: 0, wall: { top: 15, ridge: 0.06, steps: 0 }, spire: 'mast',
       weather: { kind: 'snow', count: 90, color: '#FFFFFF', size: [0.05, 0.05, 0.05], vel: [1.2, -2.0, 0.4] },
-      palette: { a: '#56697C', b: '#A9BDCF', accent: '#E0803A', glow: '#BFE8FF' },
+      palette: { a: '#56697C', b: '#A9BDCF', accent: '#E0803A', glow: '#BFE8FF', field: '#3F6F92' },
       door: null, overlay: { rim: 'iceRim' },
-      enemyTint: { color: '#CFE4F5', amount: 0.2 },
+      enemyTint: { color: '#6A8196', amount: 0.2 },
     },
     weights: { crack: 50, spitter: 30, shell: 0, eye: 0, seed: 20 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
     gimmick: { kind: 'drift', count: 4, radius: [6, 8], movePct: -20, toast: '깊은 눈에서는 이동이 느려집니다.' },
@@ -467,7 +467,7 @@ export const STAGES = deepFreeze([
       sun: { color: '#FFB07A', intensity: 0.6, dir: [0.3, 0.5, 0.6] },
       body: 'ember', stars: 0, wall: { top: 18, ridge: 0.5, steps: 0 }, spire: 'chimney',
       weather: { kind: 'sparks', count: 70, color: '#FF9A3A', size: [0.05, 0.05, 0.05], vel: [0.2, 1.4, 0.1] },
-      palette: { a: '#3C3436', b: '#6A5A52', accent: '#E87A22', glow: '#F28A1A' },
+      palette: { a: '#3C3436', b: '#6A5A52', accent: '#E87A22', glow: '#B8480F' },
       door: null, overlay: { rim: 'controlRim' },
       enemyTint: { color: '#6E5A52', amount: 0.15 },
     },

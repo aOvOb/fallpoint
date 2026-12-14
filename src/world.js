@@ -177,7 +177,7 @@ function buildTerrainGeo(stageDef, layout) {
   const sunDir = look.sun.dir;
   const fields = layout.fields !== undefined && layout.fields.length > 0 ? layout.fields : undefined;
   const lavaRim = new THREE.Color('#1B1517');
-  const fieldCol = new THREE.Color(fields === undefined ? '#ffffff' : look.palette[stageDef.gimmick.kind === 'tailwind' ? 'accent' : 'glow']);
+  const fieldCol = new THREE.Color(fields === undefined ? '#ffffff' : look.palette[look.palette.field !== undefined ? 'field' : stageDef.gimmick.kind === 'tailwind' ? 'accent' : 'glow']);
   colA.set(look.ground[0]);
   colB.set(look.ground[1]);
   const dust = new THREE.Color(look.rim);
@@ -820,9 +820,11 @@ export function createStageScene(stageDef, layout) {
   const palette = look.palette;
   const shared = {
     lit: tk.mat(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })),
+    // 깊이 밀기는 지면에 눕는 발광(flat)에만 건다. 서 있는 발광 물체에 걸면 뒤쪽 면이 앞으로 비친다.
     glow: tk.mat(new THREE.MeshBasicMaterial({
       vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     })),
+    glowSolid: tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true })),
   };
   const sunLen = Math.hypot(look.sun.dir[0], look.sun.dir[1], look.sun.dir[2]);
   const facet = [look.sun.dir[0] / sunLen, look.sun.dir[1] / sunLen, look.sun.dir[2] / sunLen];
@@ -844,7 +846,7 @@ export function createStageScene(stageDef, layout) {
     const parts = partsFor(kind, def.radius, def.height);
     if (parts === null) continue;
     const geo = tk.geo(bakeParts(parts, palette, info.glow ? facet : undefined));
-    const mesh = tk.mesh(new THREE.InstancedMesh(geo, info.glow ? shared.glow : shared.lit, list.length));
+    const mesh = tk.mesh(new THREE.InstancedMesh(geo, info.glow ? (info.flat ? shared.glow : shared.glowSolid) : shared.lit, list.length));
     mesh.frustumCulled = false; // r128은 인스턴스 위치를 컬링에 쓰지 않는다
     tmpObj.rotation.order = 'YXZ';
     for (let i = 0; i < list.length; i++) {

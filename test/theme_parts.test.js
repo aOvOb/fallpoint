@@ -24,7 +24,7 @@ const defsOf = (s) => [
 
 test('정의의 모든 종류가 부품 표에 있고 색 열쇠가 팔레트 안에 있다', () => {
   for (const s of STAGES) {
-    assert.deepEqual(Object.keys(s.look.palette).sort(), [...PALETTE_KEYS].sort(), s.id);
+    assert.deepEqual(Object.keys(s.look.palette).sort(), [...PALETTE_KEYS, ...(s.look.palette.field === undefined ? [] : ['field'])].sort(), s.id);
     for (const d of defsOf(s)) {
       const parts = partsFor(d.kind, d.radius, d.height);
       assert.ok(parts !== null && parts.length > 0, `${s.id} ${d.kind} 부품 표 없음`);
