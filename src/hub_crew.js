@@ -7,6 +7,7 @@ import { CHARACTERS, CHARACTER_ORDER, UNLOCKS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { isUnlocked, unlockProgress, unseenChars } from './unlocks.js';
 import { icon } from './icons.js';
+import { vp, toLogical } from './viewport.js';
 
 // 하람의 스킬 설명(기본 스킬 표 data.js에는 설명이 없다)
 const BASE_DESC = {
@@ -24,6 +25,11 @@ const PASSIVE_DESC = {
   yeoul: '사냥감: 덫이나 줄에 걸린 적에게 주는 피해가 25% 오른다.',
   daon: '둥지: 적을 5마리 처치할 때마다 반디가 하나 더 나간다.',
 };
+// 받침(끝 글자의 받침)이 있으면 '이', 없으면 '가'
+function iga(name) {
+  const c = name.charCodeAt(name.length - 1) - 0xAC00;
+  return c >= 0 && c < 11172 && c % 28 !== 0 ? '이' : '가';
+}
 const BAR_LABELS = ['체력', '화력', '속도'];
 const SLOT_LABELS = ['A', 'B', 'C', '이동'];
 // 앞의 네 명 중 한 명이라도 열리기 전까지 다온 칸은 "?"로 둔다
@@ -114,6 +120,7 @@ export function createCrewTab(pane, app) {
   let slot = -1;          // 눌러서 설명을 보이는 스킬 칸(-1이면 없음)
   let celebrating = false;
   let toastTimer = 0;
+  let ceremonyTimer = 0;
 
   const save = () => app.save;
   const preview = () => app.preview || null;
@@ -154,8 +161,9 @@ export function createCrewTab(pane, app) {
     // 끌면 미리 보기 모델이 돈다
     let lastX = 0;
     let dragging = false;
-    spacer.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; if (spacer.setPointerCapture) spacer.setPointerCapture(e.pointerId); });
-    spacer.addEventListener('pointermove', (e) => { if (!dragging) return; const pv = preview(); if (pv) pv.drag(e.clientX - lastX); lastX = e.clientX; });
+    // 세로 화면을 가로로 돌려 그리는 경우가 있어 끈 거리는 논리 좌표로 잰다
+    spacer.addEventListener('pointerdown', (e) => { dragging = true; toLogical(e.clientX, e.clientY); lastX = vp.lx; if (spacer.setPointerCapture) spacer.setPointerCapture(e.pointerId); });
+    spacer.addEventListener('pointermove', (e) => { if (!dragging) return; toLogical(e.clientX, e.clientY); const pv = preview(); if (pv) pv.drag(vp.lx - lastX); lastX = vp.lx; });
     const end = () => { dragging = false; };
     spacer.addEventListener('pointerup', end);
     spacer.addEventListener('pointercancel', end);
@@ -250,7 +258,7 @@ export function createCrewTab(pane, app) {
       const cur = s.chars.selected === viewId;
       go.disabled = cur;
       go.appendChild(cur ? icon('check', { bare: true }) : icon('play', { bare: true }));
-      go.appendChild(el('span', '', cur ? ch.name + '이 출격 인양사입니다' : '이 인양사로 정하기'));
+      go.appendChild(el('span', '', cur ? ch.name + iga(ch.name) + ' 출격 인양사입니다' : '이 인양사로 정하기'));
       go.addEventListener('click', () => {
         s.chars.selected = viewId;
         if (app.persist) app.persist();
@@ -268,7 +276,7 @@ export function createCrewTab(pane, app) {
     if (pv) { pv.setVisible(true); if (!celebrating) pv.show(viewId, !open); }
   }
 
-  // 새로 합류한 인양사가 있으면 그 인양사에 초점을 두고 합류 연출을 한 번 보인다.
+  // 새로 합류한 인양사가 있으면 그 인양사에 초점을 두고 합류 연출을 한 번 보인다. 여럿이면 한 명씩 이어서 보인다.
   function startCeremony() {
     const s = save();
     const list = unseenChars(s).filter((id) => CHARACTERS[id].ready);
@@ -282,11 +290,16 @@ export function createCrewTab(pane, app) {
     const ch = CHARACTERS[id];
     if (pv) pv.celebrate(id);
     if (app.playSound) app.playSound('enhance');
-    showToast(ch.name + '이 등불호에 합류했습니다.', ch.fx);
-    // 연출을 본 인양사는 다시 보이지 않는다
-    for (let i = 0; i < list.length; i++) if (s.chars.seen.indexOf(list[i]) < 0) s.chars.seen.push(list[i]);
+    showToast(ch.name + iga(ch.name) + ' 등불호에 합류했습니다.', ch.fx);
+    // 연출을 본 인양사만 다시 보이지 않게 한다
+    if (s.chars.seen.indexOf(id) < 0) s.chars.seen.push(id);
     if (app.persist) app.persist();
-    setTimeout(() => { celebrating = false; if (pv) render(); }, 1300);
+    clearTimeout(ceremonyTimer);
+    ceremonyTimer = setTimeout(() => {
+      celebrating = false;
+      if (unseenChars(save()).some((x) => CHARACTERS[x].ready)) startCeremony();
+      else if (pv) render();
+    }, 1300);
   }
 
   return {
@@ -295,6 +308,9 @@ export function createCrewTab(pane, app) {
       else render();
     },
     leave() {
+      clearTimeout(ceremonyTimer);   // 탭을 떠나면 이어질 연출을 멈춘다(남은 인양사는 다음에 열 때 이어 본다)
+      clearTimeout(toastTimer);
+      celebrating = false;
       const pv = preview();
       if (pv) pv.setVisible(false);
       const old = pane.querySelector('.fphc-toast');
