@@ -16,3 +16,22 @@ test('표식 풀: 상호작용 물체 수에 비컨 하나를 더한 크기와 �
   const run = createRunState({ tier: 1, seed: 1, input: null, mode: null });
   assert.equal(run.interactables.length, INTERACTABLE_COUNT);
 });
+
+test('조작 안내: 인양사마다 자기 스킬 이름만 나온다', async () => {
+  const { controlsHint } = await import('../src/hud.js');
+  const { CHARACTERS, CHARACTER_ORDER } = await import('../src/kits.js');
+  const { SKILL_DEFS } = await import('../src/skilldefs.js');
+  assert.equal(CHARACTER_ORDER.length, 6);
+  for (const id of CHARACTER_ORDER) {
+    const text = controlsHint(id);
+    const own = new Set(CHARACTERS[id].skills);
+    for (const sid of own) assert.ok(text.includes(SKILL_DEFS[sid].name), id + ' 안내에 ' + SKILL_DEFS[sid].name + ' 없음');
+    for (const other of CHARACTER_ORDER) {
+      if (other === id) continue;
+      for (const sid of CHARACTERS[other].skills) {
+        if (own.has(sid)) continue;
+        assert.ok(!text.includes(SKILL_DEFS[sid].name), id + ' 안내에 ' + other + ' 스킬 ' + SKILL_DEFS[sid].name);
+      }
+    }
+  }
+});

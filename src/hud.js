@@ -8,6 +8,7 @@ import { boostIconArt, createItemIcon, itemIconArt, setItemIconArt } from './ite
 import { itemName } from './items.js';
 import { heightAt } from './terrain.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
+import { SKILL_DEFS } from './skilldefs.js';
 
 const STACK_IDS = BOOST_IDS;   // 쌓임 줄이 읽는 강화 아이템 id 20개
 
@@ -48,10 +49,30 @@ const LEVELUP_MS = 1800;
 const HINT_MS = 6000;
 const HINT_MS_LONG = 9000;      // 줄이 여럿인 조작 안내
 const HINTS = Object.freeze({
-  controls: '왼쪽을 드래그하면 이동하고, 오른쪽을 드래그하면 시점을 돌린다. 가까운 적은 자동으로 조준한다.\n파쇄탄: 조준한 적에게 폭발탄을 쏜다.\n궤도 낙하: 조준한 곳에 빛기둥을 내려꽂고 적을 기절시킨다.\n내리꽂기: 조준한 곳으로 뛰어들어 충격파를 낸다. 높은 곳에서 쓸수록 세다.\n공중에서 점프를 한 번 더 누르면 활공한다. 천천히 내려오며 멀리 날아간다.',
   chest: '상자 앞에서 상호작용 단추를 누르면 섬광을 내고 연다.',
   beacon: '비컨 둘레의 원 안에 있으면 충전된다. 충전을 마치고 보스를 쓰러뜨리면 스테이지가 끝난다.',
 });
+
+// 하람의 스킬 안내(기본 스킬 표 data.js에는 설명이 없다)
+const HARAM_SKILL_HINT = Object.freeze({
+  shatter: '조준한 적에게 폭발탄을 쏜다.',
+  orbital: '조준한 곳에 빛기둥을 내려꽂고 적을 기절시킨다.',
+  dive: '조준한 곳으로 뛰어들어 충격파를 낸다. 높은 곳에서 쓸수록 세다.',
+});
+const GLIDE_HINT = '공중에서 점프를 한 번 더 누르면 활공한다. 천천히 내려오며 멀리 날아간다.';
+
+// 전투 시작 조작 안내. 인양사의 스킬 칸 3개를 스킬 표에서 읽어 이름과 설명을 줄마다 쓴다.
+export function controlsHint(charId) {
+  const ch = CHARACTERS[charId] || CHARACTERS[DEFAULT_CHARACTER];
+  const lines = ['왼쪽을 드래그하면 이동하고, 오른쪽을 드래그하면 시점을 돌린다. 가까운 적은 자동으로 조준한다.'];
+  for (const id of ch.skills) {
+    const d = SKILL_DEFS[id];
+    lines.push(d.name + ': ' + (d.desc || HARAM_SKILL_HINT[id] || ''));
+  }
+  const air = SKILL_DEFS[ch.air];
+  lines.push(ch.air === 'glide' || !air.desc ? GLIDE_HINT : air.name + ': ' + air.desc);
+  return lines.join('\n');
+}
 
 const CSS = `
 .fp-hud{position:absolute;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;color:#fff;font:600 14px/1.25 system-ui,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.9);overflow:hidden}
@@ -1133,8 +1154,8 @@ export function createHud(root, inputCtl, engine) {
       obDirty = true;
     },
     setLayout: applyLayout,
-    showHint(key) {
-      const text = HINTS[key];
+    showHint(key, charId) {
+      const text = key === 'controls' ? controlsHint(charId) : HINTS[key];
       if (!text) return;
       hintEnd = performance.now() + (key === 'controls' ? HINT_MS_LONG : HINT_MS);
       writeBanner(hintBox, text);

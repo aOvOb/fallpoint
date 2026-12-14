@@ -403,7 +403,7 @@ function startRun(modeId, tier, seedOverride) {
   if (!save.tutorial.controls) {
     save.tutorial.controls = true;
     app.persist();
-    hud.showHint('controls');
+    hud.showHint('controls', run.charId);
   }
 }
 
