@@ -27,6 +27,11 @@ const STUCK_CHECK = 1.0;          // 막힘을 보는 주기(초)
 const STUCK_DIST = 1.2;           // 이 주기 동안 이만큼도 못 움직이면 막힌 것
 const DETOUR_TIME = 1.4;          // 막혔을 때 옆으로 도는 시간(초)
 const STUCK_MAX = 4;              // 연속 막힘 횟수 상한(돌아가는 시간이 이 배수까지 늘어난다)
+// 내리꽂기(스킬 설계 2.7). 거리 두기와 반대 방향 행동이라 조건을 좁게 잡는다.
+const DIVE_HP = 0.6;              // 체력이 이 비율 이상일 때만
+const DIVE_REACH = 16;            // 대상이 수평 이 거리 안일 때만(SKILLS.dive.reach와 같다)
+const DIVE_CLUSTER_R = 4;         // 대상 둘레 이 안의 적 수를 센다(대상 포함)
+const DIVE_CLUSTER_N = 3;         // 정예와 보스가 아니면 이만큼 모여 있을 때만
 const TWO_PI = Math.PI * 2;
 // 거리 두기: 졸개에게서 멀어지는 방향을 이동에 섞는다
 const KITE_MELEE_R = 9;           // 근접형 적(깨진이, 돌등, 씨앗폭)을 의식하는 거리
@@ -108,6 +113,33 @@ function nearestChest(run, p) {
     if (d < bestD) { bestD = d; best = it; }
   }
   return best;
+}
+
+// 내리꽂기를 쓸 때인가. 대상이 정예나 보스이거나 둘레 4 m 안에 적이 3마리 이상일 때만 쓴다.
+// 비컨 충전 중에는 착지점(대상 발밑)이 충전 반경 안일 때만 쓴다. 대기시간과 체력은 부른 쪽이 본다.
+function diveWanted(run, p, stay) {
+  const t = p.target;
+  if (t === null || !t.alive || t.despawnT > 0) return false;
+  const dx = t.x - p.x;
+  const dz = t.z - p.z;
+  if (dx * dx + dz * dz > DIVE_REACH * DIVE_REACH) return false;
+  if (stay) {
+    const bc = run.beacon;
+    const r = bc.radius > 0 ? bc.radius : BEACON_RADIUS;
+    const bx = t.x - bc.x;
+    const bz = t.z - bc.z;
+    if (bx * bx + bz * bz > r * r) return false;
+  }
+  if (t.isElite || t.isBoss) return true;
+  let n = 0;
+  for (let i = 0; i < ENEMY_CAP; i++) {
+    const e = run.enemies[i];
+    if (!e.alive || e.despawnT > 0) continue;
+    const ex = e.x - t.x;
+    const ez = e.z - t.z;
+    if (ex * ex + ez * ez <= DIVE_CLUSTER_R * DIVE_CLUSTER_R && ++n >= DIVE_CLUSTER_N) return true;
+  }
+  return false;
 }
 
 function isSkipped(d) {
@@ -412,6 +444,9 @@ export function autopilotStep(run, input, dt) {
     if (p.shatterCharges > 0) input.skillA = true;
     if (p.cd.orbital <= 0) input.skillB = true;
   }
+  // 내리꽂기. 비컨 충전 중인지는 아래 목표 정하기와 같은 식으로 미리 본다. 부양구 비행 중에도 조건이 맞으면 쓴다.
+  if (p.cd.dive <= 0 && p.diveDur <= 0 && p.hp >= st.maxHp * DIVE_HP
+    && diveWanted(run, p, bc.state === BEACON.ARMING || bc.state === BEACON.ACTIVE)) input.skillC = true;
   // 체력이 낮고 적이 가까우면 점멸
   const lowHp = p.hp < st.maxHp * LOW_HP;
   if (lowHp && enemy !== null && ed < DASH_ENEMY_DIST && p.cd.dash <= 0) input.dash = true;

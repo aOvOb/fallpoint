@@ -343,3 +343,46 @@ test('카드: 열린 동안 입력이 쌓여도 시뮬레이션은 아무것도 
   for (let i = 0; i < 200; i++) stepSim(run, SIM_DT);
   assert.equal(JSON.stringify([run.stageTime, run.threatTime, run.player.x, run.player.z, run.enemies.map((e) => [e.x, e.z, e.hp])]), snap);
 });
+
+// 봇의 내리꽂기(스킬 설계 2.7). 시작 순간(diveDur가 0에서 올라가는 단계)을 센다.
+function countDives(ctx, seconds, beforeTick) {
+  const p = ctx.run.player;
+  let n = 0;
+  let was = false;
+  for (let i = 0; i < seconds * STEPS_PER_SEC; i++) {
+    if (beforeTick) beforeTick(ctx.run);
+    tick(ctx);
+    const now = p.diveDur > 0;
+    if (now && !was) n++;
+    was = now;
+  }
+  return n;
+}
+
+test('봇 내리꽂기: god 120초 동안 여러 번 쓰고 좌표가 정상이다', () => {
+  const ctx = setup('normal', 1, 7, { god: true });
+  const n = countDives(ctx, 120);
+  assert.ok(n >= 5, `내리꽂기 ${n}회`);
+  assertFinite(ctx.run, 'end');
+});
+
+test('봇 내리꽂기: 체력이 60% 미만이면 쓰지 않는다', () => {
+  const ctx = setup('normal', 1, 7, { god: true });
+  const n = countDives(ctx, 60, (run) => { run.player.hp = Math.min(run.player.hp, run.player.stats.maxHp * 0.55); });
+  assert.equal(n, 0);
+});
+
+test('봇 내리꽂기: 대기시간 동안은 다시 쓰지 않는다', () => {
+  const ctx = setup('normal', 1, 7, { god: true });
+  const p = ctx.run.player;
+  const starts = [];
+  let was = false;
+  for (let i = 0; i < 90 * STEPS_PER_SEC; i++) {
+    tick(ctx);
+    const now = p.diveDur > 0;
+    if (now && !was) starts.push(ctx.run.runTime);
+    was = now;
+  }
+  assert.ok(starts.length >= 2, `내리꽂기 ${starts.length}회`);
+  for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= p.cdMax.dive - 0.05, `간격 ${starts[i] - starts[i - 1]}`);
+});
