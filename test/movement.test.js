@@ -10,6 +10,9 @@ import { BASE_MOVE_SPEED, SIM_DT, SLOPE_WALK_MAX, COYOTE_TIME, FX, PAD_CAMERA_DI
 import { heightAt, steepAt, makePad, padFlightAt } from '../src/terrain.js';
 import { damagePlayer } from '../src/combat.js';
 import { stepPlayer, aimPreview } from '../src/player.js';
+import { CHARACTERS } from '../src/kits.js';
+import '../src/kit_garam.js';
+import '../src/kit_narae.js';
 
 const DT = SIM_DT;
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
@@ -1000,3 +1003,61 @@ test('쇳물 못: 화상이 작열 정예 화상과 따로 세어져 큰 값이 
   assert.equal(p.burnDps, 40);
   assert.ok(p.lavaT > 0 && p.lavaT <= 1);
 });
+
+// 점프로 벽 밑 가파른 칸에 내려앉아 미끄러지는 중에 쓰는 이동기는 높이를 더하지 않는다(가람 반동 도약, 나래 솟구침).
+// 3.5 m 벽(칸 1.25 m) 위로 올라서면 안 된다.
+function slideCastRun(charId, L, x, y) {
+  const run = beginRun(createDefaultSave(), getMode('normal'), 1, 11, createInputState(), charId);
+  const p = run.player;
+  run.layout = L;
+  run.camera.yaw = 0;
+  p.stats.maxHp = 200; p.hp = 200;
+  p.fireT = 1e9;
+  p.x = x; p.z = 0; p.y = y;
+  p.onGround = true; p.vy = 0;
+  return run;
+}
+
+for (const [charId, name] of [['garam', '가람 반동 도약'], ['narae', '나래 솟구침']]) {
+  test(`3.5 m 절벽: 미끄러지는 중 ${name}은 높이를 더하지 않는다`, () => {
+    const L = wall(3.5);
+    for (const x0 of [-1.1, -0.9, -0.7, -0.5]) {   // 점프로 닿을 수 있는 높이(약 2.1 m)까지
+      const run = slideCastRun(charId, L, x0, heightAt(L, x0, 0));
+      const p = run.player;
+      stepPlayer(run, DT);
+      assert.ok(p.sliding, `x0=${x0} 미끄러지는 중이어야 한다`);
+      const y0 = p.y;
+      run.input.moveX = 1; run.input.moveY = 0;
+      run.input.dash = true;
+      stepPlayer(run, DT);
+      assert.ok(p.cd[CHARACTERS[charId].dash] > 0, `${charId} 이동기가 나가야 한다`);
+      assert.ok(p.vy <= 1e-9, `${charId} x0=${x0} 높이를 더했다 vy=${p.vy}`);
+      for (let i = 0; i < 240; i++) {
+        run.input.moveX = 1;
+        stepPlayer(run, DT);
+        assert.ok(p.y <= y0 + 1e-6 || p.x < 0, `${charId} x0=${x0} 위로 올랐다 y=${p.y}`);
+      }
+      assert.ok(!(p.onGround && p.y > 3), `${charId} x0=${x0} 판 위에 올라섬 x=${p.x} y=${p.y}`);
+    }
+  });
+
+  test(`3.5 m 절벽: 점프 뒤 미끄러지는 중 ${name}으로 판 위에 올라서지 못한다`, () => {
+    const L = wall(3.5);
+    let slid = 0;
+    for (let start = -6; start <= -1.5; start += 0.25) {
+      for (let jumpAt = 0; jumpAt < 40; jumpAt += 3) {
+        const run = slideCastRun(charId, L, start, 0);
+        const p = run.player;
+        let cast = false;
+        for (let i = 0; i < 400; i++) {
+          run.input.moveX = 1; run.input.moveY = 0;
+          if (i >= jumpAt && p.onGround && !p.sliding && !cast) run.input.jump = true;
+          if (p.sliding && p.y > 0.2 && !cast) { run.input.dash = true; cast = true; slid++; }
+          stepPlayer(run, DT);
+        }
+        assert.ok(!(p.onGround && p.y > 3), `${charId} start=${start} jumpAt=${jumpAt} 판 위에 올라섬 x=${p.x} y=${p.y}`);
+      }
+    }
+    assert.ok(slid > 0, '미끄러지는 중 시전한 경우가 있어야 한다');
+  });
+}

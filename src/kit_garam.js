@@ -128,7 +128,7 @@ function useBarrage(run, mode, u, v) {
 
 // 반동 도약: 포를 바닥에 쏘고 조이스틱 방향으로 멀리 뛰어넘는다. 떠난 자리 둘레의 적이 잠깐 멈춘다. 무적은 없다.
 // 땅에서 쓰면 점프와 같은 높이(2.2 m)로 솟고, 공중에서 쓰면 높이를 더하지 않는다. 이동은 점멸 추진의 경로(벽에 막히고 절벽에서 떨어진다)다.
-// 도착점이 출발 높이보다 1.75 m 넘게 높으면 제자리에서 뛴다(공중 이동이 높은 턱 위로 올려 주지 못한다).
+// 도착점이 출발 높이보다 1.75 m 넘게 높거나 가파른 면이면 제자리에서 뛴다(공중 이동이 높은 턱 위로 올려 주지 못한다).
 function useRecoil(run, dirX, dirZ) {
   const p = run.player;
   if (!skillReady(p, 'recoil')) return;
@@ -137,13 +137,15 @@ function useRecoil(run, dirX, dirZ) {
   if (p.kitT[0] > 0) { p.kitT[0] = 0; p.slowT = 0; p.slowPct = 0; }   // 말뚝 박기가 풀린다
   explode(run, p.x, p.y + 0.3, p.z, D.radius, D.coef, KIND.SKILL, D.procCoef, D.stun, 0);
   pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, D.radius * (1 + p.stats.aoePct / 100), 1, 0, null);
-  const grounded = p.onGround;
+  const grounded = p.onGround && !p.sliding;   // 가파른 면에서 미끄러지는 중이면 공중처럼 높이를 더하지 않는다
   let time = D.time;
   let dist = D.dist;
   if (grounded) {
     const v0 = Math.sqrt(2 * GRAVITY * D.peak);
     time = 2 * v0 / GRAVITY;
-    if (groundAt(run, p.x + dirX * dist, p.z + dirZ * dist) > p.y + LEAP_STEP_H) dist = 0;
+    const ax = p.x + dirX * dist;
+    const az = p.z + dirZ * dist;
+    if (groundAt(run, ax, az) > p.y + LEAP_STEP_H || (run.layout && steepAt(run.layout, ax, az))) dist = 0;
     p.vy = v0;
     p.onGround = false;
     p.coyoteT = 0;

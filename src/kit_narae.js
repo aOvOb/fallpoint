@@ -139,7 +139,7 @@ function useGust(run, dirX, dirZ) {
   const D = SKILL_DEFS.gust;
   spendSkill(p, 'gust');
   const hovering = p.glideT > 0 && !p.onGround;
-  if (p.onGround) {
+  if (p.onGround && !p.sliding) {   // 미끄러지는 중에는 공중처럼 높이를 더하지 않는다
     p.vy = Math.sqrt(2 * GRAVITY * D.rise);
     p.onGround = false;
     p.coyoteT = 0;
