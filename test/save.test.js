@@ -78,6 +78,14 @@ test('validateSave: 세로 플레이 설정은 불리언만 받는다', () => {
   assert.equal(validateSave({}).settings.portraitPlay, false);
 });
 
+test('validateSave: 화면 방향 설정은 auto와 off만 받고 옛 저장은 auto', () => {
+  assert.equal(validateSave({}).settings.orientation, 'auto');
+  assert.equal(validateSave({ settings: { lookSensitivity: 2 } }).settings.orientation, 'auto');
+  assert.equal(validateSave({ settings: { orientation: 'off' } }).settings.orientation, 'off');
+  assert.equal(validateSave({ settings: { orientation: 'landscape' } }).settings.orientation, 'auto');
+  assert.equal(createDefaultSave().settings.orientation, 'auto');
+});
+
 test('validateSave: 잘못된 장비 제거, 장착 id 정리', () => {
   const good = { id: 'a', slot: 'head', weaponType: null, rarity: 2, ilvl: 40, affixes: [{ id: 'A1', value: 3 }, { id: 'ZZ', value: 1 }], enh: 99 };
   const s = validateSave({

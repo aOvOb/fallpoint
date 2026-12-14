@@ -343,7 +343,8 @@ Save = {
   equipped: { weapon, head, body, legs, core, module },   // 장비 id 또는 null
   stash: Item[], overflow: Item[], pity,
   settings: { autoSalvage: 'off'|'common'|'uncommon', lookSensitivity, sfxVolume,
-              portraitPlay: false /* 세로 화면에서도 플레이 */ },
+              portraitPlay: false /* 세로 화면에서도 플레이 */,
+              orientation: 'auto'|'off' /* 화면 방향: auto는 가로 고정 시도와 강제 가로 표시 */ },
   stats: { runs, clears, deaths, bestTier, infiniteRuns },
   infinite: { '1': InfRecord, ... },   // 없는 등급은 키 없음. 읽을 때 getInfRecord로 기본값
   pendingRun: null | { mode, tier, depth, timeSec, securedItems: Item[], gold },
