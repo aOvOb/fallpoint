@@ -732,7 +732,7 @@ export function stepPlayer(run, dt) {
   // 발사
   if (target !== null && p.fireT <= 0) {
     fireWeapon(run, target, false);
-    p.fireT += attackInterval(st, p.hungerStacks * HUNGER_ATK_SPD);
+    p.fireT += attackInterval(st, p.hungerStacks * HUNGER_ATK_SPD + p.kitAtkSpdPct);
   }
   stepSidearms(run, dt, target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
 
@@ -914,6 +914,7 @@ export function fireWeapon(run, target, extraShot) {
   } else {
     playerHit(run, target, weapon.coef, KIND.BASIC, weapon.procCoef, 0);
     pushFx(run, FX.BEAM, ox, oy, oz, tx, ty, tz, kind);
+    if (weapon.splash !== undefined && ATTACK_CAST.splash !== undefined) ATTACK_CAST.splash(run, target, weapon, dx, dz);   // 맞은 자리 둘레(가람 연발포)
   }
   if (!extraShot && st.uniques.L3) {
     if (p.railShotCrit) p.railStacks = 0;

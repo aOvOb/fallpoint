@@ -151,6 +151,20 @@ function attackThrust(run, target, weapon, dx, dz) {
   }
 }
 
+// 맞은 자리 둘레 폭발(mode 'shot'의 splash). 맞은 대상은 이미 맞았으므로 빼고 둘레의 다른 적에게 weapon.splash.coef를 준다.
+function attackSplash(run, target, weapon) {
+  const sp = weapon.splash;
+  const r = sp.radius * (1 + run.player.stats.aoePct / 100);
+  const n = collectCircle(run, target.x, target.z, r, LIST);
+  pushFx(run, FX.KIT_RING, target.x, target.y + 0.2, target.z, r, 0, 0, null);
+  for (let i = 0; i < n; i++) {
+    const e = LIST[i];
+    LIST[i] = null;
+    if (e === target || !e.alive) continue;
+    playerHit(run, e, sp.coef, KIND.BASIC, weapon.procCoef * 0.5, 0);
+  }
+}
+
 // 피해를 주고 표식을 붙인다. 이미 죽었으면 붙이지 않는다.
 export function markEnemy(e, seconds) {
   if (e.alive && e.markT < seconds) e.markT = seconds;
@@ -372,6 +386,7 @@ export function stepKit(run, dt) {
   p.kitDmgTaken = 1;
   p.kitDmgPct = ch.tune.dmg === 1 ? 0 : (ch.tune.dmg - 1) * 100;
   p.kitMarkCrit = 0;
+  p.kitAtkSpdPct = 0;
   const fn = PASSIVE_STEP[run.charId];
   if (fn !== undefined) fn(run, dt);
   stepDeploys(run, dt);
@@ -381,3 +396,4 @@ export function stepKit(run, dt) {
 // 근접 기본 공격 판정 함수를 player.js의 표에 넣는다.
 ATTACK_CAST.melee = attackMelee; // alloc-ok: 모듈 로드 때 한 번
 ATTACK_CAST.thrust = attackThrust; // alloc-ok: 모듈 로드 때 한 번
+ATTACK_CAST.splash = attackSplash; // alloc-ok: 모듈 로드 때 한 번
