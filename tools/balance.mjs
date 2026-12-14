@@ -223,6 +223,7 @@ function newDepthRec() {
   return {
     tBeacon: NaN, tBossSpawn: NaN, tBossDead: NaN, tComplete: NaN, tResult: NaN,
     level: 0, kills: 0, fluxEarned: 0, opened: 0, openedPaid: 0, cBoss: NaN, cEnd: NaN, done: false,
+    eyeSum: 0, eyeTicks: 0, eyeMax: 0, eyeNow: 0, tFull: NaN,
   };
 }
 
@@ -374,7 +375,15 @@ function tick(ctx) {
     if (p.hp <= 0) ctx.lastSrc = '작열 화상';
   }
 
+  // 보스전 뜬눈 지표: 보스가 살아 있는 틱마다 살아 있는 뜬눈 수를 센다. tFull은 비컨 충전 100% 시각
   const bc = run.beacon;
+  if (run.boss.alive) {
+    let eyes = 0;
+    for (let i = 0; i < run.enemies.length; i++) if (run.enemies[i].alive && run.enemies[i].type === 'eye') eyes++;
+    cur.eyeSum += eyes; cur.eyeTicks++; cur.eyeNow = eyes;
+    if (eyes > cur.eyeMax) cur.eyeMax = eyes;
+  }
+  if (Number.isNaN(cur.tFull) && bc.charge >= 1) cur.tFull = run.stageTime;
   if (Number.isNaN(cur.tBeacon) && bc.state !== BEACON.IDLE) cur.tBeacon = run.stageTime;
   if (Number.isNaN(cur.tBossSpawn) && bc.bossSpawned) { cur.tBossSpawn = run.stageTime; cur.cBoss = run.threat; }
   if (Number.isNaN(cur.tBossDead) && bc.bossDead) cur.tBossDead = run.stageTime;
@@ -602,9 +611,28 @@ function printNormal(configs) {
     const deadText = Object.keys(cnt).sort().map((k) => `${k} ${cnt[k]}`).join(', ') || '없음';
     const toText = c.runs.filter((r) => r.outcome === '시간 초과')
       .map((r) => `시드 ${r.seed} 깊이 ${r.endAt.depth} ${r.endAt.phase} (${r.endAt.x.toFixed(0)}, ${r.endAt.z.toFixed(0)})`).join('; ') || '없음';
-    return [`${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name, orbT ? `${pct(orbH / orbT)} (${orbH}/${orbT})` : '없음', deadText, toText];
+    // 보스전 뜬눈: 보스가 산 틱의 평균과 최대(전 깊이), 깊이 3 보스전 사망 시점 뜬눈 수 평균, 충전 100% 뒤 깊이 3 보스 생존 시간 중앙값, 뜬눈 사격 피해 비중
+    let eSum = 0;
+    let eTicks = 0;
+    let eMax = 0;
+    const deadEyes = [];
+    const afterFull = [];
+    for (const r of c.runs) {
+      for (let d = 0; d < r.depths.length; d++) {
+        const rec = r.depths[d];
+        eSum += rec.eyeSum; eTicks += rec.eyeTicks;
+        if (rec.eyeMax > eMax) eMax = rec.eyeMax;
+        if (d !== 2) continue;
+        if (!rec.done && r.outcome === '사망' && r.endAt && r.endAt.phase === '보스전') deadEyes.push(rec.eyeNow);
+        if (Number.isFinite(rec.tFull) && Number.isFinite(rec.tBossSpawn)) afterFull.push(Math.max(0, (Number.isFinite(rec.tBossDead) ? rec.tBossDead : rec.tResult) - rec.tFull));
+      }
+    }
+    const eyeShare = mean(c.runs.map((r) => (r.dmgTotal > 0 ? (r.dmg['뜬눈 사격'] || 0) / r.dmgTotal : 0)));
+    return [`${c.tier}`, gearLabel(c.gear, c.tier), c.dodge.name, orbT ? `${pct(orbH / orbT)} (${orbH}/${orbT})` : '없음', deadText, toText,
+      `${f(eTicks ? eSum / eTicks : NaN, 2)} / ${eMax}`, deadEyes.length ? `${f(mean(deadEyes), 1)} (${deadEyes.length}판)` : '없음',
+      afterFull.length ? f(median(afterFull), 0) + '초' : '없음', pct(eyeShare)];
   });
-  table(['등급', '장비', '조작', '궤도 포격 적중률(적중/낙하)', '사망 깊이와 국면(판 수)', '시간 초과 위치(시드, 깊이, 국면, x z)'], rows5);
+  table(['등급', '장비', '조작', '궤도 포격 적중률(적중/낙하)', '사망 깊이와 국면(판 수)', '시간 초과 위치(시드, 깊이, 국면, x z)', '보스전 뜬눈 동시 수 평균 / 최대', '깊이 3 보스전 사망 시점 뜬눈 수 평균', '깊이 3 충전 100% 뒤 보스 생존 시간(중앙값)', '뜬눈 사격 피해 비중'], rows5);
 }
 
 // 레벨 업 카드와 내리꽂기 지표(스킬 설계 5장): 범주별 카드 장수, 판당 내리꽂기 횟수와 평균 낙차, 사용 뒤 3초와 5초 안 사망 비율
