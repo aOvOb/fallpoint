@@ -335,7 +335,7 @@ export function createScreens(root, app) {
       btns.appendChild(button('결과로', 'fps-main fps-wide', () => { cb.onResult(); }));
     } else {
       btns.appendChild(button('원정 포기', 'fps-danger fps-wide', async () => {
-        const ok = await confirmDialog('원정을 포기할까요?\n주운 장비는 모두 가져갑니다. 섬광은 사라지고, 강화 아이템은 재료의 절반만 받습니다.', '포기', '취소');
+        const ok = await confirmDialog('원정을 포기할까요?\n주운 장비는 모두 가져갑니다. 이번 스테이지에서 모은 섬광은 사라지고, 강화 아이템은 재료의 절반만 받습니다.', '포기', '취소');
         if (ok && cb.onAbandon) cb.onAbandon();
       }));
     }
