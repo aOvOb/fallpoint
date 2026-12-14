@@ -20,10 +20,10 @@ const BASE_DESC = {
 const PASSIVE_DESC = {
   haram: '특별한 패시브는 없다. 장비와 카드로 키운다.',
   noeul: '맞붙기: 5 m 안에 적이 있으면 받는 피해가 20% 줄고, 기본 공격으로 처치하면 체력을 조금 되찾는다. 표식 붙은 적에게는 치명타 확률이 15% 오른다.',
-  garam: '자리 잡기: 가만히 서 있을수록 공격이 세지고 받는 피해가 줄어든다.',
+  garam: '든든한 발: 1.5초 동안 서 있으면 주는 피해가 15% 오르고 받는 피해가 10% 줄어든다. 움직이면 사라진다. 말뚝 박기 중에는 늘 켜져 있다.',
   narae: '높이 뜨기: 떠 있는 동안 주는 피해가 25% 오르고 받는 피해가 15% 줄어든다.',
-  yeoul: '사냥감: 덫이나 줄에 걸린 적에게 주는 피해가 25% 오른다.',
-  daon: '둥지: 적을 5마리 처치할 때마다 반디가 하나 더 나간다.',
+  yeoul: '사냥감: 묶이거나 느려진 모든 적에게 주는 피해가 25% 오른다. 보스는 묶이거나 느려지지 않아 해당하지 않는다.',
+  daon: '불어나는 떼: 적을 5마리 처치할 때마다 달려드는 반디가 하나 저절로 나간다.',
 };
 // 받침(끝 글자의 받침)이 있으면 '이', 없으면 '가'
 function iga(name) {
@@ -108,6 +108,7 @@ function figure() {
 // 스킬 한 칸의 이름과 설명
 function slotInfo(ch, slot) {
   if (slot === 4) return { name: '패시브', desc: PASSIVE_DESC[ch.id] || '' };
+  if (slot === 5) return { name: SKILL_DEFS[ch.air].name, desc: SKILL_DEFS[ch.air].desc || '' };   // 활공 자리의 공중 기술(나래의 체공)
   const id = slot === 3 ? ch.dash : ch.skills[slot];
   const d = SKILL_DEFS[id];
   return { name: d.name, desc: d.desc || BASE_DESC[id] || '' };
@@ -222,9 +223,10 @@ export function createCrewTab(pane, app) {
       }
       det.appendChild(bars);
       const slots = el('div', 'fphc-slots');
-      for (let i = 0; i < 5; i++) {
+      const slotN = ch.air !== 'glide' ? 6 : 5;   // 활공이 아닌 공중 기술(나래의 체공)은 칸을 하나 더 둔다
+      for (let i = 0; i < slotN; i++) {
         const info = slotInfo({ ...ch, id: viewId }, i);
-        const b = el('button', 'fphc-slot' + (i === slot ? ' fphc-sel' : ''), (i === 4 ? info.name : SLOT_LABELS[i] + ' ' + info.name));
+        const b = el('button', 'fphc-slot' + (i === slot ? ' fphc-sel' : ''), (i >= 4 ? info.name : SLOT_LABELS[i] + ' ' + info.name));
         b.type = 'button';
         b.addEventListener('click', () => { slot = slot === i ? -1 : i; render(); });
         slots.appendChild(b);

@@ -51,10 +51,10 @@ export const KIT_SKILLS = deepFreeze({
              desc: '3초 동안 발밑에 깃 폭탄을 떨군다. 공중에서 쓰면 더 세다.',
              bot: { when: 'air', n: 2, near: 3 } },
   gust:    { name: '솟구침', cd: 5, move: true, aim: 'none', dist: 7, time: 0.25, rise: 2.0, invuln: 0.2,
-             desc: '조이스틱 방향으로 솟구친다. 땅에서 쓰면 높이 뜨고 체공 시간이 다시 찬다.',
+             desc: '조이스틱 방향으로 짧게 솟구친다. 땅에서 쓰면 2 m 솟고, 공중에서 쓰면 높이를 더하지 않고 떨어지던 속도만 멈춘다. 체공 중에 쓰면 체공 시간이 다시 찬다.',
              bot: { when: 'gust', range: 12, lowHp: 0.4, near: 4 } },
   hover:   { name: '체공', cd: 4, dur: 4, fallSpeed: 0.5, speedMult: 1.25, liftMin: 4,
-             desc: '공중에서 점프를 누르면 천천히 떨어지며 떠 있다.' },
+             desc: '공중에서 점프를 누르면 4초 동안 천천히 떨어지며 떠 있다. 한 번 폈으면 땅에 닿은 뒤에 다시 펼 수 있다.' },
   // 여울
   snare:   { name: '물림 덫', cd: 6, charges: 3, aim: 'point', aimRange: 16, coef: 3.2, radius: 4, trigger: 2, arm: 0.5, life: 30, stun: 1.5, max: 5, procCoef: 0.5,
              desc: '끈 자리에 덫을 놓는다. 적이 다가오면 터져 적을 묶는다. 5개까지 놓을 수 있다.',
