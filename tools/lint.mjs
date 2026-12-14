@@ -16,7 +16,7 @@ const PURE = new Set([
 // 설계 1.3의 의존 방향 표. 위 줄은 아래 줄만 import한다. 같은 줄끼리와 위 줄 import는 위반이다.
 const LAYERS = [
   ['main'],
-  ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'world', 'audio', 'input', 'engine'],
+  ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'world', 'audio', 'input', 'engine', 'choice_ui'],
   ['ui_item'],
   ['dom'],
   ['sim', 'autopilot'],
@@ -35,7 +35,7 @@ const LAYERS = [
   ['items'],
   ['state'],
   ['rng', 'mathx', 'pool'],
-  ['constants', 'data'],
+  ['constants', 'data', 'kits'],
 ];
 // 설계 1.3 아래 글에 적힌 예외. 같은 줄 import를 허용한다.
 const SAME_ROW_OK = new Set(['view.js>view_fx.js', 'hub.js>hub_stash.js', 'hub.js>hub_workshop.js']);
