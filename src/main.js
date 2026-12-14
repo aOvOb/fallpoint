@@ -52,8 +52,13 @@ let vpX = 0;
 let vpY = 0;
 function readViewport() {
   const vv = window.visualViewport;
-  const w = Math.max(1, vv ? vv.width : window.innerWidth);
-  const h = Math.max(1, vv ? vv.height : window.innerHeight);
+  // 설치한 앱(전체 화면)에서는 visualViewport가 실제보다 크게 남는 때가 있다. innerWidth, innerHeight보다 크면 작은 쪽을 따른다.
+  let w = vv ? vv.width : window.innerWidth;
+  let h = vv ? vv.height : window.innerHeight;
+  if (window.innerWidth > 0 && window.innerWidth < w) w = window.innerWidth;
+  if (window.innerHeight > 0 && window.innerHeight < h) h = window.innerHeight;
+  w = Math.max(1, w);
+  h = Math.max(1, h);
   const x = vv ? vv.offsetLeft : 0;
   const y = vv ? vv.offsetTop : 0;
   if (w === vpW && h === vpH && x === vpX && y === vpY) return false;
@@ -73,6 +78,12 @@ function syncViewport() {
 readViewport();
 window.addEventListener('resize', syncViewport);
 window.addEventListener('orientationchange', () => { syncViewport(); setTimeout(syncViewport, 300); });
+// 전체 화면 전환, 주소창과 시스템 막대 변화는 resize가 늦거나 빠지기도 한다. 몇 번 더 읽고, 이후에도 1초마다 확인한다.
+function syncViewportLater() { syncViewport(); setTimeout(syncViewport, 150); setTimeout(syncViewport, 600); setTimeout(syncViewport, 1500); }
+document.addEventListener('fullscreenchange', syncViewportLater);
+window.addEventListener('pageshow', syncViewportLater);
+window.addEventListener('focus', syncViewportLater);
+setInterval(syncViewport, 1000);
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', syncViewport);
   window.visualViewport.addEventListener('scroll', syncViewport);
