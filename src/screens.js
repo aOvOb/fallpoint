@@ -352,7 +352,7 @@ export function createScreens(root, app) {
     };
     const openSheet = (item) => {
       openItemSheet(item, {
-        save, mode: 'bag', level: run.player ? run.player.level : 1,
+        save, mode: 'bag', level: run.player ? run.player.level : 1, cards: run.player ? run.player.cards : null,
         onEquip: equipFrom,
         onLock: (it) => { it.locked = !it.locked; if (app.persist) app.persist(); paint(); },
         onSalvage: () => toast(n, '분해는 거점의 보관함에서 할 수 있습니다'),

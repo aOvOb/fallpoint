@@ -231,9 +231,10 @@ function statValueText(key, v) {
 function compareSection(item, ctx) {
   const eq = equippedMap(ctx.save);
   const level = ctx.level || 1;
-  const before = computeStats(eq, level, createEmptyStats());
+  const cards = ctx.cards || null;   // 원정 중이면 지금 고른 카드 장수. 레벨 배수에 들어가 공격력과 체력 값이 달라진다
+  const before = computeStats(eq, level, createEmptyStats(), cards);
   eq[item.slot] = item;
-  const after = computeStats(eq, level, createEmptyStats());
+  const after = computeStats(eq, level, createEmptyStats(), cards);
   const lines = compareStats(before, after, []);
   const box = el('div');
   box.appendChild(el('div', 'fpi-h', '장착 시 변화'));
@@ -246,7 +247,7 @@ function compareSection(item, ctx) {
   return box;
 }
 
-// ctx = { save, mode: 'stash'|'bag', onEquip, onSalvage, onLock, level }
+// ctx = { save, mode: 'stash'|'bag', onEquip, onSalvage, onLock, level, cards }
 export function openItemSheet(item, ctx) {
   injectCss('fpi-css', buildCss());
   const save = ctx.save;
