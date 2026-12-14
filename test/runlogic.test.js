@@ -638,3 +638,23 @@ test('할당: 카드 굴림과 선택 적용이 실행 중 힙을 늘리지 않�
   const grown = process.memoryUsage().heapUsed - before;
   assert.ok(grown < 4 * 1024 * 1024, `힙 증가 ${grown} 바이트`);
 });
+
+test('카드: 체력이 낮아 생존을 고른 경우는 균형 순서 칸을 올리지 않는다', () => {
+  const { run } = newRun();
+  const p = run.player;
+  p.hp = p.stats.maxHp * 0.3;
+  p.pickCount = 0;   // 순서상 공격 차례
+  p.pendingPicks = 1;
+  rollChoice(run);
+  const slot = policyPick(run);
+  assert.equal(CAT(run.choice.ids[slot]), 'survival');
+  applyPick(run, slot);
+  assert.equal(p.pickCount, 0);
+  p.hp = p.stats.maxHp;
+  p.pendingPicks = 1;
+  rollChoice(run);
+  const s2 = policyPick(run);
+  assert.equal(CAT(run.choice.ids[s2]), 'attack');
+  applyPick(run, s2);
+  assert.equal(p.pickCount, 1);
+});

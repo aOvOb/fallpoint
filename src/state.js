@@ -154,7 +154,7 @@ export function createRunState({ tier, seed, input, mode }) {
     // 레벨 업 카드(스킬 설계 1.5). pickPolicy가 null이면 사람이 고른다(카드 화면). 기본값은 봇과 도구가 멈추지 않는 'balanced'.
     // cardRng는 전투 난수(rng)와 분리한 카드 전용 난수다. choice.ids는 길이 3 고정, n은 보이는 카드 수.
     pickPolicy: 'balanced', cardRng: createRng((seed ^ 0x5bd1e995) | 0),
-    choice: { open: false, n: 0, ids: [null, null, null], level: 0 },
+    choice: { open: false, n: 0, ids: [null, null, null], level: 0, lowHpPick: false },
     debug: { god: false, fastClear: false },
     input,
     depth: 1,

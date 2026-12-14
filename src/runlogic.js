@@ -120,7 +120,8 @@ export function applyPick(run, slot) {
   const p = run.player;
   p.cards[id]++;
   if (p.pendingPicks > 0) p.pendingPicks--;
-  p.pickCount++;
+  if (!ch.lowHpPick) p.pickCount++;   // 체력이 낮아 끼어든 생존 선택은 균형 순서 칸을 쓰지 않는다
+  ch.lowHpPick = false;
   ch.open = false;
   ch.n = 0;
   for (let i = 0; i < ch.ids.length; i++) ch.ids[i] = null;
@@ -139,9 +140,10 @@ function slotOfCat(ch, cat) {
 function balancedSlot(run) {
   const p = run.player;
   const ch = run.choice;
+  ch.lowHpPick = false;
   if (p.hp < p.stats.maxHp * LOW_HP_RATIO) {
     const s = slotOfCat(ch, 'survival');
-    if (s >= 0) return s;
+    if (s >= 0) { ch.lowHpPick = true; return s; }
   }
   for (let k = 0; k < BALANCED_ORDER.length; k++) {
     const s = slotOfCat(ch, BALANCED_ORDER[(p.pickCount + k) % BALANCED_ORDER.length]);
@@ -153,6 +155,7 @@ function balancedSlot(run) {
 // run.pickPolicy로 지금 보이는 카드 중 칸 번호를 정한다. 한쪽 정책은 그 범주만, 비었으면 균형 순서를 따른다.
 export function policyPick(run) {
   const policy = run.pickPolicy;
+  run.choice.lowHpPick = false;
   if (policy === 'attack' || policy === 'survival' || policy === 'mobility') {
     const s = slotOfCat(run.choice, policy);
     if (s >= 0) return s;
