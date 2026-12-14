@@ -20,6 +20,7 @@ const LAYERS = [
   ['ui_item'],
   ['account'],
   ['dom', 'icons', 'install'],
+  ['viewport'],
   ['sim', 'autopilot'],
   ['stage'],
   ['bosses'],

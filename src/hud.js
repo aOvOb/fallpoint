@@ -429,9 +429,8 @@ export function createHud(root, inputCtl, engine) {
   lvupBox.hidden = true;
 
   function readInsets() {
-    const rect = root.getBoundingClientRect();
-    width = Math.max(1, rect.width || window.innerWidth);
-    height = Math.max(1, rect.height || window.innerHeight);
+    width = Math.max(1, root.clientWidth || window.innerWidth);    // 논리 크기(돌려 그려도 같다)
+    height = Math.max(1, root.clientHeight || window.innerHeight);
     const cs = getComputedStyle(probe);
     insT = parseFloat(cs.paddingTop) || 0;
     insR = parseFloat(cs.paddingRight) || 0;

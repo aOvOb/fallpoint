@@ -22,6 +22,7 @@ import { createChoiceUI } from './choice_ui.js';
 import { createHub } from './hub.js';
 import { createScreens } from './screens.js';
 import { initInstall, registerSw } from './install.js';
+import { vp, initViewport, syncViewport, onViewportChange } from './viewport.js';
 import { initAudio, suspendAudio, setVolume, consumeFx as audioConsumeFx } from './audio.js';
 
 const S = Object.freeze({ TITLE: 0, HUB: 1, RUN: 2, PAUSE: 3, RESULT: 4, RUN_END: 5 });
@@ -48,50 +49,8 @@ if (!autoplay) registerSw(params.get('sw') === '1');
 const AUTO_PICK_WAIT = 0.8;   // pick=ui일 때 카드를 고르기까지 기다리는 시간(초)
 
 // ---- 보이는 영역 ----
-// #app을 visualViewport 크기에 고정한다. 레이아웃 뷰포트가 보이는 영역보다 넓어도 버튼이 화면 밖으로 나가지 않는다.
-// --fp-k는 짧은 변 400 px을 기준으로 한 단추 크기 배율(0.85~1)이다.
-let vpW = 0;
-let vpH = 0;
-let vpX = 0;
-let vpY = 0;
-function readViewport() {
-  const vv = window.visualViewport;
-  // 설치한 앱(전체 화면)에서는 visualViewport가 실제보다 크게 남는 때가 있다. innerWidth, innerHeight보다 크면 작은 쪽을 따른다.
-  let w = vv ? vv.width : window.innerWidth;
-  let h = vv ? vv.height : window.innerHeight;
-  if (window.innerWidth > 0 && window.innerWidth < w) w = window.innerWidth;
-  if (window.innerHeight > 0 && window.innerHeight < h) h = window.innerHeight;
-  w = Math.max(1, w);
-  h = Math.max(1, h);
-  const x = vv ? vv.offsetLeft : 0;
-  const y = vv ? vv.offsetTop : 0;
-  if (w === vpW && h === vpH && x === vpX && y === vpY) return false;
-  vpW = w; vpH = h; vpX = x; vpY = y;
-  const st = document.documentElement.style;
-  st.setProperty('--fp-vw', w + 'px');
-  st.setProperty('--fp-vh', h + 'px');
-  st.setProperty('--fp-vx', x + 'px');
-  st.setProperty('--fp-vy', y + 'px');
-  st.setProperty('--fp-k', String(Math.round(Math.max(0.85, Math.min(1, Math.min(w, h) / 400)) * 100) / 100));
-  return true;
-}
-let onViewportChange = null;
-function syncViewport() {
-  if (readViewport() && onViewportChange) onViewportChange();
-}
-readViewport();
-window.addEventListener('resize', syncViewport);
-window.addEventListener('orientationchange', () => { syncViewport(); setTimeout(syncViewport, 300); });
-// 전체 화면 전환, 주소창과 시스템 막대 변화는 resize가 늦거나 빠지기도 한다. 몇 번 더 읽고, 이후에도 1초마다 확인한다.
-function syncViewportLater() { syncViewport(); setTimeout(syncViewport, 150); setTimeout(syncViewport, 600); setTimeout(syncViewport, 1500); }
-document.addEventListener('fullscreenchange', syncViewportLater);
-window.addEventListener('pageshow', syncViewportLater);
-window.addEventListener('focus', syncViewportLater);
-setInterval(syncViewport, 1000);
-if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', syncViewport);
-  window.visualViewport.addEventListener('scroll', syncViewport);
-}
+// 화면 크기와 좌표 변환은 viewport.js 한 곳에서 한다. 논리 크기는 vp.w, vp.h다.
+initViewport();
 
 // ---- 진단 ----
 const errors = [];
@@ -336,8 +295,8 @@ function releaseLandscape() {
 const finePointer = window.matchMedia ? window.matchMedia('(pointer:fine)') : null;
 function needsRotate() {
   if (autoplay || save.settings.portraitPlay) return false;
-  if (vpH <= vpW) return false;
-  if (finePointer && finePointer.matches && vpW >= 700) return false;
+  if (vp.h <= vp.w) return false;
+  if (finePointer && finePointer.matches && vp.w >= 700) return false;
   return true;
 }
 
@@ -676,7 +635,7 @@ function boot() {
     hud.setLayout(engine.orientation);
   };
   engine.onResize(applyLayout);
-  onViewportChange = applyLayout;
+  onViewportChange(applyLayout);
   applyLayout();
   applySettings(true);
 

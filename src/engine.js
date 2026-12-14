@@ -46,12 +46,11 @@ export function createEngine(canvas) {
       if (rafId) cancelAnimationFrame(rafId);
       rafId = 0;
     },
-    // 캔버스 부모(#app)의 실제 크기를 기준으로 한다. 크기가 그대로면 아무것도 하지 않는다.
+    // 캔버스 부모(#app)의 논리 크기를 기준으로 한다(돌려 그려도 clientWidth, clientHeight는 돌리기 전 크기다). 크기가 그대로면 아무것도 하지 않는다.
     resize() {
       const host = canvas.parentElement;
-      const rect = host ? host.getBoundingClientRect() : null;
-      const w = Math.max(1, Math.round(rect && rect.width > 0 ? rect.width : window.innerWidth));
-      const h = Math.max(1, Math.round(rect && rect.height > 0 ? rect.height : window.innerHeight));
+      const w = Math.max(1, Math.round(host && host.clientWidth > 0 ? host.clientWidth : window.innerWidth));
+      const h = Math.max(1, Math.round(host && host.clientHeight > 0 ? host.clientHeight : window.innerHeight));
       const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
       if (w === cssW && h === cssH && dpr === curDpr) return;
       cssW = w;
