@@ -185,13 +185,15 @@ export function moveBody(layout, x, z, y, nx, nz, grounded, out, noFall) {
   if (grounded) {
     if (!steepAt(layout, nx, nz)) return out;
     const cur = heightAt(layout, x, z);
-    const dropping = heightAt(layout, nx, nz) <= cur + EPS;
+    const mag = slopeAt(layout, nx, nz, GRAD);
+    // 가장자리 바로 위는 칸 경계에서 지면이 아직 조금 더 높다. 도착 칸 안에서 이동 방향이 내리막이면 내려가는 것으로 본다.
+    const downhill = mag > 1e-6 && (nx - x) * GRAD.gx + (nz - z) * GRAD.gz < 0;
+    const dropping = heightAt(layout, nx, nz) <= cur + EPS || downhill;
     if (dropping && noFall !== true) {
       out.fall = true;
       return out;
     }
     out.blocked = true;
-    const mag = slopeAt(layout, nx, nz, GRAD);
     let sx = x;
     let sz = z;
     if (mag > 1e-6) {
