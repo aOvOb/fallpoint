@@ -9,6 +9,7 @@ import { getMode } from './modes.js';
 import { el, clear, injectCss, confirmDialog, fmt, fmtTime } from './dom.js';
 import { renderItemCell, openItemSheet, itemTitle, itemSubtitle } from './ui_item.js';
 import { withIcon } from './icons.js';
+import { boostIconArt, createItemIcon, gearIconArt } from './item_icons.js';
 import { installState, promptInstall, onInstallChange, IOS_GUIDE } from './install.js';
 
 const TOAST_MS = 1800;
@@ -65,6 +66,7 @@ function buildCss() {
 .fps-card{background:#20232b;border-radius:12px;padding:10px 12px}
 .fps-eq{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .fps-eq .fpi-cell{min-width:0;min-height:0}
+.fps-eq .fps-empty .fpi-icon{opacity:.55}
 .fps-list{display:flex;flex-direction:column;gap:8px}
 .fps-row{position:relative;display:flex;align-items:center;gap:10px;min-height:64px;padding:6px 10px 6px 6px;border-radius:12px;background:#20232b;border-left:5px solid #888;text-align:left}
 .fps-row.fps-tap{cursor:pointer;touch-action:manipulation}
@@ -84,11 +86,13 @@ function buildCss() {
 .fps-bw{display:flex;flex-direction:column;gap:4px;min-width:0}
 .fps-bh{font-size:13px;color:#9aa3b2}
 .fps-bl{display:flex;flex-direction:column;gap:4px;max-height:46vh;overflow-y:auto}
-.fps-br{display:flex;flex-direction:column;gap:2px;padding:5px 8px;border-left:3px solid #888;border-radius:6px;background:#20232b;text-align:left}
+.fps-br{display:flex;align-items:center;gap:8px;padding:5px 8px;border-left:3px solid #888;border-radius:6px;background:#20232b;text-align:left}
 .fps-bhd{display:flex;align-items:center;gap:6px;min-width:0}
 .fps-bn{min-width:0;font-size:14px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fps-bc{flex:none;padding:0 7px;border:1px solid currentColor;border-radius:999px;font-size:12px;font-weight:800;line-height:18px}
 .fps-be{font-size:12px;line-height:1.4;color:#aab3c2}
+.fps-btx{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+.fps-boost-icon{width:28px;height:28px;flex:none}
 .fps-pause .fps-info{gap:4px}
 .fps-empty{padding:14px;border-radius:12px;background:#20232b;color:#aab;font-size:14px;text-align:center}
 .fps-toast{position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:88vw;padding:10px 16px;border-radius:10px;background:rgba(10,14,24,.92);border:1px solid #ffffff55;font-size:14px;font-weight:600;z-index:2;text-align:center}
@@ -218,9 +222,10 @@ function equippedCells(save, onOpen) {
     for (let k = 0; k < save.stash.length; k++) if (save.stash[k].id === id) { item = save.stash[k]; break; }
     if (item) box.appendChild(renderItemCell(item, { equipped: false, onClick: onOpen }));
     else {
-      const empty = el('div', 'fpi-cell');
-      empty.style.cssText = 'aspect-ratio:1/1;border-radius:10px;border:2px dashed #3a3f4d;display:flex;align-items:center;justify-content:center;color:#667;font-size:13px';
-      empty.textContent = '빈칸';
+      const empty = el('div', 'fpi-cell fps-empty');
+      empty.style.border = '2px dashed #3a3f4d';
+      empty.setAttribute('aria-label', '빈칸');
+      empty.appendChild(createItemIcon(gearIconArt(SLOTS[i]), 'fpi-icon'));
       box.appendChild(empty);
     }
   }
@@ -325,13 +330,16 @@ export function createScreens(root, app) {
       const b = BOOSTS[id];
       const row = el('div', 'fps-br');
       row.style.borderLeftColor = b.color;
-      // 첫 줄은 이름과 개수 칩, 둘째 줄은 설명. 둘을 다른 줄에 둬서 이름, 개수, 설명이 붙어 읽히지 않게 한다
+      // 왼쪽은 아이콘, 오른쪽 첫 줄은 이름과 개수 칩, 둘째 줄은 설명. 이름, 개수, 설명이 붙어 읽히지 않게 한다
+      row.appendChild(createItemIcon(boostIconArt(id), 'fps-boost-icon'));
+      const tx = el('div', 'fps-btx');
       const hd = el('div', 'fps-bhd');
       hd.style.color = b.color;
       hd.appendChild(el('span', 'fps-bn', b.name));
       hd.appendChild(el('span', 'fps-bc', '×' + n));
-      row.appendChild(hd);
-      row.appendChild(el('div', 'fps-be', boostEffectText(id, n)));
+      tx.appendChild(hd);
+      tx.appendChild(el('div', 'fps-be', boostEffectText(id, n)));
+      row.appendChild(tx);
       bl.appendChild(row);
     }
     bw.appendChild(bl);
