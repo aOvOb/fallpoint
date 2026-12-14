@@ -66,6 +66,7 @@ export function refreshPlayerStats(run) {
   p.cdMax.shatter = skillCooldown(s, 'shatter');
   p.cdMax.orbital = skillCooldown(s, 'orbital');
   p.cdMax.dash = skillCooldown(s, 'dash');
+  p.cdMax.dive = skillCooldown(s, 'dive');
   p.shatterMax = s.uniques.L7 ? 2 : 1;
   if (p.shatterCharges > p.shatterMax) p.shatterCharges = p.shatterMax;
   p.hp = Math.min(s.maxHp, ratio * s.maxHp);

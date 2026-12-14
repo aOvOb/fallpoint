@@ -5,6 +5,7 @@ import {
 } from './constants.js';
 import { createRng } from './rng.js';
 import { createPool, releaseAll } from './pool.js';
+import { DEFAULT_CHARACTER } from './kits.js';
 
 const INTERACTABLE_COUNT = 19;
 const NAV_CELLS = 64 * 64;
@@ -15,7 +16,7 @@ export function createInputState() {
     moveX: 0, moveY: 0,
     lookDX: 0, lookDY: 0,
     sensitivity: 1.0,
-    jump: false, dash: false, skillA: false, skillB: false, interact: false,
+    jump: false, dash: false, skillA: false, skillB: false, skillC: false, interact: false,
     pause: false, bag: false,
     touch: false,
     enabled: true,
@@ -42,8 +43,8 @@ export function createPlayer() {
     hp: 0, stats: createEmptyStats(),
     level: 1, xp: 0, xpNext: XP_BASE,
     target: null, retargetT: 0, fireT: 0,
-    cd: { shatter: 0, orbital: 0, dash: 0 },
-    cdMax: { shatter: 5, orbital: 14, dash: 4 },
+    cd: { shatter: 0, orbital: 0, dash: 0, dive: 0 },
+    cdMax: { shatter: 5, orbital: 14, dash: 4, dive: 9 },
     shatterCharges: 1, shatterMax: 1,
     dashT: 0, dashDirX: 0, dashDirZ: 0, dashFromX: 0, dashFromZ: 0, invulnT: 0,
     slowT: 0, slowPct: 0, burnT: 0, burnDps: 0, burnTickT: 0, regenAcc: 0,
@@ -52,6 +53,8 @@ export function createPlayer() {
     coyoteT: 0, sliding: false,
     // 부양구 비행(수직 설계 2장). flightDur가 0보다 크면 비행 중이다. padIdx는 지금 서 있는 부양구(없으면 -1).
     flightT: 0, flightDur: 0, flightPad: -1, flightX0: 0, flightY0: 0, flightZ0: 0, padIdx: -1, fallTop: 0,
+    // 내리꽂기(스킬 설계 2.3). diveDur가 0보다 크면 이동 중이다. diveH는 낙차(m), diveEcho는 L10 되풀이 예약
+    diveT: 0, diveDur: 0, diveX0: 0, diveY0: 0, diveZ0: 0, diveX1: 0, diveY1: 0, diveZ1: 0, diveHop: 0, diveH: 0, diveEcho: false, diveLayout: null,
   };
 }
 
@@ -137,6 +140,7 @@ export function createRunState({ tier, seed, input, mode }) {
   const enemies = createEnemyArray(ENEMY_CAP);
   const run = {
     tier, seed, rng: createRng(seed), mode: mode || null,
+    charId: DEFAULT_CHARACTER,
     debug: { god: false, fastClear: false },
     input,
     depth: 1,

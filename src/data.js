@@ -41,6 +41,9 @@ export const SKILLS = deepFreeze({
   shatter: { name: '파쇄탄',    cd: 5,  coef: 4.5, radius: 5, speed: 60, procCoef: 1.0 },
   orbital: { name: '궤도 낙하', cd: 14, coef: 9.0, radius: 7, delay: 0.8, stun: 1.0, procCoef: 1.0 },
   dash:    { name: '점멸 추진', cd: 4,  dist: 8, time: 0.2, invuln: 0.3 },
+  // 내리꽂기(스킬 설계 2.2). 계수, 반경, 이동 시간은 낙차 H(m)에 따라 base + perM x H. hMax는 H의 상한, hitDy는 충격파가 닿는 지면 높이 차
+  dive:    { name: '내리꽂기', cd: 9, coef: 3.0, coefPerM: 0.25, radius: 4, radiusPerM: 0.07, stun: 0.6, procCoef: 1.0,
+             timeBase: 0.45, timePerM: 0.015, tail: 0.2, reach: 16, fallbackReach: 8, hop: 2.0, hMax: 28, hitDy: 4 },
 });
 
 const ALL_ATK = ['weapon', 'core', 'module'];
@@ -96,7 +99,7 @@ export const LEGENDARIES = deepFreeze({ // name, slot, weaponType(무기 외 nul
          desc: '기본 공격을 쏠 때 25% 확률로 한 번 더 쏜다. 추가 발사도 발동 효과를 판정한다.',
          p: { chance: 0.25 } },
   L10: { name: '메아리 상자', slot: 'module', weaponType: null, axis: '스킬 강화',
-         desc: '파쇄탄이나 궤도 낙하를 쓰면 30% 확률로 0.5초 뒤 같은 스킬이 50% 피해로 한 번 더 나간다.',
+         desc: '스킬을 쓰면 30% 확률로 0.5초 뒤 같은 스킬이 50% 피해로 한 번 더 나간다. 내리꽂기는 착지 0.5초 뒤 같은 자리에 충격파가 난다.',
          p: { chance: 0.30, delay: 0.5, dmgMult: 0.5 } },
 }); // L11, L12는 MVP 밖이라 넣지 않는다
 
@@ -110,7 +113,7 @@ export const SETS = deepFreeze({
            pieces: { head: '잿더미 순례자의 두건', body: '잿더미 순례자의 외투', legs: '잿더미 순례자의 장화', core: '잿더미 순례자의 향로' },
            two: { skillDmgPct: 20 }, four: { cdrOnKill: 0.4, buffTime: 4, dmgPct: 25 },
            desc2: '스킬 피해 +20%',
-           desc4: '처치할 때마다 파쇄탄과 궤도 낙하의 남은 대기시간 0.4초 감소. 스킬을 쓴 뒤 4초 동안 모든 피해 +25%.' },
+           desc4: '처치할 때마다 모든 스킬의 남은 대기시간 0.4초 감소. 스킬을 쓴 뒤 4초 동안 모든 피해 +25%.' },
 });
 export const SET_SLOTS = deepFreeze(['head', 'body', 'legs', 'core']);
 

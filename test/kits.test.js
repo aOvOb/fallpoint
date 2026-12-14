@@ -38,11 +38,7 @@ test('기본 캐릭터 haram의 스킬 칸', () => {
   assert.equal(h.dash, 'dash');
   assert.equal(h.passive, null);
   assert.equal(h.cards, null);
-  // dive는 설계 6장 3단계에서 SKILLS에 들어온다. 그 전에는 dive만 건너뛰고, 들어온 뒤에는 똑같이 검사한다.
-  for (const id of h.skills) {
-    if (id === 'dive' && !(id in SKILLS)) continue;
-    assert.ok(id in SKILLS, id);
-  }
+  for (const id of h.skills) assert.ok(id in SKILLS, id);
   assert.ok(h.dash in SKILLS);
   for (const w of h.weapons) assert.ok(WEAPON_TYPES.includes(w), w);
 });

@@ -160,13 +160,13 @@ export const KIND = Object.freeze({ BASIC: 0, SKILL: 1, PROC: 2 });
 export const PHASE = Object.freeze({ EXPLORE: 0, CHARGING: 1, COMPLETE: 2, DEAD: 3 });
 export const BEACON = Object.freeze({ IDLE: 0, ARMING: 1, ACTIVE: 2, DONE: 3 });
 export const OWNER = Object.freeze({ PLAYER: 0, ENEMY: 1 });
-export const STRIKE = Object.freeze({ ORBITAL: 1, SHATTER_LAUNCH: 2, ENEMY_AREA: 3 });
+export const STRIKE = Object.freeze({ ORBITAL: 1, SHATTER_LAUNCH: 2, ENEMY_AREA: 3, DIVE: 4 });
 export const ZONE = Object.freeze({ PLAYER_FIRE: 1, ENEMY_FIRE: 2 });
 export const FX = Object.freeze({
   BEAM: 1, HIT: 2, CRIT: 3, EXPLODE: 4, DMG_NUM: 5, ENEMY_DIE: 6, PLAYER_HURT: 7,
   ITEM_DROP: 8, ITEM_PICKUP: 9, FLUX: 10, LEVEL_UP: 11, CHEST_OPEN: 12,
   BEACON_ON: 13, BEACON_DONE: 14, BOSS_SPAWN: 15, DASH: 16, SHATTER: 17,
-  ORBITAL: 18, FIRE: 19, LIGHTNING: 20, ENEMY_SHOT: 21, SPAWN: 22, HEAL: 23, TOAST: 24, LAND: 25, PAD_LAUNCH: 26
+  ORBITAL: 18, FIRE: 19, LIGHTNING: 20, ENEMY_SHOT: 21, SPAWN: 22, HEAL: 23, TOAST: 24, LAND: 25, PAD_LAUNCH: 26, DIVE: 27
 });
 export const DMG_STYLE = Object.freeze({ NORMAL: 0, CRIT: 1, PROC: 2, PLAYER: 3 });
 export const MODE_IDS = Object.freeze(['normal', 'infinite']);
