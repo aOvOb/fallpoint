@@ -518,7 +518,7 @@ function runFrame(dt) {
   acc += boost ? dt * 4 : dt;
   let steps = 0;
   while (acc >= SIM_DT && steps < maxSteps) {
-    if (autoplay) autopilotStep(run, input, SIM_DT);
+    if (autoplay && !run.choice.open) autopilotStep(run, input, SIM_DT);
     stepSim(run, SIM_DT);
     if (!run.choice.open) simTotal += SIM_DT;   // 카드 선택으로 멈춘 단계는 진행 시간에 세지 않는다
     if (run.choice.open) { acc = 0; break; }
@@ -529,7 +529,12 @@ function runFrame(dt) {
 
   // 카드 화면: sim이 열면 띄우고, 고르면 닫힌다. 자동 플레이(pick=ui)는 기다린 뒤 첫 카드를 고른다.
   if (run.choice.open) {
-    if (!choiceUI.isOpen()) showChoice();
+    if (!choiceUI.isOpen()) {
+      // 카드를 누르려면 포인터 잠금을 풀어야 한다. lockWasOn을 먼저 꺼서 잠금 해제가 일시정지로 이어지지 않게 한다.
+      lockWasOn = false;
+      if (document.exitPointerLock) document.exitPointerLock();
+      showChoice();
+    }
     if (autoplay && !debugPickHold) {
       autoPickT += dt;
       if (autoPickT >= AUTO_PICK_WAIT) { choiceUI.hide(); pickCard(0); }
