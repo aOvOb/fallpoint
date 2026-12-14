@@ -224,10 +224,19 @@ if (!autoplay && !otherTabActive) {
     onApplied: () => {
       // 서버에서 내려받은 저장을 적용한 뒤 화면을 다시 그린다
       applySettings(true);
+      // 내려받은 저장에 끝나지 않은 원정(pendingRun)이 있으면 지금 복구한다. 두면 다음 출격의 beginRun이 덮어써 장비가 사라진다.
+      const rec = recoverPendingRun(save, createRng((Math.random() * 2147483647) | 0), save.pendingRun ? MODES[save.pendingRun.mode] : null);
+      if (rec) {
+        app.persist();
+        screens.showRecovered(rec, () => { if (state === S.HUB) toHub(); });
+        return;
+      }
       if (state === S.HUB) toHub();
     },
   });
 }
+// 부팅 때 복구했으면 계정이 만들어진 뒤 올리기 대상으로 표시한다
+if (recovered && app.account) app.account.onSaved();
 window.__fp.app = app;
 
 // ---- 화면 요소 ----
