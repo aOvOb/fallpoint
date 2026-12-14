@@ -6,6 +6,7 @@ import { itemName } from './items.js';
 import { getInfRecord } from './save.js';
 import { threatValue, threatLabel } from './runlogic.js';
 import { getMode } from './modes.js';
+import { CHARACTERS } from './kits.js';
 import { el, clear, injectCss, confirmDialog, fmt, fmtTime } from './dom.js';
 import { renderItemCell, openItemSheet, itemTitle, itemSubtitle } from './ui_item.js';
 import { withIcon } from './icons.js';
@@ -501,6 +502,18 @@ export function createScreens(root, app) {
     if (summary.unlockedTier) {
       const b = el('div', 'fps-banner fps-unlock');
       b.appendChild(el('div', 'fps-bt', '낙하 등급 ' + summary.unlockedTier + ' 열림'));
+      side.appendChild(b);
+    }
+    // 새 인양사 합류 카드(설계 CHARACTER_DESIGN 3.2). 이펙트 색 띠, 이름과 직함, 한 줄 콘셉트. 여러 명이면 나란히 둔다.
+    const joined = Array.isArray(summary.newChars) ? summary.newChars : [];
+    for (let i = 0; i < joined.length; i++) {
+      const ch = CHARACTERS[joined[i]];
+      if (!ch) continue;
+      const b = el('div', 'fps-banner fps-unlock fps-join');
+      b.style.borderLeft = '6px solid ' + ch.fx;
+      b.appendChild(el('div', 'fps-bt', '새 인양사 합류'));
+      b.appendChild(el('div', 'fps-sub', ch.name + ', ' + ch.title));
+      b.appendChild(el('div', 'fps-sub', ch.concept));
       side.appendChild(b);
     }
     if (summary.infiniteHint) {

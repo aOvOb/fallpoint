@@ -17,6 +17,7 @@ import { autopilotStep } from './autopilot.js';
 import { createEngine } from './engine.js';
 import { createStageScene, createHubScene } from './world.js';
 import { createRunView } from './view.js';
+import { createCharView } from './char_view.js';
 import { createInput } from './input.js';
 import { createHud } from './hud.js';
 import { createChoiceUI } from './choice_ui.js';
@@ -24,7 +25,7 @@ import { createHub } from './hub.js';
 import { createScreens } from './screens.js';
 import { initInstall, registerSw } from './install.js';
 import { vp, isTouchDevice, setOrientationMode, initViewport, syncViewport, onViewportChange } from './viewport.js';
-import { initAudio, suspendAudio, setVolume, consumeFx as audioConsumeFx } from './audio.js';
+import { initAudio, suspendAudio, setVolume, consumeFx as audioConsumeFx, play } from './audio.js';
 
 const S = Object.freeze({ TITLE: 0, HUB: 1, RUN: 2, PAUSE: 3, RESULT: 4, RUN_END: 5 });
 const STATE_NAMES = ['title', 'hub', 'run', 'pause', 'result', 'run_end'];
@@ -32,6 +33,7 @@ const LOOT_SAVE_MS = 1000; // 잔해 골드와 분해 재료를 저장 파일에
 const AUTO_RESULT_WAIT = 0.3;
 const AUTO_RESTART_WAIT = 1;
 const HUB_POSE = { x: 0, y: 11, z: 38, tx: 0, ty: 0, tz: 0 };
+const CREW_POSE = { x: 3.0, y: 2.8, z: 16.6, tx: 3.0, ty: 2.5, tz: 12 };   // 인양사 탭: 갑판 위 미리 보기 모델을 가까이서 본다
 
 const params = new URLSearchParams(location.search);
 const autoplay = params.get('autoplay') === '1';
@@ -175,6 +177,9 @@ const app = {
   persist() { writeSave(storage, save); if (app.account) app.account.onSaved(); },
   startRun(modeId, tier) { startRun(modeId, tier, null); },
   openSettings() { screens.showSettings(app, () => applySettings(true)); },
+  get preview() { return hubScene ? hubScene.preview : null; },   // 인양사 탭의 3D 미리 보기(거점 장면이 있을 때만)
+  playSound(id) { play(id); },
+  setHubTab(id) { if (sceneKind === 'hub') engine.applyCameraPose(id === 'crew' ? CREW_POSE : HUB_POSE); },
 };
 // 계정(구글 로그인, 저장 동기화). 자동 플레이와 다른 탭이 열려 있을 때는 쓰지 않는다. 서버가 없으면 조용히 게스트다.
 if (!autoplay && !otherTabActive) {
@@ -255,7 +260,7 @@ function showHubScene() {
     sceneKind = 'none';
     return;
   }
-  if (!hubScene) hubScene = createHubScene();
+  if (!hubScene) hubScene = createHubScene(createCharView);
   engine.setScene(hubScene.scene);
   engine.applyCameraPose(HUB_POSE);
   sceneKind = 'hub';

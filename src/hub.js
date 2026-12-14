@@ -1,4 +1,4 @@
-// 거점 화면. 상단 자원 줄, 아래 탭 4개(출격, 장비, 보관함, 공방). 브라우저 전용 모듈. 설계 4.29, 기획 2.4, 10.4, 13.7.
+// 거점 화면. 상단 자원 줄, 아래 탭 5개(출격, 인양사, 장비, 보관함, 공방). 브라우저 전용 모듈. 설계 4.29, 기획 2.4, 10.4, 13.7.
 // 배경 3D 장면(createHubScene)은 이 모듈이 아니라 main.js와 dev 페이지가 그린다.
 // 보관함과 공방 탭은 hub_stash.js, hub_workshop.js가 만든다. 파일이 없거나 불러오지 못하면 안내 글만 보인다.
 import { el, clear, injectCss, fmt, fmtTime, openSheet } from './dom.js';
@@ -12,9 +12,11 @@ import { createEmptyStats } from './state.js';
 import { itemName } from './items.js';
 import { createSlotIcon, renderItemCell } from './ui_item.js';
 import { icon, withIcon } from './icons.js';
+import { CHARACTERS } from './kits.js';
+import { unseenChars } from './unlocks.js';
 
-const TAB_IDS = ['sortie', 'equip', 'stash', 'workshop'];
-const TAB_LABELS = { sortie: '출격', equip: '장비', stash: '보관함', workshop: '공방' };
+const TAB_IDS = ['sortie', 'crew', 'equip', 'stash', 'workshop'];
+const TAB_LABELS = { sortie: '출격', crew: '인양사', equip: '장비', stash: '보관함', workshop: '공방' };
 const RES_LABELS = [['scrap', '고철'], ['dust', '별가루'], ['shard', '핵편'], ['glow', '잔광']];
 const ACCENT = '#ff9a2e';
 const ACCENT_BTN = '#c9822b';
@@ -78,6 +80,7 @@ const CSS = `
 .fph-tabs{pointer-events:auto;display:flex;box-sizing:border-box;background:#0c0e14;border-top:1px solid #3a3f4d;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .fph-tab{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;padding:6px 0;border:0;background:transparent;color:#8a90a0;font-size:13px;font-weight:700}
 .fph-tab svg,.fph-gear svg{width:24px;height:24px;margin:0}
+.fph-tab .fph-dot{position:absolute;top:6px;left:calc(50% + 8px);width:10px;height:10px;border-radius:5px;background:#ff5a5a;box-shadow:0 0 6px #ff5a5a}
 .fph-tab.fph-sel{color:${ACCENT};background:linear-gradient(#ff9a2e22,#ff9a2e00)}
 .fph-tab.fph-sel::before{content:"";position:absolute;left:22%;right:22%;top:0;height:3px;border-radius:0 0 3px 3px;background:${ACCENT}}
 .fph-sheet{color:#eee;font:15px/1.45 system-ui,sans-serif}
@@ -186,8 +189,9 @@ export function createHub(root, app) {
   let curTier = 1;
   let stashTab = null;
   let workshopTab = null;
+  let crewTab = null;
   let pendingFilter = null;
-  const loading = { stash: false, workshop: false };
+  const loading = { stash: false, workshop: false, crew: false };
 
   function save() { return app.save; }
 
@@ -292,7 +296,8 @@ export function createHub(root, app) {
     } else {
       btn.disabled = blocked;
       btn.appendChild(withIcon(el('b', '', '출격'), 'sortie'));
-      btn.appendChild(el('span', '', MODE_NAMES[id] + ', 등급 ' + curTier + ' ' + TIERS[curTier - 1].name));
+      const who = CHARACTERS[s.chars.selected] ? ', ' + CHARACTERS[s.chars.selected].name : '';
+      btn.appendChild(el('span', '', MODE_NAMES[id] + ', 등급 ' + curTier + ' ' + TIERS[curTier - 1].name + who));
       btn.addEventListener('click', () => {
         if (blocked || curTier === 0) return;
         app.startRun(id, curTier);
@@ -426,6 +431,20 @@ export function createHub(root, app) {
     });
   }
 
+  function loadCrew() {
+    if (crewTab || loading.crew) return;
+    loading.crew = true;
+    import('./hub_crew.js').then((m) => {
+      clear(panes.crew);
+      crewTab = m.createCrewTab(panes.crew, app);
+      loading.crew = false;
+      if (tab === 'crew') crewTab.refresh();
+    }).catch(() => {
+      loading.crew = false;
+      soon(panes.crew, '인양사 목록은 준비 중입니다.');
+    });
+  }
+
   function loadWorkshop() {
     if (workshopTab || loading.workshop) return;
     loading.workshop = true;
@@ -449,7 +468,10 @@ export function createHub(root, app) {
       tabBtns[id].classList.toggle('fph-sel', on);
       tabBtns[id].setAttribute('aria-selected', on ? 'true' : 'false');
     }
+    if (tab !== 'crew' && crewTab) crewTab.leave();
+    paintDot();
     if (tab === 'sortie') renderSortie();
+    else if (tab === 'crew') { if (crewTab) crewTab.refresh(); else loadCrew(); }
     else if (tab === 'equip') renderEquip();
     else if (tab === 'stash') {
       if (stashTab) {
@@ -460,11 +482,23 @@ export function createHub(root, app) {
     else loadWorkshop();
   }
 
+  // 새로 합류했지만 아직 연출을 안 본 인양사가 있으면 인양사 탭에 점을 붙인다
+  function paintDot() {
+    const b = tabBtns.crew;
+    const old = b.querySelector('.fph-dot');
+    const want = tab !== 'crew' && unseenChars(save()).some((cid) => CHARACTERS[cid].ready);
+    if (want && !old) b.appendChild(el('span', 'fph-dot'));
+    else if (!want && old) old.remove();
+    if (app.setHubTab) app.setHubTab(tab);
+  }
+
   function switchTab(id) {
     tab = id;
     renderResources();
     renderTab();
   }
+
+  app.gotoTab = (id) => switchTab(id);
 
   return {
     show() {
@@ -475,6 +509,7 @@ export function createHub(root, app) {
     hide() {
       shown = false;
       wrap.classList.remove('fph-open');
+      if (crewTab) crewTab.leave();
     },
     refresh() {
       if (!shown) return;

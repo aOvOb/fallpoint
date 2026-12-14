@@ -1,0 +1,304 @@
+// 거점의 인양사 탭. 카드 6장, 고른 인양사의 설명, 잠긴 인양사의 조건과 진행, 합류 연출 호출. 브라우저 전용 모듈.
+// 설계 CHARACTER_DESIGN 3.2, 3.3. hub_stash.js, hub_workshop.js와 같은 방식으로 hub.js가 처음 열 때 불러온다.
+// 왼쪽(세로 화면은 위쪽)은 비워 둔다. 거기에 3D 미리 보기(world.js의 createHubScene preview)가 비쳐 보인다.
+// app.preview: { show(id, locked), celebrate(id), setVisible(v) }. 없으면 3D 없이 목록만 동작한다.
+import { el, clear, injectCss } from './dom.js';
+import { CHARACTERS, CHARACTER_ORDER, UNLOCKS } from './kits.js';
+import { SKILL_DEFS } from './skilldefs.js';
+import { isUnlocked, unlockProgress, unseenChars } from './unlocks.js';
+import { icon } from './icons.js';
+
+// 하람의 스킬 설명(기본 스킬 표 data.js에는 설명이 없다)
+const BASE_DESC = {
+  shatter: '조준한 곳으로 파쇄탄을 쏜다. 터지면서 둘레의 적에게 피해를 준다.',
+  orbital: '조준한 곳에 잠시 뒤 궤도 포격이 떨어진다. 맞은 적은 잠깐 멈춘다.',
+  dive: '높은 곳에서 아래의 적에게 내리꽂는다. 높이 떨어질수록 세다.',
+  dash: '조이스틱 방향으로 짧게 점멸한다. 달리는 동안 잠깐 피해를 받지 않는다.',
+};
+// 패시브 설명. 값은 CHARACTERS[id].passive.p와 맞춘다.
+const PASSIVE_DESC = {
+  haram: '특별한 패시브는 없다. 장비와 카드로 키운다.',
+  noeul: '맞붙기: 5 m 안에 적이 있으면 받는 피해가 20% 줄고, 기본 공격으로 처치하면 체력을 조금 되찾는다. 표식 붙은 적에게는 치명타 확률이 15% 오른다.',
+  garam: '자리 잡기: 가만히 서 있을수록 공격이 세지고 받는 피해가 줄어든다.',
+  narae: '높이 뜨기: 떠 있는 동안 주는 피해가 25% 오르고 받는 피해가 15% 늘어난다.',
+  yeoul: '사냥감: 덫이나 줄에 걸린 적에게 주는 피해가 25% 오른다.',
+  daon: '둥지: 적을 5마리 처치할 때마다 반디가 하나 더 나간다.',
+};
+const BAR_LABELS = ['체력', '화력', '속도'];
+const SLOT_LABELS = ['A', 'B', 'C', '이동'];
+// 앞의 네 명 중 한 명이라도 열리기 전까지 다온 칸은 "?"로 둔다
+const FIRST_FOUR = ['noeul', 'garam', 'narae', 'yeoul'];
+
+const CSS = `
+.fph-p-crew.fph-on{display:flex;background:transparent;padding:0;flex-direction:column;overflow:hidden}
+.fphc-spacer{flex:none;height:38%;touch-action:none}
+.fphc-main{flex:1;min-height:0;display:flex;flex-direction:column;box-sizing:border-box;padding:8px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left));background:#14161df2;border-top:1px solid #3a3f4d;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.fphc-cards{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.fphc-card{position:relative;box-sizing:border-box;min-height:64px;padding:4px 6px;display:flex;align-items:center;gap:6px;text-align:left;color:#eee;border:2px solid #3a3f4d;border-radius:12px;background:linear-gradient(100deg,#2a2e3a,#1d2028)}
+.fphc-card.fphc-sel{border-color:var(--fx);box-shadow:0 0 10px var(--fx)}
+.fphc-card.fphc-lock{background:#10131b;color:#9aa0b0}
+.fphc-fig{flex:none;width:34px;height:48px;color:var(--fx)}
+.fphc-card.fphc-lock .fphc-fig{color:#0e1420;filter:drop-shadow(0 0 0 #000) drop-shadow(0 1px 0 var(--fx))}
+.fphc-ct{min-width:0}
+.fphc-cn{font-size:15px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fphc-card.fphc-lock .fphc-cn{color:#aab}
+.fphc-cs{font-size:13px;color:#aab;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fphc-new{position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:5px;background:#ff5a5a;box-shadow:0 0 6px #ff5a5a}
+.fphc-det{flex:none;margin-top:8px}
+.fphc-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.fphc-name{font-size:20px;font-weight:800;color:#fff}
+.fphc-title{font-size:14px;color:var(--fx)}
+.fphc-concept{margin:2px 0 6px;font-size:14px;color:#cfd3dc}
+.fphc-bars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;margin-bottom:6px}
+.fphc-bar{display:flex;align-items:center;gap:6px;font-size:13px;color:#aab}
+.fphc-pips{display:flex;gap:2px}
+.fphc-pip{width:9px;height:9px;border-radius:2px;background:#3a3f4d}
+.fphc-pip.fphc-on{background:var(--fx)}
+.fphc-slots{display:flex;gap:6px;flex-wrap:wrap}
+.fphc-slot{min-width:44px;min-height:44px;padding:0 10px;border:1px solid #3a3f4d;border-radius:10px;background:#1b1d24;color:#cfd3dc;font-size:13px;font-weight:700}
+.fphc-slot.fphc-sel{border-color:var(--fx);color:#fff;background:#262a36}
+.fphc-desc{min-height:2.7em;margin:6px 0 0;font-size:13px;line-height:1.35;color:#cfd3dc}
+.fphc-cond{margin-top:2px;padding:10px 12px;border-radius:12px;background:#1b1d24;border:1px solid #3a3f4d;font-size:14px;color:#eee}
+.fphc-prog{display:flex;align-items:center;gap:8px;margin-top:8px}
+.fphc-track{flex:1;height:10px;border-radius:5px;background:#0c0e14;overflow:hidden}
+.fphc-fill{height:100%;background:var(--fx)}
+.fphc-soon{margin-top:6px;font-size:13px;color:#ffb86b}
+.fphc-go{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:48px;margin-top:8px;border:0;border-radius:12px;background:linear-gradient(#ffa63a,#c9822b);color:#1a1206;font-size:16px;font-weight:800}
+.fphc-go[disabled]{background:#3a3f4d;color:#9aa0b0;cursor:default}
+.fphc-toast{position:absolute;left:50%;top:14%;transform:translateX(-50%);max-width:80%;padding:10px 16px;border-radius:12px;background:rgba(10,14,24,.92);border:1px solid var(--fx);color:#fff;font-size:15px;font-weight:700;text-align:center;pointer-events:none}
+@media (orientation:landscape) and (max-height:560px){
+.fph-p-crew.fph-on{display:grid;grid-template-columns:minmax(150px,34%) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.fphc-spacer{height:auto;grid-column:1}
+.fphc-main{grid-column:2;border-top:0;border-left:1px solid #3a3f4d;background:#14161de8;padding:6px calc(10px + env(safe-area-inset-right)) 6px 10px}
+.fphc-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.fphc-card{min-height:56px}
+.fphc-det{margin-top:6px}
+.fphc-concept{margin-bottom:4px}
+.fphc-go{min-height:44px;margin-top:6px}
+.fphc-toast{left:27%;top:10%;max-width:30%}
+}
+`;
+
+// 카드의 실루엣 그림. 잠긴 카드는 검은 단색으로 보이고 열린 카드는 이펙트 색을 입는다.
+function figure() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', '0 0 34 48');
+  s.setAttribute('class', 'fphc-fig');
+  s.setAttribute('aria-hidden', 'true');
+  const d = [
+    'M17 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10z',
+    'M9 16h16l3 14-4 1-1 15h-4l-1-12-1 12h-4l-1-15-4-1z',
+  ];
+  for (let i = 0; i < d.length; i++) {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', d[i]);
+    p.setAttribute('fill', 'currentColor');
+    s.appendChild(p);
+  }
+  return s;
+}
+
+// 스킬 한 칸의 이름과 설명
+function slotInfo(ch, slot) {
+  if (slot === 4) return { name: '패시브', desc: PASSIVE_DESC[ch.id] || '' };
+  const id = slot === 3 ? ch.dash : ch.skills[slot];
+  const d = SKILL_DEFS[id];
+  return { name: d.name, desc: d.desc || BASE_DESC[id] || '' };
+}
+
+export function createCrewTab(pane, app) {
+  injectCss('fph-crew-css', CSS);
+  const save0 = () => app.save;
+  let viewId = save0().chars.selected;   // 지금 설명을 보이는 인양사(처음에는 고른 인양사)
+  let slot = -1;          // 눌러서 설명을 보이는 스킬 칸(-1이면 없음)
+  let celebrating = false;
+  let toastTimer = 0;
+
+  const save = () => app.save;
+  const preview = () => app.preview || null;
+
+  function isMystery(id) {
+    if (id !== 'daon') return false;
+    for (let i = 0; i < FIRST_FOUR.length; i++) if (isUnlocked(save(), FIRST_FOUR[i])) return false;
+    return !isUnlocked(save(), 'daon');
+  }
+
+  // 지금 쓸 수 있는가(열렸고 구현이 끝났는가)
+  function usable(id) {
+    return isUnlocked(save(), id) && CHARACTERS[id].ready;
+  }
+
+  function showToast(text, color) {
+    const old = pane.querySelector('.fphc-toast');
+    if (old) old.remove();
+    const t = el('div', 'fphc-toast', text);
+    t.style.setProperty('--fx', color);
+    pane.appendChild(t);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 2600);
+  }
+
+  function pick(id) {
+    viewId = id;
+    slot = -1;
+    render();
+  }
+
+  function render() {
+    clear(pane);
+    const s = save();
+    const unseen = unseenChars(s);
+    const spacer = el('div', 'fphc-spacer');
+    spacer.setAttribute('aria-hidden', 'true');
+    // 끌면 미리 보기 모델이 돈다
+    let lastX = 0;
+    let dragging = false;
+    spacer.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; if (spacer.setPointerCapture) spacer.setPointerCapture(e.pointerId); });
+    spacer.addEventListener('pointermove', (e) => { if (!dragging) return; const pv = preview(); if (pv) pv.drag(e.clientX - lastX); lastX = e.clientX; });
+    const end = () => { dragging = false; };
+    spacer.addEventListener('pointerup', end);
+    spacer.addEventListener('pointercancel', end);
+    pane.appendChild(spacer);
+    const main = el('div', 'fphc-main');
+    pane.appendChild(main);
+
+    // 카드 6장(3 x 2)
+    const cards = el('div', 'fphc-cards');
+    for (let i = 0; i < CHARACTER_ORDER.length; i++) {
+      const id = CHARACTER_ORDER[i];
+      const ch = CHARACTERS[id];
+      const open = usable(id);
+      const mystery = isMystery(id);
+      const b = el('button', 'fphc-card' + (open ? '' : ' fphc-lock') + (id === viewId ? ' fphc-sel' : ''));
+      b.type = 'button';
+      b.style.setProperty('--fx', ch.fx);
+      b.setAttribute('aria-label', mystery ? '아직 모르는 인양사' : ch.name);
+      b.appendChild(figure());
+      const t = el('div', 'fphc-ct');
+      t.appendChild(el('div', 'fphc-cn', mystery ? '?' : ch.name));
+      let sub = ch.title;
+      if (mystery) sub = '조건 보기';
+      else if (!open) {
+        const pr = unlockProgress(s, id);
+        sub = ch.ready || !pr.done ? pr.have + ' / ' + pr.need : '준비 중';
+      } else if (s.chars.selected === id) sub = '선택됨';
+      t.appendChild(el('div', 'fphc-cs', sub));
+      b.appendChild(t);
+      if (open && unseen.indexOf(id) >= 0) b.appendChild(el('span', 'fphc-new'));
+      b.addEventListener('click', () => pick(id));
+      cards.appendChild(b);
+    }
+    main.appendChild(cards);
+
+    // 설명
+    const ch = CHARACTERS[viewId];
+    const open = usable(viewId);
+    const det = el('div', 'fphc-det');
+    det.style.setProperty('--fx', ch.fx);
+    const mystery = isMystery(viewId);
+    const head = el('div', 'fphc-head');
+    head.appendChild(el('span', 'fphc-name', mystery ? '?' : ch.name));
+    if (!mystery) head.appendChild(el('span', 'fphc-title', ch.title));
+    det.appendChild(head);
+    if (open) {
+      det.appendChild(el('p', 'fphc-concept', ch.concept));
+      const bars = el('div', 'fphc-bars');
+      for (let i = 0; i < 3; i++) {
+        const row = el('div', 'fphc-bar');
+        row.appendChild(el('span', '', BAR_LABELS[i]));
+        const pips = el('span', 'fphc-pips');
+        for (let k = 0; k < 5; k++) pips.appendChild(el('span', 'fphc-pip' + (k < ch.bars[i] ? ' fphc-on' : '')));
+        row.appendChild(pips);
+        bars.appendChild(row);
+      }
+      det.appendChild(bars);
+      const slots = el('div', 'fphc-slots');
+      for (let i = 0; i < 5; i++) {
+        const info = slotInfo({ ...ch, id: viewId }, i);
+        const b = el('button', 'fphc-slot' + (i === slot ? ' fphc-sel' : ''), (i === 4 ? info.name : SLOT_LABELS[i] + ' ' + info.name));
+        b.type = 'button';
+        b.addEventListener('click', () => { slot = slot === i ? -1 : i; render(); });
+        slots.appendChild(b);
+      }
+      det.appendChild(slots);
+      const info = slot >= 0 ? slotInfo({ ...ch, id: viewId }, slot) : null;
+      det.appendChild(el('p', 'fphc-desc', info ? info.desc : '단추를 누르면 설명이 나옵니다.'));
+    } else {
+      // 잠겼거나 준비 중: 조건과 진행을 보인다. 능력치와 스킬은 숨긴다.
+      const u = UNLOCKS[viewId];
+      const pr = unlockProgress(s, viewId);
+      const cond = el('div', 'fphc-cond');
+      cond.appendChild(el('div', '', u ? u.text : ''));
+      const prog = el('div', 'fphc-prog');
+      const track = el('div', 'fphc-track');
+      const fill = el('div', 'fphc-fill');
+      fill.style.width = Math.round(pr.have / pr.need * 100) + '%';
+      track.appendChild(fill);
+      prog.appendChild(track);
+      prog.appendChild(el('b', '', pr.have + ' / ' + pr.need));
+      cond.appendChild(prog);
+      if (!ch.ready) cond.appendChild(el('div', 'fphc-soon', '준비 중입니다. 조건을 채워도 아직 합류하지 않습니다.'));
+      det.appendChild(cond);
+    }
+    main.appendChild(det);
+
+    // 고르기 단추
+    const go = el('button', 'fphc-go');
+    go.type = 'button';
+    if (open) {
+      const cur = s.chars.selected === viewId;
+      go.disabled = cur;
+      go.appendChild(cur ? icon('check', { bare: true }) : icon('play', { bare: true }));
+      go.appendChild(el('span', '', cur ? ch.name + '이 출격 인양사입니다' : '이 인양사로 정하기'));
+      go.addEventListener('click', () => {
+        s.chars.selected = viewId;
+        if (app.persist) app.persist();
+        render();
+        if (app.gotoTab) app.gotoTab('sortie');
+      });
+    } else {
+      go.disabled = true;
+      go.appendChild(icon('lock', { bare: true }));
+      go.appendChild(el('span', '', ch.ready ? '아직 합류하지 않았습니다' : '준비 중'));
+    }
+    main.appendChild(go);
+
+    const pv = preview();
+    if (pv) { pv.setVisible(true); if (!celebrating) pv.show(viewId, !open); }
+  }
+
+  // 새로 합류한 인양사가 있으면 그 인양사에 초점을 두고 합류 연출을 한 번 보인다.
+  function startCeremony() {
+    const s = save();
+    const list = unseenChars(s).filter((id) => CHARACTERS[id].ready);
+    if (list.length === 0) return;
+    const id = list[0];
+    viewId = id;
+    slot = -1;
+    celebrating = true;
+    render();
+    const pv = preview();
+    const ch = CHARACTERS[id];
+    if (pv) pv.celebrate(id);
+    if (app.playSound) app.playSound('enhance');
+    showToast(ch.name + '이 등불호에 합류했습니다.', ch.fx);
+    // 연출을 본 인양사는 다시 보이지 않는다
+    for (let i = 0; i < list.length; i++) if (s.chars.seen.indexOf(list[i]) < 0) s.chars.seen.push(list[i]);
+    if (app.persist) app.persist();
+    setTimeout(() => { celebrating = false; if (pv) render(); }, 1300);
+  }
+
+  return {
+    refresh() {
+      if (unseenChars(save()).some((id) => CHARACTERS[id].ready)) startCeremony();
+      else render();
+    },
+    leave() {
+      const pv = preview();
+      if (pv) pv.setVisible(false);
+      const old = pane.querySelector('.fphc-toast');
+      if (old) old.remove();
+    },
+  };
+}

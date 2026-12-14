@@ -4,6 +4,7 @@ import { createRng } from './rng.js';
 import { clamp, lerp } from './mathx.js';
 import { heightAt } from './terrain.js';
 import { partsFor, DOORS, OVERLAYS, KIND_INFO, overlayPlan } from './theme_parts.js';
+import { CHARACTERS } from './kits.js';
 
 const WALL_BOTTOM = -4;
 const WALL_THICK = 8;
@@ -876,7 +877,9 @@ export function createStageScene(stageDef, layout) {
   };
 }
 
-export function createHubScene() {
+// makeCharView: char_view.js의 createCharView. 층 규칙(world는 char_view를 못 부른다) 때문에 부르는 쪽(main, dev 페이지)이 넘긴다.
+// 안 넘기면 인양사 탭의 3D 미리 보기만 빠진다.
+export function createHubScene(makeCharView) {
   const tk = makeTracker();
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0e1424);
@@ -931,14 +934,138 @@ export function createHubScene() {
   })));
   scene.add(shards);
 
+  const pv = createHubPreview(scene, tk, makeCharView);
+
   return {
     scene,
+    preview: pv.api,
     update(dt) {
       // @hot
       core.rotation.y += dt * 0.35;
       shards.rotation.y -= dt * 0.07;
+      pv.update(dt);
       // @endhot
     },
-    dispose() { tk.release(scene); },
+    dispose() { pv.dispose(); tk.release(scene); },
+  };
+}
+
+// 거점 인양사 탭의 3D 미리 보기(설계 CHARACTER_DESIGN 3.3). 갑판 위에 모델 하나를 세운다. 인양사를 처음 고를 때 모델을 만든다.
+// api: setVisible(v), show(id, locked), celebrate(id)(합류 연출 1.2초), drag(dx)(끌어서 돌리기).
+// 잠긴 인양사는 검은 실루엣과 발밑 이펙트 색 고리다. 쉬는 자세를 보이다가 3초마다 스킬 자세를 하나 보인다.
+export const PREVIEW_POS = { x: 0, y: 1.55, z: 12 };
+const PV_RING_N = 12;
+const PV_CEREMONY = 1.2;
+function createHubPreview(scene, tk, makeCharView) {
+  const root = new THREE.Group();
+  root.position.set(PREVIEW_POS.x, PREVIEW_POS.y, PREVIEW_POS.z);
+  root.visible = false;
+  scene.add(root);
+  const body = new THREE.Group();
+  root.add(body);
+  // 발밑 고리(잠긴 인양사), 번쩍임 공, 퍼지는 입자 12개
+  const ringMat = tk.mat(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const ring = new THREE.Mesh(tk.geo(new THREE.TorusGeometry(1.1, 0.05, 4, 28)), ringMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.04;
+  root.add(ring);
+  const flashMat = tk.mat(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+  const flash = new THREE.Mesh(tk.geo(new THREE.SphereGeometry(1.1, 8, 6)), flashMat);
+  flash.position.y = 1.1;
+  flash.visible = false;
+  root.add(flash);
+  const dotMat = tk.mat(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 }));
+  const dotGeo = tk.geo(new THREE.OctahedronGeometry(0.1, 0));
+  const dots = [];
+  for (let i = 0; i < PV_RING_N; i++) {
+    const m = new THREE.Mesh(dotGeo, dotMat);
+    m.visible = false;
+    root.add(m);
+    dots.push(m);
+  }
+  const drv = {
+    x: 0, y: 0, z: 0, yaw: Math.PI + 0.45, vx: 0, vy: 0, vz: 0, onGround: true, dashT: 0, glideT: 0, diveDur: 0,
+    aiming: false, hurtFlashT: 0, fireShotCount: 0, dead: false, deadT: 0, invuln: false,
+  };
+  let cv = null;
+  let curId = '';
+  let locked = false;
+  let t = 0;
+  let castT = 3;
+  let castSlot = 0;
+  let cer = -1;          // 합류 연출 경과 시간(음수면 안 하는 중)
+  let sil = false;
+
+  function setLocked(flag, id) {
+    locked = flag;
+    ring.visible = flag;
+    if (id) ringMat.color.set(CHARACTERS[id].fx);
+    if (cv) { cv.setSilhouette(flag || (cer >= 0 && cer < 0.6)); sil = cv.current !== '' && (flag || (cer >= 0 && cer < 0.6)); }
+  }
+
+  const api = {
+    setVisible(v) { root.visible = v && !!makeCharView; },
+    show(id, lockedFlag) {
+      if (!makeCharView) return;
+      if (!cv) cv = makeCharView(body);
+      if (curId !== id) {
+        curId = id;
+        const ch = CHARACTERS[id];
+        cv.setChar(ch.look);
+        cv.setSilhouette(false);
+        sil = false;
+        castT = 3;
+      }
+      setLocked(lockedFlag, id);
+    },
+    celebrate(id) {
+      if (!makeCharView) return;
+      if (!cv) cv = makeCharView(body);
+      api.show(id, false);
+      cer = 0;
+      dotMat.color.set(CHARACTERS[id].fx);
+      cv.setSilhouette(true);
+      sil = true;
+    },
+    drag(dx) { drv.yaw += dx * 0.01; },
+  };
+
+  // @hot
+  function update(dt) {
+    if (!root.visible || cv === null) return;
+    t += dt;
+    if (cer < 0) {
+      castT -= dt;
+      if (castT <= 0 && !locked) { castT = 3; cv.onCast(castSlot); castSlot = (castSlot + 1) % 3; }
+    } else {
+      cer += dt;
+      // 0.6초까지 검은 실루엣, 그 순간 흰빛으로 번쩍이고 제 색으로 바뀐다. 크기는 1.0, 1.12, 1.0
+      if (sil && cer >= 0.6) { cv.setSilhouette(false); sil = false; }
+      const f = cer < 0.6 ? 0 : 1 - Math.min(1, (cer - 0.6) / 0.35);
+      flash.visible = f > 0.01;
+      flashMat.opacity = f * 0.8;
+      const k = cer / PV_CEREMONY;
+      const sc = k < 0.5 ? 1 + 0.12 * (k / 0.5) : 1.12 - 0.12 * Math.min(1, (k - 0.5) / 0.5);
+      body.scale.set(sc, sc, sc);
+      for (let i = 0; i < PV_RING_N; i++) {
+        const a = (i / PV_RING_N) * Math.PI * 2;
+        const r = 0.4 + 2.6 * Math.min(1, cer / PV_CEREMONY);
+        dots[i].visible = cer < PV_CEREMONY;
+        dots[i].position.set(Math.cos(a) * r, 0.15 + 0.5 * Math.min(1, cer), Math.sin(a) * r);
+      }
+      if (cer >= PV_CEREMONY) {
+        cer = -1;
+        flash.visible = false;
+        body.scale.set(1, 1, 1);
+        for (let i = 0; i < PV_RING_N; i++) dots[i].visible = false;
+      }
+    }
+    cv.update(drv, dt, t);
+  }
+  // @endhot
+
+  return {
+    api, update,
+    dispose() { if (cv) cv.dispose(); scene.remove(root); },
   };
 }
