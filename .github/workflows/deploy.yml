@@ -55,7 +55,7 @@ jobs:
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
           VER="$(TZ=Asia/Seoul date +%Y%m%d-%H%M%S)-$(git rev-parse --short=7 HEAD)"
           echo "판: $VER"
-          git archive --format=tar.gz HEAD index.html manifest.webmanifest sw.js icons src | \
+          git archive --format=tar.gz HEAD index.html apple-touch-icon.png manifest.webmanifest sw.js icons src | \
             ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
               -o ConnectTimeout=20 "ubuntu@$HOST" "$VER"
 

@@ -3,7 +3,7 @@
 // 모든 요청은 네트워크 우선이다. 온라인이면 항상 새 파일을 받고, 연결이 없을 때만 저장분을 쓴다(three.js CDN 포함).
 const VERSION = '__VERSION__';
 const CACHE = 'fallpoint-' + VERSION;
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'src/main.js'];
+const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'apple-touch-icon.png', 'src/main.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
