@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>인양사 모델 확인</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #label { position: fixed; left: 8px; top: 8px; color: #fff; font: 13px monospace; pointer-events: none; text-shadow: 0 0 3px #000; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="label"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+// 인양사 모델 확인 페이지. 쿼리:
+//   char=haram|noeul|...   인양사
+//   weapon=rifle|shotgun|rail   무기 틀
+//   state=stand|run|aim|jump|fall|land|dash|glide|dive|dead|castA|castB|castC   고정할 상태(없으면 순환)
+//   view=back|front|side|top   카메라 방향(기본 back, 게임과 같은 뒤쪽 위)
+//   zoom=1.0   카메라 거리 배수
+//   still=1   움직임 없이 첫 상태로 고정(스크린숏용)
+import { createEngine } from '../src/engine.js';
+import { createCharView } from '../src/char_view.js';
+import { CHARACTERS } from '../src/kits.js';
+
+const errors = [];
+window.addEventListener('error', (e) => { errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+
+const params = new URLSearchParams(location.search);
+const charId = params.get('char') || 'haram';
+const weapon = params.get('weapon') || 'rifle';
+const fixed = params.get('state') || '';
+const view = params.get('view') || 'back';
+const zoom = Number(params.get('zoom')) || 1;
+const still = params.get('still') === '1';
+
+const engine = createEngine(document.getElementById('gl'));
+const label = document.getElementById('label');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9CC7D8');
+scene.fog = new THREE.Fog('#9CC7D8', 20, 70);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x665544, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+sun.position.set(30, 60, 20);
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: '#7E8F6E' }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+engine.setScene(scene);
+
+const cv = createCharView(scene);
+cv.setChar(CHARACTERS[charId] ? charId : 'haram');
+cv.setWeapon(weapon);
+if (params.get('sil') === '1') cv.setSilhouette(true);
+
+const STATES = ['stand', 'run', 'aim', 'jump', 'fall', 'land', 'dash', 'glide', 'dive', 'dead', 'castA', 'castB', 'castC'];
+const drv = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, onGround: true, dashT: 0, glideT: 0, diveDur: 0, aiming: false, hurtFlashT: 0, fireShotCount: 0, dead: false, deadT: 0 };
+let t = 0;
+let frames = 0;
+let castDone = '';
+let curState = '';
+
+function apply(st) {
+  drv.vx = 0; drv.vz = 0; drv.vy = 0; drv.y = 0; drv.onGround = true; drv.dashT = 0; drv.glideT = 0; drv.diveDur = 0; drv.aiming = false; drv.dead = false; drv.deadT = 0;
+  if (st === 'run') { drv.vz = -7; }
+  else if (st === 'aim') { drv.aiming = true; }
+  else if (st === 'jump') { drv.onGround = false; drv.vy = 4; drv.y = 1.2; }
+  else if (st === 'fall') { drv.onGround = false; drv.vy = -6; drv.y = 1.8; }
+  else if (st === 'dash') { drv.dashT = 0.1; drv.vz = -40; }
+  else if (st === 'glide') { drv.onGround = false; drv.glideT = 1; drv.vy = -2.5; drv.vz = -10; drv.y = 2; }
+  else if (st === 'dive') { drv.onGround = false; drv.diveDur = 0.5; drv.y = 1.5; }
+  else if (st === 'dead') { drv.dead = true; drv.deadT = 1; }
+  else if (st === 'castA') { drv.aiming = true; }
+}
+
+function camFor() {
+  const d = 7.5 * zoom;
+  const yaw = view === 'front' ? Math.PI : view === 'side' ? Math.PI / 2 : view === 'back34' ? 0.7 : view === 'front34' ? Math.PI - 0.7 : 0;
+  const pitch = view === 'top' ? 1.2 : 0.35;
+  return {
+    x: Math.sin(yaw) * Math.cos(pitch) * d, y: 1.3 + Math.sin(pitch) * d, z: Math.cos(yaw) * Math.cos(pitch) * d,
+    tx: 0, ty: 1.2, tz: 0,
+  };
+}
+
+engine.start((dt) => {
+  frames += 1;
+  const sdt = still ? 1 / 60 : dt;
+  t += sdt;
+  const st = fixed || STATES[Math.floor(t / 2.5) % STATES.length];
+  if (st !== curState) {
+    curState = st;
+    apply(st.startsWith('cast') ? 'stand' : st);
+    if (st === 'castA') drv.aiming = false;
+    if (st.startsWith('cast')) castDone = '';
+  }
+  if (st.startsWith('cast') && !fixed) { /* 순환 중에는 상태가 바뀔 때 한 번 시전 */ }
+  if (st.startsWith('cast') && castDone !== st) { castDone = st; cv.onCast(st === 'castA' ? 0 : st === 'castB' ? 1 : 2); }
+  if (st.startsWith('cast') && fixed && (t % 1.2) < sdt) cv.onCast(st === 'castA' ? 0 : st === 'castB' ? 1 : 2);
+  drv.yaw = view === 'front' ? 0 : 0;
+  cv.update(drv, sdt, t);
+  engine.applyCameraPose(camFor());
+  const info = engine.info();
+  label.textContent = charId + ' ' + weapon + ' ' + st + ' ' + view + ' calls ' + info.calls + ' tris ' + info.triangles;
+});
+
+window.__fp = {
+  report() {
+    const i = engine.info();
+    return { frames, simTime: 0, calls: i.calls, tris: i.triangles, depth: 0, geometries: i.geometries, errors: errors.slice() };
+  },
+};
+</script>
+</body>
+</html>

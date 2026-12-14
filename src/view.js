@@ -1,10 +1,11 @@
 // 원정 장면의 주인공, 적, 보스 그리기. 브라우저 모듈. 전역 THREE(r128)를 쓴다. 설계 4.23.
 // 공용 지오메트리와 재질은 첫 createRunView 호출 때 한 번 만든다(모듈 범위, 원정이 바뀌어도 유지).
 // 보스 광선의 angle은 xz 평면에서 Math.atan2(dz, dx) 방향(방향 벡터 cos, sin)으로 읽는다.
-import { ENEMY_CAP, PHASE } from './constants.js';
+import { ENEMY_CAP, PHASE, FX } from './constants.js';
 import { ENEMIES, ENEMY_TYPES, ELITES, ELITE_TYPES, BOSSES } from './data.js';
 import { heightAt } from './terrain.js';
 import { createFxView } from './view_fx.js';
+import { createCharView } from './char_view.js';
 
 // 보스 광선은 5 m 조각 7개(길이 35 m), 광선 2줄. 소환 예고 원은 16조각.
 const BEAM_SEGS = 7;
@@ -303,56 +304,6 @@ function buildShared() {
     eiron.orbMat = lam('#6C86A0');
   }
 
-  // 주인공 하람: 흰 몸통, 주황 띠, 등의 추진기 2개, 청록 바이저
-  const WHITE = '#F2F4F7';
-  const ORANGE = '#FFB347';
-  const player = {};
-  const graphite = '#29364D';
-  {
-    player.upperGeo = merge([
-      piece(ico, graphite, 0, 0.94, 0, 0, 0, 0, 0.41, 0.39, 0.3),
-      piece(ico, WHITE, 0, 1.18, -0.035, 0, 0, 0, 0.53, 0.28, 0.32),
-      piece(ico, WHITE, 0, 1.63, 0, 0, 0, 0, 0.29, 0.31, 0.29),
-      piece(box, graphite, 0, 1.63, -0.22, 0, 0, 0, 0.43, 0.15, 0.11),
-      piece(ico, WHITE, -0.43, 1.19, 0, 0, 0, -0.3, 0.21, 0.27, 0.25),
-      piece(ico, WHITE, 0.43, 1.19, -0.09, 0, 0, 0.3, 0.21, 0.27, 0.25),
-      piece(box, graphite, -0.46, 0.94, -0.04, -0.24, 0, -0.1, 0.17, 0.37, 0.21),
-      piece(box, graphite, 0.45, 1.02, -0.23, -1.2, 0, 0, 0.17, 0.38, 0.2),
-      piece(ico, ORANGE, 0, 1.17, 0.28, 0, 0, 0, 0.42, 0.36, 0.27),
-      piece(cyl, graphite, 0.16, 0.97, 0.34, 0, 0, 0, 0.125, 0.43, 0.125),
-      piece(cyl, graphite, -0.16, 0.97, 0.34, 0, 0, 0, 0.125, 0.43, 0.125),
-    ], true);
-    player.signalGeo = merge([
-      piece(box, '#7DF9FF', 0, 1.64, -0.282, 0, 0, 0, 0.37, 0.064, 0.025),
-      piece(box, '#7DF9FF', 0, 1.29, 0.504, 0, 0, 0, 0.22, 0.043, 0.025),
-    ]);
-    player.signalMat = glow('#7DF9FF');
-    player.legGeo = merge([
-      piece(box, graphite, 0, -0.28, 0, 0, 0, 0, 0.23, 0.56, 0.27),
-      piece(ico, WHITE, 0, -0.37, -0.1, 0, 0, 0, 0.17, 0.24, 0.15),
-      piece(box, graphite, 0, -0.61, -0.045, 0, 0, 0, 0.28, 0.15, 0.39),
-      piece(box, ORANGE, 0, -0.55, -0.16, 0, 0, 0, 0.25, 0.08, 0.16),
-    ], true);
-    player.flameGeo = merge([piece(cone, '#FFE66D', 0, -0.25, 0, Math.PI, 0, 0, 0.12, 0.5, 0.12)]);
-    player.rifleGeo = merge([
-      piece(box, '#9AA3AE', 0, 0, -0.35, 0, 0, 0, 0.1, 0.12, 0.9),
-      piece(box, ORANGE, 0, -0.1, 0.05, 0, 0, 0, 0.09, 0.2, 0.2),
-    ], true);
-    player.shotgunGeo = merge([
-      piece(box, '#9AA3AE', 0.06, 0.02, -0.25, 0, 0, 0, 0.1, 0.1, 0.62),
-      piece(box, '#9AA3AE', -0.06, 0.02, -0.25, 0, 0, 0, 0.1, 0.1, 0.62),
-      piece(box, ORANGE, 0, -0.08, 0.1, 0, 0, 0, 0.2, 0.2, 0.3),
-    ], true);
-    player.railGeo = merge([
-      piece(box, '#9AA3AE', 0, 0, -0.5, 0, 0, 0, 0.1, 0.1, 1.3),
-      piece(box, '#7DF9FF', 0, 0.09, -0.55, 0, 0, 0, 0.04, 0.05, 1.0),
-      piece(box, ORANGE, 0, -0.1, 0.1, 0, 0, 0, 0.12, 0.2, 0.3),
-      piece(box, '#9AA3AE', 0, 0, -0.95, 0, 0, 0, 0.26, 0.04, 0.1),
-    ], true);
-    player.mat = lam('#FFFFFF', true);
-    player.flameMat = glow('#FFE66D');
-  }
-
   const typeIndex = {};
   const dimR = new Float32Array(ENEMY_TYPES.length);
   const dimH = new Float32Array(ENEMY_TYPES.length);
@@ -369,7 +320,7 @@ function buildShared() {
   }
 
   S = {
-    models, outlineGeo, shadowGeo, lineGeo, ormun, eiron, player,
+    models, outlineGeo, shadowGeo, lineGeo, ormun, eiron,
     typeIndex, dimR, dimH, eliteIndex, eliteCol,
     outlineMat: new THREE.MeshBasicMaterial({
       color: 0xffffff, side: THREE.BackSide, transparent: true, opacity: 0.6, depthWrite: false,
@@ -453,28 +404,7 @@ export function createRunView(scene) {
   bossEiron.visible = false;
   root.add(bossOrmun, bossEiron);
 
-  const pl = new THREE.Group();
-  const plUpper = makeMesh(S.player.upperGeo, S.player.mat);
-  plUpper.add(makeMesh(S.player.signalGeo, S.player.signalMat));
-  pl.scale.setScalar(1.21);
-  const plLegL = makeMesh(S.player.legGeo, S.player.mat);
-  const plLegR = makeMesh(S.player.legGeo, S.player.mat);
-  plLegL.position.set(-0.15, 0.72, 0);
-  plLegR.position.set(0.15, 0.72, 0);
-  const plFlameL = makeMesh(S.player.flameGeo, S.player.flameMat);
-  const plFlameR = makeMesh(S.player.flameGeo, S.player.flameMat);
-  plFlameL.position.set(-0.16, 0.88, 0.3);
-  plFlameR.position.set(0.16, 0.88, 0.3);
-  const plRifle = makeMesh(S.player.rifleGeo, S.player.mat);
-  const plShotgun = makeMesh(S.player.shotgunGeo, S.player.mat);
-  const plRail = makeMesh(S.player.railGeo, S.player.mat);
-  plRifle.position.set(0.4, 1.08, -0.42);
-  plShotgun.position.set(0.4, 1.08, -0.42);
-  plRail.position.set(0.4, 1.08, -0.42);
-  plShotgun.visible = false;
-  plRail.visible = false;
-  pl.add(plUpper, plLegL, plLegR, plFlameL, plFlameR, plRifle, plShotgun, plRail);
-  root.add(pl);
+  const cv = createCharView(root);   // 주인공: 인양사 모델 조립기(char_view.js)
 
   const fx = createFxView(scene);
 
@@ -482,7 +412,7 @@ export function createRunView(scene) {
     scene, root, models, outline, shadow, lines, instanced, fx,
     bossOrmun, ormunRing, ormunCasing, ormunCore,
     bossEiron, eironShell, eironGlow, eironOrbs,
-    pl, plUpper, plLegL, plLegR, plFlameL, plFlameR, plRifle, plShotgun, plRail,
+    cv, drv: { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, onGround: true, dashT: 0, glideT: 0, diveDur: 0, aiming: false, hurtFlashT: 0, fireShotCount: 0, dead: false, deadT: 0 },
     walk: new Float32Array(ENEMY_CAP + 1),
     serial: new Float32Array(ENEMY_CAP + 1),
     t: 0, plWalk: 0, lineN: 0, shadowN: 0, outlineN: 0,
@@ -504,6 +434,7 @@ export function createRunView(scene) {
     },
     consumeFx(run) {
       fx.consumeFx(run);
+      castFx(v, run);
     },
     attach(newScene) {
       v.scene.remove(v.root);
@@ -518,6 +449,7 @@ export function createRunView(scene) {
       v.disposed = true;
       v.scene.remove(v.root);
       for (let i = 0; i < v.instanced.length; i++) v.instanced[i].dispose();
+      cv.dispose();
       fx.dispose();
     },
   };
@@ -751,40 +683,31 @@ function drawSummonRing(v, run, e, radius) {
   }
 }
 
+// 이번 프레임의 FX.CAST를 주인공 모델에 알린다(스킬 자세). 칸 번호는 fx의 a다.
+function castFx(v, run) {
+  const list = run.fx.list;
+  const cnt = run.fx.count;
+  for (let i = 0; i < cnt; i++) {
+    if (list[i].type === FX.CAST) v.cv.onCast(list[i].a);
+  }
+}
+
 function drawPlayer(v, run, t, dt) {
   const p = run.player;
-  const spd = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
-  const mv = spd > 3 ? 1 : spd * 0.33;
-  v.plWalk += spd * dt * 1.3;
-  const dashing = p.dashT > 0;
-  const grp = v.pl;
-  grp.position.set(p.x, p.y, p.z);
-  grp.rotation.set(0, p.yaw, 0);
-  let lean = -0.1 * mv;
-  if (dashing) lean = -0.6;
-  if (run.phase === PHASE.DEAD) {
-    grp.rotation.z = Math.min(1, run.deadT * 2.5) * 1.45;
-    lean = 0;
-  } else {
-    grp.rotation.z = 0;
-  }
-  grp.rotation.x = lean;
-  let swing = Math.sin(v.plWalk) * 0.9 * mv;
-  if (!p.onGround) swing = 0.7;
-  v.plLegL.rotation.x = swing;
-  v.plLegR.rotation.x = p.onGround ? -swing : -0.35;
-  v.plUpper.position.y = p.onGround ? Math.abs(Math.sin(v.plWalk)) * 0.05 * mv : 0;
-  const flick = 0.8 + Math.sin(t * 40) * 0.2;
-  const flameK = dashing ? 2.2 : (p.onGround ? 0.45 + mv * 0.2 : 1.2);
-  v.plFlameL.scale.set(1, flameK * flick, 1);
-  v.plFlameR.scale.set(1, flameK * flick, 1);
-  const wt = p.stats.weaponType;
-  v.plRifle.visible = wt === 'rifle';
-  v.plShotgun.visible = wt === 'shotgun';
-  v.plRail.visible = wt === 'rail';
+  const d = v.drv;
+  d.x = p.x; d.y = p.y; d.z = p.z; d.yaw = p.yaw;
+  d.vx = p.vx; d.vy = p.vy; d.vz = p.vz;
+  d.onGround = p.onGround; d.dashT = p.dashT; d.glideT = p.glideT; d.diveDur = p.diveDur;
+  d.aiming = p.target !== null;
+  d.hurtFlashT = p.hurtFlashT; d.fireShotCount = p.fireShotCount;
+  d.dead = run.phase === PHASE.DEAD; d.deadT = run.deadT;
+  const cv = v.cv;
+  if (cv.current !== run.charId) cv.setChar(run.charId);
+  cv.setWeapon(p.stats.weaponType);
+  cv.update(d, dt, t);
   const hf = p.hurtFlashT > 0 ? Math.min(1, p.hurtFlashT * 6) * 0.7 : 0;
-  S.player.mat.emissive.setRGB(hf, hf * 0.15, hf * 0.15);
-  v.pl.visible = !(p.invulnT > 0 && Math.sin(t * 50) > 0.6 && !dashing);
+  cv.setFlash(hf);
+  cv.setVisible(!(p.invulnT > 0 && Math.sin(t * 50) > 0.6 && p.dashT <= 0));
   addShadow(v, run, p.x, p.y, p.z, 1.05);
 }
 

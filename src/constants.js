@@ -169,7 +169,8 @@ export const FX = Object.freeze({
   ITEM_DROP: 8, ITEM_PICKUP: 9, FLUX: 10, LEVEL_UP: 11, CHEST_OPEN: 12,
   BEACON_ON: 13, BEACON_DONE: 14, BOSS_SPAWN: 15, DASH: 16, SHATTER: 17,
   ORBITAL: 18, FIRE: 19, LIGHTNING: 20, ENEMY_SHOT: 21, SPAWN: 22, HEAL: 23, TOAST: 24, LAND: 25, PAD_LAUNCH: 26, DIVE: 27,
-  SIDE_BEAM: 28, SIDE_BURST: 29, SIDE_HIT: 30, STACK_GAIN: 31, GLIDE: 32, WICK: 33
+  SIDE_BEAM: 28, SIDE_BURST: 29, SIDE_HIT: 30, STACK_GAIN: 31, GLIDE: 32, WICK: 33,
+  CAST: 40   // 스킬 시전 알림(a는 스킬 칸 번호). 34~39는 스테이지 테마, 40~59는 캐릭터 작업이 쓴다
 });
 export const DMG_STYLE = Object.freeze({ NORMAL: 0, CRIT: 1, PROC: 2, PLAYER: 3 });
 export const MODE_IDS = Object.freeze(['normal', 'infinite']);

@@ -198,6 +198,8 @@ export function aimPoint2(run, slot, mode, u, v, out) {
 }
 
 export function emitSkill(run, name, target, procCoef, x, y, z) {
+  const slot = CHARACTERS[run.charId].skills.indexOf(name);
+  if (slot >= 0) pushFx(run, FX.CAST, run.player.x, run.player.y, run.player.z, slot, 0, 0, null);   // 그리기 쪽 스킬 자세
   const ev = run.ev;
   ev.target = target;
   ev.x = x; ev.y = y; ev.z = z;
