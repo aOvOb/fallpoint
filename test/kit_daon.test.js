@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInputState } from '../src/state.js';
+import { createInputState, resetStagePools } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { getMode } from '../src/modes.js';
 import { beginRun } from '../src/runlogic.js';
@@ -148,6 +148,21 @@ test('패시브 불어나는 떼: 처치 5마리마다 반디 1마리(100%)가 �
   run.totalKills = 5 + 100;
   frames(run, 1);
   assert.ok(countDeploys(run, DEPLOY.SEEKER) <= 6, '밀린 처치 수를 한꺼번에 쏟지 않는다');
+});
+
+test('패시브 불어나는 떼: 스테이지가 바뀌어도 센 처치 수가 남는다', () => {
+  const run = newRun();
+  put(run, 0, { x: 0, z: -10 });
+  run.totalKills = 7;
+  frames(run, 1);
+  assert.equal(countDeploys(run, DEPLOY.SEEKER), 1);
+  assert.equal(run.player.kitT[0], 5);
+  resetStagePools(run);
+  assert.equal(run.player.kitT[0], 5, '센 처치 수가 지워지지 않는다');
+  put(run, 0, { x: 0, z: -10 });
+  run.totalKills = 10;
+  frames(run, 1);
+  assert.equal(countDeploys(run, DEPLOY.SEEKER), 1, '이미 센 처치 5마리는 다시 세지 않는다');
 });
 
 test('대기시간: 달려드는 반디 7초(충전 1), 등지 18초, 지킴 고리 16초, 실려 가기 6초', () => {

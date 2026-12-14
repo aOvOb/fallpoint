@@ -293,7 +293,9 @@ export function resetStagePools(run) {
   releaseAll(run.strikes);
   releaseAll(run.zones);
   releaseAll(run.deploys);
+  const brood = run.charId === 'daon' ? run.player.kitT[0] : 0;   // 다온 패시브가 센 처치 수는 스테이지가 바뀌어도 남긴다
   run.player.kitT.fill(0);
+  run.player.kitT[0] = brood;
   run.boss.markT = 0;
   releaseAll(run.drops);
   releaseAll(run.interactables);
