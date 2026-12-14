@@ -754,6 +754,18 @@ function botWants(run, p, st, id, b, stay, enemy) {
     return false;
   }
   if (b.when === 'near') return countAround(run, p, b.r, false) >= b.n;
+  if (b.when === 'shots') {   // 날아오는 적 탄이 r 안에 n발 이상이거나, near 안에 적이 3마리 이상
+    let n = 0;
+    const shots = run.enemyShots;
+    for (let i = 0; i < shots.length; i++) {
+      const s = shots[i];
+      if (!s.active) continue;
+      const dx = s.x - p.x;
+      const dz = s.z - p.z;
+      if (dx * dx + dz * dz <= b.r * b.r) n++;
+    }
+    return n >= b.n || countAround(run, p, b.near, false) >= 3;
+  }
   if (b.when === 'air') {   // 공중이면 12 m 안에 적 n마리 이상, 지상이면 near 안에 3마리 이상
     if (!p.onGround) return countAround(run, p, AIR_RANGE, false) >= b.n;
     return countAround(run, p, b.near, false) >= 3;
@@ -771,6 +783,9 @@ function botWantsDash(run, p, st, b, stay, enemy) {
   const t = enemy;
   if (b.when === 'near') {   // 가까이 붙은 적이 n마리 이상이면 쓴다(방향은 이동 입력이 정한다. 거리 두기가 이미 적 반대쪽이다)
     return countAround(run, p, b.r, false) >= b.n;
+  }
+  if (b.when === 'lowHp') {   // 체력이 낮고 range 안에 적이 있으면 빠져나온다
+    return hpLow2(p, st, b) && countAround(run, p, b.range, false) >= 1;
   }
   if (b.when === 'gust') {   // 체력이 낮고 near 안에 적 2마리 이상이면 빠져나온다. 지상에서 대상이 range 안이면 솟아 체공을 이어 간다
     if (hpLow2(p, st, b) && countAround(run, p, b.near, false) >= 2) return true;

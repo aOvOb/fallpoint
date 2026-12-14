@@ -167,7 +167,7 @@ export const CHARACTERS = deepFreeze({
     skills: ['seekers', 'nest', 'ward'], dash: 'lift', air: 'glide',
     passive: { id: 'brood', p: { kills: 5, coef: 1.0 } },
     cards: ['edge', 'overload', 'chill', 'plating', 'buffer', 'mend', 'stride', 'thruster', 'afterimage'],
-    look: 'daon', fx: '#C6FF4A', bars: [2, 2, 3], tune: { dmg: 1, hp: 1 }, bot: { style: 'kite' }, ready: false,
+    look: 'daon', fx: '#C6FF4A', bars: [2, 2, 3], tune: { dmg: 1.15, hp: 1 }, bot: { style: 'kite' }, ready: true,
   },
 });
 export const DEFAULT_CHARACTER = 'haram';
