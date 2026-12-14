@@ -282,9 +282,8 @@ function stepSeeker(run, d, dt) {
   const ty = e.y + e.height * 0.5;
   const tz = e.z;
   const dx = tx - d.x;
-  const dy = ty - d.y;
   const dz = tz - d.z;
-  const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const dist = Math.sqrt(dx * dx + dz * dz);   // 반디는 지면 위 hover에 묶여 있으니 닿음은 수평 거리로 잰다(설계 2.1)
   const reach = e.radius + SEEKER_HIT;
   let step = d.speed * dt;
   if (dist <= reach + step) {

@@ -253,6 +253,18 @@ test('반디: 대상에 닿으면 터지고, 대상이 죽으면 다시 고르�
   assert.ok(lone === null || !lone.active);
 });
 
+test('반디: 지면 위 1.2 m에 묶여도 떠 있는 적(8 m, 10 m)을 수평 거리로 맞힌다', () => {
+  for (const h of [8, 10]) {
+    const run = newRun('haram');
+    const e = put(run, 0, { x: 7, y: h, z: 0 });
+    const s = spawnSeeker(run, 0, 1.2, 0, 1.5, 2.5, 14, 1.2, 6, 22);
+    assert.ok(s !== null && s.target === e);
+    step(run, Math.round(2 / DT));
+    assert.ok(!s.active, `높이 ${h} m 적 앞에서 터져야 한다`);
+    assert.ok(e.hp < 1000, `높이 ${h} m 적이 맞아야 한다 hp=${e.hp}`);
+  }
+});
+
 test('등지: 주기마다 반디 한 마리를 내보낸다', () => {
   const run = newRun('haram');
   put(run, 0, { x: 15, z: 0, hp: 1e9 });
