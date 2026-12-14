@@ -100,6 +100,7 @@ function buildCss() {
 @media (max-height:480px){.fps-panel{gap:6px;padding:12px 18px}.fps-h1{font-size:20px}.fps-slider{min-height:44px}}
 .fps-link{margin-top:12px;min-width:180px;background:transparent;border:1px solid #ffffff66;font-size:14px;font-weight:600}
 .fps-hint{margin:0;font-size:13px;color:#aab}
+.fps-hint.fps-oh{display:block}
 .fps-info,.fps-col{display:flex;flex-direction:column;gap:12px;min-width:0}
 @media (orientation:landscape) and (max-height:560px){
 .fps-big{font-size:38px}
@@ -602,8 +603,35 @@ export function createScreens(root, app) {
     slider('시점 감도', 0.2, 3, 0.1, () => st.lookSensitivity, (v) => { st.lookSensitivity = v; }, (v) => v.toFixed(1) + '배');
     slider('효과음 크기', 0, 1, 0.05, () => st.sfxVolume, (v) => { st.sfxVolume = v; }, (v) => Math.round(v * 100) + '%');
 
-    colB.appendChild(el('div', 'fps-h2', '세로 화면에서도 플레이'));
+    colB.appendChild(el('div', 'fps-h2', '화면 방향'));
+    const orientSeg = el('div', 'fps-seg');
+    const orientBtns = [];
+    const orientChoices = [['자동', 'auto'], ['끄기', 'off']];
+    const orientHint = el('div', 'fps-hint fps-oh');   // 좁은 가로 화면에서도 보이게 한다
+    const portraitHead = el('div', 'fps-h2', '세로 화면에서도 플레이');
     const portraitSeg = el('div', 'fps-seg');
+    const paintOrient = () => {
+      for (let i = 0; i < orientBtns.length; i++) orientBtns[i].className = 'fps-btn' + (orientChoices[i][1] === st.orientation ? ' fps-on' : '');
+      orientHint.textContent = st.orientation === 'off'
+        ? '끄기: 휴대폰 방향 그대로 보여 줍니다.'
+        : '자동: 휴대폰을 세워 들어도 게임을 가로로 보여 줍니다. 휴대폰을 왼쪽으로 눕혀 쥐세요.';
+      // 세로 플레이 항목은 화면 방향이 끄기일 때만 뜻이 있다
+      portraitHead.style.display = st.orientation === 'off' ? '' : 'none';
+      portraitSeg.style.display = st.orientation === 'off' ? '' : 'none';
+    };
+    for (let i = 0; i < orientChoices.length; i++) {
+      const b = button(orientChoices[i][0], '', () => {
+        st.orientation = orientChoices[i][1];
+        paintOrient();
+        if (a.persist) a.persist();
+      });
+      orientBtns.push(b);
+      orientSeg.appendChild(b);
+    }
+    colB.appendChild(orientSeg);
+    colB.appendChild(orientHint);
+
+    colB.appendChild(portraitHead);
     const portraitBtns = [];
     const paintPortrait = () => {
       for (let i = 0; i < portraitBtns.length; i++) portraitBtns[i].className = 'fps-btn' + ((i === 1) === !!st.portraitPlay ? ' fps-on' : '');
@@ -620,6 +648,7 @@ export function createScreens(root, app) {
     }
     paintPortrait();
     colB.appendChild(portraitSeg);
+    paintOrient();
 
     // 계정(구글 로그인). /api가 없는 환경이거나 확인 중이면 통째로 숨긴다.
     const acct = a.account;
