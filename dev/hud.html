@@ -27,7 +27,7 @@ import { createInput } from '../src/input.js';
 import { createHud } from '../src/hud.js';
 import { createRunState, createInputState, pushFx, clearFx } from '../src/state.js';
 import { getMode } from '../src/modes.js';
-import { STAGES, RARITY } from '../src/data.js';
+import { STAGES, RARITY, BOOSTS } from '../src/data.js';
 import { createItem } from '../src/items.js';
 import { createRng } from '../src/rng.js';
 import { FX, DMG_STYLE, BEACON, PHASE, DMG_NUMBER_CAP } from '../src/constants.js';
@@ -191,11 +191,11 @@ function stackCheck() {
   hud.update(run, null);
   check('쌓임 0이면 줄 숨김', document.querySelector('.fp-hud-stk').hidden === true);
   sp.stackN.rifle = 2; sp.stackN.rail = 3; sp.stackN.head = 4; sp.stackN.core = 1; sp.stackN.scanner = 1;
-  sp.stats.uniques.L1 = true; sp.stats.uniques.L5 = true;
   hud.update(run, null);
-  check('쌓임 칩 7개(' + chipCount() + ')', chipCount() === 7);
+  check('쌓임 칩 5개(' + chipCount() + ')', chipCount() === 5);
   const chipText = document.querySelector('.fp-hud-stk').textContent;
-  check('칩 숫자와 글자', chipText.indexOf('갈2') >= 0 && chipText.indexOf('관3') >= 0 && chipText.indexOf('▲4') >= 0 && chipText.indexOf('◎1') >= 0 && chipText.indexOf('★') >= 0);
+  check('칩 숫자와 글자', chipText.indexOf('갈2') >= 0 && chipText.indexOf('섬3') >= 0 && chipText.indexOf('렌4') >= 0 && chipText.indexOf('◎1') >= 0 && chipText.indexOf('★') < 0);
+  check('칩 순서: 보조 무장, 흔함, 신호기', chipText.indexOf('갈2') < chipText.indexOf('섬3') && chipText.indexOf('섬3') < chipText.indexOf('코1') && chipText.indexOf('코1') < chipText.indexOf('렌4') && chipText.indexOf('렌4') < chipText.indexOf('◎1'));
   const mo = new MutationObserver(() => {});
   mo.observe(document.getElementById('hud'), { subtree: true, attributes: true, childList: true, characterData: true });
   for (let i = 0; i < 30; i++) hud.update(run, null);
@@ -205,14 +205,14 @@ function stackCheck() {
   hud.update(run, null);
   check('쌓임이 오르면 칩 숫자 갱신', document.querySelector('.fp-hud-stk').textContent.indexOf('갈3') >= 0);
   check('쌓임이 오르면 칩이 커졌다 돌아온다', document.querySelectorAll('.fp-hud-chip.fp-pop').length >= 1);
-  // 줍기 이름표에 쌓임 글, 새 보조 무장 알림
-  const item = createItem(rng, { slot: 'weapon', weaponType: 'rail', rarity: 2, ilvl: 5, uniqueId: null, setId: null });
+  // 줍기 이름표에 이름과 쌓임, 새 보조 무장 알림
+  const item = BOOSTS.rail.item;
   pushFx(run, FX.ITEM_PICKUP, 0, 0, 0, item.rarity, 0, 0, item);
   pushFx(run, FX.STACK_GAIN, 0, 0, 0, 5, 2, 1, 'rail');
   hud.consumeFx(run);
   clearFx(run);
   const tags = document.querySelectorAll('.fp-hud-tag:not([hidden])');
-  check('이름표에 쌓임 글', tags.length >= 1 && tags[tags.length - 1].textContent.indexOf('→ 관통 섬광 5') >= 0);
+  check('이름표에 쌓임 글', tags.length >= 1 && tags[tags.length - 1].textContent === '관통 섬광 5');
   pushFx(run, FX.STACK_GAIN, 0, 0, 0, 1, 1, 3, 'arc');
   hud.consumeFx(run);
   clearFx(run);
@@ -221,16 +221,25 @@ function stackCheck() {
   hud.consumeFx(run);
   clearFx(run);
   check('신호기 알림', document.querySelector('.fp-hud-toast').textContent.indexOf('탐사 신호기') >= 0);
+  pushFx(run, FX.STACK_GAIN, 0, 0, 0, 1, 1, 1, 'loader');
+  hud.consumeFx(run);
+  clearFx(run);
+  check('전설 알림은 이름과 효과', document.querySelector('.fp-hud-toast').textContent.indexOf('쌍발 장전기: ') === 0);
+  const gear = createItem(rng, { slot: 'head', weaponType: null, rarity: 3, ilvl: 5, uniqueId: null, setId: null });
+  run.bagSecured.push(gear);
+  pushFx(run, FX.ITEM_PICKUP, 0, 0, 0, gear.rarity, 0, 0, gear);
+  hud.consumeFx(run);
+  clearFx(run);
+  check('장비 확보 알림', document.querySelector('.fp-hud-toast').textContent.indexOf('장비 확보: ') === 0);
+  run.bagSecured.length = 0;
   check('칩이 단추, 가운데 줄과 겹치지 않음(' + stackOverlaps() + ')', stackOverlaps() === '');
   // 12칸 넘으면 마지막 칸에 +n
   for (const id of Object.keys(sp.stackN)) sp.stackN[id] = 2;
-  for (const id of Object.keys(sp.stats.uniques)) sp.stats.uniques[id] = true;
   hud.update(run, null);
   check('칩 12칸 상한(' + chipCount() + ')', chipCount() === 12);
   check('넘치면 +9', document.querySelector('.fp-hud-stk').textContent.indexOf('+9') >= 0);
   check('칩 12칸이 단추, 가운데 줄과 겹치지 않음(' + stackOverlaps() + ')', stackOverlaps() === '');
   for (const id of Object.keys(sp.stackN)) sp.stackN[id] = 0;
-  for (const id of Object.keys(sp.stats.uniques)) sp.stats.uniques[id] = false;
   hud.update(run, null);
   check('쌓임을 비우면 줄 숨김', document.querySelector('.fp-hud-stk').hidden === true);
 }
@@ -449,15 +458,42 @@ if (params.get('price') === '1') {   // ?price=1 이면 가격표 장면을 켠 
 }
 if (stackDemo) {   // ?stacks=1 이면 쌓임 줄을 켠 채로 둔다(화면 확인용)
   const sp = run.player;
-  sp.stackN.rifle = 3; sp.stackN.shotgun = 1; sp.stackN.rail = 6; sp.stackN.head = 4; sp.stackN.body = 7; sp.stackN.legs = 2; sp.stackN.core = 5; sp.stackN.module = 3; sp.stackN.scanner = 1;
-  sp.stats.uniques.L2 = true; sp.stats.uniques.L5 = true; sp.stats.setCounts.storm = 3;
+  const all = Object.keys(sp.stackN);   // ?stacks=1이면 20종 전부(칩 12칸과 +n), ?stacks=2면 7종
+  if (params.get('stacks') === '2') Object.assign(sp.stackN, { rifle: 3, shotgun: 1, rail: 6, wick: 2, head: 4, body: 7, scanner: 1 });
+  else all.forEach((id, i) => { sp.stackN[id] = 1 + (i * 3) % 7; });
 }
 let crowdBad = false;
 
 // 화면 확인용으로 한 번 더 상태를 채운다. 이름표와 피해 숫자는 시간이 지나면 사라진다.
 let t = 0;
 let acc = 0;
+// ?boostfx=1: 줍기 이름표, 전설 알림, 장비 확보 알림을 돌아가며 보여 준다(화면 확인용). ?boostfx=legend, gear, tag면 그 장면에서 멈춘다.
+const boostFx = params.get('boostfx');
+let bfAcc = 99;
+let bfIdx = 0;
+const bfGear = createItem(rng, { slot: 'core', weaponType: null, rarity: 4, ilvl: 8, uniqueId: null, setId: null });
 engine.start((dt) => {
+  if (boostFx) {
+    document.querySelectorAll('.fp-hud-hint').forEach((e) => { e.hidden = true; });   // 조작 안내가 알림을 가리지 않게 한다
+    bfAcc += dt;
+    if (bfAcc > 1.2) {
+      bfAcc = 0;
+      const kind = boostFx === '1' ? ['tag', 'legend', 'gear'][bfIdx++ % 3] : boostFx;
+      if (kind === 'tag') {
+        pushFx(run, FX.ITEM_PICKUP, 0, 0, 0, 0, 0, 0, BOOSTS.core.item);
+        pushFx(run, FX.STACK_GAIN, 0, 0, 0, 3, 1, 1, 'core');
+        pushFx(run, FX.ITEM_PICKUP, 0, 0, 0, 2, 0, 0, BOOSTS.eye.item);
+        pushFx(run, FX.STACK_GAIN, 0, 0, 0, 4, 1, 1, 'eye');
+      } else if (kind === 'legend') {
+        pushFx(run, FX.ITEM_PICKUP, 0, 0, 0, 4, 0, 0, BOOSTS.wick.item);
+        pushFx(run, FX.STACK_GAIN, 0, 0, 0, 2, 1, 1, 'wick');
+      } else {
+        run.bagSecured.length = 0;
+        run.bagSecured.push(bfGear);
+        pushFx(run, FX.ITEM_PICKUP, 0, 0, 0, bfGear.rarity, 0, 0, bfGear);
+      }
+    }
+  }
   frames += 1;
   t += dt;
   acc += dt;

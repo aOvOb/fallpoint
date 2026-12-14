@@ -2,7 +2,7 @@
 // 줍기 이름표, 단추 대기시간, 안내 글. 브라우저 전용 모듈. 설계 4.27, 기획 10.2와 13.7.
 import { el, injectCss, fmt, fmtTime } from './dom.js';
 import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE, FLOOR_H, BEACON_HINT_TIME, BEACON_MARK_NEAR, CHEST_MARK_NEAR, SCANNER_RANGE, INTERACTABLE_COUNT } from './constants.js';
-import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS, SLOT_INFO, SIDEARMS, BOOSTS, BOOST_IDS } from './data.js';
+import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS, SLOT_INFO, SIDEARMS, BOOSTS, BOOST_IDS, BOOST_ORDER } from './data.js';
 import { itemName } from './items.js';
 import { heightAt } from './terrain.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
@@ -28,17 +28,13 @@ const MK_REPAIR = 5;
 const MK_HH = 12;               // 방향 표시 높이의 절반(px)
 const MK_BASE_W = 44;           // 표시 너비 어림: 안쪽 여백, 테두리, 아이콘, 간격
 const MK_CHAR_W = 8;            // 글자 하나당 너비 어림(한글 12px 글꼴 기준)
-// 쌓임 줄(무기 스킬 설계 1.6). 칩 12칸, 넘으면 마지막 칸에 +n.
+// 쌓임 줄(무기 스킬 설계 1.9). 칩 12칸, 넘으면 마지막 칸에 +n. 순서: 보조 무장 4, 전설, 드묾, 흔함, 신호기.
 const CHIP_CAP = 12;
-const SIDEARM_IDS = Object.freeze(Object.keys(SIDEARMS));
-const SIDEARM_GLYPH = Object.freeze({ rifle: '갈', shotgun: '파', rail: '관', arc: '연' });
-const PART_IDS = Object.freeze(['head', 'body', 'legs', 'core', 'module']);
-const UNIQUE_IDS = Object.freeze(['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10']);
-const SET_IDS = Object.freeze(['storm', 'ash']);
-const PART_COLOR = '#ffe08a';
-const UNIQUE_COLOR = '#ff9a2e';
-const SET_COLOR = '#2ee6c8';
-const SCANNER_COLOR = BOOSTS.scanner.color;
+const CHIP_ORDER = BOOST_ORDER;
+const BOOST_GLYPH = Object.freeze({
+  rifle: '갈', shotgun: '파', rail: '섬', arc: '방', loader: '쌍', amp: '낙', wick: '심', eye: '눈', ring: '고', coolant: '냉', fuel: '료',
+  core: '코', head: '렌', spring: '태', module: '회', body: '장', sap: '액', legs: '관', magnet: '자', scanner: '◎',
+});
 const OB_BUTTONS = Object.freeze(['skillA', 'skillB', 'skillC', 'dash', 'jump', 'interact']);
 const OB_CAP = 10;              // 단추 6 + 안내 글 3 + 여유
 const OB_PAD = 2;               // 단추 둘레 여백(px)
@@ -48,6 +44,8 @@ const READY_MS = 900;           // 대기가 끝났을 때 단추가 반짝이�
 const TAG_MS = 2000;
 const TAG_MS_TOP = 3000;        // 전설과 세트
 const TOAST_MS = 1600;
+const LEGEND_TOAST_MS = 2000;   // 전설 강화 아이템 알림
+const GEAR_TOAST_MS = 1500;     // 장비 확보 알림
 const LEVELUP_MS = 1800;
 const HINT_MS = 6000;
 const HINT_MS_LONG = 9000;      // 줄이 여럿인 조작 안내
@@ -354,9 +352,6 @@ export function createHud(root, inputCtl, engine) {
   // 직전에 그린 쌓임. 하나라도 다르면 줄을 다시 쓴다. 칩 목록 작업 배열은 같은 길이로 고정한다.
   const stkLast = new Array(STACK_IDS.length);
   for (let i = 0; i < STACK_IDS.length; i++) stkLast[i] = -1;
-  let stkUniq = -1;
-  let stkSetStorm = -1;
-  let stkSetAsh = -1;
   const stkPrev = {};   // 칩 키별 직전 숫자(올랐는지 알아 커졌다 돌아오게 한다)
   const entKey = new Array(32);
   const entGlyph = new Array(32);
@@ -821,34 +816,17 @@ export function createHud(root, inputCtl, engine) {
     }
   }
 
-  // 쌓임 줄. 값이 바뀐 프레임에만 DOM을 쓴다. 순서: 보조 무장 4, 부위 5, 신호기, 켜진 전설, 세트(부위 수 2 이상).
+  // 쌓임 줄. 값이 바뀐 프레임에만 DOM을 쓴다. 순서는 CHIP_ORDER. 보조 무장 칩은 종류 색, 나머지는 등급 색이다.
   function updateStacks(p) {
     const sn = p.stackN;
-    const un = p.stats.uniques;
-    let um = 0;
-    for (let i = 0; i < UNIQUE_IDS.length; i++) if (un[UNIQUE_IDS[i]]) um |= 1 << i;
-    const sc = p.stats.setCounts;
-    let changed = um !== stkUniq || sc.storm !== stkSetStorm || sc.ash !== stkSetAsh;
+    let changed = false;
     for (let i = 0; i < STACK_IDS.length; i++) if (sn[STACK_IDS[i]] !== stkLast[i]) changed = true;
     if (!changed) return;
-    stkUniq = um; stkSetStorm = sc.storm; stkSetAsh = sc.ash;
     for (let i = 0; i < STACK_IDS.length; i++) stkLast[i] = sn[STACK_IDS[i]];
     let m = 0;
-    for (let i = 0; i < SIDEARM_IDS.length; i++) {
-      const id = SIDEARM_IDS[i];
-      if (sn[id] > 0) { entKey[m] = id; entGlyph[m] = SIDEARM_GLYPH[id]; entColor[m] = SIDEARMS[id].color; entVal[m] = sn[id]; m++; }
-    }
-    for (let i = 0; i < PART_IDS.length; i++) {
-      const id = PART_IDS[i];
-      if (sn[id] > 0) { entKey[m] = id; entGlyph[m] = SLOT_INFO[id].icon; entColor[m] = PART_COLOR; entVal[m] = sn[id]; m++; }
-    }
-    if (sn.scanner > 0) { entKey[m] = 'scanner'; entGlyph[m] = '◎'; entColor[m] = SCANNER_COLOR; entVal[m] = sn.scanner; m++; }
-    for (let i = 0; i < UNIQUE_IDS.length; i++) {
-      if (un[UNIQUE_IDS[i]]) { entKey[m] = UNIQUE_IDS[i]; entGlyph[m] = '★'; entColor[m] = UNIQUE_COLOR; entVal[m] = -1; m++; }
-    }
-    for (let i = 0; i < SET_IDS.length; i++) {
-      const c = sc[SET_IDS[i]];
-      if (c >= 2) { entKey[m] = SET_IDS[i]; entGlyph[m] = '◆'; entColor[m] = SET_COLOR; entVal[m] = c; m++; }
+    for (let i = 0; i < CHIP_ORDER.length; i++) {
+      const id = CHIP_ORDER[i];
+      if (sn[id] > 0) { entKey[m] = id; entGlyph[m] = BOOST_GLYPH[id]; entColor[m] = SIDEARMS[id] ? SIDEARMS[id].color : BOOSTS[id].color; entVal[m] = sn[id]; m++; }
     }
     const shown = m > CHIP_CAP ? CHIP_CAP - 1 : m;
     for (let i = 0; i < shown; i++) {
@@ -1025,7 +1003,10 @@ export function createHud(root, inputCtl, engine) {
       const r = list[i];
       const type = r.type;
       if (type === FX.DMG_NUM) spawnDamage(r.x, r.y, r.z, r.a, r.b, now);
-      else if (type === FX.ITEM_PICKUP) tagIdx = spawnTag(r.ref, r.a);
+      else if (type === FX.ITEM_PICKUP) {
+        tagIdx = spawnTag(r.ref, r.a);
+        if (r.ref && !r.ref.relic && run.bagSecured.indexOf(r.ref) >= 0) onGearPickup(r.ref, now);   // 줍는 즉시 확보된다(자동 분해된 것은 제외)
+      }
       else if (type === FX.STACK_GAIN) { onStackGain(r.ref, r.a, r.c, tagIdx, now); tagIdx = -1; }
       else if (type === FX.LEVEL_UP) { lvupEnd = now + LEVELUP_MS; writeBanner(lvupBox, LV_TEXT[Math.min(LEVEL_CAP, run.player.level)]); }
       else if (type === FX.TOAST && r.ref) { toastEnd = now + TOAST_MS; writeBanner(toastBox, r.ref); }
@@ -1049,19 +1030,32 @@ export function createHud(root, inputCtl, engine) {
     dnEl[slot].style.opacity = '1';
   }
 
+  function onGearPickup(item, now) {
+    toastEnd = now + GEAR_TOAST_MS;
+    writeBanner(toastBox, '장비 확보: ' + itemName(item));
+  }
+
   function stackName(id) {
     return SIDEARMS[id] ? SIDEARMS[id].name : BOOSTS[id].name;
   }
 
   // 쌓임을 얻은 순간의 글. 줍기 이름표에 "→ 이름 n"을 붙이고, 처음 얻은 보조 무장과 신호기는 가운데 알림을 낸다.
   function onStackGain(id, n, rings, tagIdx, now) {
-    if (id !== 'scanner' && tagIdx >= 0) tagEl[tagIdx].textContent = tagBase[tagIdx] + ' → ' + stackName(id) + ' ' + n;
+    const b = BOOSTS[id];
+    if (tagIdx >= 0 && b) {   // 이름표는 "과급 코어 3"처럼 이름과 새 쌓임만 쓴다. 색은 강화 아이템 등급 색이다
+      tagEl[tagIdx].textContent = b.name + ' ' + n;
+      tagEl[tagIdx].style.color = b.color;
+      tagEl[tagIdx].style.borderLeftColor = b.color;
+    }
     if (id === 'scanner') {
       toastEnd = now + TOAST_MS;
       writeBanner(toastBox, BOOSTS.scanner.name + ': 상자와 비컨이 표시됩니다');
     } else if (rings === 3) {
       toastEnd = now + TOAST_MS;
       writeBanner(toastBox, '새 보조 무장: ' + stackName(id));
+    } else if (b && b.tier === 'legend') {   // 전설은 이름과 효과를 가운데에 2초 낸다
+      toastEnd = now + LEGEND_TOAST_MS;
+      writeBanner(toastBox, b.name + ': ' + b.desc);
     }
   }
 
