@@ -58,7 +58,7 @@ export const KIT_SKILLS = deepFreeze({
   // 여울
   snare:   { name: '물림 덫', cd: 6, charges: 3, aim: 'point', aimRange: 16, coef: 3.2, radius: 4, trigger: 2, arm: 0.5, life: 30, stun: 1.5, max: 5, procCoef: 0.5,
              desc: '끈 자리에 덫을 놓는다. 적이 다가오면 터져 적을 묶는다. 5개까지 놓을 수 있다.',
-             bot: { when: 'target', range: 16, minCharge: 1 } },
+             bot: { when: 'target', range: 16, minCharge: 1, maxDeploy: 4 } },
   wire:    { name: '올무 줄', cd: 11, aim: 'point', aimRange: 14, life: 8, width: 1.2, period: 1, coef: 0.8, slow: 2, procCoef: 0.3,
              desc: '발밑에서 끈 자리까지 줄을 친다. 줄 가까이 있는 적이 상처를 입고 느려진다.',
              bot: { when: 'cluster', r: 5, n: 3, range: 14 } },
@@ -153,7 +153,7 @@ export const CHARACTERS = deepFreeze({
     skills: ['snare', 'wire', 'spring'], dash: 'roll', air: 'glide',
     passive: { id: 'quarry', p: { dmgPct: 25 } },
     cards: ['edge', 'overload', 'rapid', 'plating', 'buffer', 'knot', 'stride', 'thruster', 'afterimage'],
-    look: 'yeoul', fx: '#A98BFF', bars: [2, 3, 4], tune: { dmg: 1, hp: 1 }, bot: { style: 'kite' }, ready: false,
+    look: 'yeoul', fx: '#A98BFF', bars: [2, 3, 4], tune: { dmg: 1, hp: 1 }, bot: { style: 'kite' }, ready: true,
   },
   daon: {
     name: '다온', title: '반디 몰이꾼', concept: '등의 벌집에서 반디를 풀어, 반디가 대신 쫓아가 싸우게 한다.',

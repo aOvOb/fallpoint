@@ -9,11 +9,12 @@ import { SKILLS, BOOSTS } from './data.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { skillReady } from './player.js';
+import { segPointDist2 } from './mathx.js';
 import { steepAt, slopeAt, heightAt, fieldAt, FIELD } from './terrain.js';
 import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable, nearestWalkable } from './nav.js';
 
 const STILL_SECONDS = 3;          // 이만큼 한 자리에 있으면 "자리를 잡은 것"으로 본다(말뚝 박기 같은 스킬 조건)
-const DEPLOY_OF = { turret: DEPLOY.TURRET, nest: DEPLOY.NEST };   // 놓는 것 스킬 id -> 종류
+const DEPLOY_OF = { turret: DEPLOY.TURRET, nest: DEPLOY.NEST, snare: DEPLOY.TRAP };   // 놓는 것 스킬 id -> 종류
 const SLOT_KEY = ['skillA', 'skillB', 'skillC'];   // 스킬 칸 번호 -> 입력 이름
 // 근접형(brawl) 움직임(설계 4.3): 대상에게 keep까지 다가가 싸운다. 체력이 KITE_IN 아래면 거리 두기로 바꾸고 KITE_OUT을 넘으면 돌아온다.
 const BRAWL_KITE_IN = 0.35;
@@ -682,6 +683,27 @@ function countAroundPoint(run, x, z, r) {
   return n;
 }
 
+// 깔린 덫(켜진 것)과 올무 줄 하나 둘레 r 안의 적 수 중 가장 큰 값
+function trappedCount(run, r) {
+  let best = 0;
+  const list = run.deploys;
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i];
+    if (!d.active) continue;
+    let n = 0;
+    if (d.kind === DEPLOY.TRAP) n = countAroundPoint(run, d.x, d.z, r);
+    else if (d.kind === DEPLOY.LINE) {
+      for (let k = 0; k <= ENEMY_CAP; k++) {
+        const e = k < ENEMY_CAP ? run.enemies[k] : run.boss;
+        if (!e.alive || e.despawnT > 0) continue;
+        if (segPointDist2(d.x, d.z, d.bx, d.bz, e.x, e.z) <= (r * 0.5) * (r * 0.5)) n++;
+      }
+    } else continue;
+    if (n > best) best = n;
+  }
+  return best;
+}
+
 // 놓는 것 종류별 수(바닥에 이미 있는 수)
 function deployCount(run, kind) {
   let n = 0;
@@ -713,6 +735,11 @@ function botWants(run, p, st, id, b, stay, enemy) {
     if (dx * dx + dz * dz > lim * lim) return false;
     if (t.isElite || t.isBoss) return true;
     return countAroundPoint(run, t.x, t.z, b.r) >= b.n;
+  }
+  if (b.when === 'trapped') {   // 덫이나 줄에서 r 안에 적 n마리 이상, 또는 체력이 낮고 가까이 적이 붙고 깔린 것이 있다
+    const n = trappedCount(run, b.r);
+    if (n >= b.n) return true;
+    return hpLow && n >= 1 && countAround(run, p, 4, false) >= 1;
   }
   if (b.when === 'still') {   // 비컨 충전 중이거나 3초 넘게 한 자리에서 싸우는 중이고, 대상이 사거리 안
     if (t === null || !(stay || S.still >= STILL_SECONDS)) return false;
