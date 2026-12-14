@@ -321,7 +321,7 @@ export function createHub(root, app) {
       ['점멸 재사용 단축', pct1(st.dashCdrPct)],
       ['스킬 피해', pct1(st.skillDmgPct)],
       ['정예와 보스 피해', pct1(st.eliteDmgPct)],
-      ['발동 효과 피해', pct1(st.procDmgPct)],
+      ['특수 효과 피해', pct1(st.procDmgPct)],
       ['범위', pct1(st.aoePct)],
       ['섬광 획득', pct1(st.fluxPct)],
       ['드롭 품질', pct1(st.findPct)],

@@ -90,7 +90,7 @@ export function createChoiceUI(root) {
     card.appendChild(el('div', 'fp-card-name', c.name));
     card.appendChild(el('div', 'fp-card-desc', c.desc));
     const n = owned[id] | 0;
-    card.appendChild(el('div', 'fp-card-stack', c.cap > 0 ? n + '/' + c.cap : n + '장'));
+    card.appendChild(el('div', 'fp-card-stack', c.cap > 0 ? '가진 카드 ' + n + '/' + c.cap + '장' : '가진 카드 ' + n + '장'));
     card.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (guarded()) return;
@@ -134,8 +134,8 @@ export function createChoiceUI(root) {
       cardEls.push(card);
       row.appendChild(card);
     }
-    title.textContent = '레벨 ' + level + ' 보강 선택';
-    rem.textContent = remaining > 0 ? '남은 선택 ' + remaining : '';
+    title.textContent = '레벨 ' + level + ': 카드 1장 고르기';
+    rem.textContent = remaining > 0 ? '이어서 ' + remaining + '장 더 고른다' : '';
     cb = onPick;
     open = true;
     openAt = performance.now();
