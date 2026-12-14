@@ -10,32 +10,6 @@ const SKY_DIST = 260;
 const STAR_DIST = 300;
 const SINK = 0.3; // 소품을 지면에 살짝 묻는다
 
-// 지면의 명암과 천공의 색을 구역마다 따로 정한다.
-const MOODS = {
-  plains: {
-    zenith: 0x233655, horizon: 0xd4946c, ground: [0xa17a61, 0x5f5354], dust: 0xd1aa7d,
-    cliff: 0x49343c, low: 0x463f4a, scatter: [0x84684e, 0xb39263], skyline: 0x62617b, wallTop: 17,
-    hemiSky: 0xccddff, hemiGround: 0x635869, hemiInt: 0.92,
-    sunColor: 0xffd3a6, sunInt: 1.1, sunDir: [-0.7, 0.3, -0.55],
-    body: 'sun', stars: 0,
-  },
-  forest: {
-    zenith: 0x241732, horizon: 0x8e6797, ground: [0x518982, 0x304c60], dust: 0x88beb0,
-    cliff: 0x393452, low: 0x1d3947, scatter: [0x527c80, 0x77a6a1], skyline: 0x4c3c65, wallTop: 24,
-    hemiSky: 0xd2cfef, hemiGround: 0x383653, hemiInt: 1.02,
-    sunColor: 0xb0ebff, sunInt: 1.05, sunDir: [0.55, 0.45, -0.5],
-    body: 'moon', stars: 120,
-  },
-  station: {
-    zenith: 0x10192c, horizon: 0x577f95, ground: [0x62778a, 0x354658], dust: 0x90a2a7,
-    cliff: 0x282737, low: 0x233240, scatter: [0x586b78, 0x8d8b7a], skyline: 0x354961, wallTop: 20,
-    hemiSky: 0xb4cff4, hemiGround: 0x454361, hemiInt: 1.06,
-    sunColor: 0xacdeff, sunInt: 0.95, sunDir: [-0.4, 0.45, -0.55],
-    body: 'planet', stars: 180,
-  },
-};
-const MOOD_FALLBACK = MOODS.station;
-
 const tmpObj = new THREE.Object3D();
 const tmpCol = new THREE.Color();
 const colA = new THREE.Color();
@@ -206,13 +180,14 @@ function buildTerrainGeo(stageDef, layout) {
   const cliffVertex = new Uint16Array(baseV);
   // 절벽 정점은 1. 지층 띠 셰이더가 절벽 면에만 줄무늬를 넣는다.
   const strata = new Float32Array(baseV * 2 + archV);
-  const mood = MOODS[stageDef.id] || MOOD_FALLBACK;
-  colA.set(mood.ground[0]);
-  colB.set(mood.ground[1]);
-  const dust = new THREE.Color(mood.dust);
-  const low = new THREE.Color(mood.low);
+  const look = stageDef.look;
+  const sunDir = look.sun.dir;
+  colA.set(look.ground[0]);
+  colB.set(look.ground[1]);
+  const dust = new THREE.Color(look.rim);
+  const low = new THREE.Color(look.low);
   const ring = new THREE.Color(0x4df0d8);
-  const cliffCol = new THREE.Color(mood.cliff);
+  const cliffCol = new THREE.Color(look.cliff);
   const maxH = stageDef.maxHeight || 1;
   for (let iz = 0; iz <= n; iz++) {
     for (let ix = 0; ix <= n; ix++) {
@@ -237,12 +212,12 @@ function buildTerrainGeo(stageDef, layout) {
       const zone = layout.zone === undefined ? 0 : layout.zone[i];
       const patch = Math.sin(x * 0.12 + Math.cos(z * 0.23)) * Math.sin(z * 0.16 - x * 0.08);
       const drift = Math.sin(x * 0.43 + z * 0.65 + 1.7 * Math.sin(z * 0.11));
-      const panel = stageDef.id === 'station' && (ix % 8 === 0 || iz % 8 === 0);
+      const panel = look.seam > 0 && (ix % look.seam === 0 || iz % look.seam === 0);
       const grain = rng.range(-0.07, 0.07);
       tmpCol.copy(colA).lerp(colB, clamp(0.45 + patch * 0.42 + drift * 0.13 + grain, 0, 1));
       const dx = (h[i + (ix < n ? 1 : 0)] - h[i - (ix > 0 ? 1 : 0)]) / (2 * cell);
       const dz = (h[i + (iz < n ? stride : 0)] - h[i - (iz > 0 ? stride : 0)]) / (2 * cell);
-      const light = clamp(dx * mood.sunDir[0] + dz * mood.sunDir[2], -0.22, 0.22);
+      const light = clamp(dx * sunDir[0] + dz * sunDir[2], -0.22, 0.22);
       tmpCol.multiplyScalar(0.9 + clamp(y / maxH, 0, 1) * 0.24 - light);
       if (panel) tmpCol.multiplyScalar(0.77);
       if (zone === 2) tmpCol.lerp(low, 0.64);
@@ -317,8 +292,8 @@ function buildTerrainGeo(stageDef, layout) {
     }
   }
   // 아치: 기둥 폭 1.6 m(충돌 반지름 0.8), 가로대는 밑면 높이 5.5 m. 가로대 높이는 점프 정점의 머리 높이보다 높다.
-  const stone = new THREE.Color(mood.dust).multiplyScalar(0.75);
-  const lintel = new THREE.Color(mood.dust).multiplyScalar(1.1);
+  const stone = new THREE.Color(look.rim).multiplyScalar(0.75);
+  const lintel = new THREE.Color(look.rim).multiplyScalar(1.1);
   for (let k = 0; k < arches.length; k++) {
     const a = arches[k];
     const dx = Math.cos(a.ang);
@@ -391,12 +366,12 @@ function addBox(position, color, index, v0, o0, cx, cy, cz, dx, dz, hw, hh, hd, 
   return v0 + 8;
 }
 
-function buildWallGeo(mood) {
+function buildWallGeo(look) {
   const geo = new THREE.BoxGeometry(1, 1, 1, 24, 2, 1);
   const pos = geo.attributes.position;
   const col = new Float32Array(pos.count * 3);
-  const low = new THREE.Color(mood.ground[1]).multiplyScalar(0.7);
-  const high = new THREE.Color(mood.horizon).lerp(new THREE.Color(mood.ground[1]), 0.65);
+  const low = new THREE.Color(look.ground[1]).multiplyScalar(0.7);
+  const high = new THREE.Color(look.horizon).lerp(new THREE.Color(look.ground[1]), 0.65);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const level = pos.getY(i) + 0.5;
@@ -412,10 +387,10 @@ function buildWallGeo(mood) {
   return geo;
 }
 
-function addGroundScatter(scene, tk, stageDef, layout, mood) {
+function addGroundScatter(scene, tk, stageDef, layout, look) {
   const rng = createRng(stageDef.seed + 753);
-  const station = stageDef.id === 'station';
-  const plains = stageDef.id === 'plains';
+  const station = look.scatterShape === 'plate';
+  const plains = look.scatterShape === 'ash';
   // 작은 재가닥, 유리 파편, 금속 조각을 한 번에 그린다.
   const geo = tk.geo(bake([
     { geo: new THREE.TetrahedronGeometry(1), x: -0.15, sx: 0.18, sy: plains ? 0.42 : 0.21,
@@ -426,8 +401,8 @@ function addGroundScatter(scene, tk, stageDef, layout, mood) {
   const mat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true }));
   const limit = 192;
   const scatter = tk.mesh(new THREE.InstancedMesh(geo, mat, limit));
-  const a = new THREE.Color(mood.scatter[0]);
-  const b = new THREE.Color(mood.scatter[1]);
+  const a = new THREE.Color(look.scatter[0]);
+  const b = new THREE.Color(look.scatter[1]);
   const { cell, res } = layout;
   const half = res * cell * 0.5;
   let count = 0;
@@ -516,14 +491,14 @@ function addPads(scene, tk, layout) {
 // 첨탑(수직 설계 5장): InstancedMesh 1개, 안개 없는 재질. 밑동은 안개색, 꼭대기는 밝게 해 멀리서 하늘에 녹는다.
 // 높이 1, 밑면 반지름 1인 뿔대를 인스턴스마다 늘린다.
 const SPIRE_SINK = 6;
-function addSpires(scene, tk, layout, mood) {
+function addSpires(scene, tk, layout, look) {
   const spires = layout.spires;
   if (spires === undefined || spires.length === 0) return;
   const g = new THREE.CylinderGeometry(0.42, 1, 1, 7, 6, true);
   g.translate(0, 0.5, 0);
   const pos = g.attributes.position;
-  const base = new THREE.Color(mood.horizon);
-  const peak = new THREE.Color(mood.horizon).lerp(new THREE.Color(mood.ground[0]), 0.35).multiplyScalar(1.35);
+  const base = new THREE.Color(look.horizon);
+  const peak = new THREE.Color(look.horizon).lerp(new THREE.Color(look.ground[0]), 0.35).multiplyScalar(1.35);
   const col = new Float32Array(pos.count * 3);
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
@@ -634,15 +609,17 @@ function makeTracker() {
   };
 }
 
-function addSky(scene, tk, mood, seed) {
+const SKYLINE_STYLE = { ridge: 0, spikes: 1, steps: 2 };
+
+function addSky(scene, tk, look, seed) {
   const sky = tk.mat(new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: {
-      zenith: { value: new THREE.Color(mood.zenith) },
-      horizon: { value: new THREE.Color(mood.horizon) },
-      skyline: { value: new THREE.Color(mood.skyline ?? 0x272a49) },
-      lightDir: { value: new THREE.Vector3(...mood.sunDir).normalize() },
-      skylineStyle: { value: mood.body === 'sun' ? 0 : mood.body === 'moon' ? 1 : 2 },
+      zenith: { value: new THREE.Color(look.zenith) },
+      horizon: { value: new THREE.Color(look.horizon) },
+      skyline: { value: new THREE.Color(look.skyline ?? 0x272a49) },
+      lightDir: { value: new THREE.Vector3(...look.sun.dir).normalize() },
+      skylineStyle: { value: SKYLINE_STYLE[look.skylineStyle] },
       deep: { value: 0 },
     },
     vertexShader: `
@@ -689,25 +666,25 @@ function addSky(scene, tk, mood, seed) {
   dome.frustumCulled = false;
   scene.add(dome);
   // 원정 뷰가 새 장면에 붙을 때 심층 낙하의 대기색을 고른다.
-  if (mood.dust !== undefined) {
+  if (look.rim !== undefined) {
     scene.userData.tintDeepSky = () => {
       sky.uniforms.deep.value = 1;
       sky.uniforms.zenith.value.setHex(0x221438);
-      sky.uniforms.horizon.value.setHex(mood.horizon).lerp(colDeep, 0.78);
+      sky.uniforms.horizon.value.set(look.horizon).lerp(colDeep, 0.78);
       sky.uniforms.skyline.value.setHex(0x47305e);
-      scene.fog.color.setHex(mood.horizon).lerp(colDeep, 0.49);
+      scene.fog.color.set(look.horizon).lerp(colDeep, 0.49);
     };
   }
-  const bodyGeo = tk.geo(skyBodyGeo(mood.body));
+  const bodyGeo = tk.geo(skyBodyGeo(look.body));
   const bodyMat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
   const body = new THREE.Mesh(bodyGeo, bodyMat);
-  const d = mood.sunDir;
+  const d = look.sun.dir;
   const len = Math.hypot(d[0], d[1], d[2]);
   body.position.set((d[0] / len) * SKY_DIST, (d[1] / len) * SKY_DIST, (d[2] / len) * SKY_DIST);
   body.frustumCulled = false;
   scene.add(body);
-  if (mood.stars > 0) {
-    const s = starsGeo(mood.stars, seed + 31, mood.body === 'moon' ? 0xe0d8ff : 0xcfe8ff);
+  if (look.stars > 0) {
+    const s = starsGeo(look.stars, seed + 31, look.body === 'moon' ? 0xe0d8ff : 0xcfe8ff);
     tk.geo(s.geo);
     tk.mat(s.mat);
     const pts = new THREE.Points(s.geo, s.mat);
@@ -721,18 +698,18 @@ const colDeep = new THREE.Color(0xab70bd);
 // ---------- 공개 함수 ----------
 
 export function createStageScene(stageDef, layout) {
-  const mood = MOODS[stageDef.id] || MOOD_FALLBACK;
+  const look = stageDef.look;
   const tk = makeTracker();
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(mood.horizon);
-  scene.fog = new THREE.Fog(mood.horizon, stageDef.fog.near + 10, stageDef.fog.far);
+  scene.background = new THREE.Color(look.horizon);
+  scene.fog = new THREE.Fog(look.fog.color, look.fog.near, look.fog.far);
 
-  scene.add(new THREE.HemisphereLight(mood.hemiSky, mood.hemiGround, mood.hemiInt));
-  const sun = new THREE.DirectionalLight(mood.sunColor, mood.sunInt);
-  sun.position.set(mood.sunDir[0] * 100, mood.sunDir[1] * 100, mood.sunDir[2] * 100);
+  scene.add(new THREE.HemisphereLight(look.hemi.sky, look.hemi.ground, look.hemi.intensity));
+  const sun = new THREE.DirectionalLight(look.sun.color, look.sun.intensity);
+  sun.position.set(look.sun.dir[0] * 100, look.sun.dir[1] * 100, look.sun.dir[2] * 100);
   scene.add(sun);
 
-  addSky(scene, tk, mood, stageDef.seed);
+  addSky(scene, tk, look, stageDef.seed);
 
   // 지형
   const terrainMat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true }));
@@ -775,12 +752,12 @@ export function createStageScene(stageDef, layout) {
   const terrain = new THREE.Mesh(tk.geo(buildTerrainGeo(stageDef, layout)), terrainMat);
   terrain.frustumCulled = false;
   scene.add(terrain);
-  addGroundScatter(scene, tk, stageDef, layout, mood);
+  addGroundScatter(scene, tk, stageDef, layout, look);
 
   // 가장자리는 침식된 절벽 네 면을 한 번에 그린다.
-  const wallGeo = tk.geo(buildWallGeo(mood));
+  const wallGeo = tk.geo(buildWallGeo(look));
   const wallMat = tk.mat(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-  const wallTop = layout.wallHeight === undefined ? mood.wallTop : layout.wallHeight;
+  const wallTop = layout.wallHeight === undefined ? look.wall.top : layout.wallHeight;
   const wallH = wallTop - WALL_BOTTOM;
   const wallY = (wallTop + WALL_BOTTOM) / 2;
   const wallC = PLAY_HALF + WALL_THICK / 2;
@@ -798,7 +775,7 @@ export function createStageScene(stageDef, layout) {
   walls.instanceMatrix.needsUpdate = true;
   scene.add(walls);
   addPads(scene, tk, layout);
-  addSpires(scene, tk, layout, mood);
+  addSpires(scene, tk, layout, look);
   addLookouts(scene, tk, layout);
 
   // 소품: kind마다 InstancedMesh 1개
@@ -857,7 +834,7 @@ export function createHubScene() {
   sun.position.set(-40, 60, 30);
   scene.add(sun);
   addSky(scene, tk, {
-    zenith: 0x10182c, horizon: 0x4b566e, sunDir: [-0.55, 0.24, -0.45], stars: 200, body: 'planet',
+    zenith: '#10182C', horizon: '#4B566E', skylineStyle: 'steps', sun: { dir: [-0.55, 0.24, -0.45] }, stars: 200, body: 'planet',
   }, 77);
 
   const flat = () => tk.mat(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));

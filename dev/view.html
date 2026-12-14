@@ -41,12 +41,12 @@ const layout = buildStageLayout(stage);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(stage.sky);
-scene.fog = new THREE.Fog(stage.fog.color, stage.fog.near, stage.fog.far);
+scene.fog = new THREE.Fog(stage.look.fog.color, stage.look.fog.near, stage.look.fog.far);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x665544, 0.9));
 const sun = new THREE.DirectionalLight(0xffffff, 0.8);
 sun.position.set(30, 60, 20);
 scene.add(sun);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: stage.ground[0] }));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: stage.look.ground[0] }));
 floor.rotation.x = -Math.PI / 2;
 scene.add(floor);
 engine.setScene(scene);

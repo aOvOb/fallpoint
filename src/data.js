@@ -233,12 +233,18 @@ export const BOSSES = deepFreeze({
            beamDmg: 35, beamLen: 35, beamHeight: 1, beamTime: 5, beamWarn: 1, summonElites: 2 },
 });
 
-// 색, 안개는 기획 1.4 표. props의 개수와 크기는 기획에 없어 임시로 정했다(확인 필요).
+// look은 한 스테이지의 색, 하늘, 안개, 조명을 한 곳에 모은 값이다(world.js가 읽는다. 설계 STAGE_THEME_DESIGN 3.1).
+//   zenith, horizon, skyline: 하늘 천정, 수평선, 능선 색. skylineStyle: 능선 양식(ridge, spikes, steps)
+//   fog: 안개 색과 거리. ground: 바닥 두 색. cliff, low, rim: 절벽, 저지, 가장자리 색. scatter: 바닥 조각 두 색, scatterShape: 조각 모양
+//   seam: 바닥 이음새 간격(칸 수, 0이면 없음). hemi, sun: 반구광과 방향광. body: 천체 종류. stars: 별 수. wall: 가장자리 벽
+//   mote: 떠도는 먼지 색
+// props의 개수와 크기는 기획에 없어 임시로 정했다.
 // 소품 kind: 그리기 모듈이 도형을 고른다. blocksSight가 참이면 자동 조준 시야를 막는다.
+// slot은 원정 안의 자리(0, 1, 2)다. 테마가 늘면 STAGE_SLOTS가 자리마다 테마 번호를 모은다.
 export const STAGES = deepFreeze([
-  { id: 'plains',  name: '재의 평원',       seed: 1101, maxHeight: 33,
+  { id: 'plains',  name: '재의 평원',       seed: 1101, maxHeight: 33, slot: 0,
     terrain: {
-      kind: 'plains', ground: 3.5, undul: 1.0,
+      kind: 'plains', ground: 3.5, undul: 1.0, spires: [2, 6],
       // 고원은 안쪽에서 바깥으로 순서대로 쌓는다. ramps, steps는 가장자리 방위(도, +x에서 +z 쪽으로)
       // 높이는 ground 기준. 층 7 m(수직 설계 1, 6장).
       plateaus: [
@@ -256,15 +262,23 @@ export const STAGES = deepFreeze([
       beacons: [[-52, -14], [4, -56], [-10, 33], [-30, 52], [-14, -10], [-30, 12]],
       seals: [[-4, 52], [-50, -20], [60, 20]],
     },
-    sky: '#E8A46B', ground: ['#7A6F66', '#5C534C'], fog: { color: '#D9A27A', near: 40, far: 170 },
+    look: {
+      zenith: '#233655', horizon: '#D4946C', skyline: '#62617B', skylineStyle: 'ridge',
+      fog: { color: '#D4946C', near: 50, far: 170 },
+      ground: ['#A17A61', '#5F5354'], cliff: '#49343C', low: '#463F4A', rim: '#D1AA7D',
+      scatter: ['#84684E', '#B39263'], scatterShape: 'ash', seam: 0,
+      hemi: { sky: '#CCDDFF', ground: '#635869', intensity: 0.92 },
+      sun: { color: '#FFD3A6', intensity: 1.1, dir: [-0.7, 0.3, -0.55] },
+      body: 'sun', stars: 0, wall: { top: 17 }, mote: '#E9B68C',
+    },
     weights: { crack: 50, spitter: 30, shell: 0, eye: 0, seed: 20 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
     props: [
       { kind: 'ringShard', count: 14, radius: 2.5, height: 5, color: '#8A7F76', blocksSight: true, on: 'field' },
       { kind: 'deadTree',  count: 40, radius: 0.5, height: 5, color: '#4A403A', blocksSight: false },
     ] },
-  { id: 'forest',  name: '유리 숲',         seed: 2255, maxHeight: 36,
+  { id: 'forest',  name: '유리 숲',         seed: 2255, maxHeight: 36, slot: 1,
     terrain: {
-      kind: 'forest', ground: 0, undul: 0.6,
+      kind: 'forest', ground: 0, undul: 0.6, spires: [3, 6],
       // 단 경계(대각 좌표 s = (x - z) / 루트2)와 굽는 폭, 경계 줄마다 경사로와 징검 단 수
       bounds: [-40, -12, 18], wiggle: 5, rampsPerLine: 3, stepsPerLine: 2,
       canyon: { u: 14, s0: -12, w: 10, neckW: 6, basinS: 3, basinR: 8 },
@@ -277,28 +291,47 @@ export const STAGES = deepFreeze([
       beacons: [[0, -60, 60], [1, -4, 24], [1, -42, -5], [2, 15, 15], [2, -20, -26], [3, 6, -52]],
       seals: [[-30, -50], [60, 40]],
     },
-    sky: '#3B2A5C', ground: ['#2F5D62', '#1F3D4A'], fog: { color: '#4A3A78', near: 30, far: 140 },
+    look: {
+      zenith: '#241732', horizon: '#8E6797', skyline: '#4C3C65', skylineStyle: 'spikes',
+      fog: { color: '#8E6797', near: 40, far: 140 },
+      ground: ['#518982', '#304C60'], cliff: '#393452', low: '#1D3947', rim: '#88BEB0',
+      scatter: ['#527C80', '#77A6A1'], scatterShape: 'shard', seam: 0,
+      hemi: { sky: '#D2CFEF', ground: '#383653', intensity: 1.02 },
+      sun: { color: '#B0EBFF', intensity: 1.05, dir: [0.55, 0.45, -0.5] },
+      body: 'moon', stars: 120, wall: { top: 24 }, mote: '#82E0D0',
+    },
     weights: { crack: 35, spitter: 20, shell: 15, eye: 20, seed: 10 }, boss: 'ormun', beaconRadius: 30, fixedBeacon: false,
     props: [
       { kind: 'crystalA', count: 30, radius: 1.2, height: 9, color: '#7DE2D1', blocksSight: true },
       { kind: 'crystalB', count: 20, radius: 1.2, height: 7, color: '#C08CFF', blocksSight: true },
       { kind: 'rockStep', count: 12, radius: 3,   height: 3, color: '#3A5560', blocksSight: true, on: 'cliffFoot' },
     ] },
-  { id: 'station', name: '가라앉은 정거장', seed: 3307, maxHeight: 29,
+  { id: 'station', name: '가라앉은 정거장', seed: 3307, maxHeight: 29, slot: 2,
     terrain: {
-      kind: 'station', ground: 7, undul: 1.0,
+      kind: 'station', ground: 7, undul: 1.0, spires: [2, 6],
       // 14 m 원형 극장(수직 설계 6장). 반경(m): 바닥 r < floorR(0), 테라스(7), 테두리(14), 바깥 비탈(14에서 7로), 들판(7), 관제 발판 4개(들판 + 7 m 2개, 관제탑 28 m 2개)
       floorR: 20, terraceR: 34, rimR: 42, slopeR: 56, bowl: 0.8, padR: 60, padSize: 14,
       starts: [[-45, -45], [45, -45], [45, 45], [-45, 45]],
       seals: [[-62, -30], [30, 64], [62, 30]],
     },
-    sky: '#0B1626', ground: ['#27364A', '#1A2433'], fog: { color: '#0F2238', near: 25, far: 120 },
+    look: {
+      zenith: '#10192C', horizon: '#577F95', skyline: '#354961', skylineStyle: 'steps',
+      fog: { color: '#577F95', near: 35, far: 120 },
+      ground: ['#62778A', '#354658'], cliff: '#282737', low: '#233240', rim: '#90A2A7',
+      scatter: ['#586B78', '#8D8B7A'], scatterShape: 'plate', seam: 8,
+      hemi: { sky: '#B4CFF4', ground: '#454361', intensity: 1.06 },
+      sun: { color: '#ACDEFF', intensity: 0.95, dir: [-0.4, 0.45, -0.55] },
+      body: 'planet', stars: 180, wall: { top: 20 }, mote: '#9DD1EF',
+    },
     weights: { crack: 25, spitter: 20, shell: 20, eye: 20, seed: 15 }, boss: 'eiron', beaconRadius: 40, fixedBeacon: true,
     props: [
       { kind: 'platform', count: 24, radius: 3,   height: 0.3, color: '#3A4A60', blocksSight: false, on: 'top' },
       { kind: 'glowLine', count: 30, radius: 0.2, height: 0.1, color: '#4DF0D8', blocksSight: false, on: 'top' },
     ] },
 ]);
+// 자리(slot)마다 고를 수 있는 테마 번호(STAGES의 인덱스). 새 테마를 STAGES에 넣어도 여기에 넣기 전에는 원정에 나오지 않는다.
+// 번호 0, 1, 2는 시험이 STAGES[0..2]를 직접 쓰므로 그대로 둔다.
+export const STAGE_SLOTS = deepFreeze([[0], [1], [2]]);
 
 export const TIERS = deepFreeze([
   { tier: 1, name: '미풍' }, { tier: 2, name: '소나기' }, { tier: 3, name: '폭풍' },

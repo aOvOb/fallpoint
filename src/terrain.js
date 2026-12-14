@@ -1966,7 +1966,6 @@ function findPockets(L, start) {
 }
 
 // 첨탑(수직 설계 5장): 안쪽 것은 지형 위에 서는 충돌 기둥, 바깥 것은 경계 밖 배경이다. [안쪽, 바깥] 개수
-const SPIRE_COUNT = { plains: [2, 6], forest: [3, 6], station: [2, 6] };
 const SPIRE_H = [45, 60];
 const SPIRE_R_IN = [3, 5];
 const SPIRE_RING = [100, 135];
@@ -1974,7 +1973,7 @@ const SPIRE_OUT_GAP = 2;          // 바깥 첨탑 가장자리와 경기장 경
 const SPIRE_SIDE_GAP = 18;        // 안쪽 첨탑과 시작, 비컨, 부양구, 탑 사이 최소 거리(기둥 가장자리 기준 여유 포함)
 
 function buildSpires(L, comp, T, seed, starts, beacons, padPts) {
-  const cnt = SPIRE_COUNT[T.kind];
+  const cnt = T.spires;
   const rng = createRng(seed ^ 0x5b1e);
   const out = [];
   for (let tries = 0; tries < 3000 && out.length < cnt[0]; tries++) {

@@ -105,7 +105,7 @@ test('스테이지 3개와 무리 가중치', () => {
   for (const s of D.STAGES) {
     assert.deepEqual(Object.keys(s.weights), D.ENEMY_TYPES);
     assert.ok(s.props.length > 0);
-    assert.ok(s.fog.near < s.fog.far);
+    assert.ok(s.look.fog.near < s.look.fog.far);
   }
 });
 

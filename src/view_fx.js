@@ -138,6 +138,10 @@ function makeInst(geo, mat, cap, parent) {
   return m;
 }
 
+function hexOfCss(css) { // '#RRGGBB' 문자열을 숫자로
+  return parseInt(css.slice(1), 16);
+}
+
 // @hot
 // i번째 인스턴스를 위치, 축별 크기, y축 회전으로 쓴다.
 function setM(m, i, x, y, z, sx, sy, sz, ry) {
@@ -235,6 +239,8 @@ export function createFxView(scene) {
   const pGrav = new Float32Array(PARTICLE_CAP);
   const pHex = new Int32Array(PARTICLE_CAP);
   let pN = 0;
+  let moteDef = null;
+  let moteHex = 0xe9b68c;
 
   // 충격 고리 상태
   const rX = new Float32Array(RING_CAP);
@@ -405,8 +411,11 @@ export function createFxView(scene) {
       i++;
     }
     const player = run.player;
-    const id = run.stageDef?.id;
-    const tint = id === 'forest' ? 0x82e0d0 : id === 'station' ? 0x9dd1ef : 0xe9b68c;
+    if (moteDef !== run.stageDef) { // 스테이지가 바뀔 때만 색을 읽는다
+      moteDef = run.stageDef;
+      moteHex = hexOfCss(moteDef?.look?.mote ?? '#E9B68C');
+    }
+    const tint = moteHex;
     for (let j = 0; j < MOTE_COUNT; j++) {
       const a = j * 2.4 + t * 0.065;
       const r = 4 + (j * 17 % 23);
