@@ -202,3 +202,48 @@ test('pendingReroll: 기본 null, 올바르면 보존, 어긋나면 null', () =>
   noFix.stash[noFix.stash.length - 1].rerollIndex = null;
   assert.equal(validateSave(noFix).pendingReroll, null);
 });
+
+// ---- 강화 아이템 구조 이전(무기 스킬 설계 1.10): 저장 모양은 그대로이고 옛 저장도 읽힌다 ----
+import { beginRun, recoverPendingRun, addToBag, syncPendingRun } from '../src/runlogic.js';
+import { createInputState } from '../src/state.js';
+import { getMode } from '../src/modes.js';
+import { createItem } from '../src/items.js';
+import { createRng } from '../src/rng.js';
+import { BOOSTS } from '../src/data.js';
+
+test('옛 저장: pendingRun에 bagStage, lostItems, 쌓임 같은 낯선 칸이 있어도 읽히고 장비만 남는다', () => {
+  const item = { id: 'old1', slot: 'head', weaponType: null, rarity: 2, ilvl: 5, affixes: [], uniqueId: null, setId: null, enh: 0, locked: false };
+  const raw = {
+    version: 1,
+    pendingRun: {
+      mode: 'normal', tier: 1, depth: 2, timeSec: 100, gold: 30, final: false,
+      securedItems: [item], bagStage: [item], lostItems: [item], stackN: { core: 3 },
+    },
+  };
+  const s = validateSave(raw);
+  assert.equal(s.version, 1);
+  assert.deepEqual(Object.keys(s.pendingRun).sort(), ['depth', 'final', 'gold', 'mode', 'securedItems', 'tier', 'timeSec']);
+  assert.equal(s.pendingRun.securedItems.length, 1);
+  const r = recoverPendingRun(s);
+  assert.equal(r.items.length, 1);
+  assert.equal(r.boostCount, 0);
+  assert.equal(s.stash.length, 1);
+});
+
+test('원정 중 pendingRun: 시작 때 빈 칸, 장비를 주울 때마다 복사하고 저장 왕복 뒤에도 같다. 강화 아이템은 저장하지 않는다', () => {
+  const save = createDefaultSave();
+  const mode = getMode('normal');
+  const run = beginRun(save, mode, 1, 5, createInputState());
+  assert.deepEqual(save.pendingRun.securedItems, []);
+  const rng = createRng(4);
+  const gear = createItem(rng, { slot: 'core', weaponType: null, rarity: 3, ilvl: 7, uniqueId: null, setId: null });
+  addToBag(run, gear);
+  addToBag(run, BOOSTS.core.item);
+  syncPendingRun(save, run);
+  const text = JSON.stringify(save);
+  assert.ok(!text.includes('stackN'));
+  const back = validateSave(JSON.parse(text));
+  assert.equal(back.pendingRun.securedItems.length, 1);
+  assert.equal(back.pendingRun.securedItems[0].id, gear.id);
+  assert.equal(back.version, 1);
+});
