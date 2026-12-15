@@ -72,26 +72,28 @@ function knotMult(p) {
 }
 
 // (x, z)에 물림 덫을 놓는다. 5개를 넘으면 가장 오래된 덫이 터진다.
-function dropTrap(run, x, z) {
+function dropTrap(run, x, z, id) {
   const p = run.player;
-  const D = SKILL_DEFS.snare;
-  const d = placeDeploy(run, DEPLOY.TRAP, D.max, true);
+  const D = SKILL_DEFS[id];
+  const d = placeDeploy(run, DEPLOY.TRAP, D.max, true, id === 'twin' ? DEPLOY_MODE.TWIN : DEPLOY_MODE.BASE);
   d.x = x; d.z = z; d.y = groundAt(run, x, z);
   d.armT = D.arm; d.t = D.life; d.range = D.trigger; d.radius = D.radius;
-  d.coef = D.coef; d.procCoef = D.procCoef; d.stun = D.stun * knotMult(p);
+  d.coef = D.coef * setDmgMult(p, 'snare'); d.procCoef = D.procCoef; d.stun = D.stun * knotMult(p);
   pushFx(run, FX.KIT_RING, d.x, d.y + 0.2, d.z, 1.4, 0, 0, null);
   return d;
 }
 
 // 물림 덫: 드래그한 자리에 덫을 놓는다. 0.5초 뒤 켜지고, 2 m 안에 적이 들어오면 터져 4 m 안을 320%와 묶음으로 친다.
+// 겹덫(변형, id 'twin')은 첫 폭발 0.8초 뒤 같은 자리에서 둘째 폭발이 난다(kit_core.js popTrap, twinSecond). 놓는 것 한 칸(mode TWIN)에 최대 5개다.
 function useSnare(run, mode, u, v) {
   const p = run.player;
-  if (!skillReady(p, 'snare')) return;
-  const D = SKILL_DEFS.snare;
+  const id = p.skills[0] === 'twin' ? 'twin' : 'snare';
+  if (!skillReady(p, id)) return;
+  const D = SKILL_DEFS[id];
   castSpot(run, 0, mode, u, v);
-  spendSkill(p, 'snare');
-  const d = dropTrap(run, SPOT.x, SPOT.z);
-  emitSkill(run, 'snare', null, D.procCoef, d.x, d.y, d.z);
+  spendSkill(p, id);
+  const d = dropTrap(run, SPOT.x, SPOT.z, id);
+  emitSkill(run, id, null, D.procCoef, d.x, d.y, d.z);
 }
 
 // 올무 줄: 발밑에서 드래그한 자리까지 줄을 친다. 8초 동안 줄 1.2 m 안의 적에게 1초마다 80%와 감속.
@@ -231,7 +233,7 @@ function useRoll(run, dirX, dirZ) {
   if (!skillReady(p, 'roll')) return;
   const D = SKILL_DEFS.roll;
   spendSkill(p, 'roll');
-  dropTrap(run, p.x, p.z);
+  dropTrap(run, p.x, p.z, 'snare');
   startDashWith(run, dirX, dirZ, D.dist, D.time, D.invuln);
 }
 
@@ -242,6 +244,7 @@ function passiveYeoul(run, dt) {
 // @endhot
 
 SKILL_CAST.snare = useSnare; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.twin = useSnare; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.wire = useWire; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.delta = useDelta; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.spring = useSpring; // alloc-ok: 모듈 로드 때 한 번

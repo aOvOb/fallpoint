@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { SETS } from '../src/data.js';
 import { DEPLOY, DEPLOY_MODE } from '../src/constants.js';
 import { SKILL_CAST } from '../src/player.js';
-import { KIT_SKILLS } from '../src/kits.js';
+import { KIT_SKILLS, CHARACTERS } from '../src/kits.js';
 import { SKILL_ICONS } from '../src/skill_icons.js';
 import { hashRun } from '../src/statehash.js';
 import '../src/kit_garam.js';
@@ -165,6 +165,83 @@ test('상태 해시 결정성: 같은 입력 두 번이 같다(과열 진지, �
     for (let i = 0; i < 8; i++) put(b, i, { x: Math.cos(i) * 5, z: -3 - i, hp: 500 });
     b.input.skillB = true; b.input.castModes[1] = 1; b.input.castUs[1] = 0.3; b.input.castVs[1] = 1; frames(b, 200);
     return hashRun(a) + ':' + hashRun(b);
+  };
+  assert.equal(once(), once());
+});
+
+// 겹덫(SF_CYBER_DIRECTION 11.4)
+const TRAPS = (run) => run.deploys.filter((d) => d.active && d.kind === DEPLOY.TRAP);
+
+test('겹덫: 표 칸, 아이콘, 시전 함수, 세트와 장착', () => {
+  const d = KIT_SKILLS.twin;
+  assert.ok(d.name && d.desc && d.base === 'snare' && d.cd > 0 && d.charges === 3);
+  assert.ok(SKILL_ICONS.twin && SKILL_ICONS.twin !== SKILL_ICONS.snare);
+  assert.equal(typeof SKILL_CAST.twin, 'function');
+  assert.equal(SETS.twintrap.four.variant, 'twin');
+  assert.deepEqual(newRun('yeoul', { set: 'twintrap' }).player.skills, ['twin', 'wire', 'spring']);
+  assert.deepEqual(newRun('yeoul', { set: 'twintrap', pieces: 2 }).player.skills, ['snare', 'wire', 'spring']);
+});
+
+test('겹덫: 놓는 것 한 칸에 모드 TWIN, 첫 폭발 반경 4 m 200%와 묶음, 0.8초 뒤 반경 5 m 220%와 감속', () => {
+  const run = newRun('yeoul', { set: 'twintrap' });
+  const p = run.player;
+  p.x = 0; p.z = 0;
+  const bait = put(run, 0, { x: 0, z: -10 });
+  run.input.skillA = true;
+  frames(run, 1);
+  const t = TRAPS(run);
+  assert.equal(t.length, 1);
+  assert.equal(t[0].mode, DEPLOY_MODE.TWIN);
+  const sx = t[0].x, sz = t[0].z;
+  const near = put(run, 1, { x: sx, z: sz - 1.5 });
+  const wide = put(run, 2, { x: sx, z: sz - 5.2 });   // 첫 폭발 밖(4.6 m), 둘째 폭발 안(5.6 m)
+  bait.x = 40; bait.z = 40;
+  frames(run, 60);
+  assert.equal(TRAPS(run).length, 1, '첫 폭발 뒤 덫이 남아 둘째를 기다린다');
+  assert.ok(lost(near) > 0 && lost(wide) === 0 && near.stunT > 0);
+  const a = 10 * CHARACTERS.yeoul.tune.dmg * 1.4;
+  assert.ok(Math.abs(lost(near) - 2.0 * a) < 1e-6, `첫 폭발 ${lost(near)}`);
+  frames(run, 60);
+  assert.equal(TRAPS(run).length, 0);
+  assert.ok(lost(wide) > 0 && wide.slowT > 1.4, `둘째 폭발 ${lost(wide)}`);
+  assert.ok(Math.abs(lost(wide) - 2.2 * a) < 1e-6, `둘째 폭발 ${lost(wide)}`);
+});
+
+test('겹덫: 둘째 폭발을 기다리는 덫을 손으로 터뜨리면(popTrap) 남은 폭발이 없어진다', async () => {
+  const { popTrap } = await import('../src/kit_core.js');
+  const run = newRun('yeoul', { set: 'twintrap' });
+  run.player.x = 0; run.player.z = 0;
+  put(run, 0, { x: 0, z: -10 });
+  run.input.skillA = true;
+  frames(run, 1);
+  const t = TRAPS(run)[0];
+  const wide = put(run, 1, { x: t.x, z: t.z - 5.2 });
+  put(run, 2, { x: t.x, z: t.z - 1.5 });
+  frames(run, 40);
+  assert.equal(t.n, 1);
+  popTrap(run, t);
+  frames(run, 90);
+  assert.equal(lost(wide), 0);
+  assert.equal(TRAPS(run).length, 0);
+});
+
+test('겹덫: 6개째를 놓으면 가장 오래된 덫이 터져 사라지고 둘째 폭발은 없다', () => {
+  const run = newRun('yeoul', { set: 'twintrap' });
+  const p = run.player;
+  p.x = 0; p.z = 0;
+  p.charges.twin = 6; p.chargeMax.twin = 6;
+  put(run, 0, { x: 0, z: -10 });
+  for (let i = 0; i < 6; i++) { run.input.skillA = true; frames(run, 1); p.cd.twin = 0; }
+  assert.equal(TRAPS(run).length, 5);
+});
+
+test('결정성: 같은 입력 두 번의 결과가 같다(겹덫)', () => {
+  const once = () => {
+    const r = newRun('yeoul', { set: 'twintrap' }, 6);
+    r.player.x = 0; r.player.z = 0;
+    for (let i = 0; i < 8; i++) put(r, i, { x: Math.cos(i) * 3, z: -6 - i * 0.5, hp: 400 });
+    r.input.skillA = true; frames(r, 150);
+    return hashRun(r);
   };
   assert.equal(once(), once());
 });

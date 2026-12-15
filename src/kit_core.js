@@ -262,13 +262,41 @@ function clearDeploy(d) {
 }
 
 // 덫이 터진다. 켜지기 전에도 가장 오래된 덫을 터뜨릴 때 부른다.
-export function popTrap(run, d) {
+// auto가 참이고 겹덫(mode TWIN)이면 첫 폭발 뒤 덫이 남아 0.8초 뒤 둘째 폭발을 기다린다(d.n 1, d.armT 남은 시간).
+// 그 밖의 호출(손으로 터뜨리기, 오래된 덫 밀어내기)은 덫을 지우므로 남은 폭발이 없어진다.
+export function popTrap(run, d, auto) {
+  if (d.mode === DEPLOY_MODE.TWIN && d.n === 1) { d.active = false; d.target = null; return; }
   const x = d.x, y = d.y, z = d.z;
   const radius = d.radius, coef = d.coef, procCoef = d.procCoef, stun = d.stun;
-  d.active = false;
-  d.target = null;
+  if (auto === true && d.mode === DEPLOY_MODE.TWIN) {
+    d.n = 1; d.armT = SKILL_DEFS.twin.gap; d.t = d.armT + 1;
+  } else {
+    d.active = false;
+    d.target = null;
+  }
   pushFx(run, FX.KIT_RING, x, y + 0.2, z, radius * (1 + run.player.stats.aoePct / 100), 1, 0, null);
   explode(run, x, y + 0.5, z, radius, coef, KIND.SKILL, procCoef, stun, 0);
+}
+
+// 겹덫의 둘째 폭발: 반경 5 m, 220%, 감속 1.5초(질긴 매듭 적용). 첫 폭발과 같은 피해 배수를 받는다.
+const TWIN_LIST = new Array(64).fill(null); // alloc-ok: 모듈 로드 때 한 번
+function twinSecond(run, d) {
+  const T = SKILL_DEFS.twin;
+  const p = run.player;
+  const coef = T.coef2 * d.coef / T.coef;
+  const slow = T.slow2 * (1 + 0.15 * p.cards.knot);
+  const x = d.x, z = d.z, y = d.y;
+  d.active = false;
+  d.target = null;
+  pushFx(run, FX.KIT_RING, x, y + 0.2, z, T.radius2 * (1 + p.stats.aoePct / 100), 1, 0, null);
+  const n = collectCircle(run, x, z, T.radius2 * (1 + p.stats.aoePct / 100), TWIN_LIST);
+  for (let i = 0; i < n; i++) {
+    const e = TWIN_LIST[i];
+    TWIN_LIST[i] = null;
+    if (!e.alive) continue;
+    playerHit(run, e, coef, KIND.SKILL, d.procCoef, 0);
+    slowEnemy(e, slow);
+  }
 }
 
 // 같은 종류, 같은 변형 동작(mode, 주지 않으면 0)이 max개 이상이면 가장 오래된 것을 지운다(popOld가 참이고 덫이면 터뜨린다). 풀이 가득이면 가장 오래된 것을 쓴다.
@@ -461,8 +489,9 @@ function stepDeploys(run, dt) {
     else if (d.follow) { d.x = p.x; d.y = p.y; d.z = p.z; }
     d.t -= dt;
     if (kind === DEPLOY.TRAP) {
+      if (d.n === 1) { d.armT -= dt; if (d.armT <= TICK_EPS) twinSecond(run, d); continue; }   // 겹덫 둘째 폭발 기다리는 중
       if (d.armT > 0) { d.armT -= dt; }
-      else if (nearestEnemy(run, d.x, d.y, d.z, d.range, false) !== null) { popTrap(run, d); continue; }
+      else if (nearestEnemy(run, d.x, d.y, d.z, d.range, false) !== null) { popTrap(run, d, true); continue; }
     } else {
       d.tickT -= dt;
       while (d.tickT <= TICK_EPS && d.active) {

@@ -144,6 +144,10 @@ export const KIT_SKILLS = deepFreeze({
               desc: '드래그한 방향 24 m 앞의 한 점을 향해, 나래의 왼쪽과 오른쪽 3 m 자리에서 깃 두 줄이 날아가 한 점에서 만난다. 줄마다 닿은 적에게 공격력의 240%를 주고 2초 동안 느리게 한다. 두 줄에 모두 닿으면 480%다. 공중에서 쓰면 가운데에서 직선 깃이 한 줄 더 나가 120%를 준다.',
               bot: { when: 'target', range: 24 } },
 
+  twin:     { name: '겹덫', base: 'snare', cd: 6, charges: 3, aim: 'point', aimRange: 16, coef: 2.0, radius: 4, trigger: 2, arm: 0.5, life: 30, stun: 1, max: 5, gap: 0.8, coef2: 2.2, radius2: 5, slow2: 1.5, procCoef: 0.5,
+              desc: '드래그한 자리에 덫을 놓는다. 0.5초 뒤부터 적이 2 m 안에 들어오면 터져 반경 4 m에 공격력의 200%를 주고 1초 동안 묶는다. 0.8초 뒤 같은 자리에서 한 번 더 터져 반경 5 m에 220%를 주고 1.5초 동안 느리게 한다. 5개까지 놓을 수 있고, 손으로 터뜨리면 남은 폭발은 없어진다.',
+              bot: { when: 'target', range: 16, minCharge: 1, maxDeploy: 4 } },
+
   // 나래, 다온 확장 변형(11.4)
   route:    { name: '깃 항로', base: 'strafe', cd: 14, aim: 'none', dur: 3, period: 0.3, delay: 0.45, airRadius: 3, airCoef: 1.5, groundRadius: 2.5, groundCoef: 1.0, lastRadius: 4, lastCoef: 2.5, procCoef: 0.3,
               desc: '3초 동안 0.3초마다 지금 서 있는 자리를 기록해 열 곳을 만든다. 기록한 자리는 0.45초 뒤 폭발한다. 땅 위에서 기록한 자리는 반경 2.5 m에 공격력의 100%, 공중에서 기록한 자리는 반경 3 m에 150%다. 마지막 열 번째 자리는 반경 4 m에 250%로 크게 터진다.',
