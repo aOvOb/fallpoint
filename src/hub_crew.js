@@ -126,13 +126,11 @@ function slotInfo(ch, slot, st) {
   if (slot === 5) {   // 활공 자리의 공중 기술(나래의 체공). 모듈 전설 L13이면 변형이다
     const av = st && st.uniques.L13 && CHARACTERS[ch.id].airVariant ? CHARACTERS[ch.id].airVariant : '';
     const aid = av || ch.air;
-    return { name: SKILL_DEFS[aid].name, icon: skillIcon(aid), desc: (SKILL_DEFS[aid].desc || '') + (av ? '
-원래 기술: ' + SKILL_DEFS[ch.air].name : ''), set: !!av };
+    return { name: SKILL_DEFS[aid].name, icon: skillIcon(aid), desc: (SKILL_DEFS[aid].desc || '') + (av ? '\n원래 기술: ' + SKILL_DEFS[ch.air].name : ''), set: !!av };
   }
   if (slot === 3 && st && st.uniques.L12 && CHARACTERS[ch.id].dashVariant) {   // 이동기. 모듈 전설 L12이면 변형이다
     const dv = SKILL_DEFS[CHARACTERS[ch.id].dashVariant];
-    return { name: dv.name, icon: skillIcon(CHARACTERS[ch.id].dashVariant), desc: (dv.desc || '') + '
-원래 기술: ' + SKILL_DEFS[ch.dash].name, set: true };
+    return { name: dv.name, icon: skillIcon(CHARACTERS[ch.id].dashVariant), desc: (dv.desc || '') + '\n원래 기술: ' + SKILL_DEFS[ch.dash].name, set: true };
   }
   const base = slot === 3 ? ch.dash : ch.skills[slot];
   const sw = slot < 3 && st ? st.setSwap[base] : '';

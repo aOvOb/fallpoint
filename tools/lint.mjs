@@ -1,6 +1,7 @@
 // 정적 검사. 순수 모듈 규칙(설계 0.3), @hot 구역 할당 규칙(0.2), 모드 이름 금지 규칙(5.5)을 본다.
 // Node 내장 모듈만 쓴다. 사용: node tools/lint.mjs
 import { readdir, readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -203,6 +204,11 @@ function lintFile(name, text, out) {
 const files = (await readdir(SRC)).filter((f) => f.endsWith('.js')).sort();
 const out = [];
 for (const f of files) lintFile(f, await readFile(join(SRC, f), 'utf8'), out);
+// 문법 검사: 시험이 불러오지 않는 화면 모듈도 문법이 깨지면 여기서 잡는다(문자열 안의 실제 줄바꿈 등).
+for (const f of files) {
+  const r = spawnSync(process.execPath, ['--check', join(SRC, f)], { encoding: 'utf8' });
+  if (r.status !== 0) out.push(`${f}: 문법 오류\n${(r.stderr || '').split('\n').slice(0, 4).join('\n')}`);
+}
 if (out.length) {
   console.error(out.join('\n'));
   console.error(`검사 실패: 위반 ${out.length}건`);
