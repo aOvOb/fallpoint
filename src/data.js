@@ -331,9 +331,9 @@ export const STAGES = deepFreeze([
       seals: [[-4, 52], [-50, -20], [60, 20]],
     },
     look: {
-      zenith: '#233655', horizon: '#D4946C', skyMid: '#8A5A6E', skyline: '#62617B', skylineStyle: 'ridge',
-      fog: { color: '#B88A86', near: 50, far: 170 },
-      ground: ['#A17A61', '#5F5354'], cliff: '#49343C', low: '#463F4A', rim: '#D1AA7D',
+      zenith: '#1B2A4A', horizon: '#C99A7E', skyMid: '#5A5C80', skyline: '#62617B', skylineStyle: 'ridge',
+      fog: { color: '#8E8A9A', near: 50, far: 170 },
+      ground: ['#A8846A', '#5F5354'], cliff: '#383650', low: '#463F4A', rim: '#D1AA7D',
       scatter: ['#84684E', '#B39263'], scatterShape: 'ash', seam: 0,
       hemi: { sky: '#CCDDFF', ground: '#635869', intensity: 0.70 },
       sun: { color: '#FFD3A6', intensity: 1.25, dir: [-0.7, 0.3, -0.55] },
