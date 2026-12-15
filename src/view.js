@@ -568,6 +568,7 @@ function drawEnemy(v, run, e, ti, t, dt) {
 
   let sc = e.scale;
   if (e.despawnT > 0 && e.despawnT < 0.5) sc *= e.despawnT * 2;
+  if (e.hitFlashT > 0) sc *= 1 + 0.12 * Math.min(1, e.hitFlashT * 8);   // 맞은 순간 살짝 부푼다(그림에서만)
 
   // 색조: 피격, 예고, 도화선, 기절, 화상
   let r = 1 + (v.tintR - 1) * v.tintAmt;

@@ -9,7 +9,7 @@ import { createAccount } from './account.js';
 import { MODES } from './modes.js';
 import { canSortie, equipFromBag } from './inventory.js';
 import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun, flushLoot, applyPick, grantXp, syncPendingRun } from './runlogic.js';
-import { CHARACTERS } from './kits.js';
+import { CHARACTERS, MELEE_CHARS } from './kits.js';
 import { setViewChar } from './ui_item.js';
 import { cameraPose } from './camera.js';
 import { newRun, nextDepth, stepSim, refreshRun } from './sim.js';
@@ -528,28 +528,51 @@ function persistLoot() {
 
 // ---- 타격감(그림과 시간 흐름만. 시뮬레이션 결과는 같다) ----
 // 근접 베기가 적을 맞힌 프레임 뒤에 시뮬레이션 시간을 잠깐 멈춘다(히트스톱). 3타와 치명타는 더 길다. 0.25초에 한 번까지.
-// 3타가 맞았을 때와 칼춤 마무리에는 화면을 짧게 흔든다. 자동 플레이(측정, 스모크)에서는 하지 않는다.
-const HITSTOP = 0.045, HITSTOP_BIG = 0.08, HITSTOP_GAP = 0.25, SHAKE_TIME = 0.1, SHAKE_AMP = 0.09;
+// 화면 흔들림은 사건마다 진폭과 시간이 다르다(미술 방향 3장 9번). 플레이어에서 25 m 넘게 떨어진 사건은 흔들지 않고,
+// 움직임 줄이기 설정이면 흔들지 않는다. 자동 플레이(측정, 스모크)에서는 하지 않는다. 히트스톱 대상은 근접만이다.
+const HITSTOP = 0.045, HITSTOP_BIG = 0.08, HITSTOP_GAP = 0.25;
+const SHAKE_FAR2 = 25 * 25;
+const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 let hitstopT = 0;
 let hitstopGap = 0;
 let shakeT = 0;
+let shakeDur = 0.1;
+let shakeAmp = 0;
 const shakePose = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
+
+// 남은 흔들림보다 세면 새 흔들림으로 바꾼다
+function shake(run, x, z, amp, dur) {
+  const p = run.player;
+  if ((x - p.x) * (x - p.x) + (z - p.z) * (z - p.z) > SHAKE_FAR2) return;
+  const now = shakeT > 0 ? shakeAmp * shakeT / shakeDur : 0;
+  if (amp < now) return;
+  shakeAmp = reducedMotion ? 0 : amp;
+  shakeDur = dur;
+  shakeT = dur;
+}
 
 function readImpact(run) {
   const list = run.fx.list;
   const cnt = run.fx.count;
+  const melee = MELEE_CHARS[run.charId] === true;
   let stop = 0;
   let crit = false;
   for (let i = 0; i < cnt; i++) {
     const f = list[i];
-    if (f.type === FX.CRIT) crit = true;
-    else if (f.type === FX.SLASH && f.ref >= 8) {
+    if (f.type === FX.CRIT) {
+      crit = true;
+      if (!melee) shake(run, f.x, f.z, 0.03, 0.06);
+    } else if (f.type === FX.SLASH && f.ref >= 8) {
       const style = f.ref % 8;
       const big = style === SLASH_STYLE.DOWN || style === SLASH_STYLE.WHIRL_END;
-      if (big) shakeT = SHAKE_TIME;
+      if (big) shake(run, f.x, f.z, 0.09, 0.1);
       const want = big ? HITSTOP_BIG : HITSTOP;
       if (want > stop) stop = want;
-    } else if (f.type === FX.SLASH && f.ref % 8 === SLASH_STYLE.WHIRL_END) shakeT = SHAKE_TIME;
+    } else if (f.type === FX.SLASH && f.ref % 8 === SLASH_STYLE.WHIRL_END) shake(run, f.x, f.z, 0.09, 0.1);
+    else if ((f.type === FX.EXPLODE && f.a >= 4) || f.type === FX.ORBITAL) shake(run, f.x, f.z, 0.08, 0.15);
+    else if (f.type === FX.DIVE && f.a >= 0.5) shake(run, f.x, f.z, 0.1, 0.15);
+    else if (f.type === FX.PLAYER_HURT) shake(run, f.x, f.z, 0.1, 0.12);
+    else if (f.type === FX.BOSS_SPAWN) shake(run, run.player.x, run.player.z, 0.15, 0.3);
   }
   if (stop > 0 && crit) stop = HITSTOP_BIG;
   if (stop > 0 && hitstopGap <= 0) {
@@ -561,8 +584,8 @@ function readImpact(run) {
 function shaken(pose, dt) {
   if (shakeT <= 0) return pose;
   shakeT -= dt;
-  const k = shakeT > 0 ? shakeT / SHAKE_TIME : 0;
-  const a = SHAKE_AMP * k;
+  const k = shakeT > 0 ? shakeT / shakeDur : 0;
+  const a = shakeAmp * k;
   const ph = shakeT * 190;
   shakePose.x = pose.x + Math.sin(ph) * a; shakePose.y = pose.y + Math.cos(ph * 1.3) * a; shakePose.z = pose.z;
   shakePose.tx = pose.tx; shakePose.ty = pose.ty; shakePose.tz = pose.tz;

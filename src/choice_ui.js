@@ -14,14 +14,14 @@ const GUARD_MS = 250; // 열린 뒤 이 시간 동안 입력을 무시한다
 
 // 층 자체는 입력을 막지 않는다(조이스틱 유지). 카드만 입력을 받는다.
 const CSS = `
-.fp-choice{position:absolute;inset:0;z-index:45;display:none;background:rgba(0,0,0,.35);pointer-events:none;user-select:none;-webkit-user-select:none;touch-action:none;font:600 14px/1.25 system-ui,sans-serif;color:#fff}
+.fp-choice{position:absolute;inset:0;z-index:45;display:none;background:rgba(8,10,18,.72);pointer-events:none;user-select:none;-webkit-user-select:none;touch-action:none;font:600 14px/1.25 system-ui,sans-serif;color:#fff}
 .fp-choice.fp-open{display:block}
 .fp-choice-box{position:absolute;left:0;right:0;top:14%;display:flex;flex-direction:column;align-items:center;gap:8px}
 .fp-choice-head{display:flex;gap:12px;align-items:baseline;text-shadow:0 1px 3px rgba(0,0,0,.9)}
 .fp-choice-title{font-size:18px;font-weight:800}
 .fp-choice-rem{font-size:13px;color:#ffe14d}
 .fp-choice-row{display:flex;gap:10px;justify-content:center;max-width:100%}
-.fp-card{box-sizing:border-box;position:relative;flex:none;width:min(164px,calc((100vw - 40px) / 3));min-height:112px;padding:10px 8px 7px;border-radius:10px;background:rgba(18,22,32,.92);border:2px solid rgba(255,255,255,.25);pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;gap:3px;touch-action:none}
+.fp-card{box-sizing:border-box;position:relative;flex:none;width:min(164px,calc((100vw - 40px) / 3));min-height:112px;padding:10px 8px 7px;border-radius:10px;background:rgba(18,22,32,.92);border:2px solid rgba(255,255,255,.25);box-shadow:0 0 14px var(--fp-cat,transparent);pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;gap:3px;touch-action:none}
 .fp-card::before{content:"";position:absolute;left:0;top:0;right:0;height:6px;background:var(--fp-cat,#fff)}
 .fp-card.fp-down{border-color:var(--fp-cat,#fff);background:rgba(40,46,62,.96)}
 .fp-card-top{display:flex;align-items:center;gap:7px;margin-top:2px}

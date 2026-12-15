@@ -411,9 +411,10 @@ function addPads(scene, tk, layout) {
   ], 1, 1));
   const baseMat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true }));
   const bases = tk.mesh(new THREE.InstancedMesh(baseGeo, baseMat, pads.length));
+  // 상승 기류 기둥은 환경 빛이라 플레이어 이펙트보다 어둡게 둔다(밝은 쪽 0.4, 미술 방향 2.4)
   const colGeo = tk.geo(bake([
-    { geo: new THREE.CylinderGeometry(1.3, 1.7, 1, 16, 1, true), y: 0.5, color: PAD_COLOR },
-  ], 0, 0.8));
+    { geo: new THREE.CylinderGeometry(1.0, 1.5, 1, 16, 1, true), y: 0.5, color: PAD_COLOR },
+  ], 0, 0.4));
   const colMat = tk.mat(new THREE.MeshBasicMaterial({
     vertexColors: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false,
   }));
@@ -522,9 +523,9 @@ function addLookouts(scene, tk, layout) {
   for (let i = 0; i < towers.length; i++) if (towers[i].top >= 21) list.push(towers[i]);
   if (list.length === 0) return;
   const geo = tk.geo(bake([
-    { geo: new THREE.CylinderGeometry(0.18, 0.18, 4.5, 8), y: 2.25, color: 0xffd36a },
-    { geo: new THREE.OctahedronGeometry(0.7), y: 5.1, color: 0xfff2b8 },
-    { geo: new THREE.RingGeometry(1.6, 2.1, 24), rx: -Math.PI / 2, y: 0.1, color: 0xffd36a },
+    { geo: new THREE.CylinderGeometry(0.18, 0.18, 4.5, 8), y: 2.25, color: 0xffd36a, shade: 0.7 },
+    { geo: new THREE.OctahedronGeometry(0.7), y: 5.1, color: 0xfff2b8, shade: 0.7 },
+    { geo: new THREE.RingGeometry(1.6, 2.1, 24), rx: -Math.PI / 2, y: 0.1, color: 0xffd36a, shade: 0.7 },
   ], 1, 0.8));
   const mat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));
   const mesh = tk.mesh(new THREE.InstancedMesh(geo, mat, list.length));
@@ -944,6 +945,10 @@ export function createStageScene(stageDef, layout) {
     const parts = partsFor(kind, def.radius, def.height);
     if (parts === null) continue;
     const geo = tk.geo(bakeParts(parts, palette, info.glow ? facet : undefined));
+    if (info.glow && !info.flat) {   // 서 있는 발광 소품(수정, 버섯)은 번짐이 붙으면 너무 밝아 정점 색을 0.8배로 낮춘다(미술 방향 3장 8번은 0.6배, 수정이 칙칙해져 0.8배로 정함)
+      const ca = geo.attributes.color.array;
+      for (let k = 0; k < ca.length; k++) ca[k] *= 0.8;
+    }
     const mesh = tk.mesh(new THREE.InstancedMesh(geo, info.glow ? (info.flat ? shared.glow : shared.glowSolid) : shared.lit, list.length));
     mesh.frustumCulled = false; // r128은 인스턴스 위치를 컬링에 쓰지 않는다
     tmpObj.rotation.order = 'YXZ';
