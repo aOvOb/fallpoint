@@ -163,7 +163,7 @@ export const KIND = Object.freeze({ BASIC: 0, SKILL: 1, PROC: 2 });
 export const PHASE = Object.freeze({ EXPLORE: 0, CHARGING: 1, COMPLETE: 2, DEAD: 3 });
 export const BEACON = Object.freeze({ IDLE: 0, ARMING: 1, ACTIVE: 2, DONE: 3 });
 export const OWNER = Object.freeze({ PLAYER: 0, ENEMY: 1 });
-export const STRIKE = Object.freeze({ ORBITAL: 1, SHATTER_LAUNCH: 2, ENEMY_AREA: 3, DIVE: 4 });
+export const STRIKE = Object.freeze({ ORBITAL: 1, SHATTER_LAUNCH: 2, ENEMY_AREA: 3, DIVE: 4, CROSS: 5 });
 export const ZONE = Object.freeze({ PLAYER_FIRE: 1, ENEMY_FIRE: 2 });
 export const DEPLOY = Object.freeze({ TURRET: 1, TRAP: 2, NEST: 3, SEEKER: 4, AREA: 5, LINE: 6 });
 // 놓는 것의 변형 동작(SET_SKILL_DESIGN 2.4~2.8). 0이면 원래 동작이다. 변형 스킬이 늘면 여기에 더한다

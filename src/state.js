@@ -159,6 +159,8 @@ export function createPlayer() {
   // 노을 변형 스킬의 상태(SF_CYBER_DIRECTION 11.4, 11.5). 0 되베기 칼빛까지 남은 시간, 1~4 되베기 선(시작 x, z, 끝 x, z), 5 이번 공중에서 허공 베기를 한 횟수,
   // 6~15 실금 절단선 2개(선마다 x0, z0, x1, z1, 남은 시간). seamHit는 선마다 이미 맞은 적(적 칸 수 + 보스 1)이다. 놓는 것 칸을 쓰지 않는다
   p.noeulT = new Float32Array(16); p.seamHit = new Uint8Array(2 * (ENEMY_CAP + 1));
+  // 교차 포격 둘레 폭발: 적 칸마다 마지막으로 맞은 단계의 스테이지 시간과 그 단계의 횟수. 한 단계 안의 중복을 막는 임시 값이라 해시에 넣지 않는다
+  p.crossT = new Float32Array(ENEMY_CAP + 1); p.crossN = new Uint8Array(ENEMY_CAP + 1);
   p.cmd = 0;                                      // 이번 단계에 받은 명령(협동 카드 고르기 등). 0이면 없음
   return p;
 }

@@ -1269,6 +1269,25 @@ export function stepPlayerShots(run, dt) {
   if (multi) usePlayer(run, 0);
 }
 
+// 교차 포격의 둘레 폭발 한 곳. 같은 단계에 터지는 네 곳 사이에서 한 적은 최대 두 번만 맞는다(SF_CYBER_DIRECTION 11.4).
+// 적 칸마다 마지막으로 맞은 단계의 스테이지 시간(crossT)과 그 단계의 횟수(crossN)를 둔다.
+function crossRim(run, x, y, z, radius, coef, procCoef) {
+  const p = run.player;
+  const r0 = radius * (1 + p.stats.aoePct / 100);
+  const stamp = run.stageTime;
+  pushFx(run, FX.ORBITAL, x, y, z, radius, 0, 0, null);
+  for (let i = 0; i <= ENEMY_CAP; i++) {
+    const e = i < ENEMY_CAP ? run.enemies[i] : run.boss;
+    if (!e.alive || e.despawnT > 0) continue;
+    const rr = r0 + e.radius;
+    if (dist2XZ(e.x, e.z, x, z) > rr * rr) continue;
+    if (p.crossT[i] !== stamp) { p.crossT[i] = stamp; p.crossN[i] = 0; }
+    if (p.crossN[i] >= 2) continue;
+    p.crossN[i]++;
+    playerHit(run, e, coef, KIND.SKILL, procCoef, 0);
+  }
+}
+
 // 지연 타격. 아군은 도착 때 폭발(만든 자리 문맥), 적은 도착 때 반경 안의 모든 자리에 피해. 끝나면 문맥은 자리 0이다.
 export function stepStrikes(run, dt) {
   const list = run.strikes;
@@ -1292,6 +1311,8 @@ export function stepStrikes(run, dt) {
       // strike.radius는 aoePct 적용 전 기본 반경이다. explode가 aoePct를 곱한다.
       if (kind === STRIKE.SHATTER_LAUNCH) {
         shatterBlast(run, x, y + 0.5, z, coef, procCoef, SKILLS.shatter.radius);
+      } else if (kind === STRIKE.CROSS) {
+        crossRim(run, x, y, z, radius, coef, procCoef);
       } else if (kind === STRIKE.DIVE) {
         pushFx(run, FX.DIVE, x, y, z, 1, radius * (1 + p.stats.aoePct / 100), 0, null);
         explodeDive(run, x, y, z, radius, coef, procCoef, stun, SKILLS.dive.hitDy);

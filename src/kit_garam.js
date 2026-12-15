@@ -171,17 +171,53 @@ function useBarrage(run, mode, u, v) {
   const fx = FACE.x;
   const fz = FACE.z;
   spendSkill(p, 'barrage');
+  const m = setDmgMult(p, 'barrage');
   for (let i = 0; i < D.count; i++) {
     const dist = D.start + D.step * i;
     let x = p.x + fx * dist;
     let z = p.z + fz * dist;
     if (x > PLAY_HALF) x = PLAY_HALF; else if (x < -PLAY_HALF) x = -PLAY_HALF;
     if (z > PLAY_HALF) z = PLAY_HALF; else if (z < -PLAY_HALF) z = -PLAY_HALF;
-    spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, x, z, D.radius, D.delay + D.gap * i, D.coef, 0, D.procCoef, D.stun);
+    spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, x, z, D.radius, D.delay + D.gap * i, D.coef * m, 0, D.procCoef, D.stun);
   }
   const last = D.start + D.step * (D.count - 1);
   pushFx(run, FX.KIT_BEAM, p.x, p.y + 1, p.z, p.x + fx * last, p.y + 1, p.z + fz * last, null);
   emitSkill(run, 'barrage', null, D.procCoef, p.x + fx * last, p.y, p.z + fz * last);
+}
+
+// 교차 포격(변형, id 'cross'): 가운데 한 곳과 그 둘레 네 곳. 가운데는 두 번 터진다.
+function useCross(run, mode, u, v) {
+  const p = run.player;
+  if (!skillReady(p, 'cross')) return;
+  const D = SKILL_DEFS.cross;
+  let cx, cz;
+  if (mode > 0) {
+    aimPoint2(run, 2, mode, u, v, AIMP);
+    cx = AIMP.x; cz = AIMP.z;
+  } else {
+    const t = p.target;
+    if (t !== null) { cx = t.x; cz = t.z; } else { facingOf(run, FACE); cx = p.x + FACE.x * 10; cz = p.z + FACE.z * 10; }
+  }
+  let dx = cx - p.x;
+  let dz = cz - p.z;
+  const len = Math.sqrt(dx * dx + dz * dz);
+  if (len > D.aimRange) { cx = p.x + dx / len * D.aimRange; cz = p.z + dz / len * D.aimRange; }
+  if (len > 1e-3) { dx /= len; dz /= len; } else { facingOf(run, FACE); dx = FACE.x; dz = FACE.z; }
+  if (cx > PLAY_HALF) cx = PLAY_HALF; else if (cx < -PLAY_HALF) cx = -PLAY_HALF;
+  if (cz > PLAY_HALF) cz = PLAY_HALF; else if (cz < -PLAY_HALF) cz = -PLAY_HALF;
+  spendSkill(p, 'cross');
+  const m = setDmgMult(p, 'barrage');
+  const ox = dx * D.dist;
+  const oz = dz * D.dist;
+  spawnStrike(run, OWNER.PLAYER, STRIKE.CROSS, cx + ox, cz + oz, D.radius, D.delay, D.coef * m, 0, D.procCoef, 0);
+  spawnStrike(run, OWNER.PLAYER, STRIKE.CROSS, cx - ox, cz - oz, D.radius, D.delay, D.coef * m, 0, D.procCoef, 0);
+  spawnStrike(run, OWNER.PLAYER, STRIKE.CROSS, cx - oz, cz + ox, D.radius, D.delay, D.coef * m, 0, D.procCoef, 0);
+  spawnStrike(run, OWNER.PLAYER, STRIKE.CROSS, cx + oz, cz - ox, D.radius, D.delay, D.coef * m, 0, D.procCoef, 0);
+  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, cx, cz, D.midRadius, D.midDelay, D.midCoef * m, 0, D.procCoef, 0);
+  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, cx, cz, D.midRadius, D.mid2Delay, D.mid2Coef * m, 0, D.procCoef, D.stun);
+  pushFx(run, FX.KIT_BEAM, cx - ox, p.y + 1, cz - oz, cx + ox, p.y + 1, cz + oz, null);
+  pushFx(run, FX.KIT_BEAM, cx - oz, p.y + 1, cz + ox, cx + oz, p.y + 1, cz - ox, null);
+  emitSkill(run, 'cross', null, D.procCoef, cx, p.y, cz);
 }
 
 // 반동 도약: 포를 바닥에 쏘고 조이스틱 방향으로 멀리 뛰어넘는다. 떠난 자리 주변의 적이 잠깐 멈춘다. 무적은 없다.
@@ -260,6 +296,7 @@ SKILL_CAST.turret = useTurret; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.brace = useBrace; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.overheat = useOverheat; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.barrage = useBarrage; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.cross = useCross; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.escort = useEscort; // alloc-ok: 모듈 로드 때 한 번
 DASH_CAST.recoil = useRecoil; // alloc-ok: 모듈 로드 때 한 번
 PASSIVE_STEP.garam = passiveGaram; // alloc-ok: 모듈 로드 때 한 번

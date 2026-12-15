@@ -75,6 +75,8 @@ ICONS.queen = '<svg ' + ICON_ATTR + '><path d="M12 4l7 8-7 8-7-8z" fill="' + LIM
 ICONS.overheat = '<svg ' + ICON_ATTR + '><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z" fill="none" stroke="' + AMB + '" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6l3.6 6h-2.4v5h-2.4v-5H8.4z" fill="' + AMB + '"/><path d="M7 20h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
 // 삼각 올무(삼각 규칙): 올무 줄의 두 끝 점에 셋째 점을 더한 삼각형
 ICONS.delta = '<svg ' + ICON_ATTR + '><path d="M3 19L12 4l9 15z" fill="none" stroke="' + VIO + '" stroke-width="2.6" stroke-linejoin="round"/><circle cx="3" cy="19" r="2.2" fill="#fff"/><circle cx="21" cy="19" r="2.2" fill="#fff"/><circle cx="12" cy="4" r="2.2" fill="#fff"/></svg>';
+// 교차 포격: 십자 네 끝과 가운데에 떨어지는 포탄
+ICONS.cross = '<svg ' + ICON_ATTR + '><path d="M12 3v18M3 12h18" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2 2.4"/><circle cx="12" cy="12" r="3.6" fill="#fff"/><circle cx="12" cy="4" r="2.2" fill="#7DF9FF"/><circle cx="12" cy="20" r="2.2" fill="#7DF9FF"/><circle cx="4" cy="12" r="2.2" fill="#7DF9FF"/><circle cx="20" cy="12" r="2.2" fill="#7DF9FF"/></svg>';
 // 갈래 파쇄탄(번쩍임 규칙): 가운데 점에서 네 방향으로 갈라지는 폭발
 ICONS.fork = '<svg ' + ICON_ATTR + '><circle cx="12" cy="12" r="3.4" fill="#fff"/><circle cx="12" cy="3.5" r="2.2" fill="#7DF9FF"/><circle cx="12" cy="20.5" r="2.2" fill="#7DF9FF"/><circle cx="3.5" cy="12" r="2.2" fill="#7DF9FF"/><circle cx="20.5" cy="12" r="2.2" fill="#7DF9FF"/><path d="M12 6v3M12 15v3M6 12h3M15 12h3" stroke="#7DF9FF" stroke-width="1.8" stroke-linecap="round"/></svg>';
 // 균열 낙하: 위에서 내리꽂힌 점에서 한 줄 금이 앞으로 뻗는다

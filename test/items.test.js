@@ -313,7 +313,7 @@ test('세트 드롭 표: 확장을 켜면 노을은 전용 세트 3개로 길이
   assert.deepEqual(setDropTable('noeul', true, false), ['storm', 'ash', 'flash', 'flash']);
   assert.equal(setDropTable('haram', true, true).length, 12);
   assert.deepEqual(setDropTable('haram', true, false), ['storm', 'ash', 'guide', 'guide']);
-  assert.equal(setDropTable('garam', true, true).length, 8);
+  assert.equal(setDropTable('garam', true, true).length, 12);
   assert.equal(setDropTable('yeoul', true, true).length, 8);
   assert.equal(setDropTable('narae', true, true).length, 8);
   assert.equal(setDropTable('daon', true, true).length, 8);

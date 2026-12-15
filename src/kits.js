@@ -127,6 +127,11 @@ export const KIT_SKILLS = deepFreeze({
   delta:    { name: '삼각 올무', base: 'wire', cd: 11, aim: 'point', aimRange: 14, life: 8, width: 1.2, period: 1, coef: 1.1, slow: 2, side: 4, procCoef: 0.3,
               desc: '발밑과 드래그한 자리를 두 꼭짓점으로 하고, 그 가운데에서 오른쪽으로 4 m 떨어진 곳을 셋째 꼭짓점으로 삼아 삼각형 줄을 8초 동안 친다. 세 변에서 1.2 m 안의 적은 1초마다 공격력의 110% 피해를 받고 2초 느려진다. 두 변이 겹치는 곳에서도 한 번만 맞는다.',
               bot: { when: 'cluster', r: 5, n: 3, range: 14 } },
+  // 가람 확장 변형(11.4)
+  cross:    { name: '교차 포격', base: 'barrage', cd: 12, aim: 'point', aimRange: 18, coef: 1.8, radius: 3, dist: 4, delay: 0.8, midRadius: 3.5, midCoef: 2.4, midDelay: 1.1, mid2Coef: 1.8, mid2Delay: 1.4, stun: 0.7, procCoef: 0.5,
+              desc: '드래그한 자리를 가운데로, 가운데에서 앞, 뒤, 왼쪽, 오른쪽 4 m 자리 네 곳에 0.8초 뒤 반경 3 m 폭발이 나서 공격력의 180%를 준다. 가운데에는 1.1초 뒤 반경 3.5 m에 240%, 1.4초 뒤 180%가 터지고 마지막 폭발은 0.7초 기절시킨다.',
+              bot: { when: 'cluster', r: 4, n: 3 } },
+
   // 하람 확장 변형(11.4). 하람의 파쇄탄과 내리꽂기는 data.js SKILLS에 있고 시전은 player.js가 한다
   fork:     { name: '갈래 파쇄탄', base: 'shatter', cd: 5, charges: 1, aim: 'point', aimRange: 24, coef: 3.0, radius: 3.5, shardCoef: 1.8, shardRadius: 2.5, dist: 4, delay: 0.18, procCoef: 1.0,
               desc: '조준한 곳까지 탄을 쏜다. 닿으면 반경 3.5 m에 공격력의 300% 피해를 준다. 0.18초 뒤 그 자리의 앞, 뒤, 왼쪽, 오른쪽 4 m 자리에서 반경 2.5 m 폭발이 한 번씩 더 나서 180%를 준다.',
