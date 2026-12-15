@@ -38,6 +38,13 @@ $DOMAIN {
 	handle /api/auth/events {
 		respond 404
 	}
+	# 협동 중계 서버(tools/deploy-relay.sh 로 설치). 컨테이너가 없으면 /mp만 502가 나고 혼자 하기는 그대로 된다.
+	handle /mp/* {
+		reverse_proxy fallpoint-relay:8081 {
+			header_up X-Real-IP {remote_host}
+			stream_close_delay 5m
+		}
+	}
 	handle /api/* {
 		reverse_proxy fallpoint-api:8080 {
 			header_up X-Real-IP {remote_host}
