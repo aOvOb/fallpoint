@@ -3,7 +3,7 @@ import { STASH_SIZE } from './constants.js';
 import { SLOTS, AFFIXES, WEAPON_CLASS_IDS } from './data.js';
 import { DEFAULT_CHARACTER } from './kits.js';
 import {
-  salvageYield, enhanceCost, rerollCost, rerollCandidates, affixValueRange, weaponClassOf,
+  salvageYield, enhanceCost, rerollCost, rerollCandidates, affixValueRange, weaponClassOf, swapSetChoices,
 } from './items.js';
 import { weaponSlots, canEquip, syncWeaponSlot } from './wclass.js';
 
@@ -223,6 +223,28 @@ export function rerollChoose(save, id, index, affix) {
   if (affix.id !== cur.id && (affix.value < range.min || affix.value > range.max)) return { ok: false };
   item.affixes[index] = { id: affix.id, value: affix.value };
   save.pendingReroll = null;
+  return { ok: true };
+}
+
+// 전용 세트 바꿔 달기(SF_CYBER_DIRECTION 11.2): 같은 부위, 같은 인양사의 다른 전용 세트로 setId만 바꾼다. 아이템 레벨, 강화, 옵션, 다시 뽑기 기록은 그대로다. 난수를 쓰지 않는다.
+export const SWAP_SET_COST = Object.freeze({ shard: 3, glow: 1 });
+
+export function swapSetCheck(save, id, setId, ex) {
+  const item = findItem(save, id);
+  if (!item) return { ok: false, cost: null, missing: [], reason: '없는 장비입니다.' };
+  const choices = swapSetChoices(item.setId, ex);
+  if (choices.length === 0) return { ok: false, cost: null, missing: [], reason: '바꿀 수 있는 세트가 없는 장비입니다.' };
+  if (choices.indexOf(setId) < 0) return { ok: false, cost: SWAP_SET_COST, missing: [], reason: '이 장비로 바꿀 수 없는 세트입니다.' };
+  const missing = missingOf(save, SWAP_SET_COST);
+  if (missing.length > 0) return { ok: false, cost: SWAP_SET_COST, missing, reason: '재료가 부족합니다.' };
+  return { ok: true, cost: SWAP_SET_COST, missing, reason: '' };
+}
+
+export function swapSet(save, id, setId, ex) {
+  const check = swapSetCheck(save, id, setId, ex);
+  if (!check.ok) return { ok: false, reason: check.reason };
+  pay(save, check.cost);
+  findItem(save, id).setId = setId;
   return { ok: true };
 }
 

@@ -1,8 +1,9 @@
 // 거점 공방 탭. 브라우저 전용 모듈. 설계 4.29, 기획 5.3과 5.4, 10.4.
 // 강화와 옵션 다시 뽑기. 저장 객체를 바꾸는 일은 모두 inventory.js가 한다.
-import { baseStatKind, baseStatValue } from './items.js';
+import { baseStatKind, baseStatValue, swapSetChoices } from './items.js';
+import { SETS } from './data.js';
 import {
-  findItem, isEquipped, enhanceCheck, enhance, rerollCheck, rerollRoll, rerollChoose,
+  findItem, isEquipped, enhanceCheck, enhance, rerollCheck, rerollRoll, rerollChoose, swapSetCheck, swapSet,
 } from './inventory.js';
 import { renderItemCell, itemTitle, itemSubtitle, affixText } from './ui_item.js';
 import { el, clear, injectCss, openSheet, fmt } from './dom.js';
@@ -74,6 +75,7 @@ export function createWorkshopTab(container, app) {
   let selectedId = null;
   let status = '';
   let rerollIndex = -1; // 고른 옵션 칸
+  let swapTo = null;    // 세트 바꾸기에서 고른 세트 id
 
   // 굴렸지만 아직 고르지 않은 결과는 save.pendingReroll에 있다(새로고침 뒤에도 이어진다).
   // 있으면 다시 뽑기 탭에서 그 장비와 칸을 바로 연다.
@@ -136,6 +138,7 @@ export function createWorkshopTab(container, app) {
         onClick: (x) => {
           selectedId = x.id;
           rerollIndex = -1;
+          swapTo = null;
           say('');
           if (handle) handle.close();
           render();
@@ -292,6 +295,50 @@ export function createWorkshopTab(container, app) {
     right.appendChild(btn);
   }
 
+  // 바꿀 수 있는 전용 세트 장비가 하나라도 있으면 세트 바꾸기 탭을 보인다(확장 장비가 꺼져 있으면 없다)
+  function hasSwap() {
+    const list = app.save.stash;
+    for (let i = 0; i < list.length; i++) if (swapSetChoices(list[i].setId).length > 0) return true;
+    return false;
+  }
+
+  function renderSwap(item) {
+    const choices = swapSetChoices(item.setId);
+    if (choices.length === 0) {
+      right.appendChild(el('p', 'fpw-note', '같은 인양사의 다른 전용 세트가 있는 전용 세트 장비만 세트를 바꿀 수 있습니다.'));
+      return;
+    }
+    if (swapTo !== null && choices.indexOf(swapTo) < 0) swapTo = null;
+    const card = el('div', 'fpw-card');
+    card.appendChild(el('h3', '', '바꿀 세트'));
+    for (let i = 0; i < choices.length; i++) {
+      const s = SETS[choices[i]];
+      const b = el('button', 'fpw-btn fpw-slot' + (swapTo === choices[i] ? ' fpw-on' : ''));
+      b.type = 'button';
+      b.appendChild(el('span', '', s.name));
+      b.appendChild(el('span', '', swapTo === choices[i] ? '선택' : ''));
+      b.addEventListener('click', () => { swapTo = choices[i]; render(); });
+      card.appendChild(b);
+      card.appendChild(el('p', 'fpw-note', '2부위: ' + s.desc2 + ' 4부위: ' + s.desc4));
+    }
+    card.appendChild(el('p', 'fpw-note', '세트 이름과 효과만 바뀝니다. 장비 레벨, 강화 단계, 옵션은 그대로입니다.'));
+    right.appendChild(card);
+    const check = swapTo !== null ? swapSetCheck(app.save, item.id, swapTo) : null;
+    if (check && check.cost) right.appendChild(costCard(check.cost, check));
+    else right.appendChild(el('p', 'fpw-note', '바꿀 세트를 먼저 고르세요.'));
+    const btn = el('button', 'fpw-btn fpw-main', '세트 바꾸기');
+    btn.type = 'button';
+    withIcon(btn, 'swap');
+    btn.style.width = '100%';
+    btn.disabled = !check || !check.ok;
+    btn.addEventListener('click', () => {
+      const r = swapSet(app.save, item.id, swapTo);
+      if (r.ok) swapTo = null;
+      changed(r.ok ? '세트를 바꿨습니다: ' + itemTitle(findItem(app.save, item.id)) : r.reason);
+    });
+    right.appendChild(btn);
+  }
+
   function render() {
     clear(root);
     const left = el('div', 'fpw-left');
@@ -300,12 +347,14 @@ export function createWorkshopTab(container, app) {
     root.appendChild(right);
     const bar = el('div', 'fpw-bar');
     const modes = [{ id: 'enhance', label: '강화', ic: 'up' }, { id: 'reroll', label: '다시 뽑기', ic: 'reroll' }];
+    if (hasSwap()) modes.push({ id: 'swap', label: '세트 바꾸기', ic: 'swap' });
+    else if (mode === 'swap') mode = 'enhance';
     for (let i = 0; i < modes.length; i++) {
       const m = modes[i];
       const b = el('button', 'fpw-btn' + (mode === m.id ? ' fpw-on' : ''), m.label);
       b.type = 'button';
       withIcon(b, m.ic);
-      b.addEventListener('click', () => { mode = m.id; say(''); render(); });
+      b.addEventListener('click', () => { mode = m.id; swapTo = null; say(''); render(); });
       bar.appendChild(b);
     }
     left.appendChild(bar);
@@ -318,6 +367,7 @@ export function createWorkshopTab(container, app) {
     left.appendChild(pickCard(item));
     if (!item) return;
     if (mode === 'enhance') renderEnhance(item);
+    else if (mode === 'swap') renderSwap(item);
     else renderReroll(item);
   }
 

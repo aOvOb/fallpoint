@@ -182,3 +182,72 @@ test('다시 뽑기 대기 후보: 분해하면 지워진다', () => {
   bulkSalvage(b.save, [RARITY.RARE]);
   assert.equal(b.save.pendingReroll, null);
 });
+
+// 전용 세트 바꿔 달기(SF_CYBER_DIRECTION 11.2)
+import { swapSetCheck, swapSet, SWAP_SET_COST } from '../src/inventory.js';
+import { swapSetChoices, setDropTable } from '../src/items.js';
+import { LEGENDARIES } from '../src/data.js';
+
+function setItem(rng, setId) {
+  const it = createItem(rng, { slot: 'head', rarity: RARITY.SET, ilvl: 20, setId });
+  it.enh = 3;
+  return it;
+}
+
+test('세트 바꿔 달기: 같은 인양사의 다른 전용 세트만 고를 수 있고 공용 세트는 목록이 비어 있다', () => {
+  assert.deepEqual(swapSetChoices('flash', true).sort(), ['chain', 'turn']);
+  assert.deepEqual(swapSetChoices('turn', true).sort(), ['chain', 'flash']);
+  assert.deepEqual(swapSetChoices('crossfire', true).sort(), ['rover', 'vent']);
+  assert.deepEqual(swapSetChoices('flash', false), [], '확장 세트는 확장 장비 드롭이 꺼져 있으면 고르지 못한다');
+  assert.deepEqual(swapSetChoices('storm', true), []);
+  assert.deepEqual(swapSetChoices(null, true), []);
+  for (const id of ['guide', 'prism', 'rupture']) assert.equal(swapSetChoices(id, true).length, 2, id);
+});
+
+test('세트 바꿔 달기: 궤도 핵편 3개와 잔광 1개를 내고 setId만 바뀐다. 레벨, 강화, 옵션은 그대로다', () => {
+  const save = createDefaultSave();
+  const rng = createRng(5);
+  const it = setItem(rng, 'flash');
+  save.stash.push(it);
+  save.materials.shard = 3; save.materials.glow = 1;
+  const before = JSON.stringify(Object.assign({}, it, { setId: null }));
+  assert.deepEqual(SWAP_SET_COST, { shard: 3, glow: 1 });
+  const r = swapSet(save, it.id, 'turn', true);
+  assert.equal(r.ok, true);
+  assert.equal(it.setId, 'turn');
+  assert.equal(JSON.stringify(Object.assign({}, it, { setId: null })), before);
+  assert.equal(it.enh, 3);
+  assert.equal(save.materials.shard, 0);
+  assert.equal(save.materials.glow, 0);
+});
+
+test('세트 바꿔 달기: 재료가 모자라거나 다른 인양사의 세트거나 세트가 아니면 거부하고 아무것도 바꾸지 않는다', () => {
+  const save = createDefaultSave();
+  const rng = createRng(6);
+  const it = setItem(rng, 'flash');
+  const plain = mk(rng, RARITY.RARE, 18);
+  save.stash.push(it, plain);
+  save.materials.shard = 2; save.materials.glow = 1;
+  assert.equal(swapSetCheck(save, it.id, 'turn', true).ok, false);
+  assert.deepEqual(swapSetCheck(save, it.id, 'turn', true).missing, ['궤도 핵편']);
+  save.materials.shard = 9;
+  assert.equal(swapSet(save, it.id, 'guide', true).ok, false, '다른 인양사의 세트');
+  assert.equal(swapSet(save, it.id, 'flash', true).ok, false, '같은 세트');
+  assert.equal(swapSet(save, plain.id, 'turn', true).ok, false, '세트가 아닌 장비');
+  assert.equal(swapSet(save, 'nope', 'turn', true).ok, false);
+  assert.equal(swapSet(save, it.id, 'turn', false).ok, false, '확장 장비 드롭이 꺼져 있다');
+  assert.equal(it.setId, 'flash');
+  assert.equal(save.materials.shard, 9);
+});
+
+test('모듈 칸 전설은 4개(L10~L13)이고 세트 표 길이가 4든 12든 난수를 뽑는 횟수는 한 번이다', () => {
+  assert.equal(Object.keys(LEGENDARIES).filter((id) => LEGENDARIES[id].slot === 'module').length, 4);
+  const t4 = setDropTable('noeul', true, false);
+  const t12 = setDropTable('noeul', true, true);
+  assert.equal(t4.length, 4);
+  assert.equal(t12.length, 12);
+  const a = createRng(77);
+  const b = createRng(77);
+  a.pick(t4); b.pick(t12);
+  assert.equal(a.next(), b.next(), '표 길이와 상관없이 난수 상태가 같다');
+});

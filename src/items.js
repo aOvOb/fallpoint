@@ -37,6 +37,18 @@ export function setDropTable(charId, on, ex = EXPAND_GEAR_DROP) {
   return buildSetTable(CHARACTERS[charId] ? charId : DEFAULT_CHARACTER, on, ex);
 }
 
+// 전용 세트 바꿔 달기(SF_CYBER_DIRECTION 11.2): 같은 인양사의 다른 전용 세트 id 목록(지금 세트 제외). 공용 세트와 세트가 아닌 장비는 빈 목록이다.
+// 확장 세트(ex)는 확장 장비 드롭이 켜졌을 때만 고를 수 있다(떨어지지 않는 세트를 바꿔 달기로 얻지 못하게 한다)
+export function swapSetChoices(setId, ex = EXPAND_GEAR_DROP) {
+  const cur = setId ? SETS[setId] : undefined;
+  if (cur === undefined || !cur.skill) return [];
+  let cid = null;
+  const ids = Object.keys(CHARACTERS);
+  for (let i = 0; i < ids.length && cid === null; i++) if (CHARACTERS[ids[i]].skills.indexOf(cur.skill) >= 0) cid = ids[i];
+  if (cid === null) return [];
+  return Object.keys(SETS).filter((id) => id !== setId && SETS[id].skill && (ex || !SETS[id].ex) && CHARACTERS[cid].skills.indexOf(SETS[id].skill) >= 0);
+}
+
 // 낙하 등급 T에서 오는 기본 Q(기획 9.2)
 function tierQOf(tier) {
   return TIER_Q_STEP * (tier - 1);
