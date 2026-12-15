@@ -920,7 +920,7 @@ test('전용 세트 2부위: 대상 스킬의 대기시간이 20% 줄고 다른 
   equipSetPieces(save, 'flash', 2);
   const run = br(save, getMode('normal'), 1, 3, createInputState(), 'noeul');
   assert.ok(Math.abs(run.player.cdMax.whirl - base.player.cdMax.whirl * 0.8) < 1e-9);
-  assert.ok(Math.abs(run.player.cdMax.flurry - base.player.cdMax.flurry * 0.8) < 1e-9);
+  assert.equal(run.player.cdMax.flurry, base.player.cdMax.flurry, '칸에 없는 변형 스킬은 줄이지 않는다(4부위면 칸에 들어가 줄어든다)');
   assert.equal(run.player.cdMax.burst, base.player.cdMax.burst);
   // 주인이 아니면 대기시간도 그대로다
   const save2 = createDefaultSave();

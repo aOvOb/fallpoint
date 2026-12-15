@@ -1114,7 +1114,7 @@ export function createHud(root, inputCtl, engine) {
       }
       else if (type === FX.STACK_GAIN) { onStackGain(r.ref, r.a, r.c, tagIdx, now); tagIdx = -1; }
       else if (type === FX.LEVEL_UP) { lvupEnd = now + LEVELUP_MS; writeBanner(lvupBox, LV_TEXT[Math.min(LEVEL_CAP, run.player.level)]); }
-      else if (type === FX.TOAST && r.ref) { toastEnd = now + TOAST_MS; writeToast(r.ref); }
+      else if (type === FX.TOAST && r.ref) { toastEnd = now + (r.b > 0 ? r.b * 1000 : TOAST_MS); writeToast(r.ref); }   // b는 보이는 시간(초). 0이면 기본
     }
   }
 // @endhot

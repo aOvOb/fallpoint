@@ -762,8 +762,9 @@ function drawPlayer(v, run, t, dt) {
   const hf = p.hurtFlashT > 0 ? Math.min(1, p.hurtFlashT * 6) * 0.7 : 0;
   cv.setFlash(hf);
   const whirling = run.charId === 'noeul' && p.kitT[0] > 0;   // 칼춤 중 무적은 깜박이지 않는다(칼날 궤적이 무적을 보여 준다)
-  cv.setVisible(!(p.invulnT > 0 && !whirling && Math.sin(t * 50) > 0.6 && p.dashT <= 0));
-  addShadow(v, run, p.x, p.y, p.z, 1.05);
+  const flurry = whirling && p.skills[2] === 'flurry';         // 번개 칼춤 중에는 몸이 사라지고 시전한 자리에 잔상만 남는다(view_kitfx)
+  cv.setVisible(!flurry && !(p.invulnT > 0 && !whirling && Math.sin(t * 50) > 0.6 && p.dashT <= 0));
+  if (!flurry) addShadow(v, run, p.x, p.y, p.z, 1.05);
 }
 
 function syncRun(v, run, dt) {

@@ -428,7 +428,7 @@ test('쌓임: leech 흡혈은 1개 1.2%, 5개 5.7%, 100개여도 9%', () => {
   assert.ok(boostEffectText('leech', 5).includes('5.7%'));
 });
 
-test('전용 세트: 주인만 setSkill, setVariant가 켜진다. 기존 두 세트의 값은 그대로다(SET_SKILL_DESIGN 6장 1단계)', async () => {
+test('전용 세트: 주인만 스킬별 표(setDmg, setCdr, setSwap)가 켜진다. 기존 두 세트의 값은 그대로다(SET_SKILL_DESIGN 6장 1단계)', async () => {
   const { CHARACTERS } = await import('../src/kits.js');
   const four = (setId) => ({
     ...EMPTY,
@@ -436,22 +436,32 @@ test('전용 세트: 주인만 setSkill, setVariant가 켜진다. 기존 두 세
     legs: item('legs', { rarity: 5, setId }), core: item('core', { rarity: 5, setId }),
   });
   const n4 = computeStats(four('flash'), 1, null, null, null, CHARACTERS.noeul);
-  assert.equal(n4.setSkill, 'whirl');
-  assert.equal(n4.setVariant, 'flurry');
+  assert.equal(n4.setDmg.whirl, 40);
+  assert.equal(n4.setCdr.whirl, 20);
+  assert.equal(n4.setSwap.whirl, 'flurry');
   const n2 = computeStats({ ...four('flash'), legs: null, core: null }, 1, null, null, null, CHARACTERS.noeul);
-  assert.equal(n2.setSkill, 'whirl');
-  assert.equal(n2.setVariant, null);
+  assert.equal(n2.setDmg.whirl, 40);
+  assert.equal(n2.setSwap.whirl, '');
+  // 표를 다시 계산하면 앞의 값이 남지 않는다
+  const re = computeStats(four('flash'), 1, null, null, null, CHARACTERS.noeul);
+  computeStats({ ...four('flash'), head: null, body: null, legs: null }, 1, re, null, null, CHARACTERS.noeul);
+  assert.equal(re.setDmg.whirl, 0);
+  assert.equal(re.setSwap.whirl, '');
+  // 다른 인양사의 세트 2부위를 함께 껴도 노을에게는 자기 세트만 켜진다
+  const mix = computeStats({ ...EMPTY, head: item('head', { rarity: 5, setId: 'flash' }), body: item('body', { rarity: 5, setId: 'flash' }), legs: item('legs', { rarity: 5, setId: 'guide' }), core: item('core', { rarity: 5, setId: 'guide' }) }, 1, null, null, null, CHARACTERS.noeul);
+  assert.equal(mix.setDmg.whirl, 40);
+  assert.equal(mix.setDmg.orbital, 0);
   const h4 = computeStats(four('flash'), 1, null, null, null, CHARACTERS.haram);
-  assert.equal(h4.setSkill, null);
-  assert.equal(h4.setVariant, null);
+  assert.equal(h4.setDmg.whirl, 0);
+  assert.equal(h4.setSwap.whirl, '');
   assert.equal(h4.setCounts.flash, 4);
   // ch가 없으면 하람으로 본다
-  assert.equal(computeStats(four('guide'), 1).setVariant, 'pillar');
-  assert.equal(computeStats(four('flash'), 1).setVariant, null);
-  // 기존 세트: 폭풍 전령 2부위 공격 속도, 잿더미 2부위 스킬 피해는 전과 같고 setSkill은 없다
+  assert.equal(computeStats(four('guide'), 1).setSwap.orbital, 'pillar');
+  assert.equal(computeStats(four('flash'), 1).setSwap.whirl, '');
+  // 기존 세트: 폭풍 전령 2부위 공격 속도, 잿더미 2부위 스킬 피해는 전과 같고 스킬별 표는 비어 있다
   const st = computeStats(four('storm'), 1, null, null, null, CHARACTERS.noeul);
   assert.equal(st.atkSpdPct, 15);
-  assert.equal(st.setSkill, null);
+  for (const k of Object.keys(st.setDmg)) assert.equal(st.setDmg[k], 0);
   assert.equal(computeStats(four('ash'), 1).skillDmgPct, 20);
   // 다른 사람의 전용 세트는 기본 능력치와 옵션만 먹는다
   const base = computeStats({ ...EMPTY }, 1, null, null, null, CHARACTERS.haram);

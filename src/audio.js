@@ -8,7 +8,7 @@ export const SOUND_IDS = [
   'fire_rifle', 'fire_shotgun', 'fire_rail', 'hit', 'crit', 'shatter', 'orbital', 'dash', 'dive', 'dive_hit', 'hurt', 'enemy_die',
   'flux', 'chest', 'drop', 'drop_rare', 'levelup', 'beacon_on', 'beacon_done', 'boss', 'ui', 'enhance',
   'side_rifle', 'side_shotgun', 'side_rail', 'side_arc', 'stack', 'glide',
-  'swing1', 'swing2', 'swing3', 'cut', 'blade_wave', 'whirl_end',
+  'swing1', 'swing2', 'swing3', 'cut', 'blade_wave', 'whirl_end', 'flick',
 ];
 // 근접 베기 휘두름 소리. 1, 2, 3타 순서(3타가 가장 낮고 무겁다)
 const SWING_IDS = ['swing1', 'swing2', 'swing3'];
@@ -251,6 +251,11 @@ const SYNTH = {
   blade_wave(t) {
     noise(t, 0.08, 0.14, 'bandpass', 2500, 5000);
   },
+  // 번개 칼춤 한 번 베기: 지직거리는 짧은 번개 소리
+  flick(t) {
+    osc('sawtooth', 2600, 500, t, 0.06, 0.07);
+    noise(t, 0.05, 0.3, 'highpass', 4000, 2500);
+  },
   whirl_end(t) {
     noise(t, 0.3, 0.5, 'bandpass', 500, 3500);
     osc('sine', 140, 50, t + 0.02, 0.25, 0.3);
@@ -323,6 +328,7 @@ export function consumeFx(run) {
       case FX.DASH: play('dash'); break;
       case FX.GLIDE: play('glide'); break;
       case FX.AIR_JUMP: play('blade_wave'); break;
+      case FX.FLURRY: if (r.ref < 8) { play('flick'); play('cut'); } break;   // 마무리 소리는 같이 오는 FX.SLASH(칼춤 마무리)가 낸다
       case FX.WICK: play('dive_hit'); break;
       case FX.DIVE: play(r.a < 0.5 ? 'dive' : 'dive_hit'); break;
       case FX.PLAYER_HURT: play('hurt'); break;

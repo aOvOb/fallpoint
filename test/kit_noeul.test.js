@@ -275,3 +275,180 @@ test('근접 기본 공격: 사거리 밖 7 m 안의 대상에게는 내디뎌 �
   assert.ok(p.z < -1.5, `내디딘 거리 ${-p.z}`);
   assert.equal(p.invulnT, 0, '내딛기는 무적이 아니다');
 });
+
+// ---- 번개 칼춤(SET_SKILL_DESIGN 2.3, 6장 4단계) ----
+const FL = (await import('../src/kits.js')).KIT_SKILLS.flurry;
+const { FX: FXC, SLOPE_WALK_MAX } = await import('../src/constants.js');
+
+function flurryRun(layout) {
+  const run = newRun();
+  run.player.skills[2] = 'flurry';
+  if (layout) run.layout = layout;
+  return run;
+}
+// C칸을 누르고 n단계 동안의 번개 칼춤 기록(벤 적 칸 번호 차례)을 모은다
+function castFlurry(run, n = 60) {
+  const order = [];
+  run.input.skillC = true;
+  for (let i = 0; i < n; i++) {
+    if (i > 0 && run.player.kitT[0] <= 0) break;   // 마무리 뒤의 기본 공격(내려 베기)은 세지 않는다
+    stepPlayer(run, DT); stepKit(run, DT);
+    for (let k = 0; k < run.fx.count; k++) {
+      const f = run.fx.list[k];
+      if (f.type !== FXC.FLURRY || f.ref >= FL.hits) continue;
+      let idx = -1;
+      for (let j = 0; j < run.enemies.length; j++) {
+        const e = run.enemies[j];
+        if (e.alive && Math.abs(e.x - f.x) < 1e-6 && Math.abs(e.z - f.z) < 1e-6) idx = j;
+      }
+      if (run.boss.alive && Math.abs(run.boss.x - f.x) < 1e-6 && Math.abs(run.boss.z - f.z) < 1e-6) idx = 'boss';
+      order.push(idx);
+    }
+    run.fx.count = 0;
+  }
+  return order;
+}
+// 높이 배치(air_jump.test.js와 같은 꼴). fn(x, z)가 지면 높이
+function synthL(fn) {
+  const N = 128, CELL = 1.25, STRIDE = N + 1;
+  const heights = new Float32Array(STRIDE * STRIDE);
+  for (let iz = 0; iz <= N; iz++) for (let ix = 0; ix <= N; ix++) heights[iz * STRIDE + ix] = fn(-80 + ix * CELL, -80 + iz * CELL);
+  const steep = new Uint8Array(N * N);
+  for (let iz = 0; iz < N; iz++) {
+    for (let ix = 0; ix < N; ix++) {
+      const i = iz * STRIDE + ix;
+      const g = Math.max(Math.abs(heights[i + 1] - heights[i]), Math.abs(heights[i + STRIDE + 1] - heights[i + STRIDE]),
+        Math.abs(heights[i + STRIDE] - heights[i]), Math.abs(heights[i + STRIDE + 1] - heights[i + 1])) / CELL;
+      steep[iz * N + ix] = g > SLOPE_WALK_MAX ? 1 : 0;
+    }
+  }
+  return { res: N, cell: CELL, heights, steep, colliders: new Float32Array(3), colliderCount: 0 };
+}
+
+test('번개 칼춤: 대상 순서는 벤 횟수, 직전 자리에서의 거리, 칸 번호 순이고 연달아 같은 적을 베지 않는다', () => {
+  const run = flurryRun();
+  put(run, 0, { x: 0, z: -6 });
+  put(run, 1, { x: 0, z: -2 });
+  put(run, 2, { x: 4, z: 0 });
+  assert.deepEqual(castFlurry(run), [1, 2, 0, 1, 2, 0, 1, 2]);
+  const tie = flurryRun();
+  put(tie, 5, { x: -3, z: 0 });
+  put(tie, 3, { x: 3, z: 0 });
+  assert.deepEqual(castFlurry(tie).slice(0, 2), [3, 5], '거리가 같으면 칸 번호가 작은 쪽');
+});
+
+test('번개 칼춤: 적이 하나면 그 적을 8번 베고 마무리까지 공격력의 1,336%다. 보스도 후보다', () => {
+  for (const who of [0, 'boss']) {
+    const run = flurryRun();
+    const e = put(run, who, { x: 0, z: -4, hp: 100000 });
+    const order = castFlurry(run);
+    assert.equal(order.length, 8);
+    const want = (FL.coef + 7 * FL.coef * FL.repeatMult + FL.endCoef) * 10 * TD;
+    assert.ok(Math.abs((100000 - e.hp) - want) < 1e-6, `${who} 피해 ${100000 - e.hp} != ${want}`);
+    assert.ok(Math.abs(want / (10 * TD) - 13.36) < 1e-9);
+    assert.ok(e.markT > 4.5, '표식');
+  }
+});
+
+test('번개 칼춤: 후보가 없으면 시전되지 않고 대기시간도 쓰지 않으며 알림을 0.8초 보인다', () => {
+  const run = flurryRun();
+  put(run, 0, { x: 0, z: -12 });   // 9 m 밖
+  run.input.skillC = true;
+  stepPlayer(run, DT);
+  let toast = null;
+  for (let k = 0; k < run.fx.count; k++) if (run.fx.list[k].type === FXC.TOAST) toast = run.fx.list[k];
+  assert.equal(run.player.cd.flurry, 0);
+  assert.equal(run.player.kitT[0], 0);
+  assert.equal(run.player.holdT, 0);
+  assert.ok(toast && toast.ref === '가까운 적이 없습니다' && toast.b === 0.8);
+});
+
+test('번개 칼춤: 발밑 지면 높이 차가 2.5 m를 넘는 단의 적은 후보가 아니다', () => {
+  const L = synthL((x) => (x >= 3 ? 3.5 : 0));
+  const run = flurryRun(L);
+  const hi = put(run, 0, { x: 6, z: 0 });
+  hi.y = 3.5;
+  const lo = put(run, 1, { x: -4, z: 0 });
+  const order = castFlurry(run);
+  assert.ok(order.length === 8 && order.every((i) => i === 1), `순서 ${order}`);
+  assert.equal(hi.hp, 1000);
+  assert.ok(lo.hp < 1000);
+});
+
+test('번개 칼춤: 끝 위치 후보가 가파른 면이면 앞서 쓸 수 있던 자리에 서고, 한 번도 없으면 제자리에 선다', () => {
+  // (3.75, 0) 꼭짓점만 1.5 m 솟은 혹. 둘레 칸이 가파르다. 적 B(6, 0)의 끝 위치 후보(3.9, 0)가 그 칸이다
+  const bump = (x, z) => (Math.abs(x - 3.75) < 0.01 && Math.abs(z) < 0.01 ? 1.5 : 0);
+  const run = flurryRun(synthL(bump));
+  put(run, 0, { x: 0, z: -4 });
+  put(run, 1, { x: 6, z: 0, height: 5 });
+  const order = castFlurry(run);
+  assert.deepEqual(order, [0, 1, 0, 1, 0, 1, 0, 1]);
+  const p = run.player;
+  assert.ok(Math.abs(p.x) < 1e-4 && Math.abs(p.z - (-4 + 0.6 + 1.5)) < 1e-4, `끝 위치 ${p.x}, ${p.z}`);
+  assert.ok(p.onGround && p.holdT === 0);
+  const solo = flurryRun(synthL(bump));
+  put(solo, 1, { x: 6, z: 0, height: 5 });
+  solo.player.x = 0; solo.player.z = 0;
+  castFlurry(solo);
+  assert.ok(Math.abs(solo.player.x) < 1e-9 && Math.abs(solo.player.z) < 1e-9, '쓸 수 있던 자리가 없으면 제자리');
+});
+
+test('번개 칼춤: 0.8초 동안 몸은 시전한 자리에 그대로 있고 피해를 받지 않으며, 끝나면 땅에 서고 다음 베기가 내려 베기다', () => {
+  const run = flurryRun();
+  const p = run.player;
+  put(run, 0, { x: 0, z: -5, hp: 100000 });
+  p.y = 3; p.onGround = false;   // 공중에서 시전
+  run.input.skillC = true;
+  stepPlayer(run, DT); stepKit(run, DT);   // 시전 단계는 스킬 입력보다 이동과 중력이 먼저다
+  const hx = p.x, hy = p.y;
+  assert.ok(p.kitT[0] > 0 && hy > 2.9);
+  for (let i = 0; i < 55; i++) {
+    run.input.moveX = 1;
+    run.input.jump = true;
+    assert.equal(damagePlayer(run, 50, null, 0), 0, `단계 ${i} 피해`);
+    stepPlayer(run, DT); stepKit(run, DT);
+    run.fx.count = 0;
+    if (p.kitT[0] <= 0) break;
+    if (p.kitT[0] > 0) assert.ok(p.x === hx && p.y === hy, `몸이 움직였다 ${p.x} ${p.y}`);
+  }
+  assert.equal(p.hp, 240);
+  assert.equal(p.kitT[0], 0);
+  assert.ok(p.onGround && p.y === 0, '끝 위치 지면에 선다');
+  assert.ok(Math.abs(p.z - (-5 + 0.6 + 1.5)) < 1e-4, `끝 위치 ${p.z}`);
+  assert.equal(p.comboN, 2);
+  assert.ok(p.invulnT > 0 && p.invulnT <= FL.tail + 1e-6, '마무리 뒤 0.3초까지 무적');
+});
+
+test('번개 칼춤: 같은 입력 두 번의 결과가 같다(난수를 쓰지 않는다)', () => {
+  const once = () => {
+    const run = flurryRun();
+    for (let i = 0; i < 6; i++) put(run, i, { x: Math.cos(i * 1.3) * (2 + i), z: Math.sin(i * 1.3) * (2 + i), hp: 50 + i * 30 });
+    const order = castFlurry(run);
+    return JSON.stringify([order, run.player.x, run.player.z, run.enemies.slice(0, 6).map((e) => [e.alive, e.hp])]);
+  };
+  assert.equal(once(), once());
+});
+
+test('번개 걸음 세트: 4부위면 칼춤 칸이 번개 칼춤으로 바뀌고, 2부위면 칼춤 그대로 피해 +40%다', async () => {
+  const save = createDefaultSave();
+  for (const slot of ['head', 'body', 'legs', 'core']) {
+    const it = { id: 'fl-' + slot, slot, weaponType: null, weaponClass: null, rarity: 5, ilvl: 5, affixes: [], uniqueId: null, setId: 'flash', enh: 0, rerollIndex: null, rerollCount: 0, locked: false, copy: false };
+    save.stash.push(it);
+    save.equipped[slot] = it.id;
+  }
+  const r4 = beginRun(save, getMode('normal'), 1, 11, createInputState(), 'noeul');
+  assert.deepEqual(r4.player.skills, ['cleave', 'burst', 'flurry']);
+  assert.ok(Math.abs(r4.player.cdMax.flurry - 12 * 0.8) < 1e-9);
+  save.equipped.legs = null; save.equipped.core = null;
+  const r2 = beginRun(save, getMode('normal'), 1, 11, createInputState(), 'noeul');
+  assert.deepEqual(r2.player.skills, ['cleave', 'burst', 'whirl']);
+  // 2부위 칼춤 피해: 0.2초 한 번 베기가 90% x 1.4
+  const st = r2.player.stats;
+  st.atk = 10; st.critChance = 0; st.skillDmgPct = 0; st.condDmgPct = 0; st.eliteDmgPct = 0; st.aoePct = 0;
+  r2.player.fireT = 1e9;
+  for (const k of Object.keys(r2.player.stackN)) r2.player.stackN[k] = 0;
+  const e = put(r2, 0, { x: 0, z: -2, hp: 100000 });
+  r2.input.skillC = true;
+  frames(r2, 13);
+  assert.ok(Math.abs((100000 - e.hp) - 0.9 * 1.4 * 10 * TD) < 1e-6, `피해 ${100000 - e.hp}`);
+});

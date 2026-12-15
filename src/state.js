@@ -50,7 +50,10 @@ export function createEmptyStats() {
     atkDef: WEAPONS.rifle,   // 기본 공격 표 한 줄(인양사의 attack[틀], 없으면 WEAPONS[틀]). computeStats가 채운다
     uniques: idTable(LEGENDARIES, false),
     setCounts: idTable(SETS, 0),
-    setSkill: null, setVariant: null,   // 전용 세트: 2부위가 켜진 대상 스킬 id, 4부위가 켜진 변형 스킬 id(SET_SKILL_DESIGN 3장)
+    // 전용 세트(SET_SKILL_DESIGN 3장). 키는 스킬 id다. 세트가 여럿 켜져도 스킬마다 따로 더한다
+    setDmg: createSkillTable(() => 0),    // 2부위: 그 스킬(과 변형)의 피해 +%
+    setCdr: createSkillTable(() => 0),    // 2부위: 그 스킬(과 변형)의 대기시간 -%
+    setSwap: createSkillTable(() => ''),  // 4부위: 그 스킬 칸을 바꿀 변형 스킬 id. 없으면 ''
     level: 1, levelMult: 1, atkLevelMult: 1, hpLevelMult: 1,
   };
 }
@@ -113,6 +116,8 @@ export function createPlayer() {
     skills: ['', '', ''],
     // 번개 칼춤이 이번 시전에서 적 칸마다 벤 횟수(적 칸 수 + 보스 1)
     kitHit: new Uint8Array(ENEMY_CAP + 1),
+    // 몸이 그 자리에 묶인 남은 시간(번개 칼춤). 0보다 크면 이동, 중력, 점프, 이동기, 기본 공격, 스킬 입력을 받지 않는다
+    holdT: 0,
     // 부양구 비행(수직 설계 2장). flightDur가 0보다 크면 비행 중이다. padIdx는 지금 서 있는 부양구(없으면 -1).
     flightT: 0, flightDur: 0, flightPad: -1, flightX0: 0, flightY0: 0, flightZ0: 0, padIdx: -1, fallTop: 0,
     // 내리꽂기(스킬 설계 2.3). diveDur가 0보다 크면 이동 중이다. diveH는 계수와 반경에 쓰는 낙차(m, 낙하 증폭기 포함), diveFall은 실제 낙차(m), diveEcho는 L10 되풀이 예약
@@ -319,6 +324,7 @@ export function resetStagePools(run) {
   const brood = run.charId === 'daon' ? run.player.kitT[0] : 0;   // 다온 패시브가 센 처치 수는 스테이지가 바뀌어도 남긴다
   run.player.kitT.fill(0);
   run.player.kitT[0] = brood;
+  run.player.holdT = 0;
   run.boss.markT = 0;
   releaseAll(run.drops);
   releaseAll(run.interactables);

@@ -542,6 +542,10 @@ const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduce
 let hitstopT = 0;
 let hitstopGap = 0;
 let shakeT = 0;
+// 번개 칼춤 마무리로 몸이 옮겨지면 카메라가 시전한 자리에서 끝 위치로 이 시간(초) 동안 옮겨 간다(SET_SKILL_DESIGN 2.3)
+const CAM_EASE_TIME = 0.2;
+let camEaseT = 0;
+let camFromX = 0, camFromY = 0, camFromZ = 0;
 let shakeDur = 0.1;
 let shakeAmp = 0;
 const shakePose = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
@@ -658,7 +662,16 @@ function runFrame(dt) {
   if (lootDirty && performance.now() - lootSavedAt >= LOOT_SAVE_MS) persistLoot();
 
   const p = run.player;
-  cameraPose(run.camera, run.layout, p.x, p.y, p.z, run.camera.pose, dt);
+  for (let i = 0; i < run.fx.count; i++) {
+    const f = run.fx.list[i];
+    if (f.type === FX.FLURRY && f.ref >= 8) { camEaseT = CAM_EASE_TIME; camFromX = f.a; camFromY = f.b; camFromZ = f.c; }
+  }
+  if (camEaseT > 0) {
+    camEaseT = camEaseT > dt ? camEaseT - dt : 0;
+    const u = camEaseT / CAM_EASE_TIME;
+    const k = u * u * (3 - 2 * u);   // 남은 비율. 처음과 끝이 느리다
+    cameraPose(run.camera, run.layout, p.x + (camFromX - p.x) * k, p.y + (camFromY - p.y) * k, p.z + (camFromZ - p.z) * k, run.camera.pose, dt);
+  } else cameraPose(run.camera, run.layout, p.x, p.y, p.z, run.camera.pose, dt);
   if (!autoplay) readImpact(run);
   engine.applyCameraPose(shaken(run.camera.pose, dt));
   view.sync(run, dt);

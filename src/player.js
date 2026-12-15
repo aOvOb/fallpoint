@@ -834,6 +834,14 @@ export function stepPlayer(run, dt) {
     input.castModes[0] = 0; input.castModes[1] = 0; input.castModes[2] = 0; input.castModes[3] = 0;
     return;
   }
+  if (p.holdT > 0) {
+    // 몸이 그 자리에 묶여 있다(번개 칼춤, SET_SKILL_DESIGN 2.3). 끝내는 것은 인양사 실행기다. 여기서는 안전장치로만 줄인다
+    p.holdT = p.holdT > dt ? p.holdT - dt : 0;
+    p.vx = 0; p.vy = 0; p.vz = 0;
+    input.jump = false; input.dash = false; input.skillA = false; input.skillB = false; input.skillC = false;
+    input.castModes[0] = 0; input.castModes[1] = 0; input.castModes[2] = 0; input.castModes[3] = 0;
+    return;
+  }
 
   // 이동기가 점멸 추진이 아닌 인양사는 대시 입력을 여기서 받아 자기 시전 함수로 보낸다(stepMovement는 'dash'만 안다).
   if (input.dash && CHARACTERS[run.charId].dash !== 'dash') {

@@ -15,6 +15,7 @@ import { CHARACTERS } from './kits.js';
 import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
 import { acquire } from './pool.js';
 import { pushFx } from './state.js';
+import { SKILL_DEFS } from './skilldefs.js';
 import { heightAt } from './terrain.js';
 import { ATTACK_CAST, meleeDyOk } from './player.js';
 import { lineOfSight, playerHit, explode, healPlayer } from './combat.js';
@@ -207,6 +208,14 @@ function attackSplash(run, target, weapon) {
     if (e === target || !e.alive) continue;
     playerHit(run, e, sp.coef, KIND.BASIC, weapon.procCoef * 0.5, 0);
   }
+}
+
+// 전용 세트 2부위의 스킬 피해 배수(SET_SKILL_DESIGN 3장). 변형 스킬은 원래 스킬(표의 base)의 수치를 받는다. 세트가 없으면 1
+export function setDmgMult(p, id) {
+  const d = SKILL_DEFS[id];
+  const base = d !== undefined && d.base !== undefined ? d.base : id;
+  const pct = p.stats.setDmg[base];
+  return pct > 0 ? 1 + pct / 100 : 1;
 }
 
 // 피해를 주고 표식을 붙인다. 이미 죽었으면 붙이지 않는다.

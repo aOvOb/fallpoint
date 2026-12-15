@@ -6,7 +6,7 @@ import {
   ELITE_PER_TIER, ELITE_PER_THREAT, BAG_SIZE, STASH_SIZE, LEVEL_CAP, LEVEL_UP_HEAL,
   STAGE_CLEAR_GOLD, RUN_CLEAR_GOLD, FX,
 } from './constants.js';
-import { SLOTS, THREAT_LABELS, RARITY_RANK, RARITY, STACK_STEPS, SIDEARMS, SIDEARM_TUNE, BOOSTS, BOOST_IDS, BOOST_CONVERT, SETS } from './data.js';
+import { SLOTS, THREAT_LABELS, RARITY_RANK, RARITY, STACK_STEPS, SIDEARMS, SIDEARM_TUNE, BOOSTS, BOOST_IDS, BOOST_CONVERT } from './data.js';
 import { createRunState, pushFx } from './state.js';
 import { computeStats, xpToNext, skillCooldown } from './stats.js';
 import { salvageYield, rollClearReward } from './items.js';
@@ -65,9 +65,6 @@ export function enemyDmgScale(tier, C) {
 const SKILL_KEYS = Object.keys(SKILL_DEFS);
 const CHARGE_IDS = SKILL_KEYS.filter((id) => id === 'shatter' || SKILL_DEFS[id].charges > 0);
 // 전용 세트(SET_SKILL_DESIGN 2.1). 대상 스킬 id에서 변형 스킬 id로 가는 표와 2부위 대기시간 감소(퍼센트 수)
-const SET_VARIANT_OF = {};
-for (const id of Object.keys(SETS)) if (SETS[id].skill) SET_VARIANT_OF[SETS[id].skill] = SETS[id].four.variant;
-const SET_SKILL_CDR = 20;
 
 // 이 플레이어가 지금 가진 스킬(칸 3개, 이동기, 공중)인가. 칸 3개는 p.skills(변형 스킬 포함)를 본다
 function ownsSkill(p, ch, id) {
@@ -75,8 +72,31 @@ function ownsSkill(p, ch, id) {
 }
 
 // 지금 쓰는 스킬 칸 3개를 p.skills에 쓴다(SET_SKILL_DESIGN 3장). 장비와 인양사로만 정해지므로 모든 기기에서 같다.
-function fillSkills(p, ch) {
-  for (let i = 0; i < 3; i++) p.skills[i] = ch.skills[i];
+// 전용 세트 4부위가 켜졌으면 대상 스킬 칸이 변형 스킬이다. 칸이 바뀌었으면(처음 채울 때는 빼고) 참을 돌려준다.
+function fillSkills(p, ch, s) {
+  let changed = false;
+  for (let i = 0; i < 3; i++) {
+    const sw = s.setSwap[ch.skills[i]];
+    const id = sw ? sw : ch.skills[i];
+    if (p.skills[i] !== '' && p.skills[i] !== id) changed = true;
+    p.skills[i] = id;
+  }
+  return changed;
+}
+
+// 원정 도중 변형이 켜지거나 꺼지면 새 스킬은 대기시간 0, 충전 가득으로 시작하고 옛 스킬의 타이머 칸은 0으로 되돌린다(SET_SKILL_DESIGN 2.1).
+// 다온 패시브가 센 처치 수(kitT[0])는 남긴다.
+function restartSkills(run, p) {
+  for (let i = 0; i < 3; i++) {
+    const id = p.skills[i];
+    p.cd[id] = 0;
+    if (p.chargeMax[id] > 0) p.charges[id] = p.chargeMax[id];
+  }
+  const brood = run.charId === 'daon' ? p.kitT[0] : 0;
+  p.kitT.fill(0);
+  p.kitN.fill(0);
+  p.kitT[0] = brood;
+  p.holdT = 0;
 }
 
 // 능력치를 다시 계산하고 쿨다운 상한과 충전 상한을 갱신한다. 체력은 비율을 유지한다.
@@ -86,17 +106,15 @@ export function refreshPlayerStats(run) {
   const ratio = oldMax > 0 ? p.hp / oldMax : 1;
   const ch = CHARACTERS[run.charId];
   const s = computeStats(run.equipped, p.level, p.stats, p.cards, p, ch);
-  fillSkills(p, ch);
+  const skillsChanged = fillSkills(p, ch, s);
   // 한 공중의 공중 점프 횟수: 인양사 표의 airJumps(노을 1)에 허공 발판(L11)이면 1을 더한다(SET_SKILL_DESIGN 1.2)
   p.airJumpMax = (ch.airJumps | 0) + (s.uniques.L11 ? 1 : 0);
   if (p.airJumps > p.airJumpMax) p.airJumps = p.airJumpMax;
   for (let i = 0; i < SKILL_KEYS.length; i++) p.cdMax[SKILL_KEYS[i]] = skillCooldown(s, SKILL_KEYS[i]);
-  // 전용 세트 2부위: 대상 스킬과 그 변형 스킬의 대기시간이 20% 줄어든다. A7 등을 계산한 뒤에 곱한다
-  if (s.setSkill !== null) {
-    const cut = 1 - SET_SKILL_CDR / 100;
-    p.cdMax[s.setSkill] *= cut;
-    const v = SET_VARIANT_OF[s.setSkill];
-    if (v !== undefined) p.cdMax[v] *= cut;
+  // 전용 세트 2부위: 칸의 원래 스킬에 붙은 대기시간 감소(세트 표 two.skillCdrPct)를 그 칸에 지금 든 스킬(원래 또는 변형)에 곱한다. A7 등을 계산한 뒤다
+  for (let i = 0; i < 3; i++) {
+    const cut = s.setCdr[ch.skills[i]];
+    if (cut > 0) p.cdMax[p.skills[i]] *= 1 - cut / 100;
   }
   // 충전식 스킬은 이 인양사가 지금 가진 것만 상한을 둔다. L7(이중 약실)은 A칸 스킬의 충전을 1 늘린다.
   for (let i = 0; i < CHARGE_IDS.length; i++) {
@@ -107,6 +125,7 @@ export function refreshPlayerStats(run) {
     p.chargeMax[id] = mx;
     if (p.charges[id] > mx) p.charges[id] = mx;
   }
+  if (skillsChanged) restartSkills(run, p);
   p.hp = Math.min(s.maxHp, ratio * s.maxHp);
 }
 

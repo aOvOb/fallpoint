@@ -11,12 +11,14 @@ import { markGlow } from './glow.js';
 
 const REC = 11;               // 효과 기록 한 칸의 숫자 수: 종류, x, y, z, a, b, c, 나이, 수명, 색, 모양
 const REC_CAP = 96;
-const K_SLASH = 1, K_RING = 2, K_BEAM = 3, K_THRUST = 4, K_POP = 5, K_CUT = 6, K_WAVE = 7;
+const K_SLASH = 1, K_RING = 2, K_BEAM = 3, K_THRUST = 4, K_POP = 5, K_CUT = 6, K_WAVE = 7, K_FLICK = 8;
 const SLASH_CAP = 32, BEAM_CAP = 64, RING_CAP = 36, BODY_CAP = 48, FLOOR_CAP = 14;
 const SLASH_LIFE = 0.22, RING_LIFE = 0.35, BEAM_LIFE = 0.12, POP_LIFE = 0.3, CUT_LIFE = 0.24, WAVE_SPEED = 70;
 const CRESCENT_ARC = 120 * Math.PI / 180;
 const UNDER_HEX = 0x3A1238;   // 베기 자국 밑판 색(어두운 자주). 밝은 바닥에서도 자국이 읽히게 한다
 const WHIRL = SKILL_DEFS.whirl;
+const FLICK_LIFE = 0.2;       // 번개 칼춤 한 번 베기의 줄기와 작은 초승달이 남는 시간(초)
+const FLICK_TURN = 110 * Math.PI / 180;   // 번개 칼춤 초승달이 베기마다 도는 각
 // 포대 그림 값. 길이는 m다. 머리 중심 높이 1.1 m는 kit_core.js의 포대 총구 높이(1.2 m) 아래 한 뼘이다.
 const TURRET_CAP = 6;           // 한 번에 그리는 포대 수 상한
 const T_SCALE = 1.15;           // 모델 배율(인양사 허리 위로 눈에 띄게)
@@ -311,6 +313,14 @@ export function createKitFxView(scene) {
         case FX.KIT_RING: push(K_RING, f.x, f.y, f.z, f.a, f.b, f.c, RING_LIFE, hex, 0); break;
         case FX.MARK_POP: push(K_POP, f.x, f.y, f.z, 0, 0, 0, POP_LIFE, hex, 0); break;
         case FX.CUT_X: push(K_CUT, f.x, f.y, f.z, f.a, f.b, 0, CUT_LIFE * (f.b > 0.5 ? 1.4 : 1), hex, 0); break;
+        case FX.FLURRY:
+          // 번개 칼춤: 한 번 베기는 직전 자리에서 적까지 굵은 줄기, X자 자국, 베기마다 110도씩 도는 작은 초승달. 마무리는 시전한 자리에서 끝 위치까지 줄기
+          if (f.ref < 8) {
+            push(K_BEAM, f.a, f.b, f.c, f.x, f.y, f.z, FLICK_LIFE, hex, 0);
+            push(K_CUT, f.x, f.y, f.z, Math.atan2(f.x - f.a, f.z - f.c) + f.ref * 0.9, 0, 0, CUT_LIFE, hex, 0);
+            push(K_FLICK, f.x, f.y, f.z, Math.atan2(f.x - f.a, f.z - f.c), f.ref * FLICK_TURN, 0, FLICK_LIFE, hex, 0);
+          } else push(K_BEAM, f.a, f.b + 1, f.c, f.x, f.y + 1, f.z, FLICK_LIFE, hex, 0);
+          break;
         case FX.SIDE_BEAM:
           if (melee && f.ref !== 'arc') {
             const dx = f.a - f.x, dy = f.b - f.y, dz = f.c - f.z;
@@ -383,6 +393,10 @@ export function createKitFxView(scene) {
         const w = 0.03 + 0.07 * k * big;
         if (nb < BEAM_CAP) { setBeam(mBeam, nb, x - hx, y - g, z - hz, x + hx, y + g, z + hz, w); setC(mBeam, nb, k > 0.6 ? 0xFFFFFF : col, k * 1.6); nb++; }
         if (nb < BEAM_CAP) { setBeam(mBeam, nb, x - hx, y + g, z - hz, x + hx, y - g, z + hz, w); setC(mBeam, nb, k > 0.6 ? 0xFFFFFF : col, k * 1.6); nb++; }
+      } else if (kind === K_FLICK) {
+        // 번개 칼춤 작은 초승달: 적 몸 앞에서 b만큼 기울어 한 번 휙 돈다
+        const u = 1 - k;
+        slashOne(x, y, z, a, b, -0.9 + 1.8 * (1 - k * k), 1.5, 1.6, k, u, col, false);
       } else if (kind === K_WAVE) {
         // 칼 기운: 시작점에서 끝점으로 날아가는 작은 초승달
         const u = 1 - k;
@@ -435,7 +449,7 @@ export function createKitFxView(scene) {
     }
     // 칼춤: 몸 주변을 서로 다른 높이와 방향으로 도는 칼날 궤적 3겹, 바닥의 원형 바람 자국
     const p = run.player;
-    if (HAS_WHIRL[run.charId] && p.kitT[0] > 0) {
+    if (HAS_WHIRL[run.charId] && p.kitT[0] > 0 && p.skills[2] === 'whirl') {
       const left = p.kitT[0];
       const fade = left < 0.12 ? left / 0.12 : (WHIRL.dur - left < 0.08 ? (WHIRL.dur - left) / 0.08 : 1);
       const R = WHIRL.radius;
@@ -461,6 +475,13 @@ export function createKitFxView(scene) {
         setC(mFloor, nf, hex, 0.3 * fade);
         nf++;
       }
+    }
+    // 번개 칼춤 잔상: 몸이 사라진 동안 시전한 자리에 마름모가 떠서 돈다
+    if (p.kitT[0] > 0 && p.skills[2] === 'flurry' && nbody < BODY_CAP) {
+      const s = 0.45 + 0.08 * Math.sin(t * 30);
+      setM(mBody, nbody, p.kitT[4], p.kitT[1] + 1, p.kitT[5], s, s * 1.8, s, t * 12);
+      setC(mBody, nbody, hex, 0.9);
+      nbody++;
     }
     // 표식 마름모: 표식 붙은 적 머리 위에서 돈다. 끝나갈수록 깜박인다.
     for (let i = 0; i <= ENEMY_CAP && nbody < BODY_CAP; i++) {

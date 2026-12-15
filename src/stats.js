@@ -75,16 +75,25 @@ export function ownsSetSkill(ch, setId) {
   return c.skills[0] === set.skill || c.skills[1] === set.skill || c.skills[2] === set.skill;
 }
 
-// 전용 세트 효과를 s.setSkill(2부위가 켜진 대상 스킬 id), s.setVariant(4부위가 켜진 변형 스킬 id)에 쓴다. 주인이 아니면 둘 다 null이다
+// 전용 세트 효과를 대상 스킬 id별 표에 쓴다(SET_SKILL_DESIGN 3장). 수치는 세트 표의 two, four에서 읽는다.
+// 세트 수나 인양사당 세트 수를 가정하지 않는다. 한 스킬에 세트가 여럿 켜지면 2부위 수치는 더하고, 변형은 표에서 먼저 나온 세트를 쓴다.
+// 주인(대상 스킬을 가진 인양사)이 아니면 아무것도 켜지지 않는다
 function applySkillSets(s, ch) {
-  s.setSkill = null;
-  s.setVariant = null;
+  for (let i = 0; i < SET_IDS.length; i++) {
+    const set = SETS[SET_IDS[i]];
+    if (!set.skill) continue;
+    s.setDmg[set.skill] = 0;
+    s.setCdr[set.skill] = 0;
+    s.setSwap[set.skill] = '';
+  }
   for (let i = 0; i < SET_IDS.length; i++) {
     const id = SET_IDS[i];
     const n = s.setCounts[id];
     if (n < 2 || !ownsSetSkill(ch, id)) continue;
-    s.setSkill = SETS[id].skill;
-    if (n >= 4) s.setVariant = SETS[id].four.variant;
+    const set = SETS[id];
+    s.setDmg[set.skill] += set.two.skillDmgPct || 0;
+    s.setCdr[set.skill] += set.two.skillCdrPct || 0;
+    if (n >= 4 && set.four.variant && s.setSwap[set.skill] === '') s.setSwap[set.skill] = set.four.variant;
   }
 }
 
