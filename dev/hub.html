@@ -213,6 +213,7 @@ async function selfCheck() {
   check('인양사 카드 6장', qa('.fphc-card').length === 6);
   check('잠긴 카드 5장', qa('.fphc-card.fphc-lock').length === (save.chars.unlocked.indexOf('noeul') >= 0 ? 4 : 5));
   fontCheck('인양사');
+  fitCheck('인양사');
   qa('.fphc-card')[1].click();
   if (save.chars.unlocked.indexOf('noeul') < 0) check('노을 조건 문구', root.textContent.indexOf('보스를 3번') >= 0);
   check('잠긴 인양사는 고를 수 없음', qa('.fphc-go')[0].disabled === true || save.chars.unlocked.indexOf('noeul') >= 0);

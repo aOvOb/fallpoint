@@ -7,6 +7,7 @@ import { CHARACTERS, CHARACTER_ORDER, UNLOCKS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { isUnlocked, unlockProgress, unseenChars } from './unlocks.js';
 import { icon } from './icons.js';
+import { skillIcon, passiveIcon } from './skill_icons.js';
 import { vp, toLogical } from './viewport.js';
 
 // 하람의 스킬 설명(기본 스킬 표 data.js에는 설명이 없다)
@@ -31,7 +32,6 @@ function iga(name) {
   return c >= 0 && c < 11172 && c % 28 !== 0 ? '이' : '가';
 }
 const BAR_LABELS = ['체력', '화력', '속도'];
-const SLOT_LABELS = ['A', 'B', 'C', '이동'];
 // 앞의 네 명 중 한 명이라도 열리기 전까지 다온 칸은 "?"로 둔다
 const FIRST_FOUR = ['noeul', 'garam', 'narae', 'yeoul'];
 
@@ -62,7 +62,10 @@ const CSS = `
 .fphc-pip{width:8px;height:8px;border-radius:2px;background:#3a3f4d}
 .fphc-pip.fphc-on{background:var(--fx)}
 .fphc-slots{display:flex;gap:4px;flex-wrap:wrap}
-.fphc-slot{min-width:40px;min-height:40px;padding:0 8px;border:1px solid #3a3f4d;border-radius:9px;background:#1b1d24;color:#cfd3dc;font-size:11.5px;font-weight:700}
+.fphc-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:40px;min-height:40px;padding:2px 7px;border:1px solid #3a3f4d;border-radius:9px;background:#1b1d24;color:#cfd3dc;font-size:11.5px;line-height:1.15;font-weight:700;white-space:nowrap}
+.fphc-sic{display:block;width:20px;height:20px}
+.fphc-sic svg{display:block;width:100%;height:100%}
+.fphc-slot.fphc-sel .fphc-sic{filter:drop-shadow(0 0 3px var(--fx))}
 .fphc-slot.fphc-sel{border-color:var(--fx);color:#fff;background:#262a36}
 .fphc-desc{min-height:2.6em;margin:4px 0 0;font-size:11.5px;line-height:1.35;color:#cfd3dc}
 .fphc-cond{margin-top:2px;padding:8px 10px;border-radius:10px;background:#1b1d24;border:1px solid #3a3f4d;font-size:12.5px;color:#eee}
@@ -87,6 +90,20 @@ const CSS = `
 }
 @media (orientation:landscape) and (max-height:340px){
 .fphc-desc{min-height:1.35em}
+.fphc-cards{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+.fphc-card{justify-content:center;padding:2px 2px;text-align:center}
+.fphc-fig,.fphc-cs{display:none}
+.fphc-ct{width:100%}
+.fphc-cn{font-size:12px}
+.fphc-card:not(.fphc-lock) .fphc-cn{color:var(--fx)}
+.fphc-det{display:grid;grid-template-columns:auto minmax(0,1fr);margin-top:3px}
+.fphc-head{grid-column:1;grid-row:1}
+.fphc-bars{grid-column:2;grid-row:1;justify-self:end;align-self:center;margin:0;gap:2px 6px}
+.fphc-pip{width:6px;height:8px}
+.fphc-concept{grid-column:1/-1;margin:0 0 2px}
+.fphc-slots,.fphc-desc,.fphc-cond{grid-column:1/-1}
+.fphc-slot{padding:2px 4px}
+.fphc-go{min-height:40px;margin-top:4px}
 }
 `;
 
@@ -110,13 +127,13 @@ function figure() {
   return s;
 }
 
-// 스킬 한 칸의 이름과 설명
+// 스킬 한 칸의 짧은 이름(칩), 아이콘(고정 SVG 문자열), 설명. 칩 이름은 전투 버튼과 같은 짧은 이름(short)을 쓴다.
 function slotInfo(ch, slot) {
-  if (slot === 4) return { name: '패시브', desc: PASSIVE_DESC[ch.id] || '' };
-  if (slot === 5) return { name: SKILL_DEFS[ch.air].name, desc: SKILL_DEFS[ch.air].desc || '' };   // 활공 자리의 공중 기술(나래의 체공)
+  if (slot === 4) return { name: '패시브', icon: passiveIcon(ch.id), desc: PASSIVE_DESC[ch.id] || '' };
+  if (slot === 5) return { name: SKILL_DEFS[ch.air].name, icon: skillIcon(ch.air), desc: SKILL_DEFS[ch.air].desc || '' };   // 활공 자리의 공중 기술(나래의 체공)
   const id = slot === 3 ? ch.dash : ch.skills[slot];
   const d = SKILL_DEFS[id];
-  return { name: d.name, desc: d.desc || BASE_DESC[id] || '' };
+  return { name: d.short !== undefined ? d.short : d.name, icon: skillIcon(id), desc: d.desc || BASE_DESC[id] || '' };
 }
 
 export function createCrewTab(pane, app) {
@@ -234,8 +251,13 @@ export function createCrewTab(pane, app) {
       const slotN = ch.air !== 'glide' ? 6 : 5;   // 활공이 아닌 공중 기술(나래의 체공)은 칸을 하나 더 둔다
       for (let i = 0; i < slotN; i++) {
         const info = slotInfo({ ...ch, id: viewId }, i);
-        const b = el('button', 'fphc-slot' + (i === slot ? ' fphc-sel' : ''), (i >= 4 ? info.name : SLOT_LABELS[i] + ' ' + info.name));
+        const b = el('button', 'fphc-slot' + (i === slot ? ' fphc-sel' : ''));
         b.type = 'button';
+        const ic = el('span', 'fphc-sic');
+        ic.innerHTML = info.icon; // skill_icons.js의 고정 SVG만 넣는다
+        b.appendChild(ic);
+        b.appendChild(el('span', '', info.name));
+        b.setAttribute('aria-label', i === 4 ? '패시브' : i === 5 ? SKILL_DEFS[ch.air].name : SKILL_DEFS[i === 3 ? ch.dash : ch.skills[i]].name);
         b.addEventListener('click', () => { slot = slot === i ? -1 : i; render(); });
         slots.appendChild(b);
       }
