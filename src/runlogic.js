@@ -87,6 +87,9 @@ export function refreshPlayerStats(run) {
   const ch = CHARACTERS[run.charId];
   const s = computeStats(run.equipped, p.level, p.stats, p.cards, p, ch);
   fillSkills(p, ch);
+  // 한 공중의 공중 점프 횟수: 인양사 표의 airJumps(노을 1)에 허공 발판(L11)이면 1을 더한다(SET_SKILL_DESIGN 1.2)
+  p.airJumpMax = (ch.airJumps | 0) + (s.uniques.L11 ? 1 : 0);
+  if (p.airJumps > p.airJumpMax) p.airJumps = p.airJumpMax;
   for (let i = 0; i < SKILL_KEYS.length; i++) p.cdMax[SKILL_KEYS[i]] = skillCooldown(s, SKILL_KEYS[i]);
   // 전용 세트 2부위: 대상 스킬과 그 변형 스킬의 대기시간이 20% 줄어든다. A7 등을 계산한 뒤에 곱한다
   if (s.setSkill !== null) {

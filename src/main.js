@@ -412,7 +412,7 @@ function startRun(modeId, tier, seedOverride) {
   if (!save.tutorial.controls) {
     save.tutorial.controls = true;
     app.persist();
-    hud.showHint('controls', run.charId, run.player.skills);
+    hud.showHint('controls', run.charId, run.player.skills, run.player.stats.uniques.L11);
   }
 }
 

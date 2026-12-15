@@ -39,6 +39,14 @@ const CSS = `
 .fp-in-jump.fp-air .fp-ic-air{display:block}
 .fp-in-jump.fp-air .fp-nm-air{display:inline}
 .fp-in-btn.fp-air{border-color:#8fe8ff;background:rgba(40,110,140,.6)}
+.fp-in-jump .fp-ic-aj,.fp-in-jump .fp-nm-aj{display:none}
+.fp-in-jump.fp-ajump .fp-ic-ground,.fp-in-jump.fp-ajump .fp-nm-ground,.fp-in-jump.fp-ajump .fp-ic-air,.fp-in-jump.fp-ajump .fp-nm-air{display:none}
+.fp-in-jump.fp-ajump .fp-ic-aj{display:block}
+.fp-in-jump.fp-ajump .fp-nm-aj{display:inline}
+.fp-ajdots{display:none;position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);gap:4px;pointer-events:none}
+.fp-in-jump.fp-ajm .fp-ajdots{display:flex}
+.fp-ajdots i{display:block;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 3px rgba(0,0,0,.9);opacity:.25}
+.fp-in-jump.fp-aj1 .fp-ajdots i:first-child,.fp-in-jump.fp-aj2 .fp-ajdots i{opacity:1}
 .fp-key{display:none;position:absolute;left:50%;top:-11px;transform:translateX(-50%);z-index:3;min-width:16px;padding:2px 4px;box-sizing:border-box;border-radius:6px;background:rgba(0,0,0,.75);border:1px solid rgba(255,255,255,.6);font:700 10px/1.1 system-ui,sans-serif;text-align:center;pointer-events:none}
 @media (hover:hover) and (pointer:fine){.fp-in .fp-key{display:block}}
 .fp-in-btn.fp-cool{border-color:rgba(255,255,255,.25)}
@@ -127,6 +135,15 @@ export function createInput(root, input, canvas) {
         airIcon = ia;
         airName = el('span', 'fp-nm fp-nm-air', SKILLS.glide.name);
         b.appendChild(airName);
+        // 허공 발판(SET_SKILL_DESIGN 1.6): 공중 점프가 남았으면 .fp-ajump로 공중 점프 아이콘, .fp-ajm이면 아래 점 2개로 남은 횟수
+        const ij = el('span', 'fp-ic fp-ic-aj');
+        ij.innerHTML = ICONS.double; // 위 상수의 고정 SVG만 넣는다
+        b.appendChild(ij);
+        b.appendChild(el('span', 'fp-nm fp-nm-aj', '공중 점프'));
+        const dots = el('span', 'fp-ajdots');
+        dots.appendChild(el('i', ''));
+        dots.appendChild(el('i', ''));
+        b.appendChild(dots);
       }
       b.appendChild(el('span', 'fp-key', KEYS[name]));
       b.setAttribute('aria-label', artName(name, KIT_DEFAULT));

@@ -7,7 +7,7 @@ import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS, SLOT_INFO, 
 import { boostIconArt, createItemIcon, itemIconArt, setItemIconArt, setIconBlade } from './item_icons.js';
 import { boostText } from './ui_item.js';
 import { itemName } from './items.js';
-import { heightAt } from './terrain.js';
+import { heightAt, fieldAt, FIELD } from './terrain.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 
@@ -61,11 +61,13 @@ const HARAM_SKILL_HINT = Object.freeze({
   orbital: '조준한 곳에 빛기둥을 내려꽂고 적을 기절시킨다.',
   dive: '조준한 곳으로 뛰어들어 충격파를 낸다. 높은 곳에서 쓸수록 세다.',
 });
+const AIR_JUMP_HINT = '공중 점프: 공중에서 점프를 누르면 한 번 더 뛴다.';
 const GLIDE_HINT = '공중에서 점프를 한 번 더 누르면 활공한다. 천천히 내려오며 멀리 날아간다.';
 
 // 전투 시작 조작 안내. 지금 쓰는 스킬 칸 3개(skills, 없으면 인양사 표)를 스킬 표에서 읽어 이름과 설명을 줄마다 쓴다.
 // 변형 스킬(전용 세트 4부위)은 이름 뒤에 "(세트)"를 붙인다.
-export function controlsHint(charId, skills) {
+// airJump가 참이면(허공 발판을 낀 원정) 공중 기술 설명 앞에 공중 점프 줄을 더한다(SET_SKILL_DESIGN 1.6)
+export function controlsHint(charId, skills, airJump) {
   const ch = CHARACTERS[charId] || CHARACTERS[DEFAULT_CHARACTER];
   const lines = ['왼쪽을 드래그하면 이동하고, 오른쪽을 드래그하면 시점을 돌린다. 가까운 적은 자동으로 조준한다.'];
   for (const id of skills || ch.skills) {
@@ -73,6 +75,7 @@ export function controlsHint(charId, skills) {
     lines.push(d.name + (d.base ? '(세트)' : '') + ': ' + (d.desc || HARAM_SKILL_HINT[id] || ''));
   }
   const air = SKILL_DEFS[ch.air];
+  if (airJump && ch.air !== 'double') lines.push(AIR_JUMP_HINT);
   lines.push(ch.air === 'glide' || !air.desc ? GLIDE_HINT : air.name + ': ' + air.desc);
   return lines.join('\n');
 }
@@ -467,6 +470,8 @@ export function createHud(root, inputCtl, engine) {
   let diveGlow = false;           // 내리꽂기 버튼이 높이 강조 중인가
   let padGlow = false;            // 점프 버튼이 부양구 강조 중인가
   let airGlow = false;            // 점프 버튼이 활공 버튼으로 보이는가
+  let ajumpGlow = false;          // 점프 버튼이 공중 점프 버튼으로 보이는가(허공 발판)
+  let ajumpN = -1;                // 점 2개로 보이는 남은 공중 점프 횟수(-1이면 점을 숨긴다)
   let hintEnd = 0;
   let hintLeft = 0;               // 카드 화면 때문에 숨긴 도움말의 남은 시간(ms). 0이면 숨기지 않았다
   let toastEnd = 0;
@@ -1043,9 +1048,26 @@ export function createHud(root, inputCtl, engine) {
     const air = !p.onGround && p.diveDur <= 0 && p.hp > 0 && (CD_BUTTONS[4][1] === 'double'
       ? p.airJumps > 0 && !p.riding
       : p.glideT <= 0 && p.cd[CD_BUTTONS[4][1]] <= 0);
-    if (air !== airGlow) {
-      airGlow = air;
-      if (inputCtl.buttons.jump) inputCtl.buttons.jump.classList.toggle('fp-air', air);
+    // 허공 발판(SET_SKILL_DESIGN 1.6): 활공 인양사가 공중이고 공중 점프가 남았으면 공중 점프 아이콘(켜진 테두리). 최대 횟수가 2 이상이면 점 2개로 남은 횟수
+    // 상승 기류 안에서는 다음 누름이 바로 활공이므로 활공 표시를 그대로 둔다
+    const ajump = CD_BUTTONS[4][1] !== 'double' && !p.onGround && p.diveDur <= 0 && p.hp > 0 && p.glideT <= 0 && p.airJumps > 0
+      && !(run.layout && run.layout.fields !== undefined && fieldAt(run.layout, p.x, p.z) === FIELD.updraft);
+    const airShow = air || ajump;
+    if (airShow !== airGlow) {
+      airGlow = airShow;
+      if (inputCtl.buttons.jump) inputCtl.buttons.jump.classList.toggle('fp-air', airShow);
+    }
+    const ajn = p.airJumpMax >= 2 ? (p.onGround ? p.airJumpMax : p.airJumps) : -1;
+    if (ajump !== ajumpGlow || ajn !== ajumpN) {
+      ajumpGlow = ajump;
+      ajumpN = ajn;
+      const jb = inputCtl.buttons.jump;
+      if (jb) {
+        jb.classList.toggle('fp-ajump', ajump);
+        jb.classList.toggle('fp-ajm', ajn >= 0);
+        jb.classList.toggle('fp-aj1', ajn === 1);
+        jb.classList.toggle('fp-aj2', ajn >= 2);
+      }
     }
 
     // 예상 낙차가 한 층(7 m) 이상이면 내리꽂기 버튼이 호박색으로 빛난다. 대상이 없으면 이번 공중 최고점 기준.
@@ -1171,8 +1193,8 @@ export function createHud(root, inputCtl, engine) {
       obDirty = true;
     },
     setLayout: applyLayout,
-    showHint(key, charId, skills) {
-      const text = key === 'controls' ? controlsHint(charId, skills) : HINTS[key];
+    showHint(key, charId, skills, airJump) {
+      const text = key === 'controls' ? controlsHint(charId, skills, airJump) : HINTS[key];
       if (!text) return;
       hintEnd = performance.now() + (key === 'controls' ? HINT_MS_LONG : HINT_MS);
       hintLeft = 0;

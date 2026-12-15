@@ -35,3 +35,11 @@ test('조작 안내: 인양사마다 자기 스킬 이름만 나온다', async (
     }
   }
 });
+
+test('조작 안내: 허공 발판을 끼면 활공 인양사에게 공중 점프 줄이 붙고, 변형 스킬은 이름 뒤에 (세트)가 붙는다', async () => {
+  const { controlsHint } = await import('../src/hud.js');
+  assert.ok(controlsHint('haram', null, true).includes('공중 점프: 공중에서 점프를 누르면 한 번 더 뛴다.'));
+  assert.ok(!controlsHint('haram').includes('공중 점프:'));
+  assert.ok(!controlsHint('noeul', null, true).includes('공중 점프:'));
+  assert.ok(controlsHint('noeul', ['cleave', 'burst', 'flurry']).includes('번개 칼춤(세트): '));
+});

@@ -1085,9 +1085,10 @@ export function createFxView(scene) {
           burst(x, y + 1, z, 10, 4, 1, 0.5, 0.1, CYAN, 0);
           break;
         case FX.AIR_JUMP:
-          // 이단 점프: 발밑에 자홍 고리 하나와 아래로 흩어지는 칼바람 알갱이 6개
-          addRing(x, y, z, 0.3, 1.8, 0.28, MAGENTA);
-          burst(x, y, z, 6, 3, -3, 0.35, 0.1, MAGENTA, 4);
+          // 공중 점프: 발밑에 인양사 색 고리 하나와 아래로 흩어지는 알갱이 6개. 노을의 두 번째 공중 점프(삼단 점프, f.a 1)는 고리를 두 겹으로 그린다
+          addRing(x, y, z, 0.3, 1.8, 0.28, CHAR_HEX[run.charId]);
+          if (f.a > 0) addRing(x, y - 0.05, z, 0.6, 2.8, 0.36, CHAR_HEX[run.charId]);
+          burst(x, y, z, 6, 3, -3, 0.35, 0.1, CHAR_HEX[run.charId], 4);
           break;
         case FX.DIVE:
           if (f.a < 0.5) {

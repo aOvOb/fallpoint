@@ -165,9 +165,18 @@ export function classLine(item) {
   return nm + eun(nm) + ' 낄 수 없습니다. 낄 수 있는 인양사: ' + classCharNames(weaponClassOf(item));
 }
 
+// 허공 발판(L11) 문구. 인양사의 공중 기술로 고른다(SET_SKILL_DESIGN 1.1)
+export function airJumpText(charId) {
+  const ch = CHARACTERS[charId] || CHARACTERS[DEFAULT_CHARACTER];
+  if (ch.air === 'double') return '고유: 공중에서 점프를 한 번 더 할 수 있다. 이단 점프가 삼단 점프가 된다.';
+  if (ch.air === 'hover') return '고유: 공중에서 점프를 누르면 한 번 더 뛴다. 그 뒤에 점프를 다시 누르면 체공한다.';
+  return '고유: 공중에서 점프를 누르면 한 번 더 뛴다. 그 뒤에 점프를 다시 누르면 활공한다.';
+}
+
 export function uniqueText(item) {
   if (!item.uniqueId || !LEGENDARIES[item.uniqueId]) return '';
   const id = item.uniqueId;
+  if (id === 'L11') return airJumpText(viewChar) + '\n인양사에 따라 효과가 다릅니다.';
   const base = LEGEND_VARIANT[id] !== undefined && viewChar !== DEFAULT_CHARACTER ? LEGEND_VARIANT[id] : '고유: ' + LEGENDARIES[id].desc;
   return LEGEND_VARIANT[id] !== undefined ? base + '\n인양사에 따라 효과가 다릅니다.' : base;
 }

@@ -424,6 +424,7 @@ function stepMovement(run, dt) {
   if (p.onGround) {
     p.hoverUsed = false;
     p.airJumps = airJumpCount(run);
+    p.airJumped = false;
     p.airBaseY = p.y;
     p.riding = false;
   }
@@ -444,6 +445,8 @@ function stepMovement(run, dt) {
     } else if (airId === 'double') {
       if (p.riding) p.riding = false;   // 기류를 타는 중에 다시 누르면 내린다
       else if (!p.onGround && p.diveDur <= 0) airJump(run, fk);
+    } else if (!p.onGround && p.airJumps > 0 && p.diveDur <= 0 && fk !== FIELD.updraft) {
+      airJump(run, fk);   // 허공 발판(SET_SKILL_DESIGN 1.2): 공중 점프가 남았으면 활공보다 먼저 쓴다. 상승 기류 안에서는 건너뛰고 바로 활공한다
     } else if (!p.onGround && p.cd[airId] <= 0 && !(p.hoverUsed && airId === 'hover')) {
       startGlide(run);
     }
@@ -484,8 +487,9 @@ function stepMovement(run, dt) {
       }
     }
     p.y += p.vy * dt;
-    // 이단 점프의 높이 상한: 마지막으로 디딘 높이 + cap. 중력이 다른 구역으로 넘어가도 넘지 않는다(기류를 탈 때는 기류 상한을 따른다)
-    if (airId === 'double' && !p.riding && p.y > p.airBaseY + AIR_JUMP.cap) {
+    // 공중 점프의 높이 상한: 마지막으로 디딘 높이 + cap. 중력이 다른 구역으로 넘어가도 넘지 않는다. 노을은 늘, 다른 인양사는 공중 점프를 쓴 공중에서만 건다.
+    // 기류를 탈 때와 상승 기류 안에서 활공할 때는 기류 상한을 따른다(SET_SKILL_DESIGN 1.3)
+    if ((airId === 'double' || p.airJumped) && !p.riding && !(p.glideT > 0 && fk === FIELD.updraft) && p.y > p.airBaseY + AIR_JUMP.cap) {
       p.y = p.airBaseY + AIR_JUMP.cap;
       if (p.vy > 0) p.vy = 0;
     }
@@ -566,7 +570,14 @@ function startGlide(run) {
   p.glideT = glideDuration(run);
   p.hoverUsed = true;
   p.cd[air] = p.cdMax[air];
-  if (p.vy < G.liftMin) p.vy = G.liftMin;
+  let lift = G.liftMin;
+  if (p.airJumped) {
+    // 공중 점프를 쓴 공중에서는 펴는 순간의 솟는 속도도 상한까지 남은 높이로 자른다(SET_SKILL_DESIGN 1.3)
+    const room = p.airBaseY + AIR_JUMP.cap - p.y;
+    const v = room > 0 ? Math.sqrt(2 * GRAVITY * room) : 0;
+    if (v < lift) lift = v;
+  }
+  if (p.vy < lift) p.vy = lift;
   pushFx(run, FX.GLIDE, p.x, p.y, p.z, 0, 0, 0, null);
 }
 
@@ -580,20 +591,21 @@ function airJump(run, fk) {
     return;
   }
   if (p.airJumps <= 0) return;
+  const nth = p.airJumpMax - p.airJumps;   // 이번 공중의 몇 번째 공중 점프인가(0부터). 1 이상이면 고리를 두 겹으로 그린다
   p.airJumps--;
+  p.airJumped = true;
   const g = fk === FIELD.lowgrav ? GRAVITY * run.stageDef.gimmick.gravMult : GRAVITY;
   const room = p.airBaseY + AIR_JUMP.cap - p.y;
   let v = room > 0 ? Math.sqrt(2 * g * room) : 0;
   if (v > AIR_JUMP_SPEED) v = AIR_JUMP_SPEED;
   if (p.vy < v) p.vy = v;
   p.coyoteT = 0;
-  pushFx(run, FX.AIR_JUMP, p.x, p.y, p.z, 0, 0, 0, null);
+  pushFx(run, FX.AIR_JUMP, p.x, p.y, p.z, nth > 0 ? 1 : 0, 0, 0, null);
 }
 
-// 한 공중의 이단 점프 횟수. 인양사 표의 airJumps(노을 1, 다른 인양사 0)다. 3단 점프 아이템은 여기에 더한다
+// 한 공중의 공중 점프 횟수. 인양사 표의 airJumps(노을 1, 다른 인양사 0)에 허공 발판(L11)이면 1을 더한 값이다. refreshPlayerStats가 채운다
 export function airJumpCount(run) {
-  const n = CHARACTERS[run.charId].airJumps;
-  return n === undefined ? 0 : n;
+  return run.player.airJumpMax;
 }
 
 // 이단 점프 횟수를 되찾는다(노을의 가르기와 스침이 부른다)
