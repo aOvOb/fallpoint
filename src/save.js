@@ -174,7 +174,7 @@ function validateItems(list, seen) {
   return out;
 }
 
-// 재굴림 후보 하나. 슬롯과 값 범위가 맞지 않으면 null.
+// 다시 뽑기 후보 하나. 슬롯과 값 범위가 맞지 않으면 null.
 // 값 범위는 items.js의 affixValueRange로 구하고, 부동소수점 오차 1e-6만 허용한다.
 function validatePendingAffix(raw, item, index) {
   if (!isObj(raw) || AFFIX_IDS.indexOf(raw.id) < 0) return null;

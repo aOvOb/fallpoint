@@ -449,7 +449,7 @@ function eyeShoot(run, e, def) {
 
 function stepEye(run, e, def, dt, d, ux, uz) {
   const p = run.player;
-  // 반경 orbit을 유지하며 플레이어 둘레를 돈다
+  // 반경 orbit을 유지하며 플레이어 주변을 돈다
   let radial = (d - def.orbit) / 4;
   radial = radial < -1 ? -1 : radial > 1 ? 1 : radial;
   let vx = ux * radial - uz * e.orbitDir;

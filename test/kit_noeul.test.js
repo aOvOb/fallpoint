@@ -67,7 +67,7 @@ test('가르기: 9 m를 내달리고 길 위 적에게 380%와 표식을 주며,
   assert.equal(p.charges.cleave, 0);
 });
 
-test('가르기: 끌어서 시전하면 끈 방향으로 간다', () => {
+test('가르기: 끌어서 시전하면 드래그한 방향으로 간다', () => {
   const run = newRun();
   const p = run.player;
   run.input.skillA = true;
@@ -113,7 +113,7 @@ test('표식 터뜨리기: 표식 붙은 적에게만 520%, 한 마리당 3%(최
   assert.ok(Math.abs(p.hp - (100 + p.stats.maxHp * 0.06)) < 1e-6, `체력 ${p.hp}`);
 });
 
-test('표식 터뜨리기: 회복은 최대 체력의 15%에서 멈추고 표식이 없으면 둘레 4 m를 260%로 벤다', () => {
+test('표식 터뜨리기: 회복은 최대 체력의 15%에서 멈추고 표식이 없으면 주변 4 m를 260%로 벤다', () => {
   const run = newRun();
   const p = run.player;
   p.hp = 10;

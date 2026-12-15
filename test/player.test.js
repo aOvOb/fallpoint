@@ -448,7 +448,7 @@ test('적 지연 타격: 반경 안 플레이어만 피해, 정예 변형 번호
   assert.equal(run2.strikes.filter((x) => x.active).length, 0);
 });
 
-test('아군 지대: 0.5초마다 dps x 0.5, 선분 둘레의 적만, 끝나면 꺼짐', () => {
+test('아군 지대: 0.5초마다 dps x 0.5, 선분 주변의 적만, 끝나면 꺼짐', () => {
   const run = newRun();
   run.player.fireT = 100;
   const inside = put(run, 0, { x: 3, z: 0, radius: 0.5 });
@@ -550,7 +550,7 @@ test('KIND 상수 확인: 파쇄탄 피해는 스킬 피해 증가를 받는다'
   assert.equal(SKILLS.shatter.coef, 4.5);
 });
 
-test('스킬 칸: 단추 A, B, C가 캐릭터 표의 파쇄탄, 궤도 낙하, 내리꽂기로 이어진다', () => {
+test('스킬 칸: 버튼 A, B, C가 캐릭터 표의 파쇄탄, 궤도 낙하, 내리꽂기로 이어진다', () => {
   const run = newRun();
   const p = run.player;
   p.fireT = 1e6;
@@ -685,7 +685,7 @@ test('aimPoint2: 화면 중심 시선이 지면과 만나는 점, 사거리를 �
   near(o.x, -24, 1e-9); near(o.z, 0, 1e-9);
 });
 
-test('끌어서 파쇄탄: 끈 곳의 지면 위 1 m로 날아가 거기서 터진다. 대상이 있어도 대상이 아니라 끈 곳이다', () => {
+test('끌어서 파쇄탄: 드래그한 곳의 지면 위 1 m로 날아가 거기서 터진다. 대상이 있어도 대상이 아니라 드래그한 곳이다', () => {
   const run = newRun();
   run.player.fireT = 100;
   put(run, 0, { x: 0, z: -15 });                // 정면의 적. 끌기는 오른쪽을 가리킨다
@@ -706,7 +706,7 @@ test('끌어서 파쇄탄: 끈 곳의 지면 위 1 m로 날아가 거기서 터�
   assert.equal(used[0][4], null);
 });
 
-test('끌어서 궤도 낙하: 끈 곳에 타격이 생긴다', () => {
+test('끌어서 궤도 낙하: 드래그한 곳에 타격이 생긴다', () => {
   const run = newRun();
   run.player.fireT = 100;
   run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = -1;
@@ -718,7 +718,7 @@ test('끌어서 궤도 낙하: 끈 곳에 타격이 생긴다', () => {
   near(run.player.cd.orbital, 14, 0.02);
 });
 
-test('끌어서 내리꽂기: 끈 곳으로 착지점을 고른다(사거리 16)', () => {
+test('끌어서 내리꽂기: 드래그한 곳으로 착지점을 고른다(사거리 16)', () => {
   const run = newRun();
   run.player.fireT = 100;
   run.input.castModes[2] = 1; run.input.castUs[2] = -1; run.input.castVs[2] = 0;
@@ -742,7 +742,7 @@ test('castModes가 0이면 castUs, castVs가 남아 있어도 지금 결과와 �
   assert.equal(run.player.target, e);
 });
 
-test('끌기 칸이 아닌 단추를 같은 프레임에 누르면 그 단추는 자동 조준이다', () => {
+test('끌기 칸이 아닌 버튼을 같은 프레임에 누르면 그 버튼은 자동 조준이다', () => {
   const run = newRun();
   run.player.fireT = 100;
   put(run, 0, { x: 0, z: -15, hp: 1000 });
@@ -772,7 +772,7 @@ test('A를 드래그해 떼고 같은 프레임에 B를 탭해도 A의 드래그
   assert.equal(run.input.castModes[0], 0);
 });
 
-test('aimPreview: 조준 중이 아니면 거짓, 조준 중이면 끈 곳과 반경(A10 적용)', () => {
+test('aimPreview: 조준 중이 아니면 거짓, 조준 중이면 드래그한 곳과 반경(A10 적용)', () => {
   const run = newRun();
   const o = {};
   assert.equal(aimPreview(run, o), false);

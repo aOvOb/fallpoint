@@ -28,7 +28,7 @@ function groundAt(run, x, z) {
 }
 
 // @hot
-// 시전 방향을 FACE에 쓴다. 끌어서 시전(mode 1, 2)이면 끈 쪽, 아니면 조준 대상 쪽이나 몸이 향한 쪽이다.
+// 시전 방향을 FACE에 쓴다. 끌어서 시전(mode 1, 2)이면 드래그한 쪽, 아니면 조준 대상 쪽이나 몸이 향한 쪽이다.
 function castDirection(run, slot, mode, u, v) {
   const p = run.player;
   if (mode > 0) {
@@ -55,7 +55,7 @@ function quillLine(run, fx, fz, len, half, coef, procCoef, slowSec) {
   pushFx(run, FX.KIT_BEAM, p.x, p.y + 1, p.z, p.x + fx * len, p.y + 1, p.z + fz * len, null);
 }
 
-// 꿰는 깃: 끈 방향 일직선 24 m를 꿰뚫어 420%와 감속 2초. 공중에서 쓰면 +-12도로 두 줄이 더 나간다(각 70%).
+// 꿰는 깃: 드래그한 방향 일직선 24 m를 꿰뚫어 420%와 감속 2초. 공중에서 쓰면 +-12도로 두 줄이 더 나간다(각 70%).
 function useQuill(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'quill')) return;
@@ -76,7 +76,7 @@ function useQuill(run, mode, u, v) {
   emitSkill(run, 'quill', null, D.procCoef, p.x + fx * D.aimRange, p.y, p.z + fz * D.aimRange);
 }
 
-// 회오리: 끈 자리(자동이면 대상 발밑)에 6초 동안 반경 4.5 m. 1초마다 110%와 감속. 위를 지나는 나래는 떠오른다(패시브 갱신이 처리).
+// 회오리: 드래그한 자리(자동이면 대상 발밑)에 6초 동안 반경 4.5 m. 1초마다 110%와 감속. 위를 지나는 나래는 떠오른다(패시브 갱신이 처리).
 function useTwister(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'twister')) return;

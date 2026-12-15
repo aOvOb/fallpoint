@@ -178,17 +178,17 @@ async function selfCheck() {
   check('장비 선택됨', sel.length > 0 && !!target);
   const eb = btnByText(workPane, '강화');
   const enhBtn = workPane.querySelector('.fpw-main');
-  check('강화 단추 활성', enhBtn && !enhBtn.disabled);
+  check('강화 버튼 활성', enhBtn && !enhBtn.disabled);
   const goldBefore = save.gold;
   enhBtn.click();
   check('강화 적용', save.gold < goldBefore);
   check('강화 문구', workPane.querySelector('.fpw-status').textContent.indexOf('강화 완료') >= 0);
   void eb;
 
-  // 공방: 재굴림
-  btnByText(workPane, '재굴림').click();
+  // 공방: 다시 뽑기
+  btnByText(workPane, '다시 뽑기').click();
   const slotBtn = workPane.querySelector('.fpw-slot');
-  check('옵션 칸 단추', !!slotBtn);
+  check('옵션 칸 버튼', !!slotBtn);
   slotBtn.click();
   const roll = workPane.querySelector('.fpw-main');
   check('굴리기 활성', roll && !roll.disabled);
@@ -199,7 +199,7 @@ async function selfCheck() {
   check('후보 선택 뒤 카드 사라짐', workPane.querySelectorAll('.fpw-cand').length === 0);
   const slots = workPane.querySelectorAll('.fpw-slot');
   check('다른 칸 고정', slots.length < 2 || slots[1].disabled === true);
-  check('재굴림 가로 넘침 없음 ' + JSON.stringify(maxRight()), noOverflow());
+  check('다시 뽑기 가로 넘침 없음 ' + JSON.stringify(maxRight()), noOverflow());
   show('stash');
   check('저장 호출 있음', persists >= 4);
 }

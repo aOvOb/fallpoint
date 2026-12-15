@@ -219,7 +219,7 @@ function buildTerrainGeo(stageDef, layout) {
       if (panel) tmpCol.multiplyScalar(0.77);
       if (zone === 2) tmpCol.lerp(low, 0.64);
       if (foot) tmpCol.lerp(low, 0.44);
-      // 경사로 색은 둘레 3x3 칸의 경사로 비율로 섞어, 사선 경사로 가장자리가 톱니로 켜지고 꺼지지 않게 한다
+      // 경사로 색은 주변 3x3 칸의 경사로 비율로 섞어, 사선 경사로 가장자리가 톱니로 켜지고 꺼지지 않게 한다
       let rampK = 0;
       if (layout.zone !== undefined) {
         for (let oz = -1; oz <= 1; oz++) {
@@ -245,7 +245,7 @@ function buildTerrainGeo(stageDef, layout) {
         for (let k = 0; k < fields.length; k += 4) {
           const fd = Math.sqrt((x - fields[k]) * (x - fields[k]) + (z - fields[k + 1]) * (z - fields[k + 1]));
           if (fd > fields[k + 2] + (fields[k + 3] === 6 ? 1.0 : 0.5)) continue;
-          if (fields[k + 3] === 6) { // 쇳물 못: 안쪽은 발광 주황, 둘레 1 m는 어두운 굳은 띠
+          if (fields[k + 3] === 6) { // 쇳물 못: 안쪽은 발광 주황, 주변 1 m는 어두운 굳은 띠
             if (fd <= fields[k + 2]) tmpCol.lerp(fieldCol, 0.92);
             else tmpCol.lerp(lavaRim, 0.7);
             continue;
@@ -915,7 +915,7 @@ export function createHubScene(makeCharView) {
   core.position.set(0, 7, 0);
   scene.add(core);
 
-  // 둘레를 도는 파편
+  // 주변을 도는 파편
   const rng = createRng(4242);
   const shardParts = [];
   for (let i = 0; i < 12; i++) {

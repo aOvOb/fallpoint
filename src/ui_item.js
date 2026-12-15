@@ -322,7 +322,7 @@ export function openItemSheet(item, ctx) {
   if (isEquipped) root.appendChild(el('div', 'fpi-sub', '현재 장착 중인 장비입니다.'));
   else root.appendChild(compareSection(item, ctx));
 
-  // 단추줄
+  // 버튼줄
   const btns = el('div', 'fpi-btns');
   const salvageBtn = el('button', 'fpi-btn', '분해');
   salvageBtn.type = 'button';

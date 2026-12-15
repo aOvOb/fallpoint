@@ -63,7 +63,7 @@ export function facingOf(run, out) {
   return out;
 }
 
-// 점 (x, z) 둘레 r 안의 적을 out에 담고 수를 돌려준다. 보스를 넣는다.
+// 점 (x, z) 주변 r 안의 적을 out에 담고 수를 돌려준다. 보스를 넣는다.
 export function collectCircle(run, x, z, r, out) {
   let n = 0;
   for (let i = 0; i <= ENEMY_CAP && n < out.length; i++) {
@@ -151,7 +151,7 @@ function attackThrust(run, target, weapon, dx, dz) {
   }
 }
 
-// 맞은 자리 둘레 폭발(mode 'shot'의 splash). 맞은 대상은 이미 맞았으므로 빼고 둘레의 다른 적에게 weapon.splash.coef를 준다.
+// 맞은 자리 주변 폭발(mode 'shot'의 splash). 맞은 대상은 이미 맞았으므로 빼고 주변의 다른 적에게 weapon.splash.coef를 준다.
 function attackSplash(run, target, weapon) {
   const sp = weapon.splash;
   const r = sp.radius * (1 + run.player.stats.aoePct / 100);

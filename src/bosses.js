@@ -43,7 +43,7 @@ const START_GRACE = 0.5;       // 등장 뒤 첫 패턴까지 gap에 더하는 �
 const SUMMON_WINDUP_ORMUN = 1.0;
 const SUMMON_WINDUP_EIRON = 1.5;
 const RING_WINDUP = 1.0;
-const SHARD_RING_DIST = 7;     // 파편 낙하: 플레이어 둘레 고리 반경
+const SHARD_RING_DIST = 7;     // 파편 낙하: 플레이어 주변 고리 반경
 const SHARD_JITTER = 1;
 const SUMMON_RING_ORMUN = 6;
 const SUMMON_RING_EIRON = 8;
@@ -214,7 +214,7 @@ function stepBeam(run, e, def, dt) {
   if (e.patternT <= 0) endBeam(e, def);
 }
 
-// 오르문 파편 낙하: 플레이어 위치 1개와 둘레 고리에 나머지. 경고 원이 shardDelay 동안 보인다.
+// 오르문 파편 낙하: 플레이어 위치 1개와 주변 고리에 나머지. 경고 원이 shardDelay 동안 보인다.
 function beginShards(run, e, def) {
   const p = run.player;
   const rng = run.rng;
@@ -243,7 +243,7 @@ function beginSummon(e, windup) {
   e.patternT = windup;
 }
 
-// 보스 둘레 고리 위에 졸개를 만든다. 기획 7.3대로 소환은 한 번이다.
+// 보스 주변 고리 위에 졸개를 만든다. 기획 7.3대로 소환은 한 번이다.
 // 적이 가득 차면 forceSpawn이 먼 일반 적을 밀어낸다(봉인 적은 제외). 못 만들어도 다시 시도하지 않는다.
 function summonRing(run, e, type, count, ringDist, elite) {
   const rng = run.rng;

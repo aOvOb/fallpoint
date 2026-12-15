@@ -337,7 +337,7 @@ function setControls(on) {
 }
 
 // ---- 레벨 업 카드 ----
-// 고른 순간 눌려 있던 단추 입력과 쌓인 시점 이동을 지운다(멈춘 동안 쌓인 값이 다음 단계에 한꺼번에 먹지 않게).
+// 고른 순간 눌려 있던 버튼 입력과 쌓인 시점 이동을 지운다(멈춘 동안 쌓인 값이 다음 단계에 한꺼번에 먹지 않게).
 function clearPickInput() {
   input.jump = false; input.dash = false; input.skillA = false; input.skillB = false; input.skillC = false;
   input.interact = false;

@@ -673,7 +673,7 @@ function drawBeam(v, run, e, bm, def) {
   }
 }
 
-// 소환 예고: 졸개가 생길 고리 둘레에 원을 그린다. tele가 커질수록 굵어진다.
+// 소환 예고: 졸개가 생길 고리 주변에 원을 그린다. tele가 커질수록 굵어진다.
 function drawSummonRing(v, run, e, radius) {
   const w = 0.1 + e.tele * 0.2;
   let ax = e.x + radius;

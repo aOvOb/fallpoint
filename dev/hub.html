@@ -214,7 +214,7 @@ async function selfCheck() {
   tabs[4].click();
   await sleep(300);
   tabs[0].click();
-  check('설정 단추', (q('.fph-gear').click(), calls.indexOf('openSettings') >= 0));
+  check('설정 버튼', (q('.fph-gear').click(), calls.indexOf('openSettings') >= 0));
   // 요청한 탭으로
   const want = params.get('tab');
   if (want) {

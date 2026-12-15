@@ -51,7 +51,7 @@ test('등록: 스킬 3개와 이동기가 표에 들어 있다', () => {
   assert.equal(typeof DASH_CAST.recoil, 'function');
 });
 
-test('포대 세우기: 끈 자리에 세우고 0.6초마다 가까운 적에게 60%를 쏜다, 충전 2', () => {
+test('포대 세우기: 드래그한 자리에 세우고 0.6초마다 가까운 적에게 60%를 쏜다, 충전 2', () => {
   const run = newRun();
   const p = run.player;
   assert.equal(p.chargeMax.turret, 2);
@@ -198,7 +198,7 @@ test('굳센 발 카드: 켜지는 시간이 장당 0.3초 줄어든다', () => 
   assert.ok(Math.abs(p.kitDmgPct - (BASE_PCT + 15)) < 1e-9);
 });
 
-test('연발포: 맞은 자리 둘레 1.8 m의 다른 적에게 85%를 준다', () => {
+test('연발포: 맞은 자리 주변 1.8 m의 다른 적에게 85%를 준다', () => {
   const run = newRun();
   const p = run.player;
   stepKit(run, DT);   // 패시브 배수를 먼저 채운다
@@ -208,7 +208,7 @@ test('연발포: 맞은 자리 둘레 1.8 m의 다른 적에게 85%를 준다', 
   const c = put(run, 2, { x: 4, z: -10 });
   frames(run, 1);
   assert.ok(Math.abs((1000 - a.hp) - 17 * T) < 1e-6, `대상 ${1000 - a.hp}`);
-  assert.ok(Math.abs((1000 - b.hp) - 8.5 * T) < 1e-6, `둘레 ${1000 - b.hp}`);
+  assert.ok(Math.abs((1000 - b.hp) - 8.5 * T) < 1e-6, `주변 ${1000 - b.hp}`);
   assert.equal(c.hp, 1000);
 });
 

@@ -33,7 +33,7 @@ function sideHit(run, e, coef, id, ring) {
   return true;
 }
 
-// 갈래탄: 주 대상 둘레 range 안의 다른 적 중 가까운 순으로 targets[단계]명에게 한 발씩. 다른 적이 없으면 주 대상에게 한 발.
+// 갈래탄: 주 대상 주변 range 안의 다른 적 중 가까운 순으로 targets[단계]명에게 한 발씩. 다른 적이 없으면 주 대상에게 한 발.
 function fireRifle(run, target, n) {
   const d = SIDEARMS.rifle;
   const p = run.player;

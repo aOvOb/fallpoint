@@ -1,5 +1,5 @@
 // 앱 설치와 서비스 워커. 브라우저 전용 모듈.
-// 설치 안내는 세 가지다. 'prompt'는 브라우저가 설치 창을 열 수 있는 때, 'ios'는 iPhone과 iPad의 Safari에서 공유 단추로 직접 추가해야 하는 때, 'hidden'은 이미 설치했거나 설치할 수 없는 때다.
+// 설치 안내는 세 가지다. 'prompt'는 브라우저가 설치 창을 열 수 있는 때, 'ios'는 iPhone과 iPad의 Safari에서 공유 버튼으로 직접 추가해야 하는 때, 'hidden'은 이미 설치했거나 설치할 수 없는 때다.
 let deferred = null;
 let installed = false;
 const listeners = new Set();
@@ -64,7 +64,7 @@ export async function promptInstall() {
   return true;
 }
 
-export const IOS_GUIDE = '아래 순서로 설치합니다.\n1. 화면의 공유 단추를 누릅니다.\n2. "홈 화면에 추가"를 고릅니다.';
+export const IOS_GUIDE = '아래 순서로 설치합니다.\n1. 화면의 공유 버튼을 누릅니다.\n2. "홈 화면에 추가"를 고릅니다.';
 
 // 서비스 워커 등록. 실패해도(아티팩트 같은 제한된 환경 포함) 조용히 넘어간다.
 // 개발 서버(localhost)에서는 옛 파일이 남지 않도록 force가 참일 때만 등록한다.

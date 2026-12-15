@@ -111,7 +111,7 @@ test('서버에 닿지 않으면 offline이고 조용히 게스트로 돈다', a
   assert.equal(srv.calls.filter((c) => c.startsWith('PUT')).length, 0);
 });
 
-test('세션이 없으면 guest이고 로그인 단추는 /api/auth/start로 이동한다', async () => {
+test('세션이 없으면 guest이고 로그인 버튼은 /api/auth/start로 이동한다', async () => {
   const { acc, loc } = make(fakeServer({ session: false }), createDefaultSave());
   await acc.init();
   assert.equal(acc.status, 'guest');

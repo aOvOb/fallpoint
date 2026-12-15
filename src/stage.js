@@ -431,7 +431,7 @@ function updatePrompt(run) {
 }
 // @endhot
 
-// 봉인함: 정예 SEALED_ELITES마리를 둘레에 세우고 sealRef로 잇는다. 씨앗폭은 뺀다.
+// 봉인함: 정예 SEALED_ELITES마리를 주변에 세우고 sealRef로 잇는다. 씨앗폭은 뺀다.
 function openSealed(run, it) {
   run.tally.seals++;   // 인양사 해금 조건(봉인함 연 수)
   const rng = run.rng;

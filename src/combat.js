@@ -314,7 +314,7 @@ export function killEnemy(run, enemy, chainDepth) {
 }
 
 // 불사 심지: 체력이 0 이하로 떨어졌고 이번 스테이지에 쓸 횟수가 남았으면 체력 1로 버티고
-// 2초 무적이 되며 둘레에 공격력의 500%를 준다. 막았으면 참.
+// 2초 무적이 되며 주변에 공격력의 500%를 준다. 막았으면 참.
 export function wickSave(run) {
   const p = run.player;
   if (p.hp > 0 || p.wickLeft <= 0) return false;

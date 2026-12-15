@@ -33,17 +33,17 @@ const CHECK_TOP_REACH = true;
 const RAMP_W_MIN = 7.5;
 const PAD_OUT = 5;                 // 부양구 중심이 윗면 가장자리에서 아래로 떨어진 거리
 const LAND_IN = 4.5;              // 착지점이 윗면 가장자리에서 안쪽으로 들어간 거리(수직 설계 2장은 3 m. 가파른 칸에서 3 m를 지키려 늘렸다)
-const PAD_FLAT_R = 2.5;           // 부양구와 착지점 둘레 평평해야 하는 반지름
+const PAD_FLAT_R = 2.5;           // 부양구와 착지점 주변 평평해야 하는 반지름
 const PAD_FLAT_RANGE = 0.6;
 const PAD_CLIFF_MIN = 3;          // 착지점에서 가파른 칸까지 최소 거리
 const PAD_GAP = 10;               // 부양구끼리 최소 거리
 const PAD_CLEAR = 8;              // 부양구와 시작, 비컨 사이 최소 거리
-const PAD_TOWER_NEAR = 12;        // 탑 부양구는 탑 밑(나선 바깥 반경) 둘레 이 거리 안(규칙 9)
+const PAD_TOWER_NEAR = 12;        // 탑 부양구는 탑 밑(나선 바깥 반경) 주변 이 거리 안(규칙 9)
 const PAD_H_TOL = 1.5;            // 설계 높이 차에서 벗어날 수 있는 양
 const PAD_SAMPLES = 8;            // 궤적 검사 표본 수(규칙 10)
 const PAD_ABOVE = 1;              // 궤적이 지면보다 높아야 하는 양
 const POCKET_PASSES = 3;          // 갇힌 칸을 치우려고 소품을 걷어 내는 최대 횟수
-const POCKET_CLEAR = 6;           // 갇힌 칸 둘레 이 거리 안의 막는 소품을 치운다
+const POCKET_CLEAR = 6;           // 갇힌 칸 주변 이 거리 안의 막는 소품을 치운다
 const DX8 = [1, 1, 0, -1, -1, -1, 0, 1];
 const DZ8 = [0, 1, 1, 1, 0, -1, -1, -1];
 const RAMP_SPACING = 40;          // 경계선 위 경사로 간격(m)
@@ -67,7 +67,7 @@ const SPOT_GAP = 6;
 const START_COUNT = 4;
 const BEACON_COUNT = 6;
 const BEACON_FAR = 60;
-const CLEAR_RADIUS = 6;           // 시작, 비컨, 중심 둘레에는 소품을 놓지 않는다
+const CLEAR_RADIUS = 6;           // 시작, 비컨, 중심 주변에는 소품을 놓지 않는다
 const ARC_FALLBACK_TRY = 8;
 const ARRANGE_SEED = 104729;      // 배치 번호 a마다 시드에 더하는 값
 const MAX_TRIES = 12;              // 검증에 실패하면 시드에 1을 더해 이만큼까지 다시 만든다
@@ -377,7 +377,7 @@ export function padFlightFrom(pad, x0, y0, z0, t, out) {
   // @endhot
 }
 
-// (x, z) 둘레 radius 안에 있고 발 높이 y와 1.5 m 안으로 맞는 부양구 번호. 없으면 -1.
+// (x, z) 주변 radius 안에 있고 발 높이 y와 1.5 m 안으로 맞는 부양구 번호. 없으면 -1.
 export function padIndexAt(layout, x, y, z, radius) {
   // @hot
   const pads = layout.pads;
@@ -421,7 +421,7 @@ function makeUndul(rng, amp) {
 function newComp() {
   return {
     ramps: [],        // { x, z, dx, dz, len, w, h0, h1 }
-    arcs: [],         // 호 경사로 { x, z, r0, r1, a0, a1, h0, h1 }: 탑 나선과 정거장 절벽 둘레 길
+    arcs: [],         // 호 경사로 { x, z, r0, r1, a0, a1, h0, h1 }: 탑 나선과 정거장 절벽 주변 길
     towerList: [],    // 탑 윗면 { x, z, r, top, sq? }: 높이 함수에 넣는다
     steps: [],        // { x, z, dx, dz, len, w, h }
     arches: [],       // { x, z, ang, span }
@@ -468,7 +468,7 @@ function sortByScore(rng, list) {
 }
 
 // 탑 하나: 윗면 원(반경 td.r), 나선 호 경사로(안쪽 반경 r, 바깥 반경 ro), 부양구 자리. 높이는 off를 더한 절대 값이다.
-// 나선이 있으면 부양구는 나선이 없는 방위(틈)를 먼저 쓰고, 나선 바깥 둘레나 틈 안쪽 가까이에 둔다.
+// 나선이 있으면 부양구는 나선이 없는 방위(틈)를 먼저 쓰고, 나선 바깥 주변이나 틈 안쪽 가까이에 둔다.
 // 심층 낙하 변주(수직 설계 6장): v 3 이상은 정상이 7 m 높아진다(상한 42 m). v 4 이상은 쌍탑을 더한다.
 const TWIN_GAP = 16;
 const TWIN_R = 6;
@@ -487,7 +487,7 @@ function raisedTower(td, v) {
 function twinTower(comp, rng, tw, td, v, okAt) {
   if (v < 4) return null;
   const lim = Math.min(PLAY_HALF - TOWER_EDGE, WALL_START - WALL_NEAR - TWIN_RO);
-  const d = td.r + TWIN_GAP + TWIN_R;            // 윗면 가장자리 사이가 TWIN_GAP(나선 바깥 둘레는 서로 닿지 않는다)
+  const d = td.r + TWIN_GAP + TWIN_R;            // 윗면 가장자리 사이가 TWIN_GAP(나선 바깥 주변은 서로 닿지 않는다)
   const a0 = rng.range(0, 8);
   for (let k = 0; k < 8; k++) {
     const a = (a0 + k * 45) * DEG;
@@ -631,7 +631,7 @@ function applyArc(a, x, z, o) {
   }
 }
 
-// 점이 호 경사로 둘레 pad 안에 드는가
+// 점이 호 경사로 주변 pad 안에 드는가
 function inArc(a, x, z, pad) {
   const dx = x - a.x;
   const dz = z - a.z;
@@ -1009,7 +1009,7 @@ function composeForest(T, rng, v, noArcs, ctx) {
   const toXZ = (s, u, out) => { out.x = (s + u) / SQ2; out.z = (u - s) / SQ2; return out; };
   const pt = { x: 0, z: 0 };
   // 외딴 고원과 둑길
-  // 외딴 고원은 세 번째 경계에서 떨어져 나간 모양이라, 둘레 틈이 경계를 넘어 2단 쪽으로 열리게 자리를 정한다
+  // 외딴 고원은 세 번째 경계에서 떨어져 나간 모양이라, 주변 틈이 경계를 넘어 2단 쪽으로 열리게 자리를 정한다
   const islU = (T.island.x + T.island.z) / SQ2 + jitter(rng, jp);
   toXZ(bounds[2] + wiggleAt(2, islU) + T.island.r + T.island.gap - 6, islU, pt);
   const isl = { x: pt.x, z: pt.z, r: T.island.r * (1 + jitter(rng, 0.1)) };
@@ -1034,7 +1034,7 @@ function composeForest(T, rng, v, noArcs, ctx) {
       }
       toXZ(bounds[k] + wiggleAt(k, u), u, pt);
       if (k === 2 && Math.sqrt(dist2XZ(pt.x, pt.z, isl.x, isl.z)) < lim) {
-        // 외딴 고원 둘레 틈과 겹치면 줄을 따라 바깥으로 밀어낸다
+        // 외딴 고원 주변 틈과 겹치면 줄을 따라 바깥으로 밀어낸다
         u = islU + (u - islU >= 0 ? lim : -lim);
         moved = true;
       }
@@ -1202,7 +1202,7 @@ function composeForest(T, rng, v, noArcs, ctx) {
       const d = Math.sqrt(dist2XZ(x, z, dish.x, dish.z)) / dish.r;
       if (d < 1) { o.h -= dish.depth * smooth(1 - d); o.zone = ZN_LOW; }
     }
-    // 외딴 고원: 둘레 틈(바닥 7)과 둑길, 낮은 쪽으로 열린 길
+    // 외딴 고원: 주변 틈(바닥 7)과 둑길, 낮은 쪽으로 열린 길
     const di = Math.sqrt(dist2XZ(x, z, isl.x, isl.z));
     const lrx = x - isl.x;
     const lrz = z - isl.z;
@@ -1237,7 +1237,7 @@ function composeForest(T, rng, v, noArcs, ctx) {
 
 // ---------- 가라앉은 정거장 ----------
 
-// 정사각형 탑(정거장 관제탑) 하나: 반 변 half, 방위 ang(라디안). 부양구는 탑 둘레 들판의 옆면 쪽에 둔다.
+// 정사각형 탑(정거장 관제탑) 하나: 반 변 half, 방위 ang(라디안). 부양구는 탑 주변 들판의 옆면 쪽에 둔다.
 function addSquareTower(comp, prng, x, z, ang, half, top, base) {
   const tw = { x, z, r: half * Math.SQRT2, top, sq: half, ang };
   comp.towerList.push(tw);
@@ -1263,7 +1263,7 @@ function addSquareTower(comp, prng, x, z, ang, half, top, base) {
   comp.padSites.push({ h: top - base, cands });
 }
 
-// 방위 ang(도)가 호 목록(각 [a0, a1] 도) 둘레 margin도 안에 드는가. 가장 가까운 호까지 각 거리는 gap에 쓴다.
+// 방위 ang(도)가 호 목록(각 [a0, a1] 도) 주변 margin도 안에 드는가. 가장 가까운 호까지 각 거리는 gap에 쓴다.
 const ARC_GAP = { v: 0 };
 function nearArcs(arcDegs, ang, margin) {
   let gap = 360;
@@ -1280,7 +1280,7 @@ function nearArcs(arcDegs, ang, margin) {
   return near;
 }
 
-// 원 둘레 부양구 후보. 부양구는 반지름 rp, 방위 phi(padAvoid 호에서 padMargin도 밖)에, 착지점은 반지름 rl, 방위 psi(landAvoid 호에서 landMargin도 밖)에 둔다.
+// 원 주변 부양구 후보. 부양구는 반지름 rp, 방위 phi(padAvoid 호에서 padMargin도 밖)에, 착지점은 반지름 rl, 방위 psi(landAvoid 호에서 landMargin도 밖)에 둔다.
 // landAvoid가 비면 psi = phi다. 안 겹치게 하려고 방위를 따로 고른다(안쪽 호와 바깥 호가 90도 안에 서로 엇갈려 들어차 있다).
 function ringPadSite(prng, rp, rl, h, padAvoid, padMargin, landAvoid, landMargin, shiftMax) {
   const cands = [];
@@ -1462,13 +1462,13 @@ function topSeen(L, ex, ey, ez, tx, ty, tz, skip) {
   const n = Math.min(48, Math.ceil(d / CELL));
   for (let i = 1; i < n; i++) {
     const t = i / n;
-    if (d * (1 - t) < skip) break;                // 탑 자신의 몸(나선 둘레)은 가림으로 세지 않는다
+    if (d * (1 - t) < skip) break;                // 탑 자신의 몸(나선 주변)은 가림으로 세지 않는다
     if (ey + (ty - ey) * t < heightAt(L, ex + dx * t, ez + dz * t)) return false;
   }
   return true;
 }
 
-// 점 둘레 반지름 r 안의 높이 범위, 가파른 칸 수, 경사로 정점 수를 AS에 쓴다.
+// 점 주변 반지름 r 안의 높이 범위, 가파른 칸 수, 경사로 정점 수를 AS에 쓴다.
 function areaStats(L, x, z, r) {
   const x0 = Math.max(0, Math.floor((x - r - ORIGIN) / CELL));
   const x1 = Math.min(RES, Math.ceil((x + r - ORIGIN) / CELL));
@@ -1515,13 +1515,13 @@ function inRect(r, x, z, pad) {
   return t >= t0 - pad && t <= r.len + pad && Math.abs(u) <= r.w * 0.5 + pad;
 }
 
-const ARC_END_CLEAR = 3;           // 호 경사로 끝 칸 둘레 비움(m)
+const ARC_END_CLEAR = 3;           // 호 경사로 끝 칸 주변 비움(m)
 function inCorridor(comp, x, z, pad, endClear = ARC_END_CLEAR) {
   for (let i = 0; i < comp.nopr.length; i++) if (inRect(comp.nopr[i], x, z, pad)) return true;
   for (let i = 0; i < comp.arcs.length; i++) {
     const a = comp.arcs[i];
     if (inArc(a, x, z, pad)) return true;
-    // 호 경사로가 윗면에 내리는 끝 칸 둘레도 비운다(소품이 끝 칸을 막으면 오르는 길이 끊긴다)
+    // 호 경사로가 윗면에 내리는 끝 칸 주변도 비운다(소품이 끝 칸을 막으면 오르는 길이 끊긴다)
     if (a.end !== undefined && dist2XZ(a.end.x, a.end.z, x, z) < (pad + endClear) * (pad + endClear)) return true;
   }
   return false;
@@ -1536,7 +1536,7 @@ function flatOK(L, comp, x, z, r, range) {
   return !inCorridor(comp, x, z, 1.5);
 }
 
-// 힌트 둘레를 고리 순서로 훑어 조건을 처음 만족하는 점을 찾는다. 결과는 TMP.
+// 힌트 주변을 고리 순서로 훑어 조건을 처음 만족하는 점을 찾는다. 결과는 TMP.
 function searchNear(hx, hz, maxR, step, test) {
   if (test(hx, hz)) { TMP.x = hx; TMP.z = hz; return true; }
   for (let r = step; r <= maxR; r += step) {
@@ -1569,7 +1569,7 @@ function buildStarts(L, comp) {
   return out;
 }
 
-// 비컨 후보 조건(설계 3.4)의 생성 시 검사: 둘레 8 m 평평, 높이 차가 한 단 근처에 있는 요소, 걷는 면 55% 이상, 엄폐 2곳 이상.
+// 비컨 후보 조건(설계 3.4)의 생성 시 검사: 주변 8 m 평평, 높이 차가 한 단 근처에 있는 요소, 걷는 면 55% 이상, 엄폐 2곳 이상.
 // walk는 소품 없이 계산한 임시 걷는 칸 표
 function beaconOK(L, comp, walk, x, z, tier) {
   if (!flatOK(L, comp, x, z, 8, 0.5)) return false;
@@ -1648,7 +1648,7 @@ function inArchFootprint(comp, x, z, radius) {
 
 // 구조물(충돌이 있는 큰 물체)을 소품보다 먼저 놓는다. 구조물과 소품은 같은 경로를 타고 충돌체와 길찾기 칸을 만든다(설계 3.3).
 // 자리 규칙(설계 3.3 표): 구조물끼리 발자국 가장자리 사이 STRUCT_GAP m 이상, 구조물과 소품은 STRUCT_PROP_GAP m 이상,
-// 구조물 자리 둘레(radius + 0.8)의 높이 차 STRUCT_RANGE m 이하(소품은 1.6 m). 발자국 반경은 clear(없으면 radius)다.
+// 구조물 자리 주변(radius + 0.8)의 높이 차 STRUCT_RANGE m 이하(소품은 1.6 m). 발자국 반경은 clear(없으면 radius)다.
 const STRUCT_GAP = 6;
 const STRUCT_PROP_GAP = 0.3;
 const STRUCT_RANGE = 0.6;
@@ -1700,7 +1700,7 @@ function buildProps(L, comp, def, rng, keepOut) {
         if (AS.steep > 0 && on !== 'cliffFoot') continue;
         if (AS.hi - AS.lo > (structure ? STRUCT_RANGE : PROP_RANGE) && on !== 'cliffFoot') continue;
         if (on === 'cliffFoot') {
-          // 절벽 밑: 둘레 radius + 3 m 어딘가가 2 m 넘게 높아야 한다
+          // 절벽 밑: 주변 radius + 3 m 어딘가가 2 m 넘게 높아야 한다
           const h0 = heightAt(L, x, z);
           let near = false;
           for (let k = 0; k < 4 && !near; k++) {
@@ -1850,15 +1850,15 @@ function farFromPads(L, x, z, d) {
   return true;
 }
 
-// 부양구 모양 검사(규칙 10): 부양구와 착지점 둘레가 평평하고 가파른 칸과 경사로가 없고, 착지점이 가파른 칸에서 3 m 이상 떨어지고,
+// 부양구 모양 검사(규칙 10): 부양구와 착지점 주변이 평평하고 가파른 칸과 경사로가 없고, 착지점이 가파른 칸에서 3 m 이상 떨어지고,
 // 궤적 8점이 지면 + 1 m 위에 있다. 문제 글을 돌려주고 없으면 빈 글.
 function padShapeProblem(L, pad) {
   areaStats(L, pad.x, pad.z, PAD_FLAT_R);
-  if (AS.steep > 0 || AS.ramp > 0) return '부양구 둘레에 가파른 칸이나 경사로';
-  if (AS.hi - AS.lo > PAD_FLAT_RANGE) return '부양구 둘레가 평평하지 않음 ' + (AS.hi - AS.lo).toFixed(2);
+  if (AS.steep > 0 || AS.ramp > 0) return '부양구 주변에 가파른 칸이나 경사로';
+  if (AS.hi - AS.lo > PAD_FLAT_RANGE) return '부양구 주변이 평평하지 않음 ' + (AS.hi - AS.lo).toFixed(2);
   areaStats(L, pad.lx, pad.lz, PAD_FLAT_R);
-  if (AS.steep > 0 || AS.ramp > 0) return '착지점 둘레에 가파른 칸이나 경사로';
-  if (AS.hi - AS.lo > PAD_FLAT_RANGE) return '착지점 둘레가 평평하지 않음 ' + (AS.hi - AS.lo).toFixed(2);
+  if (AS.steep > 0 || AS.ramp > 0) return '착지점 주변에 가파른 칸이나 경사로';
+  if (AS.hi - AS.lo > PAD_FLAT_RANGE) return '착지점 주변이 평평하지 않음 ' + (AS.hi - AS.lo).toFixed(2);
   const cd = cliffDist(L, pad.lx, pad.lz, PAD_CLIFF_MIN + 1);
   if (cd < PAD_CLIFF_MIN) return '착지점이 가파른 칸에서 ' + cd.toFixed(1) + ' m';
   for (let i = 1; i <= PAD_SAMPLES; i++) {
@@ -1921,7 +1921,7 @@ function buildNavLinks(pads) {
   return arr;
 }
 
-// 시야를 막는 소품 둘레(반지름 + 길찾기 여유 0.9 + 칸 반대각선 1.8)는 걷는 칸이 아니므로 봉인 터로 쓰지 않는다.
+// 시야를 막는 소품 주변(반지름 + 길찾기 여유 0.9 + 칸 반대각선 1.8)는 걷는 칸이 아니므로 봉인 터로 쓰지 않는다.
 function sealClear(L, comp, defs, x, z) {
   for (let i = 0; i < L.props.length; i++) {
     const pr = L.props[i];
@@ -2165,7 +2165,7 @@ function placeFields(L, comp, def, seed, starts, beacons, padPts) {
     areaStats(L, x, z, r);
     if (AS.steep > 0 || AS.ramp > 0 || AS.hi - AS.lo > FIELD_FLAT) continue;
     if (g.kind === 'updraft') {
-      // 절벽 밑: 둘레 r + 1.5~r + 4 m 어딘가가 가파른 칸이고 3.5 m 넘게 높아야 한다
+      // 절벽 밑: 주변 r + 1.5~r + 4 m 어딘가가 가파른 칸이고 3.5 m 넘게 높아야 한다
       const h0 = heightAt(L, x, z);
       let foot = false;
       for (let q = 0; q < 8 && !foot; q++) {
@@ -2267,7 +2267,7 @@ function tryBuild(def, seed, variant, noArcs, arrange) {
     L.navEdges = buildNavEdges(L);
   };
   bakeNav();
-  // 소품이 절벽 옆 칸을 막아 만든 갇힌 칸은 그 둘레 소품을 치워 없앤다(몇 번만)
+  // 소품이 절벽 옆 칸을 막아 만든 갇힌 칸은 그 주변 소품을 치워 없앤다(몇 번만)
   for (let pass = 0; pass < POCKET_PASSES; pass++) {
     const pockets = findPockets(L, starts[0]);
     if (pockets.length === 0) break;
@@ -2329,7 +2329,7 @@ export function validateLayout(L) {
   const bad = [];
   const heights = L.heights;
   const steep = L.steep;
-  // 경사로 둘레(검증 예외)
+  // 경사로 주변(검증 예외)
   const near = new Uint8Array(STRIDE * STRIDE);
   for (let i = 0; i < L.ramps.length; i++) {
     const r = L.ramps[i];
@@ -2346,7 +2346,7 @@ export function validateLayout(L) {
       }
     }
   }
-  // 호 경사로(탑 나선, 정거장 절벽 둘레 길): 중심 (x, z), 안쪽 반경 r0, 바깥 반경 r1, 시작 방위 a0에서 a1(라디안, a0 < a1)
+  // 호 경사로(탑 나선, 정거장 절벽 주변 길): 중심 (x, z), 안쪽 반경 r0, 바깥 반경 r1, 시작 방위 a0에서 a1(라디안, a0 < a1)
   const arcs = L.arcRamps === undefined ? [] : L.arcRamps;
   for (let i = 0; i < arcs.length; i++) {
     const a = arcs[i];
@@ -2365,7 +2365,7 @@ export function validateLayout(L) {
   }
   const lo = Math.ceil((-PLAY_HALF - ORIGIN) / CELL);
   const hi = Math.floor((PLAY_HALF - ORIGIN) / CELL);
-  // 1. 금지 경사 구간(0.7~1.4) 칸 비율. 경사로 옆면은 높이가 선형으로 변하므로 둘레는 센다
+  // 1. 금지 경사 구간(0.7~1.4) 칸 비율. 경사로 옆면은 높이가 선형으로 변하므로 주변은 센다
   let total = 0;
   let band = 0;
   let vstep = 0;
@@ -2461,7 +2461,7 @@ export function validateLayout(L) {
       const pr = padShapeProblem(L, pd);
       if (pr !== '') bad.push('부양구 ' + i + ' ' + pr);
     }
-    // 9. 21 m 이상 탑 윗면마다 부양구가 하나 이상. 착지점이 윗면 안, 부양구가 탑 밑 둘레 12 m 안
+    // 9. 21 m 이상 탑 윗면마다 부양구가 하나 이상. 착지점이 윗면 안, 부양구가 탑 밑 주변 12 m 안
     const towers = L.towers === undefined ? [] : L.towers;
     for (let t = 0; t < towers.length; t++) {
       const tw = towers[t];
@@ -2534,9 +2534,9 @@ export function validateLayout(L) {
   for (let i = 0; i < L.beacons.length; i++) {
     const b = L.beacons[i];
     areaStats(L, b.x, b.z, 8);
-    if (AS.hi - AS.lo > 0.5) bad.push('비컨 ' + i + ' 둘레 8 m 높이 차 ' + (AS.hi - AS.lo).toFixed(2));
+    if (AS.hi - AS.lo > 0.5) bad.push('비컨 ' + i + ' 주변 8 m 높이 차 ' + (AS.hi - AS.lo).toFixed(2));
     areaStats(L, b.x, b.z, 30);
-    if (AS.hi - AS.lo < 3.0) bad.push('비컨 ' + i + ' 둘레에 높이 요소 없음');
+    if (AS.hi - AS.lo < 3.0) bad.push('비컨 ' + i + ' 주변에 높이 요소 없음');
     let cover = AS.steep >= 16 ? 2 : AS.steep > 0 ? 1 : 0;
     for (let k = 0; k < L.colliderCount; k++) {
       if (dist2XZ(L.colliders[k * 3], L.colliders[k * 3 + 1], b.x, b.z) <= 900) cover++;
@@ -2597,7 +2597,7 @@ export function validateLayout(L) {
     }
   }
 
-  // 7. 호 경사로(탑 나선, 정거장 둘레 길): 폭, 중심선을 따라 내려오는 길이 끊기지 않음, 위에 충돌 소품 없음
+  // 7. 호 경사로(탑 나선, 정거장 주변 길): 폭, 중심선을 따라 내려오는 길이 끊기지 않음, 위에 충돌 소품 없음
   for (let i = 0; i < arcs.length; i++) {
     const a = arcs[i];
     if (a.r1 - a.r0 < RAMP_W_MIN) bad.push('호 경사로 ' + i + ' 폭 ' + (a.r1 - a.r0));
@@ -2666,7 +2666,7 @@ export function validateLayout(L) {
     if (L.island !== null && dist2XZ(ax, az, L.island.x, L.island.z) < (L.island.r + 3) * (L.island.r + 3)) continue; // 외딴 고원은 둑길 외길이 설계다
     if (Math.abs(ax) > PLAY_HALF - DETOUR_EDGE || Math.abs(az) > PLAY_HALF - DETOUR_EDGE) continue; // 지도 귀퉁이 끝 쐐기는 센다고 하지 않는다
     if (zoneAt(L, ax, az) === ZN_LOW) continue; // 협곡, 틈, 분지 바닥은 떨어진 벌칙 자리라 센다고 하지 않는다
-    // 둘레 4 m 안의 가파른 칸에서 위쪽을 찾는다
+    // 주변 4 m 안의 가파른 칸에서 위쪽을 찾는다
     let bx = 0;
     let bz = 0;
     let found = false;
@@ -2700,7 +2700,7 @@ export function validateLayout(L) {
   if (unreachable > 0) bad.push('절벽 위로 걸어 올라가지 못하는 표본 ' + unreachable + '개');
   if (worst > L.stats.detourMax) bad.push('절벽 우회 길이 ' + worst.toFixed(1) + ' m > ' + L.stats.detourMax);
 
-  // 15. 구조물: 구조물끼리 발자국 사이 6 m, 구조물과 소품 0.3 m, 구조물 자리 둘레 높이 차 0.6 m 이하(절벽 밑 구조물은 제외), 충돌체 합계 80개 이하
+  // 15. 구조물: 구조물끼리 발자국 사이 6 m, 구조물과 소품 0.3 m, 구조물 자리 주변 높이 차 0.6 m 이하(절벽 밑 구조물은 제외), 충돌체 합계 80개 이하
   for (let i = 0; i < L.props.length; i++) {
     const p = L.props[i];
     if (!p.structure) continue;

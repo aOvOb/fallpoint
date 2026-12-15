@@ -132,7 +132,7 @@ export function createHub(root, app) {
   const wrap = el('div', 'fph');
   root.appendChild(wrap);
 
-  // 상단: 자원 줄과 설정 단추
+  // 상단: 자원 줄과 설정 버튼
   const top = el('div', 'fph-top');
   const resBox = el('div', 'fph-res');
   const chipGold = el('div', 'fph-chip fph-gold');

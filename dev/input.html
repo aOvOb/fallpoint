@@ -66,7 +66,7 @@ function selfCheck() {
   ptr(look, 'pointerup', 2, lx - 10, 305);
   input.lookDX = 0; input.lookDY = 0;
 
-  // 스킬 단추: 누를 때가 아니라 뗄 때 나간다. 짧게 누르면 자동 조준(모드 0)
+  // 스킬 버튼: 누를 때가 아니라 뗄 때 나간다. 짧게 누르면 자동 조준(모드 0)
   const A = ctl.buttons.skillA, B = ctl.buttons.skillB, Cb = ctl.buttons.skillC;
   ptr(A, 'pointerdown', 3, 100, 100);
   check('skillA 누르는 동안은 안 나감', input.skillA === false);
@@ -101,7 +101,7 @@ function selfCheck() {
   const xr = X.getBoundingClientRect();
   const pr = document.querySelector('.fp-in-pause').getBoundingClientRect();
   check('X 크기 56 px 이상', xr.width >= 56 && xr.height >= 56);
-  check('X는 일시정지 단추와 안 겹침', !(xr.left < pr.right && pr.left < xr.right && xr.top < pr.bottom && pr.top < xr.bottom));
+  check('X는 일시정지 버튼과 안 겹침', !(xr.left < pr.right && pr.left < xr.right && xr.top < pr.bottom && pr.top < xr.bottom));
   check('X는 화면 안', xr.right <= window.innerWidth && xr.top >= 0);
   ptr(Cb, 'pointermove', 7, xr.left + xr.width / 2, xr.top + xr.height / 2);
   check('X 위에서 강조, 조준 표시 사라짐', input.aimSlot === -1 && X.classList.contains('fp-on') && Cb.textContent.indexOf('취소') >= 0);
@@ -136,13 +136,13 @@ function selfCheck() {
   ptr(Cb, 'pointermove', 8, 160, 100);
   ptr(Cb, 'pointercancel', 8, 160, 100);
   check('pointercancel은 취소', input.skillC === false && input.aimSlot === -1);
-  // 대기 중인 단추는 조준하지 않고, 떼면 지금처럼 나간다
+  // 대기 중인 버튼은 조준하지 않고, 떼면 지금처럼 나간다
   B.classList.add('fp-cool');
   ptr(B, 'pointerdown', 9, 100, 200);
   ptr(B, 'pointermove', 9, 190, 200);
-  check('대기 중 단추는 조준 안 함', input.aimSlot === -1);
+  check('대기 중 버튼은 조준 안 함', input.aimSlot === -1);
   ptr(B, 'pointerup', 9, 190, 200);
-  check('대기 중 단추를 떼면 자동', input.skillB === true && input.castModes[1] === 0);
+  check('대기 중 버튼을 떼면 자동', input.skillB === true && input.castModes[1] === 0);
   input.skillB = false;
   B.classList.remove('fp-cool');
   // 조준은 한 번에 하나
@@ -150,9 +150,9 @@ function selfCheck() {
   ptr(A, 'pointermove', 10, 180, 100);
   ptr(B, 'pointerdown', 11, 100, 200);
   ptr(B, 'pointermove', 11, 180, 200);
-  check('다른 단추는 조준에 못 끼어듦', input.aimSlot === 0);
+  check('다른 버튼은 조준에 못 끼어듦', input.aimSlot === 0);
   ptr(B, 'pointerup', 11, 180, 200);
-  check('끼어든 단추는 자동 조준', input.skillB === true && input.castModes[1] === 0);
+  check('끼어든 버튼은 자동 조준', input.skillB === true && input.castModes[1] === 0);
   input.skillB = false;
   ctl.cancelAim();
   check('cancelAim', input.aimSlot === -1);
@@ -172,17 +172,17 @@ function selfCheck() {
   window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyR', bubbles: true }));
   check('R 키는 뗄 때 skillC 자동 조준', input.skillC === true && input.castModes[2] === 0);
   input.skillC = false;
-  check('단추 이름 내리꽂기', ctl.buttons.skillC.textContent.indexOf('내리꽂기') >= 0);
+  check('버튼 이름 내리꽂기', ctl.buttons.skillC.textContent.indexOf('내리꽂기') >= 0);
   ctl.setKit(['shatter', 'orbital', 'dive']);
   check('setKit 뒤 이름 유지', ctl.buttons.skillA.textContent.indexOf('파쇄탄') >= 0 && ctl.buttons.skillB.textContent.indexOf('궤도 낙하') >= 0);
-  // 단추 5개가 서로 겹치지 않고 48 px 이상이다
+  // 버튼 5개가 서로 겹치지 않고 48 px 이상이다
   const names = ['skillA', 'skillB', 'skillC', 'dash', 'jump'];
   const rs = names.map((n) => ctl.buttons[n].getBoundingClientRect());
   for (let i = 0; i < rs.length; i++) {
-    check('단추 크기 48 px 이상 ' + names[i], rs[i].width >= 48 && rs[i].height >= 48);
+    check('버튼 크기 48 px 이상 ' + names[i], rs[i].width >= 48 && rs[i].height >= 48);
     for (let j = i + 1; j < rs.length; j++) {
       const hit = rs[i].left < rs[j].right && rs[j].left < rs[i].right && rs[i].top < rs[j].bottom && rs[j].top < rs[i].bottom;
-      check('단추 겹침 없음 ' + names[i] + ' ' + names[j], !hit);
+      check('버튼 겹침 없음 ' + names[i] + ' ' + names[j], !hit);
     }
   }
 
@@ -220,11 +220,11 @@ async function keyCheck() {
   check('Q 길게 누름은 조준', input.aimSlot === 0 && input.aimMode === 2);
   const look = document.querySelector('.fp-in-look');
   ptr(look, 'pointerdown', 12, window.innerWidth - 20, 300, { pointerType: 'mouse', button: 2 });
-  check('조준 중 오른쪽 단추는 취소', input.aimSlot === -1 && input.skillA === false);
+  check('조준 중 오른쪽 버튼은 취소', input.aimSlot === -1 && input.skillA === false);
   key('keyup', 'KeyQ');
   check('취소 뒤 키를 떼도 안 나감', input.skillA === false);
   ptr(look, 'pointerdown', 13, window.innerWidth - 20, 300, { pointerType: 'mouse', button: 2 });
-  check('조준 아닐 때 오른쪽 단추는 파쇄탄', input.skillA === true && input.castModes[0] === 0);
+  check('조준 아닐 때 오른쪽 버튼은 파쇄탄', input.skillA === true && input.castModes[0] === 0);
   input.skillA = false;
   key('keydown', 'KeyR');
   await wait(260);

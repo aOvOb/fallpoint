@@ -21,7 +21,7 @@ const AIMP = { x: 0, y: 0, z: 0 };              // alloc-ok: aimPoint2 출력
 const NOEUL = CHARACTERS.noeul;
 
 // @hot
-// 시전 방향을 FACE에 쓴다. 끌어서 시전(mode 1, 2)이면 끈 쪽, 아니면 조준 대상 쪽이나 몸이 향한 쪽이다.
+// 시전 방향을 FACE에 쓴다. 끌어서 시전(mode 1, 2)이면 드래그한 쪽, 아니면 조준 대상 쪽이나 몸이 향한 쪽이다.
 function castDirection(run, mode, u, v) {
   const p = run.player;
   if (mode > 0) {
@@ -34,7 +34,7 @@ function castDirection(run, mode, u, v) {
   facingOf(run, FACE);
 }
 
-// 가르기: 끈 방향으로 내달리며 길 위 폭 2 m 안의 적을 베고 표식을 붙인다. 달리는 동안 잠깐 무적이다.
+// 가르기: 드래그한 방향으로 내달리며 길 위 폭 2 m 안의 적을 베고 표식을 붙인다. 달리는 동안 잠깐 무적이다.
 function useCleave(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'cleave') || p.diveDur > 0 || p.flightDur > 0 || p.dashT > 0) return;
@@ -62,7 +62,7 @@ function useCleave(run, mode, u, v) {
   emitSkill(run, 'cleave', null, D.procCoef, ex, p.y, ez);
 }
 
-// 표식 터뜨리기: 20 m 안의 표식 붙은 적을 모두 터뜨리고 체력을 되찾는다. 표식이 없으면 둘레를 벤다.
+// 표식 터뜨리기: 20 m 안의 표식 붙은 적을 모두 터뜨리고 체력을 되찾는다. 표식이 없으면 주변을 벤다.
 function useBurst(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'burst')) return;
@@ -97,7 +97,7 @@ function useBurst(run, mode, u, v) {
   emitSkill(run, 'burst', null, D.procCoef, p.x, p.y, p.z);
 }
 
-// 칼춤: 1.6초 동안 0.2초마다 둘레를 벤다. 움직일 수 있고 그동안 받는 피해가 줄어든다(패시브 갱신이 읽는다).
+// 칼춤: 1.6초 동안 0.2초마다 주변을 벤다. 움직일 수 있고 그동안 받는 피해가 줄어든다(패시브 갱신이 읽는다).
 function useWhirl(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'whirl')) return;

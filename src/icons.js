@@ -1,5 +1,5 @@
 // 작은 인라인 SVG 아이콘. 직접 그린 단순 도형이며 외부 아이콘 글꼴이나 이미지를 쓰지 않는다. 브라우저 전용 모듈.
-// 선과 채움은 현재 글자색(currentColor)을 따른다. 단추 안 글자 앞에 붙이는 쓰임이 기본이다.
+// 선과 채움은 현재 글자색(currentColor)을 따른다. 버튼 안 글자 앞에 붙이는 쓰임이 기본이다.
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const PATHS = {
@@ -16,7 +16,7 @@ const PATHS = {
   // 방식
   flag: ['M5 21V4', 'M5 4h12l-2.5 4L17 12H5'],
   deep: ['M6 5l6 6 6-6', 'M6 12l6 6 6-6'],
-  // 단추
+  // 버튼
   play: ['M8 5v14l11-7z'],
   home: ['M4 11l8-7 8 7', 'M6 10v10h12V10'],
   close: ['M6 6l12 12', 'M18 6L6 18'],
@@ -63,7 +63,7 @@ export function icon(name, opts) {
   return s;
 }
 
-// 단추나 줄 앞쪽에 아이콘을 붙이고 그 노드를 돌려준다.
+// 버튼나 줄 앞쪽에 아이콘을 붙이고 그 노드를 돌려준다.
 export function withIcon(node, name, opts) {
   node.insertBefore(icon(name, opts), node.firstChild);
   return node;

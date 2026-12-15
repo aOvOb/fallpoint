@@ -1,4 +1,4 @@
-// 입력. 터치 조이스틱, 시점 드래그, 터치 단추, 키보드와 마우스, 포인터 잠금. 브라우저 전용 모듈.
+// 입력. 터치 조이스틱, 시점 드래그, 터치 버튼, 키보드와 마우스, 포인터 잠금. 브라우저 전용 모듈.
 import { el, injectCss } from './dom.js';
 import { vp, toLogical, toLogicalRect } from './viewport.js';
 import { SKILLS } from './data.js';
@@ -11,7 +11,7 @@ const AIM_START = 14;     // 누른 점에서 이만큼 넘게 움직이면 조�
 const AIM_RADIUS = 90;    // 끈 거리를 (u, v) 길이 1로 바꾸는 반경
 const KEY_HOLD_MS = 180;  // 키보드 스킬 키를 이만큼 넘게 누르면 조준 상태
 
-// 단추 크기와 여백은 --fp-k(main.js가 화면 짧은 변으로 정한 0.85~1 배율)를 곱한다.
+// 버튼 크기와 여백은 --fp-k(main.js가 화면 짧은 변으로 정한 0.85~1 배율)를 곱한다.
 const K = (n) => 'calc(' + n + 'px*var(--fp-k,1))';
 const R = (n) => 'calc(' + K(n) + ' + env(safe-area-inset-right))';
 const B = (n) => 'calc(' + K(n) + ' + env(safe-area-inset-bottom))';
@@ -59,9 +59,9 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.fp-in-x{transition:none}}
 `;
 
-// 스킬과 이동 단추의 아이콘(인라인 SVG), 이름, 데스크톱 키 표시
+// 스킬과 이동 버튼의 아이콘(인라인 SVG), 이름, 데스크톱 키 표시
 const ICON_ATTR = 'viewBox="0 0 24 24" aria-hidden="true"';
-// 스킬 아이콘은 스킬 id가 키다. 단추 칸(skillA, B, C)에 어떤 스킬이 들어가는지는 setKit이 정한다.
+// 스킬 아이콘은 스킬 id가 키다. 버튼 칸(skillA, B, C)에 어떤 스킬이 들어가는지는 setKit이 정한다.
 const ICONS = {
   // 폭발하는 탄: 불꽃 별 위에 탄 알맹이
   shatter: '<svg ' + ICON_ATTR + '><path d="M12 1l2 5.5L19.5 4 17 9.5 23 12l-6 2.5 2.5 5.5-5.5-2.5L12 23l-2-5.5L4.5 20 7 14.5 1 12l6-2.5L4.5 4 10 6.5z" fill="#ff8a3d"/><circle cx="12" cy="12" r="4.6" fill="#ffe08a"/><circle cx="12" cy="12" r="2" fill="#fff"/></svg>',
@@ -116,12 +116,12 @@ const KEYS = { skillA: 'Q', skillB: 'E', skillC: 'R', dash: 'Shift', jump: 'Spac
 const SLOT_BUTTONS = ['skillA', 'skillB', 'skillC'];   // 스킬 칸 순서(캐릭터 표의 skills와 같다)
 const KIT_DEFAULT = CHARACTERS[DEFAULT_CHARACTER].skills;
 
-// 단추 이름에 해당하는 아이콘 키와 표시 이름. 스킬 칸은 ids의 스킬 id를 따른다.
+// 버튼 이름에 해당하는 아이콘 키와 표시 이름. 스킬 칸은 ids의 스킬 id를 따른다.
 function artKey(name, ids) {
   const slot = SLOT_BUTTONS.indexOf(name);
   return slot >= 0 ? ids[slot] : name;
 }
-// 단추에 쓰는 이름. 긴 이름은 단추(60 px 안팎)에 들어가도록 짧은 이름(short)이 있으면 그것을 쓴다.
+// 버튼에 쓰는 이름. 긴 이름은 버튼(60 px 안팎)에 들어가도록 짧은 이름(short)이 있으면 그것을 쓴다.
 function labelOf(id) {
   const d = SKILL_DEFS[id];
   return d.short !== undefined ? d.short : d.name;
@@ -157,7 +157,7 @@ export function createInput(root, input, canvas) {
   const buttons = {};
   const iconEls = {};
   const nameEls = {};
-  let airIcon = null;    // 점프 단추의 공중 아이콘과 이름(활공, 체공)
+  let airIcon = null;    // 점프 버튼의 공중 아이콘과 이름(활공, 체공)
   let airName = null;
   for (let i = 0; i < BUTTON_NAMES.length; i++) {
     const name = BUTTON_NAMES[i];
@@ -275,7 +275,7 @@ export function createInput(root, input, canvas) {
     if (e.pointerType === 'mouse') {
       input.touch = false;
       if (e.button === 2) {
-        if (aimName !== '' && input.aimMode === 2) cancelKeyAim(); // 키보드 조준 중 오른쪽 단추는 취소
+        if (aimName !== '' && input.aimMode === 2) cancelKeyAim(); // 키보드 조준 중 오른쪽 버튼은 취소
         else fireSkill('skillA', 0, 0, 0);
       } else if (e.button === 0 && canvas && canvas.requestPointerLock && document.pointerLockElement !== canvas) {
         try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* 무시 */ } // alloc-ok: 입력 사건
@@ -312,10 +312,10 @@ export function createInput(root, input, canvas) {
     input.lookDY += e.movementY || 0;
   });
 
-  // 스킬 단추와 키보드 스킬 키: 뗄 때 시전한다(설계 5.1). 짧게 누르면 자동 조준(mode 0),
+  // 스킬 버튼과 키보드 스킬 키: 뗄 때 시전한다(설계 5.1). 짧게 누르면 자동 조준(mode 0),
   // 드래그하면 지면 조준(mode 1), 키를 길게 누르면 화면 중심 조준(mode 2)이다.
   // 입력 칸: castModes, castUs, castVs(칸별 시전 요청), aimSlot, aimU, aimV, aimMode(조준 표시용, aimSlot -1이면 조준 아님)
-  const sk = {};        // 단추 이름 -> 누름 상태
+  const sk = {};        // 버튼 이름 -> 누름 상태
   const keySk = {};     // 키 코드 -> 누름 상태
   const savedLabel = {};
   let aimName = '';
@@ -356,7 +356,7 @@ export function createInput(root, input, canvas) {
     const k = parseFloat(getComputedStyle(wrap).getPropertyValue('--fp-k'));
     return k > 0 ? k : 1;
   }
-  // 조준 중인 모든 단추, 키를 지우고 시전하지 않는다. 카드 화면, 일시정지, 사망, 창 포커스 잃음에서 부른다.
+  // 조준 중인 모든 버튼, 키를 지우고 시전하지 않는다. 카드 화면, 일시정지, 사망, 창 포커스 잃음에서 부른다.
   function cancelAim() {
     for (const name in sk) {   // 사망 중 매 프레임 불리므로 배열을 만들지 않는다
       const s = sk[name];
@@ -431,7 +431,7 @@ export function createInput(root, input, canvas) {
     input.aimMode = 1;
   }
 
-  // 단추
+  // 버튼
   for (let i = 0; i < BUTTON_NAMES.length; i++) {
     const name = BUTTON_NAMES[i];
     const b = buttons[name];
@@ -580,7 +580,7 @@ export function createInput(root, input, canvas) {
         if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
       }
     },
-    // 스킬 단추 칸(A, B, C), 이동기, 공중 단추의 아이콘과 이름을 인양사 표 한 줄(CHARACTERS[id])로 채운다.
+    // 스킬 버튼 칸(A, B, C), 이동기, 공중 버튼의 아이콘과 이름을 인양사 표 한 줄(CHARACTERS[id])로 채운다.
     // 스킬마다 조준 방식(point, dir, none)도 여기서 정한다. 배열(스킬 id 3개)을 주면 칸 3개만 채운다.
     setKit(ch) {
       const skillIds = Array.isArray(ch) ? ch : ch.skills;

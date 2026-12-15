@@ -367,7 +367,7 @@ function stepMovement(run, dt) {
   p.sliding = false;
   if (layout && p.onGround && p.dashT <= 0 && steepAt(layout, p.x, p.z)) p.sliding = true;
 
-  // 지금 서 있는 부양구(HUD의 점프 단추 강조도 이 값을 읽는다)
+  // 지금 서 있는 부양구(HUD의 점프 버튼 강조도 이 값을 읽는다)
   p.padIdx = layout && p.onGround && !p.sliding && p.dashT <= 0 ? padIndexAt(layout, p.x, p.y, p.z, PAD_RADIUS) : -1;
   if (p.onGround) p.hoverUsed = false;
   if (input.jump) {
@@ -429,7 +429,7 @@ function stepMovement(run, dt) {
     p.x = COL.x;
     p.z = COL.z;
     if (p.sliding) {
-      // 내리막 쪽 소품에 막혀 제자리에 갇히면 소품 둘레를 따라 옆으로 비껴 미끄러진다
+      // 내리막 쪽 소품에 막혀 제자리에 갇히면 소품 주변을 따라 옆으로 비껴 미끄러진다
       const sx = SL.x - SL.ox;
       const sz = SL.z - SL.oz;
       const sl = Math.sqrt(sx * sx + sz * sz);
@@ -775,8 +775,8 @@ export function stepPlayer(run, dt) {
   // 근접 인양사는 조준 대상(3 m 안)이 드물어 보조 무장이 놀므로, 20 m 안 가장 가까운 적을 보조 무장의 대상으로 쓴다
   stepSidearms(run, dt, melee ? (sidearmReady(p, dt) ? nearestWithin(run, SIDE_MELEE_RANGE) : null) : target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
 
-  // 스킬 입력. 단추 칸 순서대로 캐릭터 표의 스킬 id를 찾아 시전 함수를 부른다.
-  // 끌어서 시전이면 input.castModes, castUs, castVs의 그 단추 칸 값을 쓴다. 칸마다 따로라서 다른 칸의 요청을 덮지 않는다.
+  // 스킬 입력. 버튼 칸 순서대로 캐릭터 표의 스킬 id를 찾아 시전 함수를 부른다.
+  // 끌어서 시전이면 input.castModes, castUs, castVs의 그 버튼 칸 값을 쓴다. 칸마다 따로라서 다른 칸의 요청을 덮지 않는다.
   const ids = CHARACTERS[run.charId].skills;
   for (let i = 0; i < SKILL_INPUT.length; i++) {
     const key = SKILL_INPUT[i];
@@ -790,8 +790,8 @@ export function stepPlayer(run, dt) {
 }
 
 // 조준 표시용. 지금 조준 중이면(input.aimSlot 0 이상) 참을 돌려주고 out에 목표와 반경을 쓴다.
-// out.slot, out.x, out.y, out.z는 끈 곳이고 out.radius는 그 스킬의 반경(A10 적용)이다.
-// 내리꽂기는 착지 검사를 통과한 실제 착지점을 out.lx, ly, lz에 쓰고 반경은 예상 낙차의 반경이다. out.differs는 끈 곳과 착지점이 다른지다.
+// out.slot, out.x, out.y, out.z는 드래그한 곳이고 out.radius는 그 스킬의 반경(A10 적용)이다.
+// 내리꽂기는 착지 검사를 통과한 실제 착지점을 out.lx, ly, lz에 쓰고 반경은 예상 낙차의 반경이다. out.differs는 드래그한 곳과 착지점이 다른지다.
 export function aimPreview(run, out) {
   const input = run.input;
   const slot = input.aimSlot;
@@ -807,7 +807,7 @@ export function aimPreview(run, out) {
   out.kind = aimKindOf(id);
   out.dirX = 0; out.dirZ = 0; out.width = 0;
   if (out.kind === 'dir') {
-    // 방향 띠: 발밑에서 끈 방향으로 reach만큼. 끈 곳이 발밑이면 카메라 정면이다
+    // 방향 띠: 발밑에서 드래그한 방향으로 reach만큼. 드래그한 곳이 발밑이면 카메라 정면이다
     const D = SKILL_DEFS[id];
     let dx = AP.x - p.x;
     let dz = AP.z - p.z;
@@ -954,7 +954,7 @@ export function fireWeapon(run, target, extraShot) {
   } else {
     playerHit(run, target, weapon.coef, KIND.BASIC, weapon.procCoef, 0);
     pushFx(run, FX.BEAM, ox, oy, oz, tx, ty, tz, kind);
-    if (weapon.splash !== undefined && ATTACK_CAST.splash !== undefined) ATTACK_CAST.splash(run, target, weapon, dx, dz);   // 맞은 자리 둘레(가람 연발포)
+    if (weapon.splash !== undefined && ATTACK_CAST.splash !== undefined) ATTACK_CAST.splash(run, target, weapon, dx, dz);   // 맞은 자리 주변(가람 연발포)
   }
   if (!extraShot && st.uniques.L3) {
     if (p.railShotCrit) p.railStacks = 0;

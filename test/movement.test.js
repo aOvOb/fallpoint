@@ -546,7 +546,7 @@ test('끌어서 내리꽂기: 미리 보기의 착지점이 실제 착지점과 
   run.input.aimSlot = 2; run.input.aimMode = 1; run.input.aimU = 1; run.input.aimV = 0;
   const o = {};
   assert.equal(aimPreview(run, o), true);
-  assert.equal(o.differs, true);   // 끈 곳(x=16)은 7 m 단 위라 착지점이 다르다
+  assert.equal(o.differs, true);   // 드래그한 곳(x=16)은 7 m 단 위라 착지점이 다르다
   run.input.aimSlot = -1;
   run.input.castModes[2] = 1; run.input.castUs[2] = 1; run.input.castVs[2] = 0;
   runDive(run);

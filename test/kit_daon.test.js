@@ -64,7 +64,7 @@ test('달려드는 반디: 4마리를 0.15초 간격으로 내보내고 각자 �
   assert.equal(countDeploys(run, DEPLOY.SEEKER), 0);
 });
 
-test('달려드는 반디: 끌어서 쓰면 끈 자리 둘레의 적부터 고른다', () => {
+test('달려드는 반디: 끌어서 쓰면 드래그한 자리 주변의 적부터 고른다', () => {
   const run = newRun();
   const near = put(run, 0, { x: 0, z: -4 });
   const far = put(run, 1, { x: 10, z: -10 });

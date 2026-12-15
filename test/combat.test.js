@@ -615,7 +615,7 @@ test('드롭 표: 장비 확률과 보스 개수는 GEAR_DROP, 강화 아이템�
 // ---- 불사 심지(무기 스킬 설계 1.2, 9장 13단계) ----
 import { gainStack } from '../src/runlogic.js';
 
-test('불사 심지: 죽을 피해를 체력 1로 버티고 2초 무적, 둘레 8 m에 공격력 500%, 스테이지마다 n번', () => {
+test('불사 심지: 죽을 피해를 체력 1로 버티고 2초 무적, 주변 8 m에 공격력 500%, 스테이지마다 n번', () => {
   const run = newRun();
   const p = run.player;
   gainStack(run, BOOSTS.wick.item);

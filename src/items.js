@@ -1,4 +1,4 @@
-// 장비 생성, 드롭 굴림, 분해와 강화와 재굴림 비용 계산. 순수 모듈.
+// 장비 생성, 드롭 굴림, 분해와 강화와 다시 뽑기 비용 계산. 순수 모듈.
 import {
   ENHANCE_STEP, ENHANCE_GOLD_K, ENHANCE_REFUND, REROLL_GOLD_K, REROLL_GOLD_GROWTH,
   PITY_THRESHOLD, TIER_Q_STEP,

@@ -300,7 +300,7 @@ export function boostEffectText(id, n) {
       const h = Math.min(D.hMax, B.per * n);
       return '내리꽂기가 ' + num(h) + ' m 더 높은 곳에서 떨어진 것처럼 세진다. 피해는 공격력의 ' + num(D.coefPerM * h * 100) + '%까지 더 늘고, 충격파 반경은 ' + num(D.radiusPerM * h) + ' m까지 더 넓어진다. 높이는 실제 낙차와 합쳐 ' + D.hMax + ' m까지만 친다.' + (h < D.hMax ? ' 더 모으면 한 개마다 ' + num(B.per) + ' m씩 더 높게 친다.' : '');
     }
-    case 'wick': return '죽을 만큼 피해를 받아도 체력 1로 버틴다. 그때 ' + B.invuln + '초 동안 피해를 받지 않고, 둘레 ' + B.radius + ' m 안의 적에게 공격력의 ' + num(B.coef * 100) + '% 피해를 준다. 스테이지마다 ' + n + '번 쓸 수 있고, 더 모으면 횟수가 늘어난다.';
+    case 'wick': return '죽을 만큼 피해를 받아도 체력 1로 버틴다. 그때 ' + B.invuln + '초 동안 피해를 받지 않고, 주변 ' + B.radius + ' m 안의 적에게 공격력의 ' + num(B.coef * 100) + '% 피해를 준다. 스테이지마다 ' + n + '번 쓸 수 있고, 더 모으면 횟수가 늘어난다.';
     case 'scanner':
       if (n >= 3) {
         const f = Math.min(B.fluxMax, B.flux * (n - 2));

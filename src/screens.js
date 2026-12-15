@@ -157,7 +157,7 @@ function kv(label, value, cls) {
   return row;
 }
 
-// 단추 글자에 따라 앞에 붙이는 아이콘
+// 버튼 글자에 따라 앞에 붙이는 아이콘
 const BUTTON_ICONS = Object.freeze({
   '시작': 'play', '계속': 'play', '설정': 'gear', '결과로': 'list', '원정 포기': 'flag', '닫기': 'close', '확인': 'check',
   '귀환': 'home', '거점으로': 'home', '더 깊이': 'deep',
@@ -278,7 +278,7 @@ export function createScreens(root, app) {
     toastTimer = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, TOAST_MS);
   }
 
-  // "앱으로 설치" 단추. 설치할 수 없거나 이미 설치했으면 숨기고, 상태가 바뀌면 다시 맞춘다. 레이어가 닫힐 때 구독을 끊도록 해제 함수를 돌려준다.
+  // "앱으로 설치" 버튼. 설치할 수 없거나 이미 설치했으면 숨기고, 상태가 바뀌면 다시 맞춘다. 레이어가 닫힐 때 구독을 끊도록 해제 함수를 돌려준다.
   function installButton(cls) {
     const b = button('앱으로 설치', cls, () => {
       if (installState() === 'ios') showNotice(IOS_GUIDE);
@@ -461,7 +461,7 @@ export function createScreens(root, app) {
     }
     paint();
 
-    // 아래: 단추
+    // 아래: 버튼
     const foot = el('div', 'fps-foot');
     if (isFinal) {
       foot.appendChild(button('거점으로', 'fps-main', () => { if (cb.onReturn) cb.onReturn(); }));

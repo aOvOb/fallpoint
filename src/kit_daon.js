@@ -18,7 +18,7 @@ const LIST = new Array(48).fill(null);          // alloc-ok: 모듈 범위 목�
 const DAON = CHARACTERS.daon;
 const TICK_EPS = 1e-6;
 const SEEK_FIND = 22;                           // 반디가 대상을 찾는 거리
-const AIM_PICK = 8;                             // 끌어서 시전할 때 끈 자리에서 대상을 고르는 거리
+const AIM_PICK = 8;                             // 끌어서 시전할 때 드래그한 자리에서 대상을 고르는 거리
 const BROOD_BACKLOG = 25;                       // 처치 수가 이만큼 넘게 밀려 있으면 밀린 만큼은 버린다
 
 function groundAt(run, x, z) {
@@ -26,7 +26,7 @@ function groundAt(run, x, z) {
 }
 
 // @hot
-// 달려드는 반디 하나를 플레이어 둘레에서 내보낸다. aimed가 참이면 (ax, az) 둘레에서 가장 가까운 적을 대상으로 삼는다.
+// 달려드는 반디 하나를 플레이어 주변에서 내보낸다. aimed가 참이면 (ax, az) 주변에서 가장 가까운 적을 대상으로 삼는다.
 function launchSeeker(run, coef, aimed, ax, az) {
   const p = run.player;
   const D = SKILL_DEFS.seekers;
@@ -46,8 +46,8 @@ function launchSeeker(run, coef, aimed, ax, az) {
   if (best !== null) d.target = best;
 }
 
-// 달려드는 반디: 4마리를 0.15초 간격으로 내보낸다. 끌어서 쓰면 그 자리 둘레의 적부터 고른다.
-// kitN[0] 남은 마리 수, kitN[1] 끈 자리를 쓰는지, kitT[1] 다음 반디까지, kitT[2], kitT[3] 끈 자리.
+// 달려드는 반디: 4마리를 0.15초 간격으로 내보낸다. 끌어서 쓰면 그 자리 주변의 적부터 고른다.
+// kitN[0] 남은 마리 수, kitN[1] 드래그한 자리를 쓰는지, kitT[1] 다음 반디까지, kitT[2], kitT[3] 드래그한 자리.
 function useSeekers(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'seekers')) return;
@@ -62,7 +62,7 @@ function useSeekers(run, mode, u, v) {
   emitSkill(run, 'seekers', null, D.procCoef, p.x, p.y, p.z);
 }
 
-// 등지: 끈 자리(자동이면 대상 쪽)에 15초 동안 2.5초마다 반디 1마리(120%). 바닥에 1개만.
+// 등지: 드래그한 자리(자동이면 대상 쪽)에 15초 동안 2.5초마다 반디 1마리(120%). 바닥에 1개만.
 function useNest(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'nest')) return;

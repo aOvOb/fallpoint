@@ -127,7 +127,7 @@ test('분해: ilvl 18 희귀는 고철 24 별가루 1, 강화 환급 포함', ()
   assert.equal(salvageYield(it).scrap, 24 + 24);
 });
 
-test('재굴림 비용과 후보', () => {
+test('다시 뽑기 비용과 후보', () => {
   const it = createItem(createRng(4), { slot: 'weapon', rarity: 3, ilvl: 10 });
   it.rerollCount = 2;
   assert.deepEqual(rerollCost(it), { gold: 1440, dust: 4, glow: 0 });

@@ -135,7 +135,7 @@ test('한 단계에 1종만 쏜다. 나머지는 다음 단계로 밀린다', ()
   assert.equal(kinds, 1);
 });
 
-test('갈래탄: 둘레 8 m 안 다른 적 2, 3, 4명에게 한 발씩. 주 대상은 맞히지 않는다', () => {
+test('갈래탄: 주변 8 m 안 다른 적 2, 3, 4명에게 한 발씩. 주 대상은 맞히지 않는다', () => {
   for (const [n, want] of [[1, 2], [3, 3], [6, 4]]) {
     const run = newRun();
     run.player.stackN.rifle = n;

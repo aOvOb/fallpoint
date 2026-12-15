@@ -101,7 +101,7 @@ function selfCheck() {
     const btns = sheet.querySelectorAll('button');
     for (let i = 0; i < btns.length; i++) {
       const r = btns[i].getBoundingClientRect();
-      check('시트 단추 44 이상', r.height >= 44 && r.width >= 44);
+      check('시트 버튼 44 이상', r.height >= 44 && r.width >= 44);
     }
     sheet.querySelector('.fpi-lockbtn').click();
     check('잠금 표시 갱신', sheet.querySelector('.fpi-lockbtn').textContent === '잠금 중');

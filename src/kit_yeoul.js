@@ -33,7 +33,7 @@ function spotOk(run, x, z) {
   return !(run.layout && steepAt(run.layout, x, z));
 }
 
-// 시전 자리를 SPOT에 쓴다. 끌어서 시전이면 끈 자리, 아니면 조준 대상 발밑(없으면 몸이 향한 쪽 8 m)이다.
+// 시전 자리를 SPOT에 쓴다. 끌어서 시전이면 드래그한 자리, 아니면 조준 대상 발밑(없으면 몸이 향한 쪽 8 m)이다.
 // 자리가 안 되면(가파르거나 이동 범위 밖) 플레이어 쪽으로 8점을 훑어 처음 되는 자리를, 없으면 발밑을 쓴다.
 function castSpot(run, slot, mode, u, v) {
   const p = run.player;
@@ -82,7 +82,7 @@ function dropTrap(run, x, z) {
   return d;
 }
 
-// 물림 덫: 끈 자리에 덫을 놓는다. 0.5초 뒤 켜지고, 2 m 안에 적이 들어오면 터져 4 m 안을 320%와 묶음으로 친다.
+// 물림 덫: 드래그한 자리에 덫을 놓는다. 0.5초 뒤 켜지고, 2 m 안에 적이 들어오면 터져 4 m 안을 320%와 묶음으로 친다.
 function useSnare(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'snare')) return;
@@ -93,7 +93,7 @@ function useSnare(run, mode, u, v) {
   emitSkill(run, 'snare', null, D.procCoef, d.x, d.y, d.z);
 }
 
-// 올무 줄: 발밑에서 끈 자리까지 줄을 친다. 8초 동안 줄 1.2 m 안의 적에게 1초마다 80%와 감속.
+// 올무 줄: 발밑에서 드래그한 자리까지 줄을 친다. 8초 동안 줄 1.2 m 안의 적에게 1초마다 80%와 감속.
 function useWire(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'wire')) return;

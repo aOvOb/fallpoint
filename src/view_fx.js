@@ -22,7 +22,7 @@ const PILLAR_H = 14;
 const BOOST_PILLAR_H = 2;    // 드묾, 전설, 특수 강화 아이템의 짧은 기둥(흔함은 기둥 없음). 장비의 14 m 기둥과 구분된다
 const BEACON_H = 60;
 const WEATHER_MAX = 96;           // 날씨 입자 칸 수(look.weather.count의 상한). 입자 메시를 그대로 쓰므로 그리기 호출이 늘지 않는다
-const WEATHER_BOX = 56;           // 입자는 플레이어 둘레 이 한 변의 상자 안에서 되감긴다
+const WEATHER_BOX = 56;           // 입자는 플레이어 주변 이 한 변의 상자 안에서 되감긴다
 const WEATHER_H = 14;
 
 const CYAN = 0x7DF9FF;
@@ -236,7 +236,7 @@ export function createFxView(scene) {
   const mShock = makeInst(R.ring, R.ground, RING_CAP, root);
   const mFlash = makeInst(R.sphere, R.glow, FLASH_CAP + CHEST_CAP, root);   // 뒤쪽 칸은 닫힌 상자 깜빡임(상자당 1개)
   const mPart = makeInst(R.box, R.glow, PARTICLE_CAP + WEATHER_MAX, root);
-  const mAim = makeInst(R.aim, R.ground, 3, root);   // 끌어서 시전 조준 표시: 목표 원판과 고리, 발밑에서 이어지는 띠, 내리꽂기의 끈 곳 표시
+  const mAim = makeInst(R.aim, R.ground, 3, root);   // 끌어서 시전 조준 표시: 목표 원판과 고리, 발밑에서 이어지는 띠, 내리꽂기의 드래그한 곳 표시
 
   // 입체 탄도를 한 번에 그리고 조각의 방향 계산용 객체를 공유한다.
   const lines = makeInst(R.box, R.glow, BEAM_CAP * 3, root);
@@ -431,7 +431,7 @@ export function createFxView(scene) {
       weatherDef = run.stageDef;
       readWeather(weatherDef);
     }
-    // 날씨: 위치는 시간과 번호의 식으로 구한다(할당 없음, 시뮬레이션과 무관). 플레이어 둘레 상자 안에서 되감긴다
+    // 날씨: 위치는 시간과 번호의 식으로 구한다(할당 없음, 시뮬레이션과 무관). 플레이어 주변 상자 안에서 되감긴다
     for (let j = 0; j < W.n; j++) {
       let fx = j * 0.7548776662; fx -= Math.floor(fx);
       let fz = j * 0.5698402909; fz -= Math.floor(fz);
@@ -738,7 +738,7 @@ export function createFxView(scene) {
     const hex = run.charId !== 'haram' ? CHAR_HEX[run.charId] : (AIM_HEX[AP.slot] === undefined ? WHITE : AIM_HEX[AP.slot]);
     const p = run.player;
     const k = 0.45 + 0.15 * Math.sin(t * 8);
-    if (AP.kind === 'dir') {   // 방향 띠: 발밑에서 끈 방향으로 뻗는다(AP.radius는 길이, AP.width는 폭)
+    if (AP.kind === 'dir') {   // 방향 띠: 발밑에서 드래그한 방향으로 뻗는다(AP.radius는 길이, AP.width는 폭)
       const half = AP.radius * 0.5;
       setM(mAim, 0, p.x + AP.dirX * half, p.y + AIM_LIFT, p.z + AP.dirZ * half, half, 1, AP.width * 0.5, Math.atan2(-AP.dirZ, AP.dirX));
       setC(mAim, 0, hex, k);
@@ -754,7 +754,7 @@ export function createFxView(scene) {
     setM(mAim, 1, p.x + dx * 0.5, ya, p.z + dz * 0.5, len * 0.5, 1, AIM_BAR_HALF_WIDTH, Math.atan2(-dz, dx));
     setC(mAim, 1, hex, 0.35);
     let n = 2;
-    if (AP.differs) {   // 내리꽂기: 끈 곳과 실제 착지점이 다르면 끈 곳에 회색 작은 표시를 하나 더 그린다
+    if (AP.differs) {   // 내리꽂기: 드래그한 곳과 실제 착지점이 다르면 드래그한 곳에 회색 작은 표시를 하나 더 그린다
       setM(mAim, 2, AP.x, AP.y + AIM_LIFT, AP.z, 0.8, 1, 0.8, 0);
       setC(mAim, 2, AIM_GRAY, 0.7);
       n = 3;
@@ -837,7 +837,7 @@ export function createFxView(scene) {
           if (f.a > 0.5) addRing(x, y - 0.2, z, 0.2, 1.4, 0.25, WHITE);
           break;
         case FX.STACK_GAIN:
-          // 쌓임 획득: 플레이어 둘레에 그 색 고리. c가 2 이상이면(단계가 오르거나 보조 무장을 처음 얻으면) 두 겹
+          // 쌓임 획득: 플레이어 주변에 그 색 고리. c가 2 이상이면(단계가 오르거나 보조 무장을 처음 얻으면) 두 겹
           GX = stackHex(f.ref);
           addRing(x, y, z, 0.6, 3.4, 0.5, GX);
           if (f.c >= 2) addRing(x, y + 0.5, z, 0.3, 4.6, 0.7, GX);

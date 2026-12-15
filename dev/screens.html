@@ -108,7 +108,7 @@ function common(name) {
     if (fs < 13) { check(name + ': 글자 13px 미만 ' + own.trim().slice(0, 12) + ' ' + fs, false); break; }
   }
   const body = layer.querySelector('.fps-body');
-  if (body) check(name + ': 단추가 화면 안', layer.querySelector('.fps-foot').getBoundingClientRect().bottom <= window.innerHeight + 1);
+  if (body) check(name + ': 버튼이 화면 안', layer.querySelector('.fps-foot').getBoundingClientRect().bottom <= window.innerHeight + 1);
 }
 
 function clickText(label) {
@@ -172,7 +172,7 @@ const STEPS = [
     check('완주 제목', has('원정 완주'));
     check('완주 정산 예고', has('완주 정산') && !has('돌아가면 정산') && has('완주 골드') && has('+500'));
     check('완주는 장착 진입점 없음', document.querySelectorAll('.fps-mainc [role=button]').length === 0);
-    check('완주는 단추 하나', document.querySelectorAll('.fps-foot button').length === 1 && has('거점으로'));
+    check('완주는 버튼 하나', document.querySelectorAll('.fps-foot button').length === 1 && has('거점으로'));
     clickText('거점으로');
     check('완주 콜백', ret === 1);
   }],
@@ -184,7 +184,7 @@ const STEPS = [
     check('기록 보상 표시', has('기록 보상 (깊이 6)') && has('골드 +1,600'));
     check('기록 보상 장비 줄', document.querySelectorAll('.fps-banner .fps-row').length === 1);
     check('다섯 줄 정보', has('스테이지') && has('시작 위협도') && has('깊이 보정') && has('이 등급 최고 기록') && has('다음 기록 보상'));
-    check('더 깊이 단추', has('더 깊이'));
+    check('더 깊이 버튼', has('더 깊이'));
   }],
   ['inf5', () => {
     const run = settle(makeRun('infinite', 5));
@@ -274,7 +274,7 @@ const STEPS = [
     const run = settle(makeRun('normal', 3));
     let toResult = 0;
     screens.showPause(run, { onResume: noop, onResult() { toResult++; }, onSettings: noop });
-    check('완료 단계는 결과로 단추', has('결과로') && !has('원정 포기'));
+    check('완료 단계는 결과로 버튼', has('결과로') && !has('원정 포기'));
     clickText('결과로');
     check('결과로 콜백', toResult === 1);
   }],

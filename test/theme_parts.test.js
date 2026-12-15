@@ -144,8 +144,8 @@ test('탑 덧씌움: 윗면 가장자리 1.5 m 안쪽 띠에만, 전망대 표�
           const t = L.towers.find((q) => Math.hypot(q.x - it.x, q.z - it.z) < q.r + 0.01);
           assert.ok(t !== undefined, `${s.id} v${v} a${a} ${it.kind}가 탑 윗면 밖`);
           assert.ok(Math.abs(heightAt(L, it.x, it.z) - t.top) <= OVERLAY_TOP_TOL, `${s.id} 윗면 높이가 아님`);
-          assert.ok(Math.hypot(it.x - t.x, it.z - t.z) >= 3.6 - 1e-6, `${s.id} 전망대 표지 둘레`);
-          for (const p of L.pads) assert.ok(Math.hypot(it.x - p.lx, it.z - p.lz) >= 3.5 - 1e-6, `${s.id} 착지점 둘레`);
+          assert.ok(Math.hypot(it.x - t.x, it.z - t.z) >= 3.6 - 1e-6, `${s.id} 전망대 표지 주변`);
+          for (const p of L.pads) assert.ok(Math.hypot(it.x - p.lx, it.z - p.lz) >= 3.5 - 1e-6, `${s.id} 착지점 주변`);
           // 가장자리에서 안쪽 띠: 원 탑은 반경 r - 1.5, 정사각 탑은 반 변 sq - 1.5(또는 모서리 안테나)
           const d = Math.hypot(it.x - t.x, it.z - t.z);
           if (t.sq === undefined) assert.ok(Math.abs(d - (t.r - 1.5)) < 0.01, `${s.id} 띠 밖 ${d.toFixed(2)}`);

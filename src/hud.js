@@ -1,5 +1,5 @@
 // 원정 HUD. 체력, 경험치, 시간, 위협도, 깊이, 보스 체력, 비컨 충전, 방향 표시, 피해 숫자,
-// 줍기 이름표, 단추 대기시간, 안내 글. 브라우저 전용 모듈. 설계 4.27, 기획 10.2와 13.7.
+// 줍기 이름표, 버튼 대기시간, 안내 글. 브라우저 전용 모듈. 설계 4.27, 기획 10.2와 13.7.
 import { el, injectCss, fmt, fmtTime } from './dom.js';
 import { vp, toLogicalRect } from './viewport.js';
 import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE, FLOOR_H, BEACON_HINT_TIME, BEACON_MARK_NEAR, CHEST_MARK_NEAR, SCANNER_RANGE, INTERACTABLE_COUNT } from './constants.js';
@@ -35,11 +35,11 @@ const MK_CHAR_W = 8;            // 글자 하나당 너비 어림(한글 12px �
 const CHIP_CAP = 12;
 const CHIP_ORDER = BOOST_ORDER;
 const OB_BUTTONS = Object.freeze(['skillA', 'skillB', 'skillC', 'dash', 'jump', 'interact']);
-const OB_CAP = 10;              // 단추 6 + 안내 글 3 + 여유
-const OB_PAD = 2;               // 단추 둘레 여백(px)
+const OB_CAP = 10;              // 버튼 6 + 안내 글 3 + 여유
+const OB_PAD = 2;               // 버튼 주변 여백(px)
 const DMG_LIFE = 800;           // 피해 숫자 수명(ms)
 const DMG_RISE = 46;            // 피해 숫자가 떠오르는 높이(px)
-const READY_MS = 900;           // 대기가 끝났을 때 단추가 반짝이는 시간
+const READY_MS = 900;           // 대기가 끝났을 때 버튼이 반짝이는 시간
 const TAG_MS = 2000;
 const TAG_MS_TOP = 3000;        // 전설과 세트
 const TOAST_MS = 1600;
@@ -49,8 +49,8 @@ const LEVELUP_MS = 1800;
 const HINT_MS = 6000;
 const HINT_MS_LONG = 9000;      // 줄이 여럿인 조작 안내
 const HINTS = Object.freeze({
-  chest: '상자 앞에서 상호작용 단추를 누르면 섬광을 내고 연다.',
-  beacon: '비컨 둘레의 원 안에 있으면 충전된다. 충전을 마치고 보스를 쓰러뜨리면 스테이지가 끝난다.',
+  chest: '상자 앞에서 상호작용 버튼을 누르면 섬광을 내고 연다.',
+  beacon: '비컨 주변의 원 안에 있으면 충전된다. 충전을 마치고 보스를 쓰러뜨리면 스테이지가 끝난다.',
 });
 
 // 하람의 스킬 안내(기본 스킬 표 data.js에는 설명이 없다)
@@ -149,12 +149,12 @@ const BEACON_TEXT_DONE = '비컨으로 돌아가 상호작용을 누르세요';
 
 const LV_TEXT = [];
 for (let i = 0; i <= LEVEL_CAP; i++) LV_TEXT.push('레벨 업 Lv' + i);
-// 대기시간 덮개를 붙일 단추와 스킬 id. 스킬 칸은 캐릭터 표의 순서를 따른다.
-// 단추 이름과 스킬 id 짝. 인양사가 바뀌면 setHudChar가 스킬 id를 바꿔 끼운다(원정마다 한 번).
+// 대기시간 덮개를 붙일 버튼과 스킬 id. 스킬 칸은 캐릭터 표의 순서를 따른다.
+// 버튼 이름과 스킬 id 짝. 인양사가 바뀌면 setHudChar가 스킬 id를 바꿔 끼운다(원정마다 한 번).
 const KIT = CHARACTERS[DEFAULT_CHARACTER].skills;
 const CD_BUTTONS = [['skillA', KIT[0]], ['skillB', KIT[1]], ['dash', 'dash'], ['skillC', KIT[2]], ['jump', 'glide']];
-const DIVE_BTN = 3;             // CD_BUTTONS에서 내리꽂기 단추 번호(하람의 C칸)
-const CHG_BTNS = [0, 2];        // 충전 수를 보이는 단추 번호(A칸과 이동기)
+const DIVE_BTN = 3;             // CD_BUTTONS에서 내리꽂기 버튼 번호(하람의 C칸)
+const CHG_BTNS = [0, 2];        // 충전 수를 보이는 버튼 번호(A칸과 이동기)
 function setHudChar(id) {
   const ch = CHARACTERS[id];
   CD_BUTTONS[0][1] = ch.skills[0];
@@ -224,7 +224,7 @@ export function createHud(root, inputCtl, engine) {
   tl.appendChild(rowHp);
   tl.appendChild(xpBar);
 
-  // 위 오른쪽(일시정지 단추 왼쪽): 섬광, 가방
+  // 위 오른쪽(일시정지 버튼 왼쪽): 섬광, 가방
   const tr = el('div', 'fp-hud-tr');
   const fluxText = el('div', 'fp-hud-flux', '');
   const bagText = el('div', 'fp-hud-bag', '');
@@ -330,7 +330,7 @@ export function createHud(root, inputCtl, engine) {
   let hitH = 0;
   let slX = 0;
   let slY = 0;
-  // 오른쪽 아래 단추 묶음 장애물(중심과 반쪽 크기). 크기가 바뀔 때만 잰다.
+  // 오른쪽 아래 버튼 묶음 장애물(중심과 반쪽 크기). 크기가 바뀔 때만 잰다.
   const obX = new Array(OB_CAP);
   const obY = new Array(OB_CAP);
   const obHW = new Array(OB_CAP);
@@ -403,7 +403,7 @@ export function createHud(root, inputCtl, engine) {
   const entVal = new Array(32);   // 숫자. -1이면 숫자를 쓰지 않는다
   for (let i = 0; i < 32; i++) { entKey[i] = ''; entVal[i] = -1; }
 
-  // 단추 대기시간 덮개
+  // 버튼 대기시간 덮개
   const cdOverlay = new Array(CD_BUTTONS.length);
   const cdLast = new Array(CD_BUTTONS.length);
   const cdCount = new Array(CD_BUTTONS.length);
@@ -454,9 +454,9 @@ export function createHud(root, inputCtl, engine) {
   let lastPromptLabel = null;
   let lastPromptCost = -1;
   let lastAffordable = true;
-  let diveGlow = false;           // 내리꽂기 단추가 높이 강조 중인가
-  let padGlow = false;            // 점프 단추가 부양구 강조 중인가
-  let airGlow = false;            // 점프 단추가 활공 단추로 보이는가
+  let diveGlow = false;           // 내리꽂기 버튼이 높이 강조 중인가
+  let padGlow = false;            // 점프 버튼이 부양구 강조 중인가
+  let airGlow = false;            // 점프 버튼이 활공 버튼으로 보이는가
   let hintEnd = 0;
   let toastEnd = 0;
   let lvupEnd = 0;
@@ -640,7 +640,7 @@ export function createHud(root, inputCtl, engine) {
     mkPos.b = bottom;
   }
 
-  // 단추 묶음 사각형을 잰다. 크기가 바뀌거나 상호작용 단추가 나타나고 사라질 때만 부른다.
+  // 버튼 묶음 사각형을 잰다. 크기가 바뀌거나 상호작용 버튼이 나타나고 사라질 때만 부른다.
   function measureObstacles() {
     obN = 0;
     if (!inputCtl || !inputCtl.buttons) return;
@@ -669,7 +669,7 @@ export function createHud(root, inputCtl, engine) {
     }
   }
 
-  // (x, y)에 너비 절반 hw인 표시를 놓았을 때 겹치는 것(단추 묶음, 먼저 놓인 표시)을 찾아 hit* 에 담는다.
+  // (x, y)에 너비 절반 hw인 표시를 놓았을 때 겹치는 것(버튼 묶음, 먼저 놓인 표시)을 찾아 hit* 에 담는다.
   function findHit(x, y, hw) {
     for (let k = 0; k < obN; k++) {
       if (Math.abs(x - obX[k]) < hw + obHW[k] && Math.abs(y - obY[k]) < MK_HH + obHH[k]) {
@@ -704,7 +704,7 @@ export function createHud(root, inputCtl, engine) {
     return false;
   }
 
-  // 슬롯 i의 표시를 먼저 놓인 표시와 단추 묶음에서 비킨다.
+  // 슬롯 i의 표시를 먼저 놓인 표시와 버튼 묶음에서 비킨다.
   // 가장자리 표시는 가장자리를 따라, 안쪽 표시는 위로 비킨다. 직전 프레임에 비킨 방향을 먼저 시도한다.
   // 그 방향과 반대 방향 모두 자리가 없으면(작은 가로 화면) 화면 가운데 쪽 옆으로 비킨다.
   function resolveMarker(i) {
@@ -931,7 +931,7 @@ export function createHud(root, inputCtl, engine) {
 
   function update(run, save) {
     if (!visible) return;
-    if (run.charId !== hudChar) {   // 인양사가 바뀌었으면 단추와 스킬 id 짝을 바꾸고 덮개를 비운다
+    if (run.charId !== hudChar) {   // 인양사가 바뀌었으면 버튼과 스킬 id 짝을 바꾸고 덮개를 비운다
       hudChar = run.charId;
       setHudChar(hudChar);
       for (let i = 0; i < CD_BUTTONS.length; i++) { cdLast[i] = -1; cdCount[i] = -1; cdOverlay[i].hidden = true; setCool(i, false); }
@@ -1006,7 +1006,7 @@ export function createHud(root, inputCtl, engine) {
       if (cp !== lastCharge) { lastCharge = cp; writeCharge(cp); writeScale(chargeFill, cp / 100); }
     }
 
-    // 상호작용 단추 표시와 문구
+    // 상호작용 버튼 표시와 문구
     const pr = run.prompt;
     if (pr.active !== promptShown) { promptShown = pr.active; inputCtl.buttons.interact.hidden = !pr.active; obDirty = true; }
     if (pr.active) {
@@ -1019,21 +1019,21 @@ export function createHud(root, inputCtl, engine) {
       }
     }
 
-    // 부양구 위에 서면 점프 단추가 빛난다(점프하면 솟는다)
+    // 부양구 위에 서면 점프 버튼이 빛난다(점프하면 솟는다)
     const onPad = p.padIdx >= 0 && p.hp > 0;
     if (onPad !== padGlow) {
       padGlow = onPad;
       if (inputCtl.buttons.jump) inputCtl.buttons.jump.classList.toggle('fp-pad', onPad);
     }
 
-    // 공중이고 활공 대기시간이 0이면 점프 단추가 활공 단추가 된다(날개 아이콘, 하늘색 테두리)
+    // 공중이고 활공 대기시간이 0이면 점프 버튼이 활공 버튼이 된다(날개 아이콘, 하늘색 테두리)
     const air = !p.onGround && p.glideT <= 0 && p.cd[CD_BUTTONS[4][1]] <= 0 && p.diveDur <= 0 && p.hp > 0;
     if (air !== airGlow) {
       airGlow = air;
       if (inputCtl.buttons.jump) inputCtl.buttons.jump.classList.toggle('fp-air', air);
     }
 
-    // 예상 낙차가 한 층(7 m) 이상이면 내리꽂기 단추가 호박색으로 빛난다. 대상이 없으면 이번 공중 최고점 기준.
+    // 예상 낙차가 한 층(7 m) 이상이면 내리꽂기 버튼이 호박색으로 빛난다. 대상이 없으면 이번 공중 최고점 기준.
     let high = false;
     if (run.layout && p.hp > 0 && CD_BUTTONS[3][1] === 'dive' && p.cd.dive <= 0 && p.diveDur <= 0) {
       const tg = p.target;

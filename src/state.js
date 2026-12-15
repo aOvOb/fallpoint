@@ -21,7 +21,7 @@ export function createInputState() {
     pause: false, bag: false,
     touch: false,
     enabled: true,
-    // 끌어서 시전(무기 스킬 설계 5, 6장). 단추 칸(0 A, 1 B, 2 C)마다 하나씩이다. 칸이 달라도 서로 덮어쓰지 않는다.
+    // 끌어서 시전(무기 스킬 설계 5, 6장). 버튼 칸(0 A, 1 B, 2 C)마다 하나씩이다. 칸이 달라도 서로 덮어쓰지 않는다.
     // castModes: 0 자동 조준, 1 끌기(castUs, castVs), 2 화면 중심. 스킬 입력이 켜질 때 input.js가 그 칸에 채운다.
     castModes: [0, 0, 0], castUs: [0, 0, 0], castVs: [0, 0, 0],
     // 조준 표시용. aimSlot이 -1이면 조준 중이 아니다.

@@ -101,7 +101,7 @@ function layoutNow() {
 
 function root() { return document.getElementById('hud'); }
 
-// 보이는 방향 표시끼리, 그리고 단추 묶음과 겹치는지 실제 사각형으로 본다. 겹침 설명 문자열 또는 ''을 돌려준다.
+// 보이는 방향 표시끼리, 그리고 버튼 묶음과 겹치는지 실제 사각형으로 본다. 겹침 설명 문자열 또는 ''을 돌려준다.
 function fmtRect(o) { const r = o.r; return o.name + '[' + Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.right) + ',' + Math.round(r.bottom) + ']'; }
 function markerOverlaps() {
   const mk = document.querySelectorAll('.fp-hud-mk:not([hidden])');
@@ -112,7 +112,7 @@ function markerOverlaps() {
   for (let i = 0; i < names.length; i++) {
     const b = ctl.buttons[names[i]];
     if (b.hidden) continue;
-    obs.push({ name: '단추 ' + names[i], r: b.getBoundingClientRect() });
+    obs.push({ name: '버튼 ' + names[i], r: b.getBoundingClientRect() });
   }
   const eps = 0.5;
   const hit = (a, b) => a.r.left < b.r.right - eps && b.r.left < a.r.right - eps && a.r.top < b.r.bottom - eps && b.r.top < a.r.bottom - eps;
@@ -162,7 +162,7 @@ function chestArrowCount() {
   return document.querySelectorAll('.fp-hud-mk.fp-chest:not([hidden])').length;
 }
 
-// 쌓임 줄 칩 사각형이 다른 HUD 요소(가운데 줄, 단추)와 겹치는지 본다. 겹침 설명 또는 ''을 돌려준다.
+// 쌓임 줄 칩 사각형이 다른 HUD 요소(가운데 줄, 버튼)와 겹치는지 본다. 겹침 설명 또는 ''을 돌려준다.
 function stackOverlaps() {
   const chips = document.querySelectorAll('.fp-hud-chip:not([hidden])');
   const others = [];
@@ -240,13 +240,13 @@ function stackCheck() {
   clearFx(run);
   check('장비 확보 알림', document.querySelector('.fp-hud-toast').textContent.indexOf('장비 확보: ') === 0);
   run.bagSecured.length = 0;
-  check('칩이 단추, 가운데 줄과 겹치지 않음(' + stackOverlaps() + ')', stackOverlaps() === '');
+  check('칩이 버튼, 가운데 줄과 겹치지 않음(' + stackOverlaps() + ')', stackOverlaps() === '');
   // 12칸 넘으면 마지막 칸에 +n
   for (const id of Object.keys(sp.stackN)) sp.stackN[id] = 2;
   hud.update(run, null);
   check('칩 12칸 상한(' + chipCount() + ')', chipCount() === 12);
   check('넘치면 +9', document.querySelector('.fp-hud-stk').textContent.indexOf('+9') >= 0);
-  check('칩 12칸이 단추, 가운데 줄과 겹치지 않음(' + stackOverlaps() + ')', stackOverlaps() === '');
+  check('칩 12칸이 버튼, 가운데 줄과 겹치지 않음(' + stackOverlaps() + ')', stackOverlaps() === '');
   for (const id of Object.keys(sp.stackN)) sp.stackN[id] = 0;
   hud.update(run, null);
   check('쌓임을 비우면 줄 숨김', document.querySelector('.fp-hud-stk').hidden === true);
@@ -364,14 +364,14 @@ function selfCheck() {
   check('비컨 충전 45%', text.indexOf('비컨 충전 45%') >= 0);
   check('깊이 표시', modeId === 'infinite' ? text.indexOf('깊이 7') >= 0 : text.indexOf('깊이') < 0);
   check('보스 이름', text.indexOf('오르문') >= 0);
-  check('상호작용 단추 문구', ctl.buttons.interact.textContent.indexOf('소형 보급함 30') >= 0);
-  check('상호작용 단추 보임', ctl.buttons.interact.hidden === false);
+  check('상호작용 버튼 문구', ctl.buttons.interact.textContent.indexOf('소형 보급함 30') >= 0);
+  check('상호작용 버튼 보임', ctl.buttons.interact.hidden === false);
   run.prompt.active = false;
   hud.update(run, null);
-  check('상호작용 단추 숨김', ctl.buttons.interact.hidden === true);
+  check('상호작용 버튼 숨김', ctl.buttons.interact.hidden === true);
   run.prompt.active = true;
   hud.update(run, null);
-  check('상호작용 단추 다시 보임', ctl.buttons.interact.hidden === false);
+  check('상호작용 버튼 다시 보임', ctl.buttons.interact.hidden === false);
   check('대기시간 덮개 4개', document.querySelectorAll('.fp-cd:not([hidden])').length === 4);
   setScanner(1);
   hud.update(run, null);
@@ -417,10 +417,10 @@ function selfCheck() {
   const all = document.querySelectorAll('.fp-hud-mk.fp-chest:not([hidden])');
   for (let i = 0; i < all.length; i++) if (all[i].firstChild.textContent === '▶') far++;
   check('화면 밖 상자 표시 4개 이하(' + far + ')', far <= 4);
-  // 상호작용 단추가 보이든 숨든 겹치지 않는다.
+  // 상호작용 버튼이 보이든 숨든 겹치지 않는다.
   run.prompt.active = false;
   hud.update(run, null);
-  check('단추 숨김 몰린 장면 겹침 없음(' + markerOverlaps() + ')', markerOverlaps() === '');
+  check('버튼 숨김 몰린 장면 겹침 없음(' + markerOverlaps() + ')', markerOverlaps() === '');
   run.prompt.active = true;
   hud.update(run, null);
   // 카메라를 돌리며 여러 각도에서 본다.

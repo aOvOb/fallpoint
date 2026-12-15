@@ -26,7 +26,7 @@ const STRAIGHT_STEP = 1.25;
 const STRAIGHT_MAX = 12;
 const STRAIGHT_BODY = 0.8;        // 직진 선이 소품 원기둥에서 이만큼(몸 반지름 + 여유) 더 떨어져야 한다
 const NO_LINKS = new Uint16Array(0);
-const BLOCK_PAD = 0.9;            // 소품 둘레 이만큼은 길찾기가 피한다
+const BLOCK_PAD = 0.9;            // 소품 주변 이만큼은 길찾기가 피한다
 // 8방향: 동, 남동, 남, 남서, 서, 북서, 북, 북동 (+x, +z 기준)
 const DX = [1, 1, 0, -1, -1, -1, 0, 1];
 const DZ = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -93,7 +93,7 @@ function cellHasSteep(layout, c) {
   return false;
 }
 
-// 칸이 걷는 칸인가: 범위 안, 중심 둘레 높이 칸 4개가 모두 가파르지 않음, 소품 원기둥 밖.
+// 칸이 걷는 칸인가: 범위 안, 중심 주변 높이 칸 4개가 모두 가파르지 않음, 소품 원기둥 밖.
 export function buildNavWalk(layout) {
   const walk = new Uint8Array(COUNT);
   const steep = layout.steep;
@@ -207,7 +207,7 @@ function hasNav(layout) {
   return layout !== null && layout !== undefined && layout.navEdges !== undefined && layout.navEdges !== null;
 }
 
-// 목표 칸이 걷는 칸이 아니면 둘레 3칸 안에서 가장 가까운 걷는 칸을 시작점으로 쓴다.
+// 목표 칸이 걷는 칸이 아니면 주변 3칸 안에서 가장 가까운 걷는 칸을 시작점으로 쓴다.
 function seedCell(layout, c, x, z) {
   const walk = layout.navWalk;
   if (walk[c] !== 0) return c;
@@ -428,7 +428,7 @@ export function straightWalkable(layout, ax, az, bx, bz) {
   // @endhot
 }
 
-// (x, z)를 걷는 칸 안으로 옮겨 out에 쓴다. 이미 걷는 칸이면 그대로. 둘레 4칸 안에 없으면 false.
+// (x, z)를 걷는 칸 안으로 옮겨 out에 쓴다. 이미 걷는 칸이면 그대로. 주변 4칸 안에 없으면 false.
 export function nearestWalkable(layout, x, z, out) {
   // @hot
   out.x = x;

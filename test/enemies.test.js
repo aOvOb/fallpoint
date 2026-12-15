@@ -316,7 +316,7 @@ test('뜬눈: 조준이 고정된 뒤 옆으로 빼면 피한다', () => {
   near(run.player.hp, hp0 - 6);
 });
 
-test('뜬눈: 플레이어 둘레 12 m를 유지한다', () => {
+test('뜬눈: 플레이어 주변 12 m를 유지한다', () => {
   const run = newRun();
   const e = spawnEnemy(run, 'eye', 20, 0, null);
   e.attackT = 100;
@@ -524,7 +524,7 @@ test('스포너: 보스가 없으면 뜬눈 상한이 없다', () => {
   assert.ok(eyeCount(run) > EYE_CAP_BOSS, `뜬눈 ${eyeCount(run)}`);
 });
 
-test('스포너: 무리 위치는 플레이어에게서 25~40 m 둘레', () => {
+test('스포너: 무리 위치는 플레이어에게서 25~40 m 주변', () => {
   const run = newRun();
   run.spawnWeights = weights({ crack: 1 });
   stepSpawner(run, DT);

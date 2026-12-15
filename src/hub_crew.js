@@ -11,7 +11,7 @@ import { vp, toLogical } from './viewport.js';
 
 // 하람의 스킬 설명(기본 스킬 표 data.js에는 설명이 없다)
 const BASE_DESC = {
-  shatter: '조준한 곳으로 파쇄탄을 쏜다. 터지면서 둘레의 적에게 피해를 준다.',
+  shatter: '조준한 곳으로 파쇄탄을 쏜다. 터지면서 주변의 적에게 피해를 준다.',
   orbital: '조준한 곳에 잠시 뒤 궤도 포격이 떨어진다. 맞은 적은 잠깐 멈춘다.',
   dive: '높은 곳에서 아래의 적에게 내리꽂는다. 높이 떨어질수록 세다.',
   dash: '조이스틱 방향으로 짧게 점멸한다. 달리는 동안 잠깐 피해를 받지 않는다.',
@@ -233,7 +233,7 @@ export function createCrewTab(pane, app) {
       }
       det.appendChild(slots);
       const info = slot >= 0 ? slotInfo({ ...ch, id: viewId }, slot) : null;
-      det.appendChild(el('p', 'fphc-desc', info ? info.desc : '단추를 누르면 설명이 나옵니다.'));
+      det.appendChild(el('p', 'fphc-desc', info ? info.desc : '버튼을 누르면 설명이 나옵니다.'));
     } else {
       // 잠겼거나 준비 중: 조건과 진행을 보인다. 능력치와 스킬은 숨긴다.
       const u = UNLOCKS[viewId];
@@ -253,7 +253,7 @@ export function createCrewTab(pane, app) {
     }
     main.appendChild(det);
 
-    // 고르기 단추
+    // 고르기 버튼
     const go = el('button', 'fphc-go');
     go.type = 'button';
     if (open) {

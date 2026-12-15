@@ -1,4 +1,4 @@
-// 보관함 처리: 장착, 분해, 강화, 옵션 재굴림, 임시 수령함. 순수 모듈. 모두 save를 직접 바꾼다.
+// 보관함 처리: 장착, 분해, 강화, 옵션 다시 뽑기, 임시 수령함. 순수 모듈. 모두 save를 직접 바꾼다.
 import { STASH_SIZE } from './constants.js';
 import { SLOTS, AFFIXES } from './data.js';
 import {
@@ -65,7 +65,7 @@ function removeFrom(list, id) {
   if (i >= 0) list.splice(i, 1);
 }
 
-// 분해한 장비의 재굴림 대기 후보는 함께 지운다
+// 분해한 장비의 다시 뽑기 대기 후보는 함께 지운다
 function dropPendingReroll(save, ids) {
   if (save.pendingReroll && ids.indexOf(save.pendingReroll.id) >= 0) save.pendingReroll = null;
 }
@@ -153,7 +153,7 @@ export function enhance(save, id) {
 
 export function rerollCheck(save, id, index) {
   if (save.pendingReroll) {
-    return { ok: false, cost: null, missing: [], reason: '고르지 않은 재굴림 후보가 있습니다. 먼저 하나를 고르세요.' };
+    return { ok: false, cost: null, missing: [], reason: '고르지 않은 다시 뽑기 후보가 있습니다. 먼저 하나를 고르세요.' };
   }
   const item = findItem(save, id);
   if (!item) return { ok: false, cost: null, missing: [], reason: '없는 장비입니다.' };

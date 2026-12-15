@@ -99,7 +99,7 @@ export function isTouchDevice() {
 }
 
 // 보이는 영역을 읽어 vp와 CSS 변수에 반영한다. 바뀌었으면 true.
-// --fp-vw, --fp-vh: 논리 크기. --fp-vx, --fp-vy: 논리 원점. --fp-k: 짧은 변 400 px을 기준으로 한 단추 크기 배율(0.85~1).
+// --fp-vw, --fp-vh: 논리 크기. --fp-vx, --fp-vy: 논리 원점. --fp-k: 짧은 변 400 px을 기준으로 한 버튼 크기 배율(0.85~1).
 export function readViewport() {
   const v = window.visualViewport;
   // 설치한 앱(전체 화면)에서는 visualViewport가 실제보다 크게 남는 때가 있다. innerWidth, innerHeight보다 크면 작은 쪽을 따른다.

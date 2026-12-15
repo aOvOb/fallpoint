@@ -306,7 +306,7 @@ test('소품은 아치 부품과 그 안쪽 통로에 겹치지 않는다', () =
           const ez = p.z - a.z;
           const u = ex * dx + ez * dz;
           const w = -ex * dz + ez * dx;
-          // 가로대 밑면 영역(기둥 둘레 포함)에 소품 원이 닿으면 안 된다
+          // 가로대 밑면 영역(기둥 주변 포함)에 소품 원이 닿으면 안 된다
           const inU = Math.abs(u) < lintel.hd + p.radius;
           const inW = Math.abs(w) < lintel.hw + p.radius;
           assert.ok(!(inU && inW), `${STAGES[i].id} v${v} ${p.kind} (${p.x.toFixed(1)}, ${p.z.toFixed(1)})가 아치와 겹친다`);

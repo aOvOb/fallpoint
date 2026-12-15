@@ -441,7 +441,7 @@ export function coplanarFaces(parts, eps) {
 const OVERLAY_INSET = 1.5;          // 윗면 가장자리에서 안쪽으로 들어간 띠 가운데
 const OVERLAY_STEP = 5;             // 띠를 따라 놓는 간격(m)
 const OVERLAY_PAD_CLEAR = 3.5;      // 착지점에서 비우는 반경
-const OVERLAY_LOOKOUT_CLEAR = 3.6;  // 탑 한가운데 전망대 표지(반경 2.1) 둘레에 비우는 반경
+const OVERLAY_LOOKOUT_CLEAR = 3.6;  // 탑 한가운데 전망대 표지(반경 2.1) 주변에 비우는 반경
 const OVERLAY_ENTRY_CLEAR = 7;      // 나선 경사로가 윗면에 닿는 곳에서 비우는 호 길이
 export const OVERLAY_TOP_TOL = 1.2; // 윗면으로 치는 높이 오차(윗면 기복 포함)
 
@@ -459,7 +459,7 @@ export function overlayPlan(layout, overlay, seed) {
     for (let k = 0; k < pads.length; k++) {
       if (Math.hypot(x - pads[k].lx, z - pads[k].lz) < OVERLAY_PAD_CLEAR) return false;
     }
-    // 나선이 윗면 가장자리에 닿는 방위(호 끝) 둘레
+    // 나선이 윗면 가장자리에 닿는 방위(호 끝) 주변
     for (let k = 0; k < arcs.length; k++) {
       const arc = arcs[k];
       if (arc.x !== t.x || arc.z !== t.z) continue;

@@ -88,7 +88,7 @@ test('해금 표는 하람을 뺀 5명이고 CHARACTER_ORDER가 6명이다', () 
   for (const id of Object.keys(UNLOCKS)) assert.ok(UNLOCKS[id].need > 0 && UNLOCKS[id].text, id);
 });
 
-test('단추 이름: 이름이 6글자(공백 포함)를 넘는 스킬은 짧은 이름(short, 6글자 이하)을 가진다', () => {
+test('버튼 이름: 이름이 6글자(공백 포함)를 넘는 스킬은 짧은 이름(short, 6글자 이하)을 가진다', () => {
   for (const id of Object.keys(KIT_SKILLS)) {
     const d = SKILL_DEFS[id];
     if (d.name.length > 6) assert.ok(d.short !== undefined && d.short.length <= 6, `${id} ${d.name}`);

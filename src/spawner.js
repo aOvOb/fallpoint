@@ -95,7 +95,7 @@ function placeMember(run, type, x, z, variant) {
   return spawnEnemy(run, type, x, z, variant);
 }
 
-// 중심점 둘레에 무리를 만든다.
+// 중심점 주변에 무리를 만든다.
 // 보스가 살아 있는 동안 뜬눈 동시 수를 EYE_CAP_BOSS로 묶는다(정예와 소환된 뜬눈도 센다).
 // 뜬눈이 뽑혔는데 남은 자리가 없으면 최대 EYE_REROLLS번 다시 뽑고, 그래도 뜬눈이면 깨진이로 바꾼다.
 // 남은 자리가 무리 크기보다 적으면 무리 크기를 남은 자리로 줄인다.

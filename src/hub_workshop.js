@@ -1,5 +1,5 @@
 // 거점 공방 탭. 브라우저 전용 모듈. 설계 4.29, 기획 5.3과 5.4, 10.4.
-// 강화와 옵션 재굴림. 저장 객체를 바꾸는 일은 모두 inventory.js가 한다.
+// 강화와 옵션 다시 뽑기. 저장 객체를 바꾸는 일은 모두 inventory.js가 한다.
 import { baseStatKind, baseStatValue } from './items.js';
 import {
   findItem, isEquipped, enhanceCheck, enhance, rerollCheck, rerollRoll, rerollChoose,
@@ -76,7 +76,7 @@ export function createWorkshopTab(container, app) {
   let rerollIndex = -1; // 고른 옵션 칸
 
   // 굴렸지만 아직 고르지 않은 결과는 save.pendingReroll에 있다(새로고침 뒤에도 이어진다).
-  // 있으면 재굴림 탭에서 그 장비와 칸을 바로 연다.
+  // 있으면 다시 뽑기 탭에서 그 장비와 칸을 바로 연다.
   if (app.save.pendingReroll && findItem(app.save, app.save.pendingReroll.id)) {
     mode = 'reroll';
     selectedId = app.save.pendingReroll.id;
@@ -208,7 +208,7 @@ export function createWorkshopTab(container, app) {
 
   function renderReroll(item) {
     if (item.affixes.length === 0) {
-      right.appendChild(el('p', 'fpw-note', '옵션이 없는 장비는 재굴림할 수 없습니다.'));
+      right.appendChild(el('p', 'fpw-note', '옵션이 없는 장비는 다시 뽑을 수 없습니다.'));
       return;
     }
     if (item.rerollIndex !== null) rerollIndex = item.rerollIndex;
@@ -217,7 +217,7 @@ export function createWorkshopTab(container, app) {
     if (has) rerollIndex = pending.index;
 
     const card = el('div', 'fpw-card');
-    card.appendChild(el('h3', '', '재굴림할 옵션 칸'));
+    card.appendChild(el('h3', '', '다시 뽑을 옵션 칸'));
     for (let i = 0; i < item.affixes.length; i++) {
       const locked = item.rerollIndex !== null && item.rerollIndex !== i;
       const b = el('button', 'fpw-btn fpw-slot' + (rerollIndex === i ? ' fpw-on' : ''));
@@ -229,8 +229,8 @@ export function createWorkshopTab(container, app) {
       card.appendChild(b);
     }
     card.appendChild(el('p', 'fpw-note', item.rerollIndex === null
-      ? '처음 고른 칸이 이 장비의 재굴림 칸으로 고정됩니다. 새 후보 2개와 기존 옵션 중 하나를 고릅니다.'
-      : '이 장비는 ' + (item.rerollIndex + 1) + '번째 칸만 재굴림할 수 있습니다.'));
+      ? '처음 고른 칸이 이 장비의 다시 뽑기 칸으로 고정됩니다. 새 후보 2개와 기존 옵션 중 하나를 고릅니다.'
+      : '이 장비는 ' + (item.rerollIndex + 1) + '번째 칸만 다시 뽑을 수 있습니다.'));
     right.appendChild(card);
 
     if (has) {
@@ -258,7 +258,7 @@ export function createWorkshopTab(container, app) {
     }
 
     if (pending) {
-      right.appendChild(el('p', 'fpw-note', '다른 장비에 고르지 않은 재굴림 후보가 있습니다. 먼저 그 후보를 고르세요.'));
+      right.appendChild(el('p', 'fpw-note', '다른 장비에 고르지 않은 다시 뽑기 후보가 있습니다. 먼저 그 후보를 고르세요.'));
       const go = el('button', 'fpw-btn fpw-main', '후보 고르러 가기');
       go.type = 'button';
       go.style.width = '100%';
@@ -299,7 +299,7 @@ export function createWorkshopTab(container, app) {
     root.appendChild(left);
     root.appendChild(right);
     const bar = el('div', 'fpw-bar');
-    const modes = [{ id: 'enhance', label: '강화', ic: 'up' }, { id: 'reroll', label: '재굴림', ic: 'reroll' }];
+    const modes = [{ id: 'enhance', label: '강화', ic: 'up' }, { id: 'reroll', label: '다시 뽑기', ic: 'reroll' }];
     for (let i = 0; i < modes.length; i++) {
       const m = modes[i];
       const b = el('button', 'fpw-btn' + (mode === m.id ? ' fpw-on' : ''), m.label);

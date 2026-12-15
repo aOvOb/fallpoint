@@ -72,7 +72,7 @@ test('강화 재료 부족 거부와 성공', () => {
   assert.equal(enhanceCheck(save, it.id).ok, false);
 });
 
-test('재굴림은 칸을 고정하고 후보에 다른 칸 옵션이 없다', () => {
+test('다시 뽑기은 칸을 고정하고 후보에 다른 칸 옵션이 없다', () => {
   const save = createDefaultSave();
   const rng = createRng(4);
   const it = mk(rng, RARITY.RARE, 10);
@@ -148,7 +148,7 @@ function rolled(seed) {
   return { save, it, r, rng };
 }
 
-test('재굴림 대기 후보: 굴리면 저장되고 고르면 지워지며 대기 중에는 다시 굴릴 수 없다', () => {
+test('다시 뽑기 대기 후보: 굴리면 저장되고 고르면 지워지며 대기 중에는 다시 굴릴 수 없다', () => {
   const { save, it, r } = rolled(11);
   assert.equal(save.pendingReroll.id, it.id);
   assert.equal(save.pendingReroll.index, 0);
@@ -164,13 +164,13 @@ test('재굴림 대기 후보: 굴리면 저장되고 고르면 지워지며 대
   assert.equal(rerollCheck(save, it.id, 0).ok, true);
 });
 
-test('재굴림 대기 후보: 대기 없이 고르기는 거부', () => {
+test('다시 뽑기 대기 후보: 대기 없이 고르기는 거부', () => {
   const { save, it, r } = rolled(12);
   save.pendingReroll = null;
   assert.equal(rerollChoose(save, it.id, 0, r.candidates[1]).ok, false);
 });
 
-test('재굴림 대기 후보: 분해하면 지워진다', () => {
+test('다시 뽑기 대기 후보: 분해하면 지워진다', () => {
   const a = rolled(13);
   assert.equal(salvage(a.save, a.it.id).ok, true);
   assert.equal(a.save.pendingReroll, null);

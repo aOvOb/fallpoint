@@ -27,7 +27,7 @@ function groundAt(run, x, z) {
 }
 
 // @hot
-// 시전 방향을 FACE에 쓴다. 끌어서 시전(mode 1, 2)이면 끈 쪽, 아니면 조준 대상 쪽이나 몸이 향한 쪽이다.
+// 시전 방향을 FACE에 쓴다. 끌어서 시전(mode 1, 2)이면 드래그한 쪽, 아니면 조준 대상 쪽이나 몸이 향한 쪽이다.
 function castDirection(run, mode, u, v) {
   const p = run.player;
   if (mode > 0) {
@@ -46,7 +46,7 @@ function spotOk(run, x, z) {
   return !(run.layout && steepAt(run.layout, x, z));
 }
 
-// 포대 자리를 SPOT에 쓴다. 끌어서 시전이면 끈 자리, 아니면 대상 쪽으로 거리의 60%(없으면 몸이 향한 쪽 9 m)다.
+// 포대 자리를 SPOT에 쓴다. 끌어서 시전이면 드래그한 자리, 아니면 대상 쪽으로 거리의 60%(없으면 몸이 향한 쪽 9 m)다.
 // 자리가 안 되면 플레이어 쪽으로 8점을 훑어 처음 되는 자리를, 없으면 발밑을 쓴다.
 function turretSpot(run, mode, u, v) {
   const p = run.player;
@@ -78,7 +78,7 @@ function turretSpot(run, mode, u, v) {
   SPOT.x = p.x; SPOT.z = p.z;
 }
 
-// 포대 세우기: 끈 자리에 포대를 세운다. 2대까지이고 3대째를 세우면 가장 오래된 것이 사라진다.
+// 포대 세우기: 드래그한 자리에 포대를 세운다. 2대까지이고 3대째를 세우면 가장 오래된 것이 사라진다.
 function useTurret(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'turret')) return;
@@ -104,7 +104,7 @@ function useBrace(run, mode, u, v) {
   emitSkill(run, 'brace', null, 0, p.x, p.y, p.z);
 }
 
-// 줄포격: 끈 방향으로 발밑 앞 6 m부터 4 m 간격 5곳에 0.25초 간격으로 차례로 떨어진다.
+// 줄포격: 드래그한 방향으로 발밑 앞 6 m부터 4 m 간격 5곳에 0.25초 간격으로 차례로 떨어진다.
 function useBarrage(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'barrage')) return;
@@ -126,7 +126,7 @@ function useBarrage(run, mode, u, v) {
   emitSkill(run, 'barrage', null, D.procCoef, p.x + fx * last, p.y, p.z + fz * last);
 }
 
-// 반동 도약: 포를 바닥에 쏘고 조이스틱 방향으로 멀리 뛰어넘는다. 떠난 자리 둘레의 적이 잠깐 멈춘다. 무적은 없다.
+// 반동 도약: 포를 바닥에 쏘고 조이스틱 방향으로 멀리 뛰어넘는다. 떠난 자리 주변의 적이 잠깐 멈춘다. 무적은 없다.
 // 땅에서 쓰면 점프와 같은 높이(2.2 m)로 솟고, 공중에서 쓰면 높이를 더하지 않는다. 이동은 점멸 추진의 경로(벽에 막히고 절벽에서 떨어진다)다.
 // 도착점이 출발 높이보다 1.75 m 넘게 높거나 가파른 면이면 제자리에서 뛴다(공중 이동이 높은 턱 위로 올려 주지 못한다).
 function useRecoil(run, dirX, dirZ) {

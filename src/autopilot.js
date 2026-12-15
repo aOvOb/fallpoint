@@ -1,4 +1,4 @@
-// 자동 플레이 봇. 사람 대신 조이스틱과 단추 입력을 만든다. 순수 모듈. 설계 4.20.
+// 자동 플레이 봇. 사람 대신 조이스틱과 버튼 입력을 만든다. 순수 모듈. 설계 4.20.
 // 적과 8~12 m를 두고 옆걸음하며 사냥하고, 상자를 열고, 비컨을 작동시키고, 충전 구역에 머물고, 결과로 들어간다.
 // 난수를 쓰지 않는다(시간 기반 옆걸음). 상태는 모듈 안 작은 객체 하나이고 run이 바뀌면 스스로 초기화한다.
 import {
@@ -49,7 +49,7 @@ const STUCK_MAX = 4;              // 연속 막힘 횟수 상한(돌아가는 �
 // 내리꽂기(스킬 설계 2.7). 거리 두기와 반대 방향 행동이라 조건을 좁게 잡는다.
 const DIVE_HP = 0.6;              // 체력이 이 비율 이상일 때만
 const DIVE_REACH = 16;            // 대상이 수평 이 거리 안일 때만(SKILLS.dive.reach와 같다)
-const DIVE_CLUSTER_R = 4;         // 대상 둘레 이 안의 적 수를 센다(대상 포함)
+const DIVE_CLUSTER_R = 4;         // 대상 주변 이 안의 적 수를 센다(대상 포함)
 const DIVE_CLUSTER_N = 3;         // 정예와 보스가 아니면 이만큼 모여 있을 때만
 // 활공(설계 4.4)
 const GLIDE_FALL = 7;             // 공중에서 낙차(이번 공중 최고점 - 발밑 지면)가 이 이상이면 활공을 편다(m)
@@ -195,7 +195,7 @@ function nearestChest(run, p) {
   return best;
 }
 
-// 내리꽂기를 쓸 때인가. 대상이 정예나 보스이거나 둘레 4 m 안에 적이 3마리 이상일 때만 쓴다.
+// 내리꽂기를 쓸 때인가. 대상이 정예나 보스이거나 주변 4 m 안에 적이 3마리 이상일 때만 쓴다.
 // 비컨 충전 중에는 착지점(대상 발밑)이 충전 반경 안일 때만 쓴다. 대기시간과 체력은 부른 쪽이 본다.
 function diveWanted(run, p, stay) {
   const t = p.target;
@@ -652,7 +652,7 @@ function endInBeacon(run, p, dx, dz, dist) {
   return ex * ex + ez * ez <= r * r;
 }
 
-// 플레이어 둘레 r 안의 적 수(표식 붙은 것만 세려면 marked를 참으로). 정예나 보스가 있으면 big이 켜진다.
+// 플레이어 주변 r 안의 적 수(표식 붙은 것만 세려면 marked를 참으로). 정예나 보스가 있으면 big이 켜진다.
 function countAround(run, p, r, marked) {
   let n = 0;
   let big = false;
@@ -671,7 +671,7 @@ function countAround(run, p, r, marked) {
   return n;
 }
 
-// 점 (x, z) 둘레 r 안의 적 수(보스 포함)
+// 점 (x, z) 주변 r 안의 적 수(보스 포함)
 function countAroundPoint(run, x, z, r) {
   let n = 0;
   for (let i = 0; i <= ENEMY_CAP; i++) {
@@ -684,7 +684,7 @@ function countAroundPoint(run, x, z, r) {
   return n;
 }
 
-// 깔린 덫(켜진 것)과 올무 줄 하나 둘레 r 안의 적 수 중 가장 큰 값
+// 깔린 덫(켜진 것)과 올무 줄 하나 주변 r 안의 적 수 중 가장 큰 값
 function trappedCount(run, r) {
   let best = 0;
   const list = run.deploys;
@@ -728,7 +728,7 @@ function botWants(run, p, st, id, b, stay, enemy) {
     if (b.maxDeploy !== undefined && deployCount(run, DEPLOY_OF[id]) >= b.maxDeploy) return false;
     return true;
   }
-  if (b.when === 'cluster') {   // 대상 둘레 r 안에 적 n마리 이상, 또는 대상이 정예나 보스
+  if (b.when === 'cluster') {   // 대상 주변 r 안에 적 n마리 이상, 또는 대상이 정예나 보스
     if (t === null) return false;
     const dx = t.x - p.x;
     const dz = t.z - p.z;
@@ -1055,8 +1055,8 @@ export function autopilotStep(run, input, dt) {
   if (H.move) {
     const hl = Math.sqrt(H.x * H.x + H.z * H.z);
     if (hl > 1e-4) { wx = H.x / hl; wz = H.z / hl; }
-    // 정거장 보스전: 포격 반대쪽으로 곧장 달아나면 분화구 절벽에 막히므로 비컨 둘레를 접선 방향으로 돈다.
-    // 비컨에서 20 m 안이면 13 m, 밖이면 26 m 둘레로 조금씩 붙는다.
+    // 정거장 보스전: 포격 반대쪽으로 곧장 달아나면 분화구 절벽에 막히므로 비컨 주변을 접선 방향으로 돈다.
+    // 비컨에서 20 m 안이면 13 m, 밖이면 26 m 주변으로 조금씩 붙는다.
     if (run.boss.alive && run.stageDef && run.stageDef.fixedBeacon && dBeacon > 4) {
       const rx = (p.x - bc.x) / dBeacon;
       const rz = (p.z - bc.z) / dBeacon;
