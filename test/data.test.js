@@ -251,7 +251,7 @@ test('전용 세트: skill과 variant가 스킬 표에 있고, 대상 스킬을 
     own.push(owners[0]);
   }
   assert.equal(new Set(own).size, 6, '인양사마다 1개씩');
-  assert.equal(D.NEW_GEAR_DROP, false, '첫 배포는 드롭을 끈다');
+  assert.equal(D.NEW_GEAR_DROP, true, '두 번째 배포에서 드롭을 켰다');
   assert.equal(D.LEGENDARIES.L11.slot, 'module');
   assert.equal(D.LEGENDARIES.L11.p.airJumps, 1);
 });

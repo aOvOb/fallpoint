@@ -119,8 +119,8 @@ export const LEGENDARIES = deepFreeze({ // name, slot, weaponType(무기 외 nul
          p: { airJumps: 1 } },
 }); // L12는 넣지 않는다
 
-// 새 장비(전용 세트 6개와 L11)가 떨어지는가(SET_SKILL_DESIGN 4.3). 옛 판이 모르는 장비를 버리지 않도록 첫 배포는 거짓으로 낸다
-export const NEW_GEAR_DROP = false;
+// 새 장비(전용 세트 6개와 L11)가 떨어지는가(SET_SKILL_DESIGN 4.3). 옛 판이 모르는 장비를 버리지 않도록 첫 배포는 거짓으로 냈고, 두 번째 배포(2026-12-15)에서 켰다
+export const NEW_GEAR_DROP = true;
 
 // 원정 중 쌓이는 아이템(무기 스킬 설계 1, 2장). 쌓임은 종류별 정수 n이다.
 // 단계 쌓임: n이 STACK_STEPS의 각 값 이상이면 한 칸씩 오른다(대상 수, 반경, 경직, 튐 수).

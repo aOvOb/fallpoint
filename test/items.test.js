@@ -219,7 +219,7 @@ test('전설: 슬롯에 맞는 고유 효과, 무기는 종류가 따라감', ()
       assert.ok(it.setId && SET_SLOTS.includes(it.slot));
     }
   }
-  assert.equal(seen.size, 10);
+  assert.equal(seen.size, 11);   // L11(허공 발판)까지 나온다(NEW_GEAR_DROP)
 });
 
 test('기본 능력치와 이름과 id', () => {
@@ -267,16 +267,24 @@ test('세트 드롭 표: 켜면 [storm, ash, 자기, 자기]이고 끄면 공용
   for (const s of setDropTable('noeul', true)) assert.ok(!SETS[s].skill || CHARACTERS.noeul.skills.includes(SETS[s].skill));
 });
 
-test('세트 드롭: 새 장비가 꺼져 있으면 인양사를 넘겨도 같은 시드에서 장비가 전과 완전히 같다', () => {
-  assert.equal(NEW_GEAR_DROP, false);
+test('세트 드롭: 새 장비가 켜져 있으면 인양사를 넘겨도 같은 시드에서 장비 id, 부위, 옵션이 같고 setId만 다르다', () => {
+  assert.equal(NEW_GEAR_DROP, true);
+  let sets = 0;
+  let own = 0;
   for (const seed of [1, 7, 42]) {
     const a = createRng(seed), b = createRng(seed);
     for (let i = 0; i < 300; i++) {
       const x = rollDrop(a, 'boss', 3, 0, 0, null);
       const y = rollDrop(b, 'boss', 3, 0, 0, { category: null, forceRarity: null, ilvl: null, weaponClass: null, charId: 'noeul' });
-      assert.deepEqual(y, x);
+      assert.deepEqual({ ...y, setId: null }, { ...x, setId: null });
+      if (y.setId) {
+        sets++;
+        assert.ok(!SETS[y.setId].skill || y.setId === 'flash', y.setId);   // 노을 굴림에 다른 인양사 세트는 없다
+        if (y.setId === 'flash') own++;
+      }
     }
   }
+  assert.ok(sets > 0 && own > 0);
 });
 
 test('세트 드롭: 세트 고르기는 표 길이와 관계없이 난수를 한 번만 쓴다(장비 id, 부위, 옵션이 같고 setId만 달라질 수 있다)', () => {
