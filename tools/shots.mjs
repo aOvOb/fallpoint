@@ -24,6 +24,10 @@ function sceneList(fx) {
     name: 'noeul', url: `${GAME}&char=noeul&fx=${fx}`, settle: 120, limit: 120000,
     ready: '(() => { const r = __fp.run; return !!r && r.player.kitT[0] > 0.15 && r.aliveCount > 2; })()',
   });
+  list.push({   // 도움말이 사라진 뒤의 노을(테두리 빛 확인)
+    name: 'noeul-start', url: `${GAME}&char=noeul&fx=${fx}`, settle: 0, limit: 120000,
+    ready: '(() => { const r = __fp.run; return !!r && r.runTime > 9.6; })()',
+  });
   list.push({
     name: 'haram', url: `${GAME}&char=haram&fx=${fx}`, settle: 60, limit: 120000,
     ready: '(() => { const r = __fp.run; return !!r && r.player.target !== null && r.aliveCount > 3 && r.runTime > 6; })()',
