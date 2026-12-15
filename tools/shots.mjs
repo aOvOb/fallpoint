@@ -12,11 +12,17 @@ import { startServer } from './serve.mjs';
 
 const DEFAULT_CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const THEMES = ['plains', 'forest', 'station', 'anchor', 'cliffs', 'forge'];
+const CHARS = ['haram', 'noeul', 'garam', 'narae', 'yeoul', 'daon'];
 const GAME = '/index.html?autoplay=1&god=1&seed=7';
 
-// 장면: 주소, 준비 조건(페이지에서 참이 되는 식), 준비 뒤 기다릴 시간, 제한 시간
+// 장면: 주소, 준비 조건(페이지에서 참이 되는 식), 준비 뒤 기다릴 시간, 제한 시간.
+// views가 있으면 한 장면에서 [접미사, 주소] 쌍마다 한 장씩 찍는다.
 function sceneList(fx) {
   const list = [];
+  for (const id of CHARS) {   // 인양사 모델 앞, 뒤(dev/char.html, 선 자세 고정)
+    const at = (view) => `/dev/char.html?char=${id}&state=stand&still=1&view=${view}&zoom=0.45&fx=${fx}`;
+    list.push({ name: `char-${id}`, views: [['-back', at('back')], ['-front', at('front')]], ready: '__fp.report().frames > 10', settle: 500, limit: 30000 });
+  }
   for (const id of THEMES) {
     list.push({ name: `theme-${id}`, url: `/dev/world.html?theme=${id}&still=1&start=0&pitch=6&dist=16&fx=${fx}`, ready: '__fp.report().ready', settle: 1500, limit: 30000 });
   }
@@ -193,18 +199,20 @@ async function runShots(opts, cdp, base) {
   for (const fx of levels) {
     for (const sc of sceneList(fx)) {
       if (pick && !pick.has(sc.name)) continue;
-      const file = join(opts.out, `${opts.prefix}-${sc.name}${levels.length > 1 ? '-' + fx : ''}.png`);
-      try {
-        await gotoScene(cdp, base, sc);
-        const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-        await writeFile(file, Buffer.from(shot.data, 'base64'));
-        const rep = await evalJs(cdp, 'JSON.stringify(window.__fp.report())');
-        const r = rep ? JSON.parse(rep) : {};
-        done.push({ scene: sc.name, fx, file, calls: r.calls, errors: (r.errors || []).length });
-        console.log(`저장: ${file} (calls ${r.calls})`);
-      } catch (e) {
-        done.push({ scene: sc.name, fx, error: String(e.message ?? e) });
-        console.log(`실패: ${sc.name} ${e.message ?? e}`);
+      for (const [suffix, url] of sc.views ?? [['', sc.url]]) {
+        const file = join(opts.out, `${opts.prefix}-${sc.name}${suffix}${levels.length > 1 ? '-' + fx : ''}.png`);
+        try {
+          await gotoScene(cdp, base, { ...sc, url });
+          const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+          await writeFile(file, Buffer.from(shot.data, 'base64'));
+          const rep = await evalJs(cdp, 'JSON.stringify(window.__fp.report())');
+          const r = rep ? JSON.parse(rep) : {};
+          done.push({ scene: sc.name + suffix, fx, file, calls: r.calls, errors: (r.errors || []).length });
+          console.log(`저장: ${file} (calls ${r.calls})`);
+        } catch (e) {
+          done.push({ scene: sc.name + suffix, fx, error: String(e.message ?? e) });
+          console.log(`실패: ${sc.name}${suffix} ${e.message ?? e}`);
+        }
       }
     }
   }
@@ -236,7 +244,7 @@ async function runPerf(opts, cdp, base) {
 async function main() {
   let opts;
   try { opts = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); return 1; }
-  if (opts.list) { for (const sc of sceneList(opts.fx)) console.log(sc.name, sc.url); return 0; }
+  if (opts.list) { for (const sc of sceneList(opts.fx)) console.log(sc.name, sc.url ?? sc.views.map((v) => v[1]).join(' ')); return 0; }
   let code = 0;
   const server = await startServer(0);
   try {
