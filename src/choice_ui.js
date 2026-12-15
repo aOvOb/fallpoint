@@ -23,7 +23,7 @@ const CSS = `
 .fp-choice-row{display:flex;gap:10px;justify-content:center;max-width:100%}
 .fp-card{box-sizing:border-box;position:relative;flex:none;width:min(164px,calc((100vw - 40px) / 3));min-height:112px;padding:10px 8px 7px;border-radius:10px;background:rgba(18,22,32,.92);border:2px solid rgba(255,255,255,.25);box-shadow:0 0 14px var(--fp-cat,transparent);pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;gap:3px;touch-action:none}
 .fp-card::before{content:"";position:absolute;left:0;top:0;right:0;height:6px;background:var(--fp-cat,#fff)}
-.fp-card.fp-down{border-color:var(--fp-cat,#fff);background:rgba(40,46,62,.96)}
+.fp-card.fp-card-down{border-color:var(--fp-cat,#fff);background:rgba(40,46,62,.96)}
 .fp-card-top{display:flex;align-items:center;gap:7px;margin-top:2px}
 .fp-card-ic{flex:none;box-sizing:border-box;width:34px;height:34px;padding:4px;border-radius:9px;background:rgba(255,255,255,.09);border:1px solid var(--fp-cat,#fff)}
 .fp-card-ic svg{display:block;width:100%;height:100%}
@@ -80,7 +80,7 @@ export function createChoiceUI(root) {
   }
 
   function release() {
-    if (pressed >= 0 && cardEls[pressed]) cardEls[pressed].classList.remove('fp-down');
+    if (pressed >= 0 && cardEls[pressed]) cardEls[pressed].classList.remove('fp-card-down');
     pressed = -1;
   }
 
@@ -110,7 +110,7 @@ export function createChoiceUI(root) {
       try { if (card.releasePointerCapture) card.releasePointerCapture(e.pointerId); } catch (err) { /* 잡고 있지 않으면 무시 */ }
       release();
       pressed = pos;
-      card.classList.add('fp-down');
+      card.classList.add('fp-card-down');
     });
     // 누른 카드 안에서 뗄 때만 고른다. 포획이 남아 있어도 뗀 좌표가 카드 밖이면 고르지 않는다.
     card.addEventListener('pointerup', (e) => {

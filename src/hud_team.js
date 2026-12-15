@@ -5,7 +5,7 @@ import { CHARACTERS } from './kits.js';
 import { SEAT_COLORS } from './mproto.js';
 
 const CSS = `
-.fp-team [hidden],.fp-team[hidden],.fp-plate[hidden],.fp-plate [hidden],.fp-down[hidden]{display:none!important}
+.fp-team [hidden],.fp-team[hidden],.fp-plate[hidden],.fp-plate [hidden],.fp-team-down[hidden]{display:none!important}
 .fp-team{position:absolute;left:50%;transform:translateX(-50%);top:calc(36px + env(safe-area-inset-top));display:flex;flex-direction:row;gap:12px;pointer-events:none;z-index:3}
 .fp-team-row{display:flex;align-items:center;gap:6px;font:600 11px/1.2 system-ui,sans-serif;color:#e8eef4;text-shadow:0 1px 2px #000a}
 .fp-team-dot{width:8px;height:8px;border-radius:50%;flex:none}
@@ -17,8 +17,8 @@ const CSS = `
 .fp-plate{position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:none;font:600 11px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap;z-index:2;display:flex;flex-direction:column;align-items:center;gap:2px}
 .fp-plate-ring{width:26px;height:26px;border-radius:50%;background:conic-gradient(#7ee08a calc(var(--p)*1turn),#0006 0)}
 .fp-plate-arrow{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:12px solid currentColor}
-.fp-down{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);pointer-events:none;text-align:center;font:700 16px/1.4 system-ui,sans-serif;color:#fff;text-shadow:0 2px 4px #000;z-index:4}
-.fp-down small{display:block;font-weight:500;font-size:12px;opacity:.85}
+.fp-team-down{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);pointer-events:none;text-align:center;font:700 16px/1.4 system-ui,sans-serif;color:#fff;text-shadow:0 2px 4px #000;z-index:4}
+.fp-team-down small{display:block;font-weight:500;font-size:12px;opacity:.85}
 `;
 
 
@@ -51,7 +51,7 @@ export function createTeamHud(root, engine) {
     plates.push({ plate, ring, label, arrow, lastName: '' });
   }
   root.appendChild(bar);
-  const down = el('div', 'fp-down');
+  const down = el('div', 'fp-team-down');
   down.hidden = true;
   root.appendChild(down);
   const scr = { sx: 0, sy: 0, behind: false };

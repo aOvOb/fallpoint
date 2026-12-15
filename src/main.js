@@ -750,6 +750,9 @@ let coopPickCmd = 0;
 let coopChoice = 0;          // 결과 화면에서 고른 명령(계속, 귀환). 락스텝이 받을 때까지 보낸다
 let coopResultOpen = false;
 let coopBagMark = 0;         // 이번 깊이가 시작될 때 내 가방 장비 수(결과 화면에 새로 얻은 장비만 보인다)
+let coopPickedLevel = -1;    // 이미 골라서 보낸 카드의 레벨. 턴으로 돌아와 다음 카드나 닫힘이 되기 전까지 같은 화면을 다시 띄우지 않는다
+let coopPickedAt = 0;
+const COOP_PICK_WAIT_MS = 2500;   // 이만큼 지나도 안 바뀌면 보낸 선택이 사라진 것으로 보고 카드를 다시 띄운다
 let coopCountedRun = null;
 let coopPausedUntil = 0;
 let lobby = null;
@@ -1014,12 +1017,13 @@ function coopFrame(dt) {
     else if (!choiceUI.isOpen()) {
       lockWasOn = false;
       if (document.exitPointerLock) document.exitPointerLock();
+    else if (coopPickedLevel === me.choice.level && performance.now() - coopPickedAt < COOP_PICK_WAIT_MS) { /* 보낸 선택이 턴으로 돌아올 때까지 기다린다 */ }
       inputCtl.cancelAim();
       usePlayer(run, meIdx);
-      choiceUI.show(run.choice, me.cards, run.choice.level, me.pendingPicks - 1, (slot) => { coopPickCmd = slot + 1; choiceUI.hide(); clearPickInput(); });
+      choiceUI.show(run.choice, me.cards, run.choice.level, me.pendingPicks - 1, (slot) => { coopPickCmd = slot + 1; coopPickedLevel = me.choice.level; coopPickedAt = performance.now(); choiceUI.hide(); clearPickInput(); });
       usePlayer(run, 0);
     }
-  } else if (choiceUI.isOpen()) choiceUI.hide();
+  } else { coopPickedLevel = -1; if (choiceUI.isOpen()) choiceUI.hide(); }
   if (run.outcome === 'stageResult') {
     coopResultScreen();
     if (coopChoice !== 0 && coop.ls.choice[meIdx] === 0) cmd = coopChoice;
