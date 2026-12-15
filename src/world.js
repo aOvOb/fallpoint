@@ -642,7 +642,8 @@ function makeTracker() {
 
 const SKYLINE_STYLE = { ridge: 0, spikes: 1, steps: 2, floes: 3, mesa: 4, chimney: 5 };
 
-function addSky(scene, tk, look, seed) {
+// arc: 하늘 셰이더에 그리는 가는 고리 선의 세기. 스테이지는 궤도 고리 메시(addOrbitRing)가 대신하므로 0이다
+function addSky(scene, tk, look, seed, arc = 1) {
   const sky = tk.mat(new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: {
@@ -654,6 +655,7 @@ function addSky(scene, tk, look, seed) {
       lightDir: { value: new THREE.Vector3(...look.sun.dir).normalize() },
       skylineStyle: { value: SKYLINE_STYLE[look.skylineStyle] },
       deep: { value: 0 },
+      arcK: { value: arc },
     },
     vertexShader: `
       varying vec3 ray;
@@ -672,6 +674,7 @@ function addSky(scene, tk, look, seed) {
       uniform vec3 lightDir;
       uniform float skylineStyle;
       uniform float deep;
+      uniform float arcK;
       varying vec3 ray;
       void main() {
         vec3 d = normalize(ray);
@@ -682,7 +685,7 @@ function addSky(scene, tk, look, seed) {
         float plane = dot(d, normalize(vec3(0.28, 0.75, 0.6)));
         float ring = abs(plane - 0.36);
         float arc = smoothstep(0.04, 0.28, d.y) * smoothstep(-0.7, -0.25, d.x);
-        col += horizon * ((0.56 + deep * 0.24) * arc * (1.0 - smoothstep(0.003, 0.014, ring)));
+        col += horizon * (arcK * (0.56 + deep * 0.24) * arc * (1.0 - smoothstep(0.003, 0.014, ring)));
         // 해 둘레 번짐 두 겹: 좁고 밝은 것과 넓고 옅은 것. 색은 해 색이다
         col += sunColor * (0.55 * pow(sd, 48.0) + 0.22 * pow(sd, 5.0));
         float ribbon = abs(plane + 0.13 + 0.04 * sin(d.z * 14.0));
@@ -836,6 +839,264 @@ function addDecor(scene, tk, litMat, stageDef, layout, look) {
 
 // ---------- 공개 함수 ----------
 
+// ---------- 하늘의 궤도 고리와 거대 유적(SF 방향 4.3) ----------
+// 둘 다 그림 전용이다. 자리 난수는 스테이지 씨앗에서 따로 만든 createRng를 쓴다(run.rng를 쓰지 않는다).
+// 하늘 구(addSky)와 같이 세계 원점에 고정되어 있고 카메라를 따라 움직이지 않는다. 카메라 먼 평면 400 안에 둔다.
+
+const ORBIT_R = 300;          // 고리 반지름(원점 중심)
+const ORBIT_TILT = 0.28;      // 고리 면 기울기(라디안). 가장 높은 곳이 약 16도(게임 시점 화면 위쪽)
+const ORBIT_TUBE = 8;         // 고리 관 반지름. 단면은 지상 고리 조각처럼 오각형이다
+const DEG = Math.PI / 180;
+// 끊긴 고리: [시작, 끝] 도. 140도 호를 세 토막으로, 틈 두 곳에서 안쪽 골조가 보인다
+const ORBIT_SEGS = [[-8, 50], [59, 97], [107, 140]];
+const ORBIT_GAPS = [[50, 59], [97, 107]];
+const orbA = new THREE.Vector3();
+const orbB = new THREE.Vector3();
+const orbN = new THREE.Vector3();
+const orbP = new THREE.Vector3();
+const orbT = new THREE.Vector3();
+const orbR = new THREE.Vector3();
+const orbM = new THREE.Matrix4();
+const orbM2 = new THREE.Matrix4();
+
+// 고리 위 t도 자리(off: 관 중심에서 바깥으로 더 나간 거리, side: 고리 면 법선 쪽 거리)
+function orbitPoint(t, off, side, out) {
+  const c = Math.cos(t * DEG);
+  const s = Math.sin(t * DEG);
+  out.copy(orbA).multiplyScalar(c * (ORBIT_R + off)).addScaledVector(orbB, s * (ORBIT_R + off)).addScaledVector(orbN, side);
+  return out;
+}
+
+// 지오메트리 목록을 위치만 남겨 하나로 합친다. 각 항목: { geo, m(행렬), k(색 종류) }
+function mergeFlat(list) {
+  let total = 0;
+  const arrs = [];
+  for (let i = 0; i < list.length; i++) {
+    const g = list[i].geo.index ? list[i].geo.toNonIndexed() : list[i].geo;
+    if (g !== list[i].geo) list[i].geo.dispose();
+    g.applyMatrix4(list[i].m);
+    arrs.push(g);
+    total += g.attributes.position.array.length;
+  }
+  const position = new Float32Array(total);
+  const kind = new Uint8Array(total / 3);
+  let o = 0;
+  for (let i = 0; i < arrs.length; i++) {
+    const a = arrs[i].attributes.position.array;
+    position.set(a, o);
+    kind.fill(list[i].k || 0, o / 3, (o + a.length) / 3);
+    o += a.length;
+    arrs[i].dispose();
+  }
+  return { position, kind };
+}
+
+function addOrbitRing(scene, tk, look, seed) {
+  const sd = look.sun.dir;
+  const sunAz = Math.atan2(sd[2], sd[0]);
+  // 호의 가운데가 해 반대편에 오게 시작 방위를 정한다(호 양 끝도 해에서 100도 이상 떨어진다)
+  const az0 = sunAz + Math.PI - 72 * DEG;
+  orbA.set(Math.cos(az0), 0, Math.sin(az0));
+  orbB.set(-Math.sin(az0) * Math.cos(ORBIT_TILT), Math.sin(ORBIT_TILT), Math.cos(az0) * Math.cos(ORBIT_TILT));
+  orbN.crossVectors(orbA, orbB).normalize();
+  orbM2.makeBasis(orbA, orbB, orbN);
+  const list = [];
+  for (let i = 0; i < ORBIT_SEGS.length; i++) {
+    const [t0, t1] = ORBIT_SEGS[i];
+    const arc = (t1 - t0) * DEG;
+    const n = Math.max(4, Math.round((t1 - t0) / 2.5));
+    const m = new THREE.Matrix4().makeRotationZ(t0 * DEG).premultiply(orbM2);
+    list.push({ geo: new THREE.TorusGeometry(ORBIT_R, ORBIT_TUBE, 5, n, arc), m });
+    // 바깥의 가는 띠(지상 고리 조각의 바깥 고리와 같은 짜임)
+    list.push({ geo: new THREE.TorusGeometry(ORBIT_R + ORBIT_TUBE + 4, 1.6, 4, n, arc), m: m.clone() });
+  }
+  // 틈의 안쪽 골조: 고리 면 양옆의 가는 레일 두 줄과 가로 갈비 3개
+  for (let i = 0; i < ORBIT_GAPS.length; i++) {
+    const [g0, g1] = ORBIT_GAPS[i];
+    for (const side of [-3.5, 3.5]) {
+      const m = new THREE.Matrix4().makeRotationZ(g0 * DEG).premultiply(orbM2);
+      m.premultiply(orbM.makeTranslation(orbN.x * side, orbN.y * side, orbN.z * side));
+      list.push({ geo: new THREE.TorusGeometry(ORBIT_R, 0.9, 3, 6, (g1 - g0) * DEG), m });
+    }
+    for (let k = 1; k <= 3; k++) {
+      const t = g0 + ((g1 - g0) * k) / 4;
+      orbitPoint(t, 0, 0, orbP);
+      orbR.copy(orbP).normalize();
+      orbT.crossVectors(orbN, orbR).normalize();
+      const m = new THREE.Matrix4().makeBasis(orbT, orbR, orbN).setPosition(orbP);
+      list.push({ geo: new THREE.BoxGeometry(1.4, 1.4, 9), m });
+    }
+  }
+  // 떠 있는 파편 10개: 틈 둘레와 끊긴 끝 너머에 모은다. 움직이지 않는다
+  const rng = createRng(seed + 911);
+  const anchors = [54, 55, 101, 103, 143, 148, 152, 158, 30, 120];
+  for (let i = 0; i < anchors.length; i++) {
+    orbitPoint(anchors[i] + rng.range(-3, 3), rng.range(-14, 14), rng.range(-12, 12), orbP);
+    const s = rng.range(1.6, 4.8);
+    const m = new THREE.Matrix4().compose(orbP,
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(rng.range(0, 3), rng.range(0, 3), rng.range(0, 3))),
+      new THREE.Vector3(s * rng.range(1, 2.2), s, s * rng.range(0.6, 1.4)));
+    list.push({ geo: i % 2 ? new THREE.DodecahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 0), m });
+  }
+  // 정거장만: 파단면(끊긴 자리 양끝)에 밝은 점 6개 이하
+  const lights = look.ringLights || 0;
+  const cuts = [50, 59, 97, 107, 140, -8];
+  for (let i = 0; i < Math.min(6, lights); i++) {
+    orbitPoint(cuts[i], ORBIT_TUBE * 0.6, (i % 2 ? 1 : -1) * 2.5, orbP);
+    list.push({ geo: new THREE.BoxGeometry(1.6, 1.6, 1.6), m: new THREE.Matrix4().makeTranslation(orbP.x, orbP.y, orbP.z), k: 1 });
+  }
+  const { position, kind } = mergeFlat(list);
+  // 색: 능선과 천정을 반씩. 아래쪽은 수평선 색으로 물러나고, 해 쪽 면만 해 색으로 최대 20% 밝힌다
+  const base = new THREE.Color(look.skyline ?? 0x272a49).lerp(new THREE.Color(look.zenith), 0.5);
+  const hor = new THREE.Color(look.horizon);
+  const sunC = new THREE.Color(look.sun.color);
+  const lit = new THREE.Color(look.palette.glow);
+  const sl = Math.hypot(sd[0], sd[1], sd[2]);
+  const color = new Float32Array(position.length);
+  const c = new THREE.Color();
+  for (let t = 0; t < position.length; t += 9) {
+    const ux = position[t + 3] - position[t], uy = position[t + 4] - position[t + 1], uz = position[t + 5] - position[t + 2];
+    const wx = position[t + 6] - position[t], wy = position[t + 7] - position[t + 1], wz = position[t + 8] - position[t + 2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    const facing = Math.max(0, (nx * sd[0] + ny * sd[1] + nz * sd[2]) / (len * sl));
+    const el = position[t + 1] / ORBIT_R;
+    if (kind[t / 3] === 1) c.copy(lit).multiplyScalar(0.8);
+    else c.copy(base).lerp(hor, 0.45 * (1 - clamp(el / 0.3, 0, 1))).lerp(sunC, 0.2 * facing);
+    for (let k = 0; k < 9; k += 3) { color[t + k] = c.r; color[t + k + 1] = c.g; color[t + k + 2] = c.b; }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  tk.geo(geo);
+  const mat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  scene.add(mesh);   // 번짐 레이어에도 가림막에도 넣지 않는다(그리기 호출 1)
+}
+
+// 거대 유적 실루엣 모양(look.ruin). 부품: [도형, 치수, 위치, 회전, 창 점 여부]. 밑동은 y = 0 아래로 묻는다.
+// 사람 키의 수십 배다. 지금의 첨탑(높이 45~60 m)보다 3~5배 크고 2배쯤 멀다.
+function ruinParts(kind, v) {
+  const P2 = Math.PI;
+  switch (kind) {
+    case 'ring':     // 땅에 박힌 고리 조각: 오각 단면의 큰 호와 바깥 가는 띠
+      return [
+        ['torus', [60 + v * 15, 9, 5, 18, P2 * 1.25], [0, 22, 0], [0, 0, -0.35 + v * 0.5]],
+        ['torus', [69 + v * 15, 2.4, 4, 18, P2 * 1.15], [0, 22, 0], [0, 0, -0.3 + v * 0.5]],
+        ['box', [16, 26, 20], [-48, -6, 0], [0, 0, 0.3]],
+      ];
+    case 'crystal':  // 산만 한 수정 기둥
+      return [
+        ['oct', [16, 150 + v * 40, 16], [0, 0, 0], [0, 0.4, 0.12]],
+        ['oct', [10, 95, 10], [24, -10, 6], [0, 0.2, -0.28]],
+        ['oct', [8, 70, 8], [-20, -12, -4], [0.1, 0, 0.32]],
+      ];
+    case 'tower':    // 창 점이 박힌 도시 탑
+      return [
+        ['box', [34, 220 + v * 50, 30], [0, 0, 0], [0, 0, 0]],
+        ['box', [22, 40, 20], [0, 125 + v * 25, 0], [0, 0, 0]],
+        ['box', [2, 40, 2], [5, 160 + v * 25, 0], [0, 0, 0]],
+        ['box', [20, 150, 18], [30, -10, 6], [0, 0, 0]],
+        ['win', null, null, null],
+      ];
+    case 'anchor':   // 기운 닻 기둥: 굵은 자루, 가로대, 아래 반달 갈고리
+      return [
+        ['cyl', [6, 9, 200 + v * 30, 6], [0, 40, 0], [0, 0, 0.22 - v * 0.1]],
+        ['box', [70, 9, 9], [-26, 125, 0], [0, 0, 0.22 - v * 0.1]],
+        ['torus', [34, 6, 5, 12, P2], [8, -20, 0], [0, 0, P2 + 0.22]],
+      ];
+    case 'rock':     // 떠 있는 바위 덩이와 매달린 작은 덩이
+      return [
+        ['dodeca', [40 + v * 8, 22, 34], [0, 95 + v * 25, 0], [0.2, 0.5, 0.1]],
+        ['cone', [28, 46, 6], [0, 64 + v * 25, 0], [P2, 0.3, 0]],
+        ['dodeca', [12, 9, 11], [34, 70 + v * 20, 10], [0.4, 0, 0.3]],
+        ['dodeca', [8, 6, 7], [-30, 120 + v * 20, -6], [0, 0.6, 0]],
+      ];
+    case 'chimney':  // 큰 굴뚝 둘과 그 사이 다리
+      return [
+        ['cyl', [14, 19, 190 + v * 30, 8], [-30, 40, 0], [0, 0, 0]],
+        ['cyl', [11, 16, 150, 8], [32, 20, 0], [0, 0, 0]],
+        ['box', [52, 9, 12], [0, 100, 0], [0, 0, 0.05]],
+        ['box', [52, 3, 14], [0, 92, 0], [0, 0, 0.05]],
+      ];
+    default: return [];
+  }
+}
+
+function ruinGeo(shape, d) {
+  switch (shape) {
+    case 'torus': return new THREE.TorusGeometry(d[0], d[1], d[2], d[3], d[4]);
+    case 'cyl': return new THREE.CylinderGeometry(d[0], d[1], d[2], d[3]);
+    case 'cone': return new THREE.CylinderGeometry(0, d[0], d[1], d[2]);
+    case 'oct': { const g = new THREE.OctahedronGeometry(1, 0); g.scale(d[0], d[1] / 2, d[2]); return g; }
+    case 'dodeca': { const g = new THREE.DodecahedronGeometry(1, 0); g.scale(d[0], d[1], d[2]); return g; }
+    default: return new THREE.BoxGeometry(d[0], d[1], d[2]);
+  }
+}
+
+const RUIN_COUNT = 3;
+const RUIN_DIST = [235, 275];
+const RUIN_SINK = 30;
+function addRuins(scene, tk, look, seed) {
+  if (look.ruin === undefined) return;
+  const rng = createRng(seed + 733);
+  const sd = look.sun.dir;
+  const sunAz = Math.atan2(sd[2], sd[0]);
+  const list = [];
+  for (let i = 0; i < RUIN_COUNT; i++) {
+    // 해 쪽 90도는 비우고 나머지 270도를 셋으로 나눠 하나씩 둔다
+    const az = sunAz + 45 * DEG + ((i + rng.range(0.25, 0.75)) / RUIN_COUNT) * 270 * DEG;
+    const d = rng.range(RUIN_DIST[0], RUIN_DIST[1]);
+    const v = rng.next();
+    const place = new THREE.Matrix4().makeRotationY(-az + Math.PI / 2 + rng.range(-0.4, 0.4))
+      .premultiply(orbM.makeTranslation(Math.cos(az) * d, -RUIN_SINK, Math.sin(az) * d));
+    const parts = ruinParts(look.ruin, v);
+    for (let k = 0; k < parts.length; k++) {
+      const [shape, dims, pos, rot] = parts[k];
+      if (shape === 'win') {   // 탑 앞뒤 면의 창 점(정거장만 켜진다). 작은 상자를 몇 줄 박는다
+        for (let r = 0; r < 14; r++) {
+          for (const cx of [-9, 0, 9]) {
+            if (rng.next() < 0.45) continue;
+            for (const fz of [-15.6, 15.6]) {
+              const m = new THREE.Matrix4().makeTranslation(cx, 50 + r * 11, fz).premultiply(place);
+              list.push({ geo: new THREE.BoxGeometry(3.2, 2.2, 1), m, k: 1 });
+            }
+          }
+        }
+        continue;
+      }
+      // box, oct, cyl는 pos가 밑면 가운데다. 나머지는 도형 중심이다
+      const lift = shape === 'box' || shape === 'oct' ? dims[1] / 2 : shape === 'cyl' ? dims[2] / 2 : 0;
+      const m = new THREE.Matrix4().compose(orbP.set(pos[0], pos[1] + lift, pos[2]),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rot[0], rot[1], rot[2])), orbT.set(1, 1, 1));
+      list.push({ geo: ruinGeo(shape, dims), m: m.premultiply(place) });
+    }
+  }
+  const { position, kind } = mergeFlat(list);
+  // 색: 첨탑 규칙(밑동은 수평선 쪽, 꼭대기는 천정 쪽)을 따르되 하늘보다 밝아 보이지 않게 수평선은 20%만 섞는다. 밝히기는 하지 않는다.
+  // 높이 기준은 0에서 200 m.
+  const skyline = new THREE.Color(look.skyline ?? 0x272a49);
+  const bottom = skyline.clone().lerp(new THREE.Color(look.horizon), 0.2);
+  const top = skyline.clone().lerp(new THREE.Color(look.zenith), 0.4);
+  const win = bottom.clone().lerp(new THREE.Color(look.palette.glow), 0.55);
+  const color = new Float32Array(position.length);
+  for (let i = 0; i < position.length; i += 3) {
+    if (kind[i / 3] === 1) tmpCol.copy(win);
+    else tmpCol.copy(bottom).lerp(top, clamp(position[i + 1] / 200, 0, 1));
+    color[i] = tmpCol.r; color[i + 1] = tmpCol.g; color[i + 2] = tmpCol.b;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  tk.geo(geo);
+  const mat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  markOccluder(scene, mesh);   // 유적 뒤의 해가 번져 비치지 않게 가린다(그리기 호출 2)
+  scene.add(mesh);
+}
+
 export function createStageScene(stageDef, layout) {
   const look = stageDef.look;
   const tk = makeTracker();
@@ -854,7 +1115,9 @@ export function createStageScene(stageDef, layout) {
     scene.add(fill);
   }
 
-  addSky(scene, tk, look, stageDef.seed);
+  addSky(scene, tk, look, stageDef.seed, 0);
+  addOrbitRing(scene, tk, look, stageDef.seed);
+  addRuins(scene, tk, look, stageDef.seed);
 
   // 지형
   const terrainMat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true }));

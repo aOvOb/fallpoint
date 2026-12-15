@@ -9,6 +9,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from './serve.mjs';
+import { STAGES } from '../src/data.js';
 
 const DEFAULT_CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const THEMES = ['plains', 'forest', 'station', 'anchor', 'cliffs', 'forge'];
@@ -22,6 +23,15 @@ function sceneList(fx) {
   for (const id of CHARS) {   // 인양사 모델 앞, 뒤(dev/char.html, 선 자세 고정)
     const at = (view) => `/dev/char.html?char=${id}&state=stand&still=1&view=${view}&zoom=0.45&fx=${fx}`;
     list.push({ name: `char-${id}`, views: [['-back', at('back')], ['-front', at('front')]], ready: '__fp.report().frames > 10', settle: 500, limit: 30000 });
+  }
+  for (const id of THEMES) {   // 해 반대편 하늘(궤도 고리와 거대 유적)을 올려다보는 장면. 방위는 고리 꼭대기 쪽이다
+    const st = STAGES.find((s) => s.id === id);
+    const d = st.look.sun.dir;
+    const tw = (st.terrain.towers || [])[0];   // 탑이 있으면 그 꼭대기에서 본다(벽 너머가 보인다). 없으면 첫 시작 지점
+    const at = tw ? `${tw.x},${tw.z}` : st.terrain.starts[0].join(',');
+    const az = Math.atan2(d[2], d[0]) + Math.PI + 18 * Math.PI / 180;
+    const yaw = Math.round(Math.atan2(-Math.cos(az), -Math.sin(az)) * 180 / Math.PI);
+    list.push({ name: `orbit-${id}`, url: `/dev/world.html?theme=${id}&still=1&at=${at}&yaw=${yaw}&pitch=-5&dist=6&fx=${fx}`, ready: '__fp.report().ready', settle: 1500, limit: 30000 });
   }
   for (const id of THEMES) {
     list.push({ name: `theme-${id}`, url: `/dev/world.html?theme=${id}&still=1&start=0&pitch=6&dist=16&fx=${fx}`, ready: '__fp.report().ready', settle: 1500, limit: 30000 });
