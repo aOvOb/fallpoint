@@ -312,6 +312,20 @@ function buildTerrainGeo(stageDef, layout) {
         position[to + 2] = z;
         const band = 0.5 + 0.5 * Math.sin(y * 2.5 + Math.sin(x * 0.23 + z * 0.14));
         tmpCol.copy(cliffCol).lerp(dust, 0.07 + 0.21 * band * band);
+        // 절벽 면 위아래 그라데이션: 이웃 4칸 높이 범위에서 이 점이 어디쯤인지(0 밑동, 1 꼭대기)로
+        // 밑동은 어둡게 하고 그늘 색을 섞고, 꼭대기는 밝게 하고 해 색을 조금 섞는다. 면 안은 정점 사이 보간으로 이어진다.
+        const sx = src % stride;
+        const sz = (src - sx) / stride;
+        let lo = y;
+        let hi = y;
+        if (sx > 0) { lo = Math.min(lo, h[src - 1]); hi = Math.max(hi, h[src - 1]); }
+        if (sx < n) { lo = Math.min(lo, h[src + 1]); hi = Math.max(hi, h[src + 1]); }
+        if (sz > 0) { lo = Math.min(lo, h[src - stride]); hi = Math.max(hi, h[src - stride]); }
+        if (sz < n) { lo = Math.min(lo, h[src + stride]); hi = Math.max(hi, h[src + stride]); }
+        const up = hi - lo > 0.5 ? (y - lo) / (hi - lo) : 0.5;
+        tmpCol.multiplyScalar(0.74 + 0.38 * up);
+        tmpCol.lerp(shadeCol, 0.3 * (1 - up));
+        tmpCol.lerp(sunCol, 0.1 * up);
         color[to] = tmpCol.r;
         color[to + 1] = tmpCol.g;
         color[to + 2] = tmpCol.b;
