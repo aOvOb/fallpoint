@@ -186,6 +186,8 @@ function buildTerrainGeo(stageDef, layout) {
   const low = new THREE.Color(look.low);
   const ring = new THREE.Color(look.palette.glow); // 분화구 가장자리 발광 띠(정거장은 청록, 가마는 주황)
   const cliffCol = new THREE.Color(look.cliff);
+  const sunCol = new THREE.Color(look.sun.color);
+  const shadeCol = new THREE.Color(look.shade === undefined ? look.low : look.shade);
   const maxH = stageDef.maxHeight || 1;
   for (let iz = 0; iz <= n; iz++) {
     for (let ix = 0; ix <= n; ix++) {
@@ -215,8 +217,11 @@ function buildTerrainGeo(stageDef, layout) {
       tmpCol.copy(colA).lerp(colB, clamp(0.45 + patch * 0.42 + drift * 0.13 + grain, 0, 1));
       const dx = (h[i + (ix < n ? 1 : 0)] - h[i - (ix > 0 ? 1 : 0)]) / (2 * cell);
       const dz = (h[i + (iz < n ? stride : 0)] - h[i - (iz > 0 ? stride : 0)]) / (2 * cell);
-      const light = clamp(dx * sunDir[0] + dz * sunDir[2], -0.22, 0.22);
+      // 해 방향 명암(미술 방향 3장 2번): 폭 ±0.38, 밝은 쪽은 해 색으로 최대 12%, 어두운 쪽은 그늘 색으로 최대 25% 섞는다
+      const light = clamp(dx * sunDir[0] + dz * sunDir[2], -0.38, 0.38);
       tmpCol.multiplyScalar(0.9 + clamp(y / maxH, 0, 1) * 0.24 - light);
+      if (light < 0) tmpCol.lerp(sunCol, -light / 0.38 * 0.12);
+      else if (light > 0) tmpCol.lerp(shadeCol, light / 0.38 * 0.25);
       if (panel) tmpCol.multiplyScalar(0.77);
       if (zone === 2) tmpCol.lerp(low, 0.64);
       if (foot) tmpCol.lerp(low, 0.44);
@@ -736,6 +741,11 @@ export function createStageScene(stageDef, layout) {
   const sun = new THREE.DirectionalLight(look.sun.color, look.sun.intensity);
   sun.position.set(look.sun.dir[0] * 100, look.sun.dir[1] * 100, look.sun.dir[2] * 100);
   scene.add(sun);
+  if (look.fill !== undefined) {   // 해 반대편 낮은 보조광: 조명 받는 소품, 적, 캐릭터의 그늘 면에 보색이 돈다
+    const fill = new THREE.DirectionalLight(look.fill.color, look.fill.intensity);
+    fill.position.set(-look.sun.dir[0] * 100, 25, -look.sun.dir[2] * 100);
+    scene.add(fill);
+  }
 
   addSky(scene, tk, look, stageDef.seed);
 

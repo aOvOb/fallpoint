@@ -261,7 +261,7 @@ export const BOSSES = deepFreeze({
 // look은 한 스테이지의 색, 하늘, 안개, 조명을 한 곳에 모은 값이다(world.js가 읽는다. 설계 STAGE_THEME_DESIGN 3.1).
 //   zenith, horizon, skyline: 하늘 천정, 수평선, 능선 색. skylineStyle: 능선 양식(ridge, spikes, steps)
 //   fog: 안개 색과 거리. ground: 바닥 두 색. cliff, low, rim: 절벽, 저지, 가장자리 색. scatter: 바닥 조각 두 색, scatterShape: 조각 모양
-//   seam: 바닥 이음새 간격(칸 수, 0이면 없음). hemi, sun: 반구광과 방향광. body: 천체 종류. stars: 별 수. wall: 가장자리 벽
+//   seam: 바닥 이음새 간격(칸 수, 0이면 없음). hemi, sun: 반구광과 방향광. fill: 해 반대편 낮은 보조광(색, 세기). shade: 지형 그늘 면에 섞는 색. body: 천체 종류. stars: 별 수. wall: 가장자리 벽
 //   weather: 날씨 입자(kind, count 96 이하, color, size 상자 크기, vel 초당 속도). cliffStyle: 절벽 결(bands, diagonal, panels, ice, columns)
 //   gimmick: 기믹 구역 { kind, count, radius [최소, 최대], 효과 값, toast }. 구역은 높이를 바꾸지 않는다(terrain.js placeFields)
 //   spire: 풍경 첨탑 모양(ring, crystal, lean, mast, vane, chimney). enemyTint: 적 색조 { color, amount }(없으면 기준 색)
@@ -294,11 +294,12 @@ export const STAGES = deepFreeze([
     },
     look: {
       zenith: '#233655', horizon: '#D4946C', skyline: '#62617B', skylineStyle: 'ridge',
-      fog: { color: '#D4946C', near: 50, far: 170 },
+      fog: { color: '#B88A86', near: 50, far: 170 },
       ground: ['#A17A61', '#5F5354'], cliff: '#49343C', low: '#463F4A', rim: '#D1AA7D',
       scatter: ['#84684E', '#B39263'], scatterShape: 'ash', seam: 0,
-      hemi: { sky: '#CCDDFF', ground: '#635869', intensity: 0.92 },
-      sun: { color: '#FFD3A6', intensity: 1.1, dir: [-0.7, 0.3, -0.55] },
+      hemi: { sky: '#CCDDFF', ground: '#635869', intensity: 0.70 },
+      sun: { color: '#FFD3A6', intensity: 1.25, dir: [-0.7, 0.3, -0.55] },
+      fill: { color: '#6E86C8', intensity: 0.35 }, shade: '#3A2F4A',
       body: 'sun', stars: 0, wall: { top: 17, ridge: 1, steps: 0 }, cliffStyle: 'bands', spire: 'ring',
       weather: { kind: 'ash', count: 60, color: '#E9B68C', size: [0.7, 0.03, 0.03], vel: [3.0, -0.2, 0.9] },
       palette: { a: '#5A4E48', b: '#7A7482', accent: '#E3AE78', glow: '#FFD9A0' },
@@ -336,8 +337,9 @@ export const STAGES = deepFreeze([
       fog: { color: '#8E6797', near: 40, far: 140 },
       ground: ['#518982', '#304C60'], cliff: '#393452', low: '#1D3947', rim: '#88BEB0',
       scatter: ['#527C80', '#77A6A1'], scatterShape: 'shard', seam: 0,
-      hemi: { sky: '#D2CFEF', ground: '#383653', intensity: 1.02 },
-      sun: { color: '#B0EBFF', intensity: 1.05, dir: [0.55, 0.45, -0.5] },
+      hemi: { sky: '#D2CFEF', ground: '#383653', intensity: 0.78 },
+      sun: { color: '#B0EBFF', intensity: 1.15, dir: [0.55, 0.45, -0.5] },
+      fill: { color: '#C77BD6', intensity: 0.30 }, shade: '#1F2A4A',
       body: 'moon', stars: 120, wall: { top: 24, ridge: 1.6, steps: 0 }, cliffStyle: 'diagonal', spire: 'crystal',
       weather: { kind: 'glow', count: 60, color: '#82E0D0', size: [0.06, 0.06, 0.06], vel: [0.15, 0.4, 0.05] },
       palette: { a: '#3A5560', b: '#7DE2D1', accent: '#C08CFF', glow: '#B8FFF0' },
@@ -369,8 +371,9 @@ export const STAGES = deepFreeze([
       fog: { color: '#577F95', near: 35, far: 120 },
       ground: ['#62778A', '#354658'], cliff: '#282737', low: '#233240', rim: '#90A2A7',
       scatter: ['#586B78', '#8D8B7A'], scatterShape: 'plate', seam: 8,
-      hemi: { sky: '#B4CFF4', ground: '#454361', intensity: 1.06 },
-      sun: { color: '#ACDEFF', intensity: 0.95, dir: [-0.4, 0.45, -0.55] },
+      hemi: { sky: '#B4CFF4', ground: '#454361', intensity: 0.80 },
+      sun: { color: '#ACDEFF', intensity: 1.10, dir: [-0.4, 0.45, -0.55] },
+      fill: { color: '#FF9A5A', intensity: 0.22 }, shade: '#1A2238',
       body: 'planet', stars: 180, wall: { top: 20, ridge: 0.4, steps: 5 }, cliffStyle: 'panels', spire: 'lean',
       weather: { kind: 'dust', count: 50, color: '#9DD1EF', size: [0.04, 0.04, 0.04], vel: [0, 0.12, 0] },
       palette: { a: '#3A4A60', b: '#6B7C8C', accent: '#D08A4A', glow: '#4DF0D8' },
@@ -413,8 +416,9 @@ export const STAGES = deepFreeze([
       fog: { color: '#DDE8EE', near: 45, far: 150 },
       ground: ['#B4C2D0', '#8FB4CC'], cliff: '#5E7A94', low: '#3F6F92', rim: '#EEF4F8',
       cliffStyle: 'ice', scatter: ['#B6C6D6', '#E8F0F6'], scatterShape: 'chip', seam: 0,
-      hemi: { sky: '#FFFFFF', ground: '#8FA3B8', intensity: 1.15 },
-      sun: { color: '#F4FAFF', intensity: 0.9, dir: [0.2, 0.8, 0.35] },
+      hemi: { sky: '#FFFFFF', ground: '#8FA3B8', intensity: 0.85 },
+      sun: { color: '#FFF1D6', intensity: 1.05, dir: [0.2, 0.8, 0.35] },
+      fill: { color: '#7FB4FF', intensity: 0.30 }, shade: '#5F7FA8',
       body: 'veiled', stars: 0, wall: { top: 15, ridge: 0.06, steps: 0 }, spire: 'mast',
       weather: { kind: 'snow', count: 90, color: '#FFFFFF', size: [0.05, 0.05, 0.05], vel: [1.2, -2.0, 0.4] },
       palette: { a: '#56697C', b: '#A9BDCF', accent: '#E0803A', glow: '#BFE8FF', field: '#3F6F92' },
@@ -454,8 +458,9 @@ export const STAGES = deepFreeze([
       fog: { color: '#CFE9F2', near: 60, far: 190 },
       ground: ['#86A85A', '#B8B36A'], cliff: '#D8D2C0', low: '#5E7F6A', rim: '#F1ECD8',
       cliffStyle: 'bands', scatter: ['#6F9248', '#B8B36A'], scatterShape: 'ash', seam: 0,
-      hemi: { sky: '#DDF0FF', ground: '#6F8A5A', intensity: 1.0 },
+      hemi: { sky: '#DDF0FF', ground: '#6F8A5A', intensity: 0.80 },
       sun: { color: '#FFF6DC', intensity: 1.25, dir: [0.35, 0.85, -0.3] },
+      fill: { color: '#6FA8E8', intensity: 0.30 }, shade: '#2F5560',
       body: 'sun', stars: 0, wall: { top: 22, ridge: 0.5, steps: 0 }, spire: 'vane',
       weather: { kind: 'wind', count: 60, color: '#FFFFFF', size: [1.4, 0.025, 0.025], vel: [9.0, 0, 2.2] },
       palette: { a: '#C9C3B0', b: '#EEE9D8', accent: '#7FA650', glow: '#FFF6DC' },
@@ -487,10 +492,11 @@ export const STAGES = deepFreeze([
     look: {
       zenith: '#1A0E12', horizon: '#7A2E1E', skyline: '#2A1A1C', skylineStyle: 'chimney',
       fog: { color: '#5A2418', near: 25, far: 115 },
-      ground: ['#3A3336', '#241E22'], cliff: '#1C1719', low: '#2A1C1A', rim: '#8A4A30',
+      ground: ['#4A4046', '#2C2428'], cliff: '#1C1719', low: '#2A1C1A', rim: '#8A4A30',
       cliffStyle: 'columns', scatter: ['#2E2629', '#4A3E40'], scatterShape: 'ash', seam: 0,
-      hemi: { sky: '#6A4A48', ground: '#FF7A3A', intensity: 0.95 },
-      sun: { color: '#FFB07A', intensity: 0.6, dir: [0.3, 0.5, 0.6] },
+      hemi: { sky: '#6A4A48', ground: '#FF7A3A', intensity: 0.85 },
+      sun: { color: '#FFB07A', intensity: 0.8, dir: [0.3, 0.5, 0.6] },
+      fill: { color: '#4A5AA8', intensity: 0.25 }, shade: '#120A10',
       body: 'ember', stars: 0, wall: { top: 18, ridge: 0.5, steps: 0 }, spire: 'chimney',
       weather: { kind: 'sparks', count: 70, color: '#FF9A3A', size: [0.05, 0.05, 0.05], vel: [0.2, 1.4, 0.1] },
       palette: { a: '#3C3436', b: '#6A5A52', accent: '#E87A22', glow: '#B8480F' },
