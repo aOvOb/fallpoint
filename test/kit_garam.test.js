@@ -94,7 +94,7 @@ test('포대 세우기: 가파른 자리면 플레이어 쪽에서 되는 자리
   assert.ok(d.z < -17, `자리 ${d.z}`);
 });
 
-test('말뚝 박기: 4초 동안 제자리에 서고 공격 속도 +70%, 받는 피해 35% 감소, 점프하면 풀린다', () => {
+test('버티기 자세: 4초 동안 제자리에 서고 공격 속도 +70%, 받는 피해 35% 감소, 점프하면 풀린다', () => {
   const run = newRun();
   const p = run.player;
   run.input.skillB = true;
@@ -114,7 +114,7 @@ test('말뚝 박기: 4초 동안 제자리에 서고 공격 속도 +70%, 받는 
   assert.equal(p.slowT, 0);
 });
 
-test('말뚝 박기: 4초가 지나면 끝난다', () => {
+test('버티기 자세: 4초가 지나면 끝난다', () => {
   const run = newRun();
   const p = run.player;
   run.input.skillB = true;
@@ -139,7 +139,7 @@ test('줄포격: 앞 6 m부터 4 m 간격 5곳에 차례로 260%와 0.5초 묶�
   assert.ok(hit[0].stunT > 0);
   assert.equal(hit[4].hp, 1000, '마지막 곳은 1.8초 뒤(0.8 + 4 x 0.25)에 떨어진다');
   frames(run, Math.round(0.9 / DT));
-  assert.ok(Math.abs((1000 - hit[4].hp) - 26 * (T + 0.15)) < 1e-6, `끝 곳 ${1000 - hit[4].hp}`);   // 1.5초 넘게 서 있어 든든한 발이 켜졌다
+  assert.ok(Math.abs((1000 - hit[4].hp) - 26 * (T + 0.15)) < 1e-6, `끝 곳 ${1000 - hit[4].hp}`);   // 1.5초 넘게 서 있어 자리 잡기가 켜졌다
   assert.equal(off.hp, 1000);
 });
 
@@ -175,7 +175,7 @@ test('반동 도약: 공중에서 쓰면 더 솟지 않는다', () => {
   assert.ok(p.vy <= 0, `수직 속도 ${p.vy}`);
 });
 
-test('든든한 발: 1.5초 넘게 서 있으면 주는 피해 +15%, 받는 피해 10% 감소. 움직이면 사라진다', () => {
+test('자리 잡기: 1.5초 넘게 서 있으면 주는 피해 +15%, 받는 피해 10% 감소. 움직이면 사라진다', () => {
   const run = newRun();
   const p = run.player;
   frames(run, Math.round(1.3 / DT));
@@ -190,7 +190,7 @@ test('든든한 발: 1.5초 넘게 서 있으면 주는 피해 +15%, 받는 피�
   assert.equal(p.kitDmgTaken, 1);
 });
 
-test('굳센 발 카드: 켜지는 시간이 장당 0.3초 줄어든다', () => {
+test('빠른 자리 잡기 카드: 켜지는 시간이 장당 0.3초 줄어든다', () => {
   const run = newRun();
   const p = run.player;
   p.cards.anchorfoot = 2;   // 1.5 - 0.6 = 0.9초
@@ -212,7 +212,7 @@ test('연발포: 맞은 자리 주변 1.8 m의 다른 적에게 85%를 준다', 
   assert.equal(c.hp, 1000);
 });
 
-test('대기시간: 포대 9초(충전 2), 말뚝 박기 16초, 줄포격 12초, 반동 도약 7초', () => {
+test('대기시간: 포대 9초(충전 2), 버티기 자세 16초, 줄포격 12초, 반동 도약 7초', () => {
   const run = newRun();
   const p = run.player;
   run.input.skillA = true; run.input.skillB = true; run.input.skillC = true; run.input.dash = true;
@@ -223,7 +223,7 @@ test('대기시간: 포대 9초(충전 2), 말뚝 박기 16초, 줄포격 12초,
   assert.ok(Math.abs(p.cd.recoil - 7) < 0.05);
 });
 
-test('받는 피해: 방어도 20과 든든한 발이 겹친다', () => {
+test('받는 피해: 방어도 20과 자리 잡기가 겹친다', () => {
   const run = newRun();
   frames(run, Math.round(1.7 / DT));
   const hp0 = run.player.hp;

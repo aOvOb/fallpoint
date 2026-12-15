@@ -13,7 +13,7 @@ import { segPointDist2 } from './mathx.js';
 import { steepAt, slopeAt, heightAt, fieldAt, FIELD } from './terrain.js';
 import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable, nearestWalkable } from './nav.js';
 
-const STILL_SECONDS = 3;          // 이만큼 한 자리에 있으면 "자리를 잡은 것"으로 본다(말뚝 박기 같은 스킬 조건)
+const STILL_SECONDS = 3;          // 이만큼 한 자리에 있으면 "자리를 잡은 것"으로 본다(버티기 자세 같은 스킬 조건)
 const DEPLOY_OF = { turret: DEPLOY.TURRET, nest: DEPLOY.NEST, snare: DEPLOY.TRAP };   // 놓는 것 스킬 id -> 종류
 const SLOT_KEY = ['skillA', 'skillB', 'skillC'];   // 스킬 칸 번호 -> 입력 이름
 // 근접형(brawl) 움직임(설계 4.3): 대상에게 keep까지 다가가 싸운다. 체력이 KITE_IN 아래면 거리 두기로 바꾸고 KITE_OUT을 넘으면 돌아온다.
@@ -863,7 +863,7 @@ export function autopilotStep(run, input, dt) {
     ed = Math.sqrt(ex * ex + ez * ez);
   }
 
-  // 한 자리에 머문 시간(말뚝 박기 같은 스킬 조건)
+  // 한 자리에 머문 시간(버티기 자세 같은 스킬 조건)
   if (p.vx * p.vx + p.vz * p.vz < 0.04 && p.onGround) S.still += dt; else S.still = 0;
 
   // 스킬 입력(인양사마다 규칙이 다르다)
@@ -1025,7 +1025,7 @@ export function autopilotStep(run, input, dt) {
   if (S.chkT >= STUCK_CHECK && S.detourT <= 0) {
     const mx = p.x - S.chkX;
     const mz = p.z - S.chkZ;
-    if ((wx !== 0 || wz !== 0) && mx * mx + mz * mz < STUCK_DIST * STUCK_DIST && p.dashT <= 0 && p.slowPct < 1) {   // slowPct 1은 말뚝 박기로 서 있는 중
+    if ((wx !== 0 || wz !== 0) && mx * mx + mz * mz < STUCK_DIST * STUCK_DIST && p.dashT <= 0 && p.slowPct < 1) {   // slowPct 1은 버티기 자세로 서 있는 중
       if (S.stuckCount < STUCK_MAX) S.stuckCount++;
       if (S.stuckCount >= 2) S.detourSign = -S.detourSign;
       S.detourT = DETOUR_TIME * S.stuckCount;

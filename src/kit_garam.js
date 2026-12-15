@@ -19,7 +19,7 @@ const SPOT = { x: 0, z: 0 };                    // alloc-ok: 포대 자리 출�
 const GARAM = CHARACTERS.garam;
 const SPOT_SAMPLES = 8;                         // 포대 자리가 안 되면 플레이어 쪽으로 훑는 점 수
 const AUTO_SPOT_FRAC = 0.6;                     // 자동 조준 때 포대는 대상까지 거리의 이 비율 자리에 세운다
-const BRACE_SLOW = 0.1;                         // 말뚝 박기 중 매 단계 거는 감속 시간(초). 제자리에 서게 하는 값이다
+const BRACE_SLOW = 0.1;                         // 버티기 자세 중 매 단계 거는 감속 시간(초). 제자리에 서게 하는 값이다
 const LEAP_STEP_H = 1.75;                       // 도약 도착점이 출발 높이보다 이만큼 넘게 높으면 제자리에서 뛴다
 
 function groundAt(run, x, z) {
@@ -93,7 +93,7 @@ function useTurret(run, mode, u, v) {
   emitSkill(run, 'turret', null, D.procCoef, d.x, d.y, d.z);
 }
 
-// 말뚝 박기: 4초 동안 제자리에 선다. 공격 속도, 피해 감소는 패시브 갱신이 건다. 점프나 이동기를 누르면 풀린다.
+// 버티기 자세: 4초 동안 제자리에 선다. 공격 속도, 피해 감소는 패시브 갱신이 건다. 점프나 이동기를 누르면 풀린다.
 function useBrace(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'brace')) return;
@@ -134,7 +134,7 @@ function useRecoil(run, dirX, dirZ) {
   if (!skillReady(p, 'recoil')) return;
   const D = SKILL_DEFS.recoil;
   spendSkill(p, 'recoil');
-  if (p.kitT[0] > 0) { p.kitT[0] = 0; p.slowT = 0; p.slowPct = 0; }   // 말뚝 박기가 풀린다
+  if (p.kitT[0] > 0) { p.kitT[0] = 0; p.slowT = 0; p.slowPct = 0; }   // 버티기 자세가 풀린다
   explode(run, p.x, p.y + 0.3, p.z, D.radius, D.coef, KIND.SKILL, D.procCoef, D.stun, 0);
   pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, D.radius * (1 + p.stats.aoePct / 100), 1, 0, null);
   const grounded = p.onGround && !p.sliding;   // 가파른 면에서 미끄러지는 중이면 공중처럼 높이를 더하지 않는다
@@ -153,8 +153,8 @@ function useRecoil(run, dirX, dirZ) {
   if (dist > 0) startDashWith(run, dirX, dirZ, dist, time, 0);
 }
 
-// 패시브 든든한 발: 1.5초 넘게 움직이지 않으면 공격력 +15%, 받는 피해 10% 감소. 말뚝 박기 중에는 늘 켜진다.
-// kitT[0] 말뚝 박기 남은 시간, kitT[1] 움직이지 않은 시간.
+// 패시브 자리 잡기: 1.5초 넘게 움직이지 않으면 공격력 +15%, 받는 피해 10% 감소. 버티기 자세 중에는 늘 켜진다.
+// kitT[0] 버티기 자세 남은 시간, kitT[1] 움직이지 않은 시간.
 function passiveGaram(run, dt) {
   const p = run.player;
   const P = GARAM.passive.p;

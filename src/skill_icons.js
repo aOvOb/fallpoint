@@ -62,7 +62,7 @@ export const PASSIVE_ICONS = {
   haram: '<svg ' + ICON_ATTR + '><path d="M12 3l7 8h-4.5v6h-5v-6H5z" fill="#7DF9FF"/><path d="M4 21h16" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>',
   // 노을 맞붙기: 방패 안의 다이아몬드
   noeul: '<svg ' + ICON_ATTR + '><path d="M12 2l8 3v6c0 5-3.5 8.6-8 11-4.5-2.4-8-6-8-11V5z" fill="' + MAG + '"/><path d="M12 7l3.5 5-3.5 5-3.5-5z" fill="#fff"/></svg>',
-  // 가람 든든한 발: 땅에 박히는 화살표와 바닥
+  // 가람 자리 잡기: 땅에 박히는 화살표와 바닥
   garam: '<svg ' + ICON_ATTR + '><path d="M12 2v12M6.5 9.5L12 15l5.5-5.5" fill="none" stroke="' + AMB + '" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20h16" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg>',
   // 나래 높이 뜨기: 겹친 위쪽 꺾쇠 둘과 꼭대기 점
   narae: '<svg ' + ICON_ATTR + '><path d="M5 14l7-7 7 7M5 21l7-7 7 7" fill="none" stroke="' + MINT + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="3.6" r="1.8" fill="#fff"/></svg>',
