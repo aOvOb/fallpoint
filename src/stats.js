@@ -86,6 +86,7 @@ function applySkillSets(s, ch) {
     s.setDmg[set.skill] = 0;
     s.setCdr[set.skill] = 0;
     s.setSwap[set.skill] = '';
+    s.setAtk[set.skill] = 0;
   }
   for (let i = 0; i < SET_IDS.length; i++) {
     const id = SET_IDS[i];
@@ -94,6 +95,7 @@ function applySkillSets(s, ch) {
     const set = SETS[id];
     s.setDmg[set.skill] += set.two.skillDmgPct || 0;
     s.setCdr[set.skill] += set.two.skillCdrPct || 0;
+    s.setAtk[set.skill] += set.two.stanceAtkPct || 0;
     if (n >= 4 && set.four.variant && s.setSwap[set.skill] === '') s.setSwap[set.skill] = set.four.variant;
   }
 }

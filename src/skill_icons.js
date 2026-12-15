@@ -71,6 +71,10 @@ ICONS.windlane = '<svg ' + ICON_ATTR + '><path d="M2 6h17M2 18h17" stroke="' + M
 ICONS.pour = '<svg ' + ICON_ATTR + '><path d="M2 21C4 11 9 6 13 6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-dasharray="2.6 2.4"/><path d="M17 2l1.7 4.8 5 -.4-3.8 3.4 1.9 5.2-4.8-2.6-4.8 2.6 1.9-5.2-3.8-3.4 5 .4z" fill="' + VIO + '"/><circle cx="17" cy="9" r="1.9" fill="#fff"/></svg>';
 // 왕반디: 반디 마름모 하나를 크게, 둘레에 작은 반디 둘
 ICONS.queen = '<svg ' + ICON_ATTR + '><path d="M12 4l7 8-7 8-7-8z" fill="' + LIME + '"/><path d="M12 9l2.5 3-2.5 3-2.5-3z" fill="#fff"/><path d="M3 3l2 2-2 2-2-2zM21 17l2 2-2 2-2-2z" fill="' + LIME + '"/></svg>';
+// 과열 진지(육각 규칙): 버티기 자세의 화살표를 육각 고리 안에 넣는다
+ICONS.overheat = '<svg ' + ICON_ATTR + '><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z" fill="none" stroke="' + AMB + '" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6l3.6 6h-2.4v5h-2.4v-5H8.4z" fill="' + AMB + '"/><path d="M7 20h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
+// 삼각 올무(삼각 규칙): 올무 줄의 두 끝 점에 셋째 점을 더한 삼각형
+ICONS.delta = '<svg ' + ICON_ATTR + '><path d="M3 19L12 4l9 15z" fill="none" stroke="' + VIO + '" stroke-width="2.6" stroke-linejoin="round"/><circle cx="3" cy="19" r="2.2" fill="#fff"/><circle cx="21" cy="19" r="2.2" fill="#fff"/><circle cx="12" cy="4" r="2.2" fill="#fff"/></svg>';
 // 아이콘이 없는 스킬(표에 없는 id)은 이름 첫 글자를 큰 글씨로 보인다
 export function skillIcon(id) {
   if (ICONS[id]) return ICONS[id];

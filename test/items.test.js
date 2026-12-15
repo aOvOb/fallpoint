@@ -312,4 +312,6 @@ test('세트 드롭 표: 확장을 켜면 노을은 전용 세트 3개로 길이
   assert.equal(t.filter((id) => SETS[id].skill).length, 6);
   assert.deepEqual(setDropTable('noeul', true, false), ['storm', 'ash', 'flash', 'flash']);
   assert.deepEqual(setDropTable('haram', true, true), ['storm', 'ash', 'guide', 'guide'], '구현하지 않은 인양사는 그대로다');
+  assert.equal(setDropTable('garam', true, true).length, 8);
+  assert.equal(setDropTable('yeoul', true, true).length, 8);
 });

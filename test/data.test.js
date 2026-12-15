@@ -245,7 +245,8 @@ test('전용 세트: skill과 variant가 스킬 표에 있고, 대상 스킬을 
     assert.ok(v, `${id}.variant ${s.four.variant}`);
     assert.equal(v.base, s.skill, `${id}: 변형 스킬의 base`);
     assert.ok(v.name && v.desc && v.cd > 0 && v.aim, `${id}: 변형 스킬 표 칸`);
-    assert.deepEqual(s.two, { skillDmgPct: 40, skillCdrPct: 20 });
+    // 직접 피해가 없는 버티기 자세의 2부위만 다르다(SF_CYBER_DIRECTION 11.3)
+    assert.deepEqual(s.two, id === 'vent' ? { skillCdrPct: 20, stanceAtkPct: 15 } : { skillDmgPct: 40, skillCdrPct: 20 });
     const owners = Object.keys(CHARACTERS).filter((c) => CHARACTERS[c].skills.includes(s.skill));
     assert.equal(owners.length, 1, `${id}: 주인 ${owners}`);
     own.push(owners[0]);

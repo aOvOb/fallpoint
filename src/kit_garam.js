@@ -10,10 +10,11 @@ import { steepAt, heightAt } from './terrain.js';
 import {
   SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2,
 } from './player.js';
-import { explode, spawnStrike } from './combat.js';
-import { PASSIVE_STEP, facingOf, placeDeploy, setDmgMult } from './kit_core.js';
+import { explode, spawnStrike, playerHit } from './combat.js';
+import { PASSIVE_STEP, facingOf, placeDeploy, setDmgMult, collectSegment } from './kit_core.js';
 import { mcos, msin } from './mathx.js';
 
+const LIST = new Array(48).fill(null);          // alloc-ok: 모듈 범위 목록. 방열파 판정 대상 담기
 const FACE = { x: 0, z: 0 };                    // alloc-ok: 바라보는 방향 출력
 const AIMP = { x: 0, y: 0, z: 0 };              // alloc-ok: aimPoint2 출력
 const SPOT = { x: 0, z: 0 };                    // alloc-ok: 포대 자리 출력
@@ -122,14 +123,43 @@ function useEscort(run, mode, u, v) {
 }
 
 // 버티기 자세: 4초 동안 제자리에 선다. 공격 속도, 피해 감소는 패시브 갱신이 건다. 점프나 이동기를 누르면 풀린다.
+// 과열 진지(변형, id 'overheat')는 같은 자세에 공격 속도 오름과 끝의 방열파를 더한다. 칸 뜻: kitT[0] 남은 시간, kitT[2] 유지한 시간
 function useBrace(run, mode, u, v) {
+  braceCast(run, 'brace');
+}
+
+function useOverheat(run, mode, u, v) {
+  braceCast(run, 'overheat');
+}
+
+function braceCast(run, id) {
   const p = run.player;
-  if (!skillReady(p, 'brace')) return;
-  const D = SKILL_DEFS.brace;
-  spendSkill(p, 'brace');
+  if (!skillReady(p, id)) return;
+  const D = SKILL_DEFS[id];
+  spendSkill(p, id);
   p.kitT[0] = D.dur;
+  p.kitT[2] = 0;
   pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, 2.4, 1, 0, null);
-  emitSkill(run, 'brace', null, 0, p.x, p.y, p.z);
+  emitSkill(run, id, null, 0, p.x, p.y, p.z);
+}
+
+// 방열파: 조준한 방향(대상 쪽, 없으면 몸이 향한 쪽)으로 길이 waveLen, 폭 waveWidth. 유지한 완전한 1초마다 waveCoef, 한 번에 맞는다
+function heatWave(run, secs) {
+  const p = run.player;
+  const D = SKILL_DEFS.overheat;
+  facingOf(run, FACE);
+  const ex = p.x + FACE.x * D.waveLen;
+  const ez = p.z + FACE.z * D.waveLen;
+  const coef = D.waveCoef * secs * setDmgMult(p, 'overheat');
+  const n = collectSegment(run, p.x, p.z, ex, ez, D.waveWidth * 0.5 * (1 + p.stats.aoePct / 100), LIST);
+  for (let i = 0; i < n; i++) {
+    const e = LIST[i];
+    LIST[i] = null;
+    if (!e.alive) continue;
+    playerHit(run, e, coef, KIND.SKILL, D.procCoef, 0);
+  }
+  pushFx(run, FX.KIT_BEAM, p.x, p.y + 1, p.z, ex, p.y + 1, ez, null);
+  pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, 2.4, 1, 0, null);
 }
 
 // 줄포격: 드래그한 방향으로 발밑 앞 6 m부터 4 m 간격 5곳에 0.25초 간격으로 차례로 떨어진다.
@@ -187,9 +217,17 @@ function passiveGaram(run, dt) {
   const p = run.player;
   const P = GARAM.passive.p;
   const B = SKILL_DEFS.brace;
+  const hot = p.skills[1] === 'overheat';
   let braced = p.kitT[0] > 0;
+  if (hot && !braced && p.kitT[2] > 0) {   // 점프나 이동기로 풀려도 쌓인 만큼 쏜다
+    const secs = Math.floor(p.kitT[2] + 1e-3);
+    p.kitT[2] = 0;
+    if (secs > 0) heatWave(run, secs > 4 ? 4 : secs);
+  }
   if (braced) {
+    if (hot) p.kitT[2] += dt;
     p.kitT[0] = p.kitT[0] > dt ? p.kitT[0] - dt : 0;
+    if (p.kitT[0] <= 0 && hot) { p.kitT[2] = 0; heatWave(run, 4); }   // 끝까지 버텼다. 해제는 아래에서 한 번만 처리한다
     if (!p.onGround || p.dashT > 0 || p.diveDur > 0 || p.flightDur > 0) {   // 점프나 이동기로 풀린다
       p.kitT[0] = 0;
       p.slowT = 0; p.slowPct = 0;
@@ -200,7 +238,11 @@ function passiveGaram(run, dt) {
     p.slowT = BRACE_SLOW;   // 감속에 걸리지 않고 제자리에 선다(속도 0)
     p.slowPct = 1;
     p.kitDmgTaken *= 1 - B.dmgTakenPct / 100;
-    p.kitAtkSpdPct += B.atkSpdPct;
+    if (hot) {
+      const O = SKILL_DEFS.overheat;
+      const step = Math.floor(p.kitT[2] + 1e-3);
+      p.kitAtkSpdPct += O.atkStart + O.atkStep * (step > 3 ? 3 : step) + p.stats.setAtk.brace;
+    } else p.kitAtkSpdPct += B.atkSpdPct + p.stats.setAtk.brace;
   }
   const moving = p.vx * p.vx + p.vz * p.vz > 0.04 || !p.onGround || p.dashT > 0;
   if (moving) p.kitT[1] = 0;
@@ -216,6 +258,7 @@ function passiveGaram(run, dt) {
 
 SKILL_CAST.turret = useTurret; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.brace = useBrace; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.overheat = useOverheat; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.barrage = useBarrage; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.escort = useEscort; // alloc-ok: 모듈 로드 때 한 번
 DASH_CAST.recoil = useRecoil; // alloc-ok: 모듈 로드 때 한 번

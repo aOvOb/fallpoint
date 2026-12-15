@@ -120,6 +120,13 @@ export const KIT_SKILLS = deepFreeze({
               desc: '스침으로 지나온 길이 2초 동안 절단선으로 남는다. 선에서 1 m 안에 처음 들어온 적은 한 번 공격력의 110% 피해를 받고 표식이 3초 붙는다. 선 하나당 적마다 한 번만 맞고, 선은 2개까지 남는다.' },
   skycut:   { name: '허공 베기', base: 'double', cd: 0, height: 2.4, cap: 6.2, radius: 3.5, coef: 0.9, mark: 3, perAir: 2, procCoef: 0.2,
               desc: '공중 점프를 할 때 발밑 3.5 m 안의 적을 공격력의 90%로 베고 표식을 3초 붙인다. 땅에 닿기 전까지 2번까지 벤다.' },
+  // 가람, 여울 확장 변형(11.4)
+  overheat: { name: '과열 진지', base: 'brace', cd: 16, aim: 'none', dur: 4, atkStart: 30, atkStep: 25, dmgTakenPct: 35, waveLen: 16, waveWidth: 3, waveCoef: 0.9, procCoef: 0.3,
+              desc: '4초 동안 제자리에 멈춰 서서 쏜다. 공격 속도가 처음 30% 오르고 1초마다 25%p씩 더 올라 마지막 1초에는 105% 오른다. 받는 피해가 35% 줄고 느려지지 않는다. 자세가 끝나거나 점프나 이동기로 풀면 조준한 방향으로 길이 16 m 방열파가 나가고, 유지한 1초마다 공격력의 90%를 준다(최대 360%).',
+              bot: { when: 'still', range: 22 } },
+  delta:    { name: '삼각 올무', base: 'wire', cd: 11, aim: 'point', aimRange: 14, life: 8, width: 1.2, period: 1, coef: 1.1, slow: 2, side: 4, procCoef: 0.3,
+              desc: '발밑과 드래그한 자리를 두 꼭짓점으로 하고, 그 가운데에서 오른쪽으로 4 m 떨어진 곳을 셋째 꼭짓점으로 삼아 삼각형 줄을 8초 동안 친다. 세 변에서 1.2 m 안의 적은 1초마다 공격력의 110% 피해를 받고 2초 느려진다. 두 변이 겹치는 곳에서도 한 번만 맞는다.',
+              bot: { when: 'cluster', r: 5, n: 3, range: 14 } },
 });
 
 // 인양사 표. ready가 참이어야 해금과 선택이 열린다(설계 6.1 끝). attack이 null이면 WEAPONS 그대로다.

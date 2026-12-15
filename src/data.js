@@ -289,6 +289,16 @@ export const SETS = deepFreeze({
            two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'brand' },
            desc2: '표식 터뜨리기의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
            desc4: '표식 터뜨리기가 연쇄 낙인으로 바뀐다.' },
+  vent: { ex: true, name: '식힘 포병', skill: 'brace',
+           pieces: { head: '식힘 포병의 방열모', body: '식힘 포병의 방열복', legs: '식힘 포병의 방열 장화', core: '식힘 포병의 냉각통' },
+           two: { skillCdrPct: 20, stanceAtkPct: 15 }, four: { variant: 'overheat' },
+           desc2: '버티기 자세의 대기시간이 20% 줄고, 자세 중 공격 속도가 15%p 더 오른다.',
+           desc4: '버티기 자세가 과열 진지로 바뀐다.' },
+  net: { ex: true, name: '그물 사냥꾼', skill: 'wire',
+           pieces: { head: '그물 사냥꾼의 모자', body: '그물 사냥꾼의 장옷', legs: '그물 사냥꾼의 짚신', core: '그물 사냥꾼의 추' },
+           two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'delta' },
+           desc2: '올무 줄의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
+           desc4: '올무 줄이 삼각 올무로 바뀐다.' },
 });
 export const SET_SLOTS = deepFreeze(['head', 'body', 'legs', 'core']);
 

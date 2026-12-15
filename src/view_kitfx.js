@@ -635,6 +635,13 @@ export function createKitFxView(scene) {
           setC(mRing, nr, hex, 0.8);
           nr++;
         }
+      } else if (kind === DEPLOY.LINE && d.mode === DEPLOY_MODE.DELTA && nb + 3 <= BEAM_CAP) {
+        // 삼각 올무: 세 변에 빛줄기 한 줄씩
+        const y = d.y + 0.3;
+        const a = 0.7 + 0.3 * Math.sin(t * 6);
+        setBeam(mBeam, nb, d.x, y, d.z, d.bx, y, d.bz, 0.08); setC(mBeam, nb, hex, a); nb++;
+        setBeam(mBeam, nb, d.bx, y, d.bz, d.cx, y, d.cz, 0.08); setC(mBeam, nb, hex, a); nb++;
+        setBeam(mBeam, nb, d.cx, y, d.cz, d.x, y, d.z, 0.08); setC(mBeam, nb, hex, a); nb++;
       } else if (kind === DEPLOY.LINE && nb < BEAM_CAP) {
         setBeam(mBeam, nb, d.x, d.y + 0.3, d.z, d.bx, d.y + 0.3, d.bz, 0.08);
         setC(mBeam, nb, hex, 0.7 + 0.3 * Math.sin(t * 6));

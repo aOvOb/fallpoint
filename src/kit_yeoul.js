@@ -2,7 +2,7 @@
 // 모듈 로드 때 player.js의 SKILL_CAST, DASH_CAST와 kit_core.js의 PASSIVE_STEP에 자기 함수를 넣는다.
 // 덫과 올무 줄은 kit_core.js가 갱신하는 놓는 것(TRAP, LINE)이다. 기본 공격(석궁)은 player.js의 shot 경로가 맡는다.
 // 전체가 @hot 구역이다(kit_core.js 머리 글과 같은 규칙).
-import { KIND, FX, DEPLOY, PLAY_HALF, OWNER, STRIKE } from './constants.js';
+import { KIND, FX, DEPLOY, DEPLOY_MODE, PLAY_HALF, OWNER, STRIKE } from './constants.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { pushFx } from './state.js';
@@ -12,7 +12,7 @@ import {
 } from './player.js';
 import { explode, playerHit, spawnStrike } from './combat.js';
 import {
-  PASSIVE_STEP, facingOf, placeDeploy, popTrap, collectSegment, stunEnemy, setDmgMult,
+  PASSIVE_STEP, facingOf, placeDeploy, popTrap, collectSegment, collectTriangle, stunEnemy, setDmgMult,
 } from './kit_core.js';
 
 const FACE = { x: 0, z: 0 };                    // alloc-ok: 바라보는 방향 출력
@@ -95,19 +95,46 @@ function useSnare(run, mode, u, v) {
 }
 
 // 올무 줄: 발밑에서 드래그한 자리까지 줄을 친다. 8초 동안 줄 1.2 m 안의 적에게 1초마다 80%와 감속.
+// 삼각 올무(변형, id 'delta')는 두 점의 가운데에서 오른쪽으로 side m 떨어진 셋째 꼭짓점을 더해 삼각형 줄을 친다. 놓는 것 한 칸(mode DELTA)이다
 function useWire(run, mode, u, v) {
+  wireCast(run, 'wire', mode, u, v);
+}
+
+function useDelta(run, mode, u, v) {
+  wireCast(run, 'delta', mode, u, v);
+}
+
+function wireCast(run, id, mode, u, v) {
   const p = run.player;
-  if (!skillReady(p, 'wire')) return;
-  const D = SKILL_DEFS.wire;
+  if (!skillReady(p, id)) return;
+  const D = SKILL_DEFS[id];
+  const tri = id === 'delta';
   castSpot(run, 1, mode, u, v);
-  spendSkill(p, 'wire');
-  const d = placeDeploy(run, DEPLOY.LINE, WIRE_MAX, false);
+  spendSkill(p, id);
+  const d = placeDeploy(run, DEPLOY.LINE, WIRE_MAX, false, tri ? DEPLOY_MODE.DELTA : DEPLOY_MODE.BASE);
   d.x = p.x; d.z = p.z; d.y = p.y;
   d.bx = SPOT.x; d.bz = SPOT.z;
   d.t = D.life; d.period = D.period; d.tickT = D.period;
-  d.radius = D.width; d.coef = D.coef * (p.stats.uniques.L4 ? 1.4 : 1); d.slow = D.slow * knotMult(p); d.procCoef = D.procCoef;
-  pushFx(run, FX.KIT_BEAM, d.x, p.y + 0.4, d.z, d.bx, groundAt(run, d.bx, d.bz) + 0.4, d.bz, null);
-  emitSkill(run, 'wire', null, D.procCoef, d.bx, d.y, d.bz);
+  d.radius = D.width; d.coef = D.coef * (p.stats.uniques.L4 ? 1.4 : 1) * setDmgMult(p, id); d.slow = D.slow * knotMult(p); d.procCoef = D.procCoef;
+  if (tri) {
+    // 셋째 꼭짓점: 두 점의 가운데에서 진행 방향의 오른쪽(-dz, dx)으로 side m. 두 점이 겹치면 몸이 향한 쪽을 진행 방향으로 쓴다
+    let dx = d.bx - d.x;
+    let dz = d.bz - d.z;
+    const l = Math.sqrt(dx * dx + dz * dz);
+    if (l > 1e-3) { dx /= l; dz /= l; } else { facingOf(run, FACE); dx = FACE.x; dz = FACE.z; }
+    let cx = (d.x + d.bx) * 0.5 - dz * D.side;
+    let cz = (d.z + d.bz) * 0.5 + dx * D.side;
+    if (cx > PLAY_HALF) cx = PLAY_HALF; else if (cx < -PLAY_HALF) cx = -PLAY_HALF;
+    if (cz > PLAY_HALF) cz = PLAY_HALF; else if (cz < -PLAY_HALF) cz = -PLAY_HALF;
+    d.cx = cx; d.cz = cz;
+    const y = groundAt(run, d.bx, d.bz) + 0.4;
+    pushFx(run, FX.KIT_BEAM, d.x, p.y + 0.4, d.z, d.bx, y, d.bz, null);
+    pushFx(run, FX.KIT_BEAM, d.bx, y, d.bz, cx, groundAt(run, cx, cz) + 0.4, cz, null);
+    pushFx(run, FX.KIT_BEAM, cx, groundAt(run, cx, cz) + 0.4, cz, d.x, p.y + 0.4, d.z, null);
+  } else {
+    pushFx(run, FX.KIT_BEAM, d.x, p.y + 0.4, d.z, d.bx, groundAt(run, d.bx, d.bz) + 0.4, d.bz, null);
+  }
+  emitSkill(run, id, null, D.procCoef, d.bx, d.y, d.bz);
 }
 
 // 몰아 터뜨리기: 깔린 덫과 줄을 모두 바로 터뜨린다. 덫은 피해 1.5배(480%), 줄은 줄 위의 적에게 300%와 1초 묶음.
@@ -143,9 +170,14 @@ function useSpring(run, mode, u, v) {
 // 올무 줄을 제자리에서 터뜨린다: 줄 위 적에게 coef와 stun초(질긴 매듭 적용) 묶음
 function popLine(run, d, coef, stunSec, procCoef) {
   const stun = stunSec * knotMult(run.player);
-  const n = collectSegment(run, d.x, d.z, d.bx, d.bz, d.radius, LIST);
+  const tri = d.mode === DEPLOY_MODE.DELTA;
+  const n = tri ? collectTriangle(run, d, d.radius, LIST) : collectSegment(run, d.x, d.z, d.bx, d.bz, d.radius, LIST);
   d.active = false;
   pushFx(run, FX.KIT_BEAM, d.x, d.y + 0.4, d.z, d.bx, d.y + 0.4, d.bz, null);
+  if (tri) {
+    pushFx(run, FX.KIT_BEAM, d.bx, d.y + 0.4, d.bz, d.cx, d.y + 0.4, d.cz, null);
+    pushFx(run, FX.KIT_BEAM, d.cx, d.y + 0.4, d.cz, d.x, d.y + 0.4, d.z, null);
+  }
   for (let k = 0; k < n; k++) {
     const e = LIST[k];
     LIST[k] = null;
@@ -211,6 +243,7 @@ function passiveYeoul(run, dt) {
 
 SKILL_CAST.snare = useSnare; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.wire = useWire; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.delta = useDelta; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.spring = useSpring; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.pour = usePour; // alloc-ok: 모듈 로드 때 한 번
 DASH_CAST.roll = useRoll; // alloc-ok: 모듈 로드 때 한 번

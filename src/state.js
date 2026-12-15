@@ -54,6 +54,7 @@ export function createEmptyStats() {
     setDmg: createSkillTable(() => 0),    // 2부위: 그 스킬(과 변형)의 피해 +%
     setCdr: createSkillTable(() => 0),    // 2부위: 그 스킬(과 변형)의 대기시간 -%
     setSwap: createSkillTable(() => ''),  // 4부위: 그 스킬 칸을 바꿀 변형 스킬 id. 없으면 ''
+    setAtk: createSkillTable(() => 0),    // 2부위: 그 스킬이 켜진 동안 공격 속도 +%p(버티기 자세)
     level: 1, levelMult: 1, atkLevelMult: 1, hpLevelMult: 1,
   };
 }
@@ -221,6 +222,7 @@ function createDeploy() {
     active: false, seat: 0, kind: 0, x: 0, y: 0, z: 0, bx: 0, bz: 0, t: 0, tickT: 0, armT: 0, n: 0,
     coef: 0, radius: 0, range: 0, period: 0, procCoef: 0, stun: 0, slow: 0, speed: 0, follow: false, target: null, serial: 0,
     mode: 0, side: 0,   // mode는 변형 동작(DEPLOY_MODE), side는 뜬 포대의 왼쪽(-1), 오른쪽(1)
+    cx: 0, cz: 0,       // 삼각 올무의 셋째 꼭짓점
   };
 }
 

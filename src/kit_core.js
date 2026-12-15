@@ -97,6 +97,19 @@ export function collectSegment(run, ax, az, bx, bz, half, out) {
   return n;
 }
 
+// 삼각형 줄(여울의 삼각 올무) 세 변 중 하나에서 half 안(적 반지름을 더함)의 적을 out에 담는다. 두 변이 겹치는 곳의 적도 한 번만 담긴다.
+export function collectTriangle(run, d, half, out) {
+  let n = 0;
+  for (let i = 0; i <= ENEMY_CAP && n < out.length; i++) {
+    const e = enemyAt(run, i);
+    if (!targetable(e)) continue;
+    const rr = half + e.radius;
+    const r2 = rr * rr;
+    if (segPointDist2(d.x, d.z, d.bx, d.bz, e.x, e.z) <= r2 || segPointDist2(d.bx, d.bz, d.cx, d.cz, e.x, e.z) <= r2 || segPointDist2(d.cx, d.cz, d.x, d.z, e.x, e.z) <= r2) out[n++] = e;
+  }
+  return n;
+}
+
 // 돌진 방향 (fx, fz)(수평 단위) 둘레 원뿔 안의 공중 적(제 발밑 지면에서 minAir m 넘게 뜬 적) 하나를 고른다(WEAPON_CLASS_DESIGN 3.4).
 // 수평 거리 reach 안, 수평 각이 cosHalf 안, 시야가 열린 적 중 방향에 가장 가까운 적이다. 같으면 칸 번호가 앞인 적이다(결정적).
 // 찾으면 out.h에 수평 거리, out.rise에 플레이어 가슴(발 + 1 m)에서 적 몸 가운데까지 높이를 쓰고 적을 돌려준다. 없으면 null.
@@ -245,7 +258,7 @@ export function stunEnemy(e, seconds) {
 function clearDeploy(d) {
   d.kind = 0; d.x = 0; d.y = 0; d.z = 0; d.bx = 0; d.bz = 0; d.t = 0; d.tickT = 0; d.armT = 0; d.n = 0;
   d.coef = 0; d.radius = 0; d.range = 0; d.period = 0; d.procCoef = 0; d.stun = 0; d.slow = 0; d.speed = 0;
-  d.follow = false; d.target = null; d.mode = 0; d.side = 0;
+  d.follow = false; d.target = null; d.mode = 0; d.side = 0; d.cx = 0; d.cz = 0;
 }
 
 // 덫이 터진다. 켜지기 전에도 가장 오래된 덫을 터뜨릴 때 부른다.
@@ -419,7 +432,7 @@ function tickArea(run, d) {
 
 // 줄형(올무 줄): 선분에서 radius 안의 적에게 피해와 감속
 function tickLine(run, d) {
-  const n = collectSegment(run, d.x, d.z, d.bx, d.bz, d.radius, DLIST);
+  const n = d.mode === DEPLOY_MODE.DELTA ? collectTriangle(run, d, d.radius, DLIST) : collectSegment(run, d.x, d.z, d.bx, d.bz, d.radius, DLIST);
   for (let i = 0; i < n; i++) {
     const e = DLIST[i];
     DLIST[i] = null;
