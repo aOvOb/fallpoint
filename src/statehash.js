@@ -62,12 +62,12 @@ function player(p) {
 // 섬광은 시뮬레이션이 읽는 값(상자 비용 판단)이라 넣는다. 정산이 바꾸는 칸은 넣지 않는다.
 function coop(run) {
   const ps = run.players;
-  num(run.tick); num(run.coopN); num(run.resultT); num(run.pickT);
+  num(run.tick); num(run.coopN); num(run.resultT);
   for (let i = 0; i < ps.length; i++) {
     const p = ps[i];
     if (i > 0) player(p);
     num(p.flux); num(p.down ? 1 : 0); num(p.downN); num(p.reviveT); num(p.away ? 1 : 0); num(p.left ? 1 : 0);
-    num(p.pendingPicks); num(p.choice.open ? 1 : 0);
+    num(p.pendingPicks); num(p.choice.open ? 1 : 0); num(p.pickT);
   }
   const it = run.interactables;
   for (let i = 0; i < it.length; i++) if (it[i].active) { num(i); num(it[i].usedMask); }

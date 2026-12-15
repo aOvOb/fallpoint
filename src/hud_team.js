@@ -60,6 +60,7 @@ export function createTeamHud(root, engine) {
     if (p.left) return '떠남';
     if (p.down) return '쓰러짐';
     if (p.away) return '자리 비움';
+    if (p.choice.open) return '카드 고르는 중';
     return '';
   }
 

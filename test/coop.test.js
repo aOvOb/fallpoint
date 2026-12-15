@@ -125,7 +125,7 @@ test('coop: 2인 봇 원정 깊이 1, 같은 입력 두 번이면 해시가 같�
   setDetMath(false);
 });
 
-test('coop: 사람 자리의 카드는 명령으로 고르고, 제한 시간이 지나면 균형 정책으로 고른다', () => {
+test('coop: 카드가 열려도 시뮬레이션은 멈추지 않고, 고르는 자리만 무적으로 서 있는다(설계 3.4)', () => {
   const L = [makeLoadout('haram', false).loadout, makeLoadout('noeul', true).loadout];
   const run = newCoopRun('normal', 1, 9, createInputState(), L);
   usePlayer(run, 0);
@@ -135,15 +135,45 @@ test('coop: 사람 자리의 카드는 명령으로 고르고, 제한 시간이 
   assert.equal(run.players[0].choice.open, true);   // 사람은 열린 채
   assert.equal(run.players[1].choice.open, false);  // 봇은 바로 골랐다
   const t = run.runTime;
-  stepSim(run, SIM_DT);
-  assert.equal(run.runTime, t);                     // 멈춘 동안 시간이 흐르지 않는다
+  const tick = run.tick;
+  const x0 = run.players[0].x;
+  const z0 = run.players[0].z;
+  run.players[0].input.moveY = 1;                    // 밀어도 고르는 동안은 움직이지 않는다
+  for (let i = 0; i < 30; i++) stepSim(run, SIM_DT);
+  assert.ok(run.runTime > t + 0.4, '시간은 계속 흐른다');
+  assert.equal(run.tick, tick + 30);
+  assert.equal(run.players[0].x, x0);
+  assert.equal(run.players[0].z, z0);
+  assert.ok(run.players[0].invulnT > 0, '고르는 동안 무적');
+  assert.equal(run.players[0].choice.open, true);
   run.players[0].cmd = 2;
   stepSim(run, SIM_DT);
   assert.equal(run.players[0].choice.open, false);
   assert.equal(run.players[0].pickCount, 1);
-  run.players[0].pendingPicks = 1;
-  for (let i = 0; i < 902; i++) stepSim(run, SIM_DT);
-  assert.equal(run.players[0].choice.open, false);
+  assert.ok(run.players[0].invulnT > 0.45, '고른 직후 잠깐 무적');
+  setDetMath(false);
+});
+
+test('coop: 제한 시간은 자리마다 따로 센다. 지나면 균형 정책으로 고르고, 한 번에 여러 레벨이면 다음 카드를 바로 연다', () => {
+  const L = [makeLoadout('haram', false).loadout, makeLoadout('noeul', false).loadout];
+  const run = newCoopRun('normal', 1, 9, createInputState(), L);
+  usePlayer(run, 0);
+  run.players[0].pendingPicks = 2;
+  stepSim(run, SIM_DT);
+  assert.equal(run.players[0].choice.open, true);
+  for (let i = 0; i < 300; i++) stepSim(run, SIM_DT);
+  run.players[1].pendingPicks = 1;                   // 둘째 자리는 300단계 늦게 열린다
+  for (let i = 0; i < 400; i++) stepSim(run, SIM_DT);
+  assert.equal(run.players[0].pickCount, 0, '첫째 자리는 아직 900단계가 안 됐다');
+  assert.equal(run.players[1].choice.open, true);
+  for (let i = 0; i < 205; i++) stepSim(run, SIM_DT);
+  // 첫째 자리: 900단계에 한 장, 이어서 열린 두 번째 카드는 이미 지난 제한 시간이라 다음 단계에 골랐다
   assert.equal(run.players[0].pickCount, 2);
+  assert.equal(run.players[0].choice.open, false);
+  assert.equal(run.players[1].pickCount, 0, '둘째 자리는 300단계 늦게 열려서 아직 안 지났다');
+  assert.equal(run.players[1].choice.open, true);
+  for (let i = 0; i < 300; i++) stepSim(run, SIM_DT);
+  assert.equal(run.players[1].pickCount, 1, '둘째 자리도 자기 900단계에 골랐다');
+  assert.equal(run.players[1].choice.open, false);
   setDetMath(false);
 });

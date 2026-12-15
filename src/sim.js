@@ -114,47 +114,40 @@ export function stepSim(run, dt) {
   stepStage(run, dt);
 }
 
-// 협동 카드(멀티플레이 설계 3.4). 경험치를 함께 받으므로 모두 같은 단계에 레벨이 오른다. 오른 자리마다 자기 카드를 열고
-// 시뮬레이션은 모두 고를 때까지 멈춘다. 사람은 명령(p.cmd 1~3)으로 고르고, 봇과 떠난 자리는 바로 고른다.
-// 제한 시간(COOP_PICK_TICKS 단계)이 지나면 남은 사람은 균형 정책으로 고른다. 아직 열린 카드가 있으면 참(이번 단계는 멈춘다).
+const PICK_GRACE = 0.5;   // 협동에서 사람이 카드를 고른 직후 무적 시간(초)
+
+// 협동 카드(멀티플레이 설계 3.4). 경험치를 함께 받으므로 모두 같은 단계에 레벨이 오른다. 오른 자리마다 자기 카드를 연다.
+// 시뮬레이션은 멈추지 않는다. 카드가 열린 자리만 고르는 동안 무적이고 움직이지 않으며(stepCoop), 다른 자리와 적과 시간은 계속 간다.
+// 사람은 명령(p.cmd 1~3)으로 고르고, 봇과 떠난 자리는 바로 고른다. 자리마다 카드가 열린 뒤 지난 단계 수(p.pickT)를 세고,
+// 제한 시간(COOP_PICK_TICKS 단계)이 지나면 그 자리는 균형 정책으로 고른다.
 function coopCards(run) {
   const ps = run.players;
-  let open = false;
-  for (let i = 0; i < ps.length; i++) if (ps[i].choice.open) open = true;
-  if (!open) {
-    for (let i = 0; i < ps.length; i++) {
-      const q = ps[i];
+  for (let i = 0; i < ps.length; i++) {
+    const q = ps[i];
+    const cmd = q.cmd;
+    q.cmd = 0;
+    if (!q.choice.open) {
       if (q.pendingPicks <= 0) continue;
       usePlayer(run, i);
       if (rollChoice(run) > 0) {
         q.choice.open = true;
         q.choice.level = q.level - q.pendingPicks + 1;
-        open = true;
-      } else q.pendingPicks = 0;
-    }
-    usePlayer(run, 0);
-    if (!open) return false;
-    run.pickT = 0;
-  } else run.pickT++;
-  let still = false;
-  for (let i = 0; i < ps.length; i++) {
-    const q = ps[i];
-    const cmd = q.cmd;
-    q.cmd = 0;
-    if (!q.choice.open) continue;
+        q.pickT = 0;
+      } else { q.pendingPicks = 0; continue; }
+    } else q.pickT++;
     usePlayer(run, i);
     let slot = -1;
-    if (run.pickPolicy !== null || q.left || run.pickT >= COOP_PICK_TICKS) slot = policyPick(run);
+    if (run.pickPolicy !== null || q.left || q.pickT >= COOP_PICK_TICKS) slot = policyPick(run);
     else if (cmd >= 1 && cmd <= 3) slot = cmd - 1;
     if (slot >= 0 && applyPick(run, slot) && q.pendingPicks > 0) {
       // 한 번에 여러 레벨이 올랐으면 다음 카드를 바로 연다(제한 시간은 그대로 센다)
       if (rollChoice(run) > 0) { q.choice.open = true; q.choice.level = q.level - q.pendingPicks + 1; }
       else q.pendingPicks = 0;
     }
-    if (q.choice.open) still = true;
+    // 사람이 고른 직후 잠깐 무적(고르는 동안 몰린 적에게 바로 맞지 않게). 봇은 열자마자 고르므로 주지 않는다.
+    if (!q.choice.open && run.pickPolicy === null && !q.left && q.invulnT < PICK_GRACE) q.invulnT = PICK_GRACE;
   }
   usePlayer(run, 0);
-  return still;
 }
 
 // 협동 한 단계(멀티플레이 설계 4.1). 자리 순서로 stepPlayer, stepKit, 흐름장을 돌고 나머지는 솔로와 같은 순서다.
@@ -170,7 +163,7 @@ function stepCoop(run, dt) {
     }
   }
   run.tick++;
-  if (coopCards(run)) return;
+  coopCards(run);
   if (run.phase === PHASE.DEAD) {
     stepStage(run, dt);
     usePlayer(run, 0);
@@ -185,7 +178,11 @@ function stepCoop(run, dt) {
     usePlayer(run, i);
     const q = run.player;
     if (q.left) continue;
-    if (q.away) {
+    if (q.choice.open) {
+      // 카드를 고르는 자리: 무적이고 움직이거나 공격하지 않는다(자리 비움과 같다). 시간은 모두에게 계속 간다.
+      if (q.invulnT < 0.2) q.invulnT = 0.2;
+      q.input.interact = false;
+    } else if (q.away) {
       const before = q.awayT;
       q.awayT += dt;
       if (before <= AWAY_COUNT_T && q.awayT > AWAY_COUNT_T) recount(run);   // 자리 비움 30초가 넘으면 적 강화 인원수에서 뺀다

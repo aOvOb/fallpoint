@@ -163,6 +163,7 @@ export function createPlayer() {
   p.crossT = new Float64Array(ENEMY_CAP + 1); p.crossN = new Uint8Array(ENEMY_CAP + 1);
   // 이동기와 공중 기술 변형(kit_move.js)의 값. 칸 뜻은 그 파일 머리 글에 있다. 0이 아니면 해시에 섞는다(statehash.js)
   p.moveT = new Float32Array(16); p.moveHit = new Uint8Array(ENEMY_CAP + 1);
+  p.pickT = 0;                                    // 협동: 이 자리의 카드 화면이 열린 뒤 지난 단계 수
   p.cmd = 0;                                      // 이번 단계에 받은 명령(협동 카드 고르기 등). 0이면 없음
   return p;
 }
@@ -299,7 +300,6 @@ export function createRunState({ tier, seed, input, mode, charId, playerCount, c
     tick: 0,                            // 협동 단계 번호(표적 다시 보기 시점, 카드 제한 시간). 솔로는 세지 않는다
     coopN: n,                           // 적 강화 인원수(멀티플레이 설계 3.1). coop.recount가 다시 센다
     spawnSeat: 0,                       // 다음 무리의 기준 자리(차례로 돈다)
-    pickT: 0,                           // 협동 카드 화면이 열린 뒤 지난 단계 수
     resultT: -1,                        // 협동: 완료 뒤 결과 화면까지 남은 시간(초). -1이면 세지 않는다
     debug: { god: false, fastClear: false },
     depth: 1,

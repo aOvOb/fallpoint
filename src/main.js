@@ -1032,7 +1032,8 @@ function coopFrame(dt) {
   me.camera = simCam;
   usePlayer(run, 0);
   let cmd = 0;
-  if (me.choice.open) {
+  // 카드는 시뮬레이션이 멈추지 않는 채로 고른다(설계 3.4). 스테이지 결과나 사망 화면과는 겹치지 않는다(끝나면 다시 뜬다).
+  if (me.choice.open && run.outcome === null) {
     if (coopBot !== null) cmd = 1;
     else if (coopPickCmd > 0) { cmd = coopPickCmd; coopPickCmd = 0; }
     else if (coopPickedLevel === me.choice.level && performance.now() - coopPickedAt < COOP_PICK_WAIT_MS) { /* 보낸 선택이 턴으로 돌아올 때까지 기다린다 */ }
@@ -1054,7 +1055,7 @@ function coopFrame(dt) {
   input.castModes.fill(0);
   const depth0 = run.depth;
   const k = coop.frame(dt * 1000, coopFrameBuf);
-  if (k > 0 && !run.choice.open) simTotal += k * SIM_DT;
+  if (k > 0) simTotal += k * SIM_DT;
   if (run.depth !== depth0) coopNewDepth();
   const ls = coop.ls;
   usePlayer(run, meIdx);
