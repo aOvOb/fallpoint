@@ -83,7 +83,7 @@ function useCleave(run, mode, u, v) {
   startDashWith(run, fx, fz, D.reach, D.time, D.invuln, false);   // 가르기는 이동기가 아니다(잔상 카드와 onDash 없음)
   aimAerial(run, fx, fz, D.reach, D.time);
   readyFinisher(p, D.time);
-  refillAirJump(p);   // 공중에서 가르면 이단 점프를 되찾는다
+  refillAirJump(run);   // 공중에서 가르면 이단 점프를 되찾는다
   emitSkill(run, 'cleave', null, D.procCoef, ex, p.y, ez);
 }
 
@@ -190,7 +190,7 @@ function useFlit(run, dirX, dirZ) {
   startDashWith(run, dirX, dirZ, D.dist, D.time, D.invuln);
   aimAerial(run, dirX, dirZ, D.dist, D.time);
   readyFinisher(p, D.time);
-  refillAirJump(p);   // 공중에서 스치면 이단 점프를 되찾는다
+  refillAirJump(run);   // 공중에서 스치면 이단 점프를 되찾는다
 }
 
 // 패시브 맞붙기: 5 m 안에 적이 있으면 받는 피해가 줄어든다. 표식 붙은 적에게 기본 공격 치명타 확률이 오른다.

@@ -5,9 +5,9 @@ import { createInputState } from '../src/state.js';
 import { createDefaultSave } from '../src/save.js';
 import { beginRun } from '../src/runlogic.js';
 import { getMode } from '../src/modes.js';
-import { SIM_DT, SLOPE_WALK_MAX, FX } from '../src/constants.js';
+import { SIM_DT, SLOPE_WALK_MAX, FX, AIR_LEDGE } from '../src/constants.js';
 import { heightAt, FIELD } from '../src/terrain.js';
-import { stepPlayer, SKILL_CAST, DASH_CAST } from '../src/player.js';
+import { stepPlayer, SKILL_CAST, DASH_CAST, airJumpCount, refillAirJump } from '../src/player.js';
 import { dropBoost, boostUsable } from '../src/combat.js';
 import { BOOSTS, BOOST_IDS } from '../src/data.js';
 import { CHARACTERS, CHARACTER_ORDER, KIT_SKILLS } from '../src/kits.js';
@@ -83,28 +83,31 @@ function jumpTwice(run) {
 test('표: 노을의 공중 기술은 이단 점프이고 대기시간이 없다. 활공은 다른 인양사에게 그대로다', () => {
   assert.equal(CHARACTERS.noeul.air, 'double');
   assert.equal(D.cd, 0);
-  assert.deepEqual([D.height, D.cap, D.count], [1.8, 6.2, 1]);
+  assert.deepEqual([D.height, D.cap], [2.4, 6.2]);
+  assert.deepEqual([CHARACTERS.noeul.jumpMult, CHARACTERS.noeul.airJumps], [1.25, 1]);
+  for (const id of ['haram', 'garam', 'yeoul', 'daon']) assert.equal(CHARACTERS[id].jumpMult, undefined, id);
   for (const id of ['haram', 'garam', 'yeoul', 'daon']) assert.equal(CHARACTERS[id].air, 'glide', id);
   const run = newRun(flat(), 0, 0);
   assert.equal(run.player.cdMax.double, 0);
   assert.equal(run.player.cd.double, 0);
 });
 
-// 계산 값은 4.0 m다. 시뮬레이션은 1/60초 단위로 적분해 땅 점프와 이단 점프가 각각 조금 낮게 솟는다(약 3.83 m)
-test('평지: 점프와 이단 점프로 발 높이 약 4.0 m에 닿고, 솟는 속도는 9.49 m/s다', () => {
+// 계산 값은 2.2 x 1.25 + 2.4 = 5.15 m다. 시뮬레이션은 1/60초 단위로 적분해 땅 점프와 이단 점프가 각각 조금 낮게 솟는다
+test('평지: 노을의 점프와 이단 점프로 발 높이 약 5.15 m에 닿고, 솟는 속도는 10.95 m/s다', () => {
   const run = newRun(flat(), 0, 0);
   const p = run.player;
   stepPlayer(run, DT);
   press(run);
   for (let i = 0; i < 200 && p.vy > 0; i++) stepPlayer(run, DT);
   press(run);
-  assert.ok(Math.abs(p.vy + 25 * DT - 9.49) < 0.02 || Math.abs(p.vy - (9.49 - 25 * DT)) < 0.02, `vy ${p.vy}`);
+  const v = Math.sqrt(2 * 25 * 2.4);
+  assert.ok(Math.abs(p.vy - (v - 25 * DT)) < 0.02, `vy ${p.vy}`);
   let n = 0;
   for (let i = 0; i < run.fx.count; i++) if (run.fx.list[i].type === FX.AIR_JUMP) n++;
   assert.equal(n, 1);
   let top = p.y;
   for (let i = 0; i < 400 && !p.onGround; i++) { stepPlayer(run, DT); if (p.y > top) top = p.y; }
-  assert.ok(top > 3.75 && top < 4.05, `top ${top}`);
+  assert.ok(top > 4.85 && top < 5.15, `top ${top}`);
 });
 
 test('한 공중에 한 번만 뛰고, 땅에 닿으면 되찾는다', () => {
@@ -190,16 +193,16 @@ test('7 m 층은 평지, 약한 중력, 울림 수정판 어디서도 못 오른
       const top = jumpTwice(run);
       for (let i = 0; i < 120; i++) stepPlayer(run, DT);
       assert.ok(!(p.onGround && p.y > 6.5), `${name} x0=${x0} 7 m 층에 올라섬 y=${p.y}`);
-      assert.ok(top <= D.cap + 1e-6, `${name} 최고 ${top}`);
+      assert.ok(top <= D.cap + AIR_LEDGE + 1e-6, `${name} 최고 ${top}`);   // 벽면(가파른 칸)에 닿아 미끄러질 때는 공중 턱 높이만큼 더 올라 보인다
     }
   }
 });
 
-test('약한 중력 지대에서는 발 높이 약 5.7 m에 닿는다', () => {
+test('약한 중력 지대에서는 상한(디딘 높이 + 6.2 m) 바로 아래까지 닿는다', () => {
   const w = withField(flat(), 'lowgrav', { gravMult: 0.7 });
   const run = newRun(w.L, 0, 0, 'noeul', w.gimmick);
   const top = jumpTwice(run);
-  assert.ok(top > 5.4 && top < 5.8, `top ${top}`);
+  assert.ok(top > 5.9 && top <= D.cap + 1e-6, `top ${top}`);
 });
 
 test('상승 기류 위에서 이단 점프를 쓰면 횟수를 쓰지 않고 기류를 타며, 다시 누르면 내린다', () => {
@@ -264,4 +267,22 @@ test('추진 연료통과 낙하 증폭기는 쓸 수 없는 인양사에게 나
   }
   assert.equal(bad, 0);
   assert.ok(coolant > 0);
+});
+
+test('이단 점프 횟수는 인양사 표의 airJumps다(노을 1, 다른 인양사 0). 한 공중에 그 횟수만큼만 뛴다', () => {
+  const run = newRun(flat(), 0, 0);
+  const p = run.player;
+  assert.equal(airJumpCount(run), 1);
+  assert.equal(airJumpCount(newRun(flat(), 0, 0, 'haram')), 0);
+  stepPlayer(run, DT);
+  press(run);
+  for (let i = 0; i < 200 && p.vy > 0; i++) stepPlayer(run, DT);
+  press(run);
+  assert.equal(p.airJumps, 0);
+  for (let i = 0; i < 200 && p.vy > 0; i++) stepPlayer(run, DT);
+  const vy = p.vy;
+  press(run);
+  assert.ok(p.vy <= vy, '횟수를 다 쓰면 더 뛰지 않는다');
+  refillAirJump(run);
+  assert.equal(p.airJumps, CHARACTERS.noeul.airJumps);
 });

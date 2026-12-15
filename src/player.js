@@ -22,7 +22,7 @@ import {
 
 const JUMP_SPEED = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
 const AIR_JUMP = SKILL_DEFS.double;                                // 노을의 이단 점프(WEAPON_CLASS_DESIGN 3.1)
-const AIR_JUMP_SPEED = Math.sqrt(2 * GRAVITY * AIR_JUMP.height);   // 9.49 m/s. 약한 중력 지대에서도 같은 속도로 솟는다
+const AIR_JUMP_SPEED = Math.sqrt(2 * GRAVITY * AIR_JUMP.height);   // 10.95 m/s(2.4 m). 약한 중력 지대에서도 같은 속도로 솟는다
 const RISE_MIN = 0.5;   // 공중 적을 향한 돌진이 이보다 덜 솟으면 수평으로 간다(m)
 const DASH_SPEED = SKILLS.dash.dist / SKILLS.dash.time;
 const AIM_HALF_COS = Math.cos(AIM_CONE_DEG * DEG * 0.5);   // AIM_CONE_DEG는 원뿔 전체 각
@@ -299,7 +299,7 @@ export function riseDash(run, rise, upT) {
   const room = base + AIR_JUMP.cap - p.y;
   if (rise > room) rise = room;
   if (!(rise > RISE_MIN) || !(upT > 0)) return 0;
-  if (p.onGround) { p.airBaseY = p.y; p.airJumps = AIR_JUMP.count; }
+  if (p.onGround) { p.airBaseY = p.y; p.airJumps = airJumpCount(run); }
   p.onGround = false;
   p.coyoteT = 0;
   p.dashVY = rise / upT;
@@ -423,7 +423,7 @@ function stepMovement(run, dt) {
   p.padIdx = layout && p.onGround && !p.sliding && p.dashT <= 0 ? padIndexAt(layout, p.x, p.y, p.z, PAD_RADIUS) : -1;
   if (p.onGround) {
     p.hoverUsed = false;
-    p.airJumps = AIR_JUMP.count;
+    p.airJumps = airJumpCount(run);
     p.airBaseY = p.y;
     p.riding = false;
   }
@@ -435,7 +435,9 @@ function stepMovement(run, dt) {
       return;
     }
     if ((p.onGround || p.coyoteT > 0) && !p.sliding) {
-      p.vy = fk === FIELD.bounce ? JUMP_SPEED * Math.sqrt(run.stageDef.gimmick.jumpMult) : JUMP_SPEED; // 울림 수정판 위에서는 점프 높이가 배(속도는 높이의 제곱근 비)
+      const jm = CHARACTERS[run.charId].jumpMult;   // 인양사별 점프 높이 배수(노을 1.25). 없으면 1
+      const v0 = jm === undefined ? JUMP_SPEED : JUMP_SPEED * Math.sqrt(jm);
+      p.vy = fk === FIELD.bounce ? v0 * Math.sqrt(run.stageDef.gimmick.jumpMult) : v0; // 울림 수정판 위에서는 점프 높이가 배(속도는 높이의 제곱근 비)
       p.onGround = false; p.coyoteT = 0;
     } else if (p.glideT > 0) {
       p.glideT = 0;   // 한 번 더 누르면 접고 떨어진다
@@ -588,9 +590,15 @@ function airJump(run, fk) {
   pushFx(run, FX.AIR_JUMP, p.x, p.y, p.z, 0, 0, 0, null);
 }
 
+// 한 공중의 이단 점프 횟수. 인양사 표의 airJumps(노을 1, 다른 인양사 0)다. 3단 점프 아이템은 여기에 더한다
+export function airJumpCount(run) {
+  const n = CHARACTERS[run.charId].airJumps;
+  return n === undefined ? 0 : n;
+}
+
 // 이단 점프 횟수를 되찾는다(노을의 가르기와 스침이 부른다)
-export function refillAirJump(p) {
-  p.airJumps = AIR_JUMP.count;
+export function refillAirJump(run) {
+  run.player.airJumps = airJumpCount(run);
 }
 
 // 부양구 비행 시작(수직 설계 2장). 현재 위치에서 착지점까지 고정 포물선을 탄다.

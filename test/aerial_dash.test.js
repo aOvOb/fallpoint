@@ -10,7 +10,7 @@ import { heightAt } from '../src/terrain.js';
 import { stepPlayer, SKILL_CAST } from '../src/player.js';
 import { autopilotStep } from '../src/autopilot.js';
 import { ENEMIES } from '../src/data.js';
-import { KIT_SKILLS } from '../src/kits.js';
+import { KIT_SKILLS, CHARACTERS } from '../src/kits.js';
 import '../src/kit_noeul.js';
 
 const DT = SIM_DT;
@@ -153,7 +153,7 @@ test('공중 가르기 뒤에도 이단 점프를 되찾고, 높이는 처음 �
   const e = put(run, 0, 0, -8, 7);
   cleave(run, e);
   for (let i = 0; i < 12; i++) stepPlayer(run, DT);
-  assert.equal(p.airJumps, KIT_SKILLS.double.count);
+  assert.equal(p.airJumps, CHARACTERS.noeul.airJumps);
   run.input.jump = true;
   let top = p.y;
   for (let i = 0; i < 200; i++) { stepPlayer(run, DT); if (p.y > top) top = p.y; }
