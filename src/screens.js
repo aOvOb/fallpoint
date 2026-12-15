@@ -10,7 +10,7 @@ import { CHARACTERS } from './kits.js';
 import { kitSkillList } from './kit_text.js';
 import { skillIcon, passiveIcon } from './skill_icons.js';
 import { el, clear, injectCss, confirmDialog, fmt, fmtTime } from './dom.js';
-import { renderItemCell, openItemSheet, itemTitle, itemSubtitle, boostText } from './ui_item.js';
+import { renderItemCell, openItemSheet, itemTitle, itemSubtitle, boostText, setNameLine } from './ui_item.js';
 import { withIcon } from './icons.js';
 import { boostIconArt, createItemIcon, gearIconArt } from './item_icons.js';
 import { installState, promptInstall, onInstallChange, IOS_GUIDE } from './install.js';
@@ -211,7 +211,7 @@ function itemRow(item, o) {
   const txt = el('div', 'fps-rtxt');
   txt.appendChild(el('div', 'fps-rname fps-c' + item.rarity, itemTitle(item)));
   txt.appendChild(el('div', 'fps-rsub', itemSubtitle(item)));
-  if (item.setId && SETS[item.setId]) txt.appendChild(el('div', 'fps-set', '세트: ' + SETS[item.setId].name));
+  if (item.setId && SETS[item.setId]) txt.appendChild(el('div', 'fps-set', setNameLine(item.setId)));
   else if (item.uniqueId && LEGENDARIES[item.uniqueId]) txt.appendChild(el('div', 'fps-rx', LEGENDARIES[item.uniqueId].desc));
   row.appendChild(txt);
   if (o.tag) row.appendChild(el('span', 'fps-bdg fps-b' + item.rarity, o.tag));

@@ -8,6 +8,7 @@ import { createEmptyStats } from './state.js';
 import { el, injectCss, openSheet, confirmDialog, fmt } from './dom.js';
 import { withIcon } from './icons.js';
 import { createItemIcon, gearIconArt, itemIconArt } from './item_icons.js';
+import { SKILL_DEFS } from './skilldefs.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const EPS = 0.05;
@@ -189,10 +190,31 @@ export function attackLine(item) {
   return '지금 인양사(' + ch.name + ')의 기본 공격: ' + def.name;
 }
 
+// 전용 세트(SET_SKILL_DESIGN 2.1)의 주인 인양사 id. 세트의 대상 스킬을 칸 3개 중 하나로 가진 인양사다. 공용 세트면 null
+export function setOwner(setId) {
+  const s = SETS[setId];
+  if (!s || !s.skill) return null;
+  for (const id of Object.keys(CHARACTERS)) if (CHARACTERS[id].skills.indexOf(s.skill) >= 0) return id;
+  return null;
+}
+
+// 세트 이름 한 줄. 전용 세트면 "(노을 전용)"을 붙인다
+export function setNameLine(setId) {
+  const s = SETS[setId];
+  if (!s) return '';
+  const own = setOwner(setId);
+  return '세트: ' + s.name + (own ? ' (' + CHARACTERS[own].name + ' 전용)' : '');
+}
+
 export function setText(item) {
   if (!item.setId || !SETS[item.setId]) return '';
   const s = SETS[item.setId];
-  return '세트: ' + s.name + '\n2부위: ' + s.desc2 + '\n4부위: ' + s.desc4;
+  let t = setNameLine(item.setId) + '\n2부위: ' + s.desc2 + '\n4부위: ' + s.desc4;
+  const v = s.four && s.four.variant ? SKILL_DEFS[s.four.variant] : null;
+  if (v) t += '\n' + v.name + '(대기시간 ' + v.cd + '초): ' + v.desc;
+  const own = setOwner(item.setId);
+  if (own && own !== viewChar) t += '\n지금 인양사(' + CHARACTERS[viewChar].name + ')에게는 세트 효과가 없습니다.';
+  return t;
 }
 
 function baseText(item) {
@@ -218,6 +240,9 @@ export function renderItemCell(item, opts) {
     cell.classList.add('fpi-off');
     cell.appendChild(el('span', 'fpi-tag fpi-cls' + (item.locked ? ' fpi-cls-l' : ''), WEAPON_CLASSES[weaponClassOf(item)].short));
   }
+  // 다른 인양사의 전용 세트: 오른쪽 위에 주인 이름 첫 글자(계열 글자와 같은 자리, 같은 크기)
+  const owner = item.setId ? setOwner(item.setId) : null;
+  if (owner && owner !== viewChar) cell.appendChild(el('span', 'fpi-tag fpi-cls' + (item.locked ? ' fpi-cls-l' : ''), CHARACTERS[owner].name.charAt(0)));
   if (item.locked) cell.appendChild(lockIcon());
   if (o.upgrade) cell.appendChild(upIcon());
   if (o.onClick) cell.addEventListener('click', () => o.onClick(item));

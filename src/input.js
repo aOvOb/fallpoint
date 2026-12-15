@@ -42,6 +42,7 @@ const CSS = `
 .fp-in-jump .fp-ic-aj,.fp-in-jump .fp-nm-aj{display:none}
 .fp-in-jump.fp-ajump .fp-ic-ground,.fp-in-jump.fp-ajump .fp-nm-ground,.fp-in-jump.fp-ajump .fp-ic-air,.fp-in-jump.fp-ajump .fp-nm-air{display:none}
 .fp-in-jump.fp-ajump .fp-ic-aj{display:block}
+.fp-in-btn.fp-setv{border-color:#2EE6C8;box-shadow:0 0 0 1px #2EE6C8 inset}
 .fp-in-jump.fp-ajump .fp-nm-aj{display:inline}
 .fp-ajdots{display:none;position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);gap:4px;pointer-events:none}
 .fp-in-jump.fp-ajm .fp-ajdots{display:flex}
@@ -562,6 +563,7 @@ export function createInput(root, input, canvas) {
         iconEls[name].innerHTML = iconOf(id); // 위 상수의 고정 SVG만 넣는다
         nameEls[name].textContent = labelOf(id);
         buttons[name].setAttribute('aria-label', SKILL_DEFS[id].name);
+        buttons[name].classList.toggle('fp-setv', SKILL_DEFS[id].base !== undefined);   // 세트로 바뀐 칸은 테두리를 세트 색으로(SET_SKILL_DESIGN 5.1)
         slotAim[i] = aimKindOf(id);
       }
       if (!Array.isArray(ch)) {

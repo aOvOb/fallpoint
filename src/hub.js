@@ -7,12 +7,12 @@ import { RARITIES, SLOTS, SLOT_INFO, TIERS, SETS, SET_SLOTS, INF_RECORD_REWARDS,
 import { MODES } from './modes.js';
 import { getInfRecord } from './save.js';
 import { equippedItems, canSortie } from './inventory.js';
-import { computeStats, setCounts } from './stats.js';
+import { computeStats, setCounts, emptySetCounts } from './stats.js';
 import { createEmptyStats } from './state.js';
 import { itemName } from './items.js';
 import { WEAPON_CLASSES } from './data.js';
 import { charClassOf } from './wclass.js';
-import { createSlotIcon, renderItemCell } from './ui_item.js';
+import { createSlotIcon, renderItemCell, setNameLine } from './ui_item.js';
 import { icon, withIcon } from './icons.js';
 import { CHARACTERS } from './kits.js';
 import { unseenChars } from './unlocks.js';
@@ -406,13 +406,14 @@ export function createHub(root, app) {
     }
     scroll.appendChild(sum);
 
-    const counts = setCounts(eq, { storm: 0, ash: 0 });
+    const counts = setCounts(eq, emptySetCounts());
     const sets = el('div', 'fph-sets');
     const setIds = Object.keys(SETS);
     for (let i = 0; i < setIds.length; i++) {
       const n = counts[setIds[i]] || 0;
+      if (n === 0 && SETS[setIds[i]].skill) continue;   // 전용 세트는 낀 부위가 있을 때만 줄을 그린다(세트가 8개라 줄이 넘친다)
       const row = el('div', 'fph-set' + (n > 0 ? ' fph-act' : ''));
-      row.appendChild(el('span', '', '세트: ' + SETS[setIds[i]].name + ' ' + n + '/' + SET_SLOTS.length));
+      row.appendChild(el('span', '', setNameLine(setIds[i]) + ' ' + n + '/' + SET_SLOTS.length));
       row.appendChild(el('small', '', n >= 4 ? '4부위 효과' : n >= 2 ? '2부위 효과' : '효과 없음'));
       sets.appendChild(row);
     }

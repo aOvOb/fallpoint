@@ -12,6 +12,10 @@ import { icon } from './icons.js';
 import { skillIcon, passiveIcon } from './skill_icons.js';
 import { BASE_DESC, PASSIVE_DESC } from './kit_text.js';
 import { vp, toLogical } from './viewport.js';
+import { equippedItems } from './inventory.js';
+import { computeStats } from './stats.js';
+import { SETS, SET_SLOTS } from './data.js';
+import { airJumpText, setOwner } from './ui_item.js';
 
 // 받침(끝 글자의 받침)이 있으면 '이', 없으면 '가'
 function iga(name) {
@@ -54,7 +58,8 @@ const CSS = `
 .fphc-sic svg{display:block;width:100%;height:100%}
 .fphc-slot.fphc-sel .fphc-sic{filter:drop-shadow(0 0 3px var(--fx))}
 .fphc-slot.fphc-sel{border-color:var(--fx);color:#fff;background:#262a36}
-.fphc-desc{min-height:2.6em;margin:4px 0 0;font-size:11.5px;line-height:1.35;color:#cfd3dc}
+.fphc-desc{min-height:2.6em;margin:4px 0 0;font-size:11.5px;line-height:1.35;color:#cfd3dc;white-space:pre-line}
+.fphc-setb{font-size:10px;color:#ffd36b;line-height:1}
 .fphc-cond{margin-top:2px;padding:8px 10px;border-radius:10px;background:#1b1d24;border:1px solid #3a3f4d;font-size:12.5px;color:#eee}
 .fphc-prog{display:flex;align-items:center;gap:8px;margin-top:6px}
 .fphc-track{flex:1;height:10px;border-radius:5px;background:#0c0e14;overflow:hidden}
@@ -115,12 +120,30 @@ function figure() {
 }
 
 // 스킬 한 칸의 짧은 이름(칩), 아이콘(고정 SVG 문자열), 설명. 칩 이름은 전투 버튼과 같은 짧은 이름(short)을 쓴다.
-function slotInfo(ch, slot) {
-  if (slot === 4) return { name: '패시브', icon: passiveIcon(ch.id), desc: PASSIVE_DESC[ch.id] || '' };
-  if (slot === 5) return { name: SKILL_DEFS[ch.air].name, icon: skillIcon(ch.air), desc: SKILL_DEFS[ch.air].desc || '' };   // 활공 자리의 공중 기술(나래의 체공)
-  const id = slot === 3 ? ch.dash : ch.skills[slot];
+// st는 지금 저장의 장착으로 계산한 능력치다. 전용 세트 4부위면 변형 스킬을, 2부위면 원래 스킬에 세트 줄을 더해 보인다(SET_SKILL_DESIGN 5.3)
+function slotInfo(ch, slot, st) {
+  if (slot === 4) return { name: '패시브', icon: passiveIcon(ch.id), desc: PASSIVE_DESC[ch.id] || '', set: false };
+  if (slot === 5) return { name: SKILL_DEFS[ch.air].name, icon: skillIcon(ch.air), desc: SKILL_DEFS[ch.air].desc || '', set: false };   // 활공 자리의 공중 기술(나래의 체공)
+  const base = slot === 3 ? ch.dash : ch.skills[slot];
+  const sw = slot < 3 && st ? st.setSwap[base] : '';
+  const id = sw ? sw : base;
   const d = SKILL_DEFS[id];
-  return { name: d.short !== undefined ? d.short : d.name, icon: skillIcon(id), desc: d.desc || BASE_DESC[id] || '' };
+  let desc = d.desc || BASE_DESC[id] || '';
+  if (sw) desc += '\n원래 스킬: ' + SKILL_DEFS[base].name;
+  else if (slot < 3 && st && st.setDmg[base] > 0) desc += '\n세트 2부위: 피해 +' + st.setDmg[base] + '%, 대기시간 ' + st.setCdr[base] + '% 감소';
+  return { name: d.short !== undefined ? d.short : d.name, icon: skillIcon(id), desc, set: !!sw };
+}
+
+// 이 인양사의 전용 세트 줄("전용 세트: 번개 걸음 (2/4)"). 가진 부위 수는 보관함과 장착을 합쳐 서로 다른 부위로 센다
+function ownSetLines(save, charId) {
+  const out = [];
+  for (const id of Object.keys(SETS)) {
+    if (setOwner(id) !== charId) continue;
+    const have = {};
+    for (let i = 0; i < save.stash.length; i++) if (save.stash[i].setId === id) have[save.stash[i].slot] = true;
+    out.push('전용 세트: ' + SETS[id].name + ' (' + Object.keys(have).length + '/' + SET_SLOTS.length + ')');
+  }
+  return out;
 }
 
 export function createCrewTab(pane, app) {
@@ -234,22 +257,27 @@ export function createCrewTab(pane, app) {
         bars.appendChild(row);
       }
       det.appendChild(bars);
+      const st = computeStats(equippedItems(s), 1, null, null, null, ch);
+      const extra = ownSetLines(s, viewId);
+      if (st.uniques.L11) extra.push(airJumpText(viewId));
+      for (let i = 0; i < extra.length; i++) det.appendChild(el('p', 'fphc-concept', extra[i]));
       const slots = el('div', 'fphc-slots');
       const slotN = ch.air !== 'glide' ? 6 : 5;   // 활공이 아닌 공중 기술(나래의 체공)은 칸을 하나 더 둔다
       for (let i = 0; i < slotN; i++) {
-        const info = slotInfo({ ...ch, id: viewId }, i);
+        const info = slotInfo({ ...ch, id: viewId }, i, st);
         const b = el('button', 'fphc-slot' + (i === slot ? ' fphc-sel' : ''));
         b.type = 'button';
         const ic = el('span', 'fphc-sic');
         ic.innerHTML = info.icon; // skill_icons.js의 고정 SVG만 넣는다
         b.appendChild(ic);
         b.appendChild(el('span', '', info.name));
+        if (info.set) b.appendChild(el('small', 'fphc-setb', '세트'));
         b.setAttribute('aria-label', i === 4 ? '패시브' : i === 5 ? SKILL_DEFS[ch.air].name : SKILL_DEFS[i === 3 ? ch.dash : ch.skills[i]].name);
         b.addEventListener('click', () => { slot = slot === i ? -1 : i; render(); });
         slots.appendChild(b);
       }
       det.appendChild(slots);
-      const info = slot >= 0 ? slotInfo({ ...ch, id: viewId }, slot) : null;
+      const info = slot >= 0 ? slotInfo({ ...ch, id: viewId }, slot, st) : null;
       det.appendChild(el('p', 'fphc-desc', info ? info.desc : '버튼을 누르면 설명이 나옵니다.'));
     } else {
       // 잠겼거나 준비 중: 조건과 진행을 보인다. 능력치와 스킬은 숨긴다.
