@@ -165,7 +165,7 @@ test('보조 무장 키는 무기 종류에 arc를 더한 것과 같다', () => 
 
 test('탐사 신호기, 활공, 끌기 사거리 값', () => {
   assert.equal(D.BOOSTS.scanner.item.rarity, D.RARITY.EPIC);
-  assert.deepEqual(D.SCANNER_DROP, { large: 0.15, sealed: 0.20, boss: 0.15, elite: 0.02 });
+  assert.deepEqual(D.SCANNER_DROP, { large: 0.05, sealed: 0.08, boss: 0.05, elite: 0.005 });
   assert.equal(D.BOOSTS.scanner.fluxMax, 20);
   assert.deepEqual([D.SKILLS.glide.cd, D.SKILLS.glide.dur, D.SKILLS.glide.speedMult, D.SKILLS.glide.fallSpeed, D.SKILLS.glide.liftMin], [6, 2.5, 1.7, 2.5, 4]);
   assert.equal(D.SKILLS.shatter.aimRange, 24);

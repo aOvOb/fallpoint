@@ -813,7 +813,7 @@ test('대형 보급함과 봉인함: 신호기를 따로 굴려 떨군다(전용
   const large = chestsOf(run, 'large');
   run.flux = CHESTS.large.cost;
   press(run, large[0]);
-  assert.deepEqual(seen, [0.30, 0.15]);   // 추가분, 신호기 순서
+  assert.deepEqual(seen, [0.30, 0.05]);   // 추가분, 신호기 순서
   let relics = 0;
   for (let i = 0; i < run.drops.length; i++) if (run.drops[i].active && run.drops[i].item.relic === 'scanner') relics++;
   assert.equal(relics, 1);

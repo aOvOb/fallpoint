@@ -163,7 +163,7 @@ export const BOOST_IDS = deepFreeze(Object.keys(BOOSTS));
 export const BOOST_ORDER = deepFreeze(['rifle', 'shotgun', 'rail', 'arc', 'loader', 'amp', 'wick', 'eye', 'ring', 'coolant', 'fuel',
   'core', 'head', 'spring', 'module', 'body', 'sap', 'legs', 'magnet', 'scanner']);
 // 탐사 신호기 드롭 확률(3.3). 장비와 강화 아이템 굴림과 따로 전용 난수(run.relicRng)로 굴린다.
-export const SCANNER_DROP = deepFreeze({ large: 0.15, sealed: 0.20, boss: 0.15, elite: 0.02 });
+export const SCANNER_DROP = deepFreeze({ large: 0.05, sealed: 0.08, boss: 0.05, elite: 0.005 }); // 2026-12-15 사용자 요청으로 약 1/3로 낮춤
 // 굴림 때 등급 비율. plain은 보통 굴림, high는 드묾 이상 굴림. 특수 등급은 굴림에 넣지 않는다.
 export const BOOST_TIERS = deepFreeze({
   plain:  { common: 0.72, rare: 0.24, legend: 0.04 },

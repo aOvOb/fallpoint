@@ -473,12 +473,12 @@ function activeDrops(run) {
   return out;
 }
 
-test('rollScanner: 전용 난수만 쓰고, 출처별 확률(대형 15, 봉인 20, 보스 15, 정예 2%)로 떨군다', () => {
+test('rollScanner: 전용 난수만 쓰고, 출처별 확률(대형 5, 봉인 8, 보스 5, 정예 0.5%)로 떨군다', () => {
   const run = newRun();
   const seen = [];
   run.relicRng.chance = (p) => { seen.push(p); return true; };
   for (const src of ['large', 'sealed', 'boss', 'elite']) rollScanner(run, src, 1, 1);
-  assert.deepEqual(seen, [0.15, 0.2, 0.15, 0.02]);
+  assert.deepEqual(seen, [0.05, 0.08, 0.05, 0.005]);
   const ds = activeDrops(run);
   assert.equal(ds.length, 4);
   assert.equal(ds[0].item.relic, 'scanner');
@@ -495,10 +495,10 @@ test('rollScanner: 굴림이 빗나가면 드롭이 없고, 전투 난수(run.rn
   assert.equal(a.rng.next(), b.rng.next());
 });
 
-test('killEnemy: 정예 처치에서 신호기 굴림(2%)이 장비 드롭과 따로 나온다', () => {
+test('killEnemy: 정예 처치에서 신호기 굴림(0.5%)이 장비 드롭과 따로 나온다', () => {
   const run = newRun();
   run.rng.chance = () => false;
-  run.relicRng.chance = (p) => p === 0.02;
+  run.relicRng.chance = (p) => p === 0.005;
   const e = put(run, 0, { variant: 'blaze', hp: 1, dmg: ENEMIES.crack.dmg * 1.5 * 2 });
   killEnemy(run, e, 0);
   const ds = activeDrops(run);
@@ -506,9 +506,9 @@ test('killEnemy: 정예 처치에서 신호기 굴림(2%)이 장비 드롭과 �
   assert.equal(ds[0].item.relic, 'scanner');
 });
 
-test('killEnemy: 보스는 신호기를 굴리고(15%), 모드가 마지막 보스라고 하면 굴리지 않는다', () => {
+test('killEnemy: 보스는 신호기를 굴리고(5%), 모드가 마지막 보스라고 하면 굴리지 않는다', () => {
   const run = newRun();
-  run.relicRng.chance = (p) => p === 0.15;
+  run.relicRng.chance = (p) => p === 0.05;
   run.mode.bossRelic = () => true;
   const b = put(run, 'boss', { type: 'ormun', boss: true, hp: 1 });
   killEnemy(run, b, 0);
@@ -555,7 +555,7 @@ test('killEnemy: 졸개와 정예의 강화 아이템(2%, 30%)과 장비(0.2%, 3
   seenRng.length = 0; seenRelic.length = 0;
   killEnemy(run, put(run, 1, { variant: 'blaze', hp: 1, dmg: ENEMIES.crack.dmg * 1.5 * 2 }), 0);
   assert.deepEqual(seenRng, [0.03]);
-  assert.deepEqual(seenRelic, [0.30, 0.02]);
+  assert.deepEqual(seenRelic, [0.30, 0.005]);
   assert.equal(activeDrops(run).length, 0);
   run.rng.chance = () => true;
   run.relicRng.chance = (p) => p === 0.02;
