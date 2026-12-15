@@ -465,6 +465,7 @@ export function createHud(root, inputCtl, engine) {
   let padGlow = false;            // 점프 버튼이 부양구 강조 중인가
   let airGlow = false;            // 점프 버튼이 활공 버튼으로 보이는가
   let hintEnd = 0;
+  let hintLeft = 0;               // 카드 화면 때문에 숨긴 도움말의 남은 시간(ms). 0이면 숨기지 않았다
   let toastEnd = 0;
   let lvupEnd = 0;
   let width = 1;
@@ -1061,7 +1062,9 @@ export function createHud(root, inputCtl, engine) {
     updateMarkers(run);
     updateDamageNumbers(now);
 
-    // 시간이 지나면 사라지는 글
+    // 시간이 지나면 사라지는 글. 카드 화면이 열려 있는 동안 도움말은 숨기고 남은 시간을 멈춘다(카드 화면 아래로 비치지 않게)
+    if (run.choice.open && hintEnd !== 0) { hintLeft = Math.max(1, hintEnd - now); hintEnd = 0; hintBox.hidden = true; obDirty = true; }
+    else if (!run.choice.open && hintLeft !== 0) { hintEnd = now + hintLeft; hintLeft = 0; hintBox.hidden = false; obDirty = true; }
     if (hintEnd !== 0 && now >= hintEnd) { hintEnd = 0; hintBox.hidden = true; obDirty = true; }
     if (toastEnd !== 0 && now >= toastEnd) { toastEnd = 0; toastBox.hidden = true; obDirty = true; }
     if (lvupEnd !== 0 && now >= lvupEnd) { lvupEnd = 0; lvupBox.hidden = true; obDirty = true; }
@@ -1168,6 +1171,7 @@ export function createHud(root, inputCtl, engine) {
       const text = key === 'controls' ? controlsHint(charId) : HINTS[key];
       if (!text) return;
       hintEnd = performance.now() + (key === 'controls' ? HINT_MS_LONG : HINT_MS);
+      hintLeft = 0;
       writeBanner(hintBox, text);
     },
   };
