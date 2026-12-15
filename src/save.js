@@ -95,7 +95,7 @@ export function createDefaultSave() {
     ],
     overflow: [],
     pity: 0,
-    settings: { autoSalvage: 'off', lookSensitivity: 1.0, sfxVolume: 0.8, portraitPlay: false, autoLook: true, orientation: 'auto', fxLevel: 'mid' },
+    settings: { autoSalvage: 'off', lookSensitivity: 1.0, sfxVolume: 0.8, portraitPlay: false, autoLook: true, orientation: 'auto', fxLevel: 'mid', fxChosen: false },
     stats: { runs: 0, clears: 0, deaths: 0, bestTier: 1, infiniteRuns: 0 },
     infinite: {},
     pendingRun: null,
@@ -336,6 +336,7 @@ export function validateSave(obj) {
     autoLook: bool(st.autoLook, true),
     orientation: st.orientation === 'off' ? 'off' : 'auto',   // 화면 방향: auto는 가로 고정 시도와 강제 가로 표시, off는 건드리지 않는다
     fxLevel: FX_LEVEL_IDS.indexOf(st.fxLevel) >= 0 ? st.fxLevel : 'mid',   // 화려함(빛 번짐과 픽셀 비율). 그림에만 쓴다
+    fxChosen: bool(st.fxChosen, false),   // 사용자가 화려함을 직접 골랐는가. 아니면 느릴 때 자동으로 낮춘다
   };
   const ss = isObj(obj.stats) ? obj.stats : {};
   s.stats = {

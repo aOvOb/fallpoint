@@ -21,6 +21,39 @@ const LEVEL = {
   low: { h: 0, steps: 0, k: 0, k2: 0, spread: 0 },
 };
 
+// 자동 낮춤(미술 방향 5.2): 실제 시간으로 FX_AUTO_WINDOW초 동안 센 평균 fps가 FX_AUTO_MIN_FPS 아래면 step이 true를 한 번만 돌려준다.
+// THREE를 쓰지 않는다(시험에서 바로 부른다). 0.5초 넘는 끊김(탭 전환, 멈춤)은 그 구간을 버린다.
+export const FX_AUTO_MIN_FPS = 40;
+export const FX_AUTO_WINDOW = 10;
+export function createFxWatch() {
+  let t = 0;
+  let n = 0;
+  let fired = false;
+  return {
+    reset() { t = 0; n = 0; fired = false; },   // 판을 시작할 때
+    pause() { t = 0; n = 0; },                  // 재지 않는 동안(카드 화면, 일시정지): 모으던 구간을 버린다
+    step(dtSec) {
+      if (fired) return false;
+      if (!(dtSec > 0) || dtSec > 0.5) { t = 0; n = 0; return false; }
+      t += dtSec;
+      n++;
+      if (t < FX_AUTO_WINDOW) return false;
+      const fps = n / t;
+      t = 0;
+      n = 0;
+      if (fps >= FX_AUTO_MIN_FPS) return false;
+      fired = true;
+      return true;
+    },
+    get fired() { return fired; },
+  };
+}
+
+// 한 단계 낮은 화려함. 더 낮출 수 없으면 null
+export function lowerFxLevel(level) {
+  return level === 'high' ? 'mid' : level === 'mid' ? 'low' : null;
+}
+
 // 빛나는 물체로 표시한다. 레이어 1만 켠다(주 카메라는 0과 1을 본다).
 export function markGlow(obj) {
   obj.layers.set(GLOW_LAYER);

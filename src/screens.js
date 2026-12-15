@@ -695,6 +695,7 @@ export function createScreens(root, app) {
     for (let i = 0; i < fxChoices.length; i++) {
       const b = button(fxChoices[i][0], '', () => {
         st.fxLevel = fxChoices[i][1];
+        st.fxChosen = true;   // 직접 고른 값은 자동으로 낮추지 않는다
         paintFx();
         if (a.persist) a.persist();
       });

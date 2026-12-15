@@ -15,6 +15,7 @@ import { cameraPose } from './camera.js';
 import { newRun, nextDepth, stepSim, refreshRun } from './sim.js';
 import { autopilotStep } from './autopilot.js';
 import { createEngine } from './engine.js';
+import { createFxWatch, lowerFxLevel } from './glow.js';
 import { createStageScene, createHubScene } from './world.js';
 import { createRunView } from './view.js';
 import { createCharView } from './char_view.js';
@@ -240,6 +241,8 @@ let lockWasOn = false;
 let lastVolume = -1;
 let lootDirty = false;
 let lootSavedAt = 0;
+const fxWatch = createFxWatch();
+let fxLastT = -1;
 
 function applySettings(force) {
   const st = save.settings;
@@ -401,6 +404,7 @@ function startRun(modeId, tier, seedOverride) {
   acc = 0;
   hintChest = false;
   hintBeacon = false;
+  fxWatch.reset();
   state = S.RUN;
   applySettings(false);
   setControls(true);
@@ -679,6 +683,24 @@ function runFrame(dt) {
   else if (run.outcome === 'dead') enterDeath();
 }
 
+// 화려함 자동 낮춤(미술 방향 5.2). 사용자가 직접 고르지 않았고 질의(fx=)나 자동 플레이로 정하지도 않았으면,
+// 원정 중 10초 평균이 40fps 아래일 때 한 판에 한 번 한 단계 낮추고 저장한다. 설정 화면은 저장된 값을 보여 준다.
+// 실제 시간(performance.now)으로 재고 시뮬레이션에는 넘기지 않는다.
+function watchFx(now) {
+  const dtSec = fxLastT < 0 ? 0 : (now - fxLastT) / 1000;
+  fxLastT = now;
+  const st = save.settings;
+  const on = state === S.RUN && run !== null && !run.choice.open && !autoplay && paramFx === null
+    && !st.fxChosen && st.fxLevel !== 'low' && !document.hidden;
+  if (!on) { fxWatch.pause(); return; }
+  if (!fxWatch.step(dtSec)) return;
+  const next = lowerFxLevel(st.fxLevel);
+  if (next === null) return;
+  st.fxLevel = next;
+  app.persist();
+  hud.showHint('fxDown');
+}
+
 function onFrame(dt) {
   frames++;
   fpsCount++;
@@ -688,6 +710,7 @@ function onFrame(dt) {
     fpsCount = 0;
     fpsStart = now;
   }
+  watchFx(now);
   applySettings(false);
   syncViewport(); // 일부 브라우저는 회전 직후 값이 늦게 바뀐다
   if (run) lastDepth = run.depth;
