@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SETS } from '../src/data.js';
-import { DEPLOY } from '../src/constants.js';
+import { DEPLOY, DEPLOY_MODE } from '../src/constants.js';
 import { SKILL_CAST } from '../src/player.js';
 import { CHARACTERS, KIT_SKILLS } from '../src/kits.js';
 import { SKILL_ICONS } from '../src/skill_icons.js';
@@ -183,4 +183,86 @@ test('접히는 깃: 2부위만이면 꿰는 깃 그대로(일직선 420%)에 �
   run.input.skillA = true;
   frames(run, 1);
   assert.ok(Math.abs(lost(e) - 4.2 * 10 * TN * S2) < 1e-6, `${lost(e)}`);
+});
+
+// 쌍둥지(SF_CYBER_DIRECTION 11.4)
+const NESTS = (run) => run.deploys.filter((d) => d.active && d.kind === DEPLOY.NEST);
+
+test('쌍둥지: 표 칸, 아이콘, 시전 함수, 세트와 장착', () => {
+  const d = KIT_SKILLS.pair;
+  assert.ok(d.name && d.desc && d.base === 'nest' && d.cd > 0);
+  assert.ok(SKILL_ICONS.pair && SKILL_ICONS.pair !== SKILL_ICONS.nest);
+  assert.equal(typeof SKILL_CAST.pair, 'function');
+  assert.equal(SETS.twinnest.four.variant, 'pair');
+  assert.deepEqual(newRun('daon', { set: 'twinnest' }).player.skills, ['seekers', 'pair', 'ward']);
+  assert.deepEqual(newRun('daon', { set: 'twinnest', pieces: 2 }).player.skills, ['seekers', 'nest', 'ward']);
+});
+
+test('쌍둥지: 좌우 3 m에 등지 둘, 다시 쓰면 앞의 한 쌍이 사라진다', () => {
+  const run = newRun('daon', { set: 'twinnest' });
+  const p = run.player;
+  p.x = 0; p.z = 0;
+  put(run, 0, { x: 0, z: -10 });
+  run.input.skillB = true;
+  frames(run, 1);
+  const n = NESTS(run);
+  assert.equal(n.length, 2);
+  assert.ok(n.every((d) => d.mode === DEPLOY_MODE.PAIR));
+  assert.ok(Math.abs(Math.abs(n[0].x - n[1].x) - 6) < 1e-9 && n[0].z === n[1].z);
+  p.cd.pair = 0;
+  run.input.skillB = true;
+  frames(run, 1);
+  assert.equal(NESTS(run).length, 2);
+});
+
+test('쌍둥지: 두 등지는 서로 다른 가까운 적을 노리고, 반디 한 마리는 75%다', () => {
+  const run = newRun('daon', { set: 'twinnest' });
+  const p = run.player;
+  p.x = 0; p.z = 0;
+  const bait = put(run, 0, { x: 0, z: -10 });
+  run.input.skillB = true;
+  frames(run, 1);
+  bait.x = 55; bait.z = 55;
+  const a = put(run, 1, { x: -3, z: -12 });
+  const b = put(run, 2, { x: -3, z: -17.5 });
+  frames(run, 190);   // 첫 반디가 나오는 2.5초 뒤 날아가 터질 때까지
+  const one = 7.5 * TD * S2 * 1.0;
+  assert.ok(lost(a) > 0 && lost(b) > 0, `둘 다 맞았다 ${lost(a)} ${lost(b)}`);
+  assert.ok(Math.abs(lost(a) - one) < one * 0.3 && Math.abs(lost(b) - one) < one * 0.3, `${lost(a)} ${lost(b)} 기대 ${one}`);
+});
+
+test('쌍둥지: 적이 하나뿐이면 두 등지가 함께 그 적을 노린다', () => {
+  const run = newRun('daon', { set: 'twinnest' });
+  const p = run.player;
+  p.x = 0; p.z = 0;
+  const only = put(run, 0, { x: 0, z: -10 });
+  run.input.skillB = true;
+  frames(run, 1);
+  frames(run, 190);
+  const one = 7.5 * TD * S2;
+  assert.ok(lost(only) > one * 1.5, `두 마리가 맞았다 ${lost(only)}`);
+});
+
+test('쌍둥지: 15초 동안 한 등지가 반디를 여섯 마리까지만, 둘이 합쳐 900%다', () => {
+  const run = newRun('daon', { set: 'twinnest' });
+  const p = run.player;
+  p.x = 0; p.z = 0;
+  const only = put(run, 0, { x: 0, z: -10 });
+  run.input.skillB = true;
+  frames(run, 1);
+  frames(run, 60 * 17);
+  assert.equal(NESTS(run).length, 0);
+  const k = lost(only) / (TD * 10 * S2);
+  assert.ok(k > 8 && k <= 9.0001, `합계 ${k}`);
+});
+
+test('결정성: 같은 입력 두 번의 결과가 같다(쌍둥지)', () => {
+  const once = () => {
+    const r = newRun('daon', { set: 'twinnest' }, 6);
+    r.player.x = 0; r.player.z = 0;
+    for (let i = 0; i < 8; i++) put(r, i, { x: Math.cos(i) * 6, z: -8 - i, hp: 900 });
+    r.input.skillB = true; frames(r, 400);
+    return hashRun(r);
+  };
+  assert.equal(once(), once());
 });

@@ -75,6 +75,8 @@ ICONS.queen = '<svg ' + ICON_ATTR + '><path d="M12 4l7 8-7 8-7-8z" fill="' + LIM
 ICONS.overheat = '<svg ' + ICON_ATTR + '><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z" fill="none" stroke="' + AMB + '" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6l3.6 6h-2.4v5h-2.4v-5H8.4z" fill="' + AMB + '"/><path d="M7 20h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
 // 삼각 올무(삼각 규칙): 올무 줄의 두 끝 점에 셋째 점을 더한 삼각형
 ICONS.delta = '<svg ' + ICON_ATTR + '><path d="M3 19L12 4l9 15z" fill="none" stroke="' + VIO + '" stroke-width="2.6" stroke-linejoin="round"/><circle cx="3" cy="19" r="2.2" fill="#fff"/><circle cx="21" cy="19" r="2.2" fill="#fff"/><circle cx="12" cy="4" r="2.2" fill="#fff"/></svg>';
+// 쌍둥지: 나란한 작은 등지 둘
+ICONS.pair = '<svg ' + ICON_ATTR + '><path d="M2 16c0-4 3-7 6-7s6 3 6 7z" fill="' + LIME + '"/><path d="M10 20c0-4 3-7 6-7s6 3 6 7z" fill="#fff"/><circle cx="8" cy="5" r="1.8" fill="' + LIME + '"/><circle cx="16" cy="9" r="1.8" fill="#fff"/></svg>';
 // 겹덫: 겹쳐 터지는 두 겹 고리
 ICONS.twin = '<svg ' + ICON_ATTR + '><circle cx="12" cy="12" r="4" fill="#fff"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="' + VIO + '" stroke-width="2.2"/><circle cx="12" cy="12" r="10.4" fill="none" stroke="' + VIO + '" stroke-width="1.8" stroke-dasharray="3 2.6"/></svg>';
 // 접히는 깃: 양쪽에서 한 점으로 접혀 모이는 두 줄

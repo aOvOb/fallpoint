@@ -119,10 +119,12 @@ function useQueen(run, mode, u, v) {
 }
 
 // 등지: 드래그한 자리(자동이면 대상 쪽)에 15초 동안 2.5초마다 반디 1마리(120%). 바닥에 1개만.
+// 쌍둥지(변형, id 'pair')는 같은 자리 좌우 3 m에 작은 등지 둘을 세운다(놓는 것 mode PAIR 둘). 새로 쓰면 앞의 한 쌍을 지운다.
 function useNest(run, mode, u, v) {
   const p = run.player;
-  if (!skillReady(p, 'nest')) return;
-  const D = SKILL_DEFS.nest;
+  const id = p.skills[1] === 'pair' ? 'pair' : 'nest';
+  if (!skillReady(p, id)) return;
+  const D = SKILL_DEFS[id];
   const S = SKILL_DEFS.seekers;
   let tx;
   let tz;
@@ -143,13 +145,39 @@ function useNest(run, mode, u, v) {
   if (tx > PLAY_HALF) tx = PLAY_HALF; else if (tx < -PLAY_HALF) tx = -PLAY_HALF;
   if (tz > PLAY_HALF) tz = PLAY_HALF; else if (tz < -PLAY_HALF) tz = -PLAY_HALF;
   if (run.layout && steepAt(run.layout, tx, tz)) { tx = p.x; tz = p.z; }
-  spendSkill(p, 'nest');
+  spendSkill(p, id);
+  const coef = D.coef * (p.stats.uniques.L4 ? 1.4 : 1) * setDmgMult(p, 'nest');
+  if (id === 'pair') {
+    const list = run.deploys;
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (o.active && o.kind === DEPLOY.NEST && o.mode === DEPLOY_MODE.PAIR && o.seat === p.seat) { o.active = false; o.target = null; }
+    }
+    let nx = -dz, nz = dx;   // 플레이어에서 자리로 가는 방향의 오른쪽
+    const nl = Math.sqrt(nx * nx + nz * nz);
+    if (nl > 1e-3) { nx /= nl; nz /= nl; } else { nx = 1; nz = 0; }
+    for (let k = 0; k < 2; k++) {
+      const sgn = k === 0 ? -1 : 1;
+      let sx = tx + nx * D.side * sgn;
+      let sz = tz + nz * D.side * sgn;
+      if (sx > PLAY_HALF) sx = PLAY_HALF; else if (sx < -PLAY_HALF) sx = -PLAY_HALF;
+      if (sz > PLAY_HALF) sz = PLAY_HALF; else if (sz < -PLAY_HALF) sz = -PLAY_HALF;
+      if (run.layout && steepAt(run.layout, sx, sz)) { sx = tx; sz = tz; }
+      const d = placeDeploy(run, DEPLOY.NEST, D.max, false, DEPLOY_MODE.PAIR);
+      d.x = sx; d.z = sz; d.y = groundAt(run, sx, sz);
+      d.t = D.life; d.period = D.period; d.tickT = D.period; d.side = sgn;
+      d.coef = coef; d.radius = S.radius; d.speed = S.speed; d.range = S.hoverH;
+      pushFx(run, FX.KIT_RING, d.x, d.y + 0.2, d.z, 1.4, 0, 0, null);
+    }
+    emitSkill(run, id, null, S.procCoef, tx, groundAt(run, tx, tz), tz);
+    return;
+  }
   const d = placeDeploy(run, DEPLOY.NEST, D.max, false);
   d.x = tx; d.z = tz; d.y = groundAt(run, tx, tz);
   d.t = D.life; d.period = D.period; d.tickT = D.period;
-  d.coef = D.coef * (p.stats.uniques.L4 ? 1.4 : 1); d.radius = S.radius; d.speed = S.speed; d.range = S.hoverH;
+  d.coef = coef; d.radius = S.radius; d.speed = S.speed; d.range = S.hoverH;
   pushFx(run, FX.KIT_RING, d.x, d.y + 0.2, d.z, 1.6, 0, 0, null);
-  emitSkill(run, 'nest', null, S.procCoef, d.x, d.y, d.z);
+  emitSkill(run, id, null, S.procCoef, d.x, d.y, d.z);
 }
 
 // 지킴 고리: 5초 동안 3 m 안의 적에게 1초마다 120%(따라다니는 범위형), 2.5 m 안으로 들어온 적 탄을 8발까지 지운다.
@@ -294,6 +322,7 @@ function passiveDaon(run, dt) {
 
 SKILL_CAST.seekers = useSeekers; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.nest = useNest; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.pair = useNest; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.ward = useWard; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.volley = useVolley; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.queen = useQueen; // alloc-ok: 모듈 로드 때 한 번

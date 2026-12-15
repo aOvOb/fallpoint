@@ -148,6 +148,10 @@ export const KIT_SKILLS = deepFreeze({
               desc: '드래그한 자리에 덫을 놓는다. 0.5초 뒤부터 적이 2 m 안에 들어오면 터져 반경 4 m에 공격력의 200%를 주고 1초 동안 묶는다. 0.8초 뒤 같은 자리에서 한 번 더 터져 반경 5 m에 220%를 주고 1.5초 동안 느리게 한다. 5개까지 놓을 수 있고, 손으로 터뜨리면 남은 폭발은 없어진다.',
               bot: { when: 'target', range: 16, minCharge: 1, maxDeploy: 4 } },
 
+  pair:     { name: '쌍둥지', base: 'nest', cd: 18, aim: 'point', aimRange: 18, life: 15, period: 2.5, coef: 0.75, max: 2, side: 3,
+              desc: '드래그한 자리 왼쪽과 오른쪽 3 m에 작은 등지를 하나씩 세운다. 등지는 15초 동안 2.5초마다 반디를 한 마리씩 내보내고, 반디 한 마리는 반경 2.5 m에 공격력의 75%를 준다. 두 등지는 서로 다른 가까운 적을 노리고, 적이 하나뿐이면 함께 노린다. 다시 쓰면 앞의 한 쌍이 사라진다.',
+              bot: { when: 'still', range: 18 } },
+
   // 나래, 다온 확장 변형(11.4)
   route:    { name: '깃 항로', base: 'strafe', cd: 14, aim: 'none', dur: 3, period: 0.3, delay: 0.45, airRadius: 3, airCoef: 1.5, groundRadius: 2.5, groundCoef: 1.0, lastRadius: 4, lastCoef: 2.5, procCoef: 0.3,
               desc: '3초 동안 0.3초마다 지금 서 있는 자리를 기록해 열 곳을 만든다. 기록한 자리는 0.45초 뒤 폭발한다. 땅 위에서 기록한 자리는 반경 2.5 m에 공격력의 100%, 공중에서 기록한 자리는 반경 3 m에 150%다. 마지막 열 번째 자리는 반경 4 m에 250%로 크게 터진다.',

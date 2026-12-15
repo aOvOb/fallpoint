@@ -341,12 +341,13 @@ export function countDeploys(run, kind) {
 }
 
 // 가장 가까운 맞힐 수 있는 적(수평 거리). sight가 참이면 시야가 열린 적만. 거리가 같으면 칸 번호가 작은 쪽이다.
+let avoidEnemy = null;   // 참조가 null이 아니면 nearestEnemy가 그 적을 건너뛴다(쌍둥지의 둘째 등지가 잠깐 쓴다)
 function nearestEnemy(run, x, y, z, range, sight) {
   let best = null;
   let bestD = Infinity;
   for (let i = 0; i <= ENEMY_CAP; i++) {
     const e = enemyAt(run, i);
-    if (!targetable(e)) continue;
+    if (!targetable(e) || e === avoidEnemy) continue;
     const r = range + e.radius;
     const d2 = dist2XZ(e.x, e.z, x, z);
     if (d2 > r * r || d2 >= bestD) continue;
@@ -497,13 +498,35 @@ function stepDeploys(run, dt) {
       while (d.tickT <= TICK_EPS && d.active) {
         d.tickT += d.period > 0 ? d.period : 1;
         if (kind === DEPLOY.TURRET) tickTurret(run, d);
-        else if (kind === DEPLOY.NEST) spawnSeeker(run, d.x, d.y + d.range, d.z, d.coef, d.radius, d.speed, d.range, 6, 22);
+        else if (kind === DEPLOY.NEST) {
+          if (d.mode === DEPLOY_MODE.PAIR) pairTick(run, d);
+          else spawnSeeker(run, d.x, d.y + d.range, d.z, d.coef, d.radius, d.speed, d.range, 6, 22);
+        }
         else if (kind === DEPLOY.AREA) tickArea(run, d);
         else if (kind === DEPLOY.LINE) tickLine(run, d);
       }
     }
     if (d.t <= TICK_EPS) { d.active = false; d.target = null; }
   }
+}
+
+// 쌍둥지의 등지 하나가 반디를 내보낸다. 오른쪽 등지(side 1)는 왼쪽 등지가 마지막으로 노린 적을 피해 다른 가까운 적을 노리고,
+// 다른 적이 없으면 같은 적을 함께 노린다. 노린 적은 d.target에 남긴다(등지는 d.target을 다른 데 쓰지 않는다).
+function pairTick(run, d) {
+  let s = null;
+  if (d.side > 0) {
+    const list = run.deploys;
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (o.active && o.kind === DEPLOY.NEST && o.mode === DEPLOY_MODE.PAIR && o.seat === d.seat && o.side < 0) { avoidEnemy = o.target; break; }
+    }
+    if (avoidEnemy !== null) {
+      s = spawnSeeker(run, d.x, d.y + d.range, d.z, d.coef, d.radius, d.speed, d.range, 6, 22);
+      avoidEnemy = null;
+    }
+  }
+  if (s === null) s = spawnSeeker(run, d.x, d.y + d.range, d.z, d.coef, d.radius, d.speed, d.range, 6, 22);
+  if (s !== null) d.target = s.target;
 }
 
 // 쫓는 빛기둥: 플레이어 조준 대상 쪽으로 수평 speed m/s(지형과 관계없이). 높이는 그 자리 지면이다
