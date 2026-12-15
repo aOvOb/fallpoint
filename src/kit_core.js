@@ -10,7 +10,7 @@
 //   SEEKER 반디: target(쫓는 적), speed, radius, range(지면 위 높이)
 //   AREA 회오리, 칼춤: follow(플레이어를 따라감), radius, period, tickT, slow
 //   LINE 올무 줄: (x, z)에서 (bx, bz)까지, radius(줄에서 이 거리 안), period, tickT, slow
-import { KIND, FX, DEPLOY, ENEMY_CAP } from './constants.js';
+import { KIND, FX, DEPLOY, ENEMY_CAP, SLASH_STYLE } from './constants.js';
 import { CHARACTERS } from './kits.js';
 import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
 import { acquire } from './pool.js';
@@ -24,6 +24,8 @@ const LIST_CAP = 48;
 const NEAR_FREE = 0.8;      // 부채꼴 안에서 이 거리(적 반지름 더함)보다 가까우면 각도와 관계없이 맞는다
 const SEEKER_HIT = 0.6;     // 반디가 대상 반지름에 더해 터지는 거리
 const TURRET_EYE = 1.2;     // 포대 총구 높이
+// 근접 3타 콤보(설계 CHARACTER_DESIGN 2.2). 1, 2타는 0.7배, 3타는 1.6배라 세 번 평균이 1배다.
+export const COMBO = Object.freeze({ reset: 1.2, mult12: 0.7, mult3: 1.6, reach3: 1, stun3: 0.2 });
 
 // 인양사 id -> 패시브 갱신 함수(run, dt). 인양사 파일이 모듈 로드 때 넣는다.
 export const PASSIVE_STEP = {}; // alloc-ok: 모듈 로드 때 한 번
@@ -118,20 +120,33 @@ function healOnKill(run) {
 }
 
 // 근접 기본 공격(mode 'melee'). 대상 쪽 부채꼴 안의 모든 적을 맞힌다. 칼바람이 위로도 뻗어 뜬 적은 맞지만, 다른 단(지면 높이 차 2.5 m 초과)의 적은 맞지 않는다.
+// 3타 콤보: 오른쪽 가로 베기, 왼쪽 가로 베기, 내려 베기 순서다. 3타는 피해가 크고 1 m 더 닿으며 보스 아닌 적을 잠깐 멈춘다.
+// 마지막 베기 뒤 COMBO.reset초가 지나면 1타부터 다시 센다.
 function attackMelee(run, target, weapon, dx, dz) {
   const p = run.player;
+  if (p.comboT > COMBO.reset) p.comboN = 0;
+  const combo = p.comboN;
+  const third = combo === 2;
+  const coef = weapon.coef * (third ? COMBO.mult3 : COMBO.mult12);
+  const range = weapon.range + (third ? COMBO.reach3 : 0);
   facingOf(run, FACE);
   const fx = FACE.x;
   const fz = FACE.z;
-  const n = collectCone(run, p.x, p.z, fx, fz, weapon.range, Math.cos(weapon.arcDeg * 0.5 * DEG), LIST);
-  pushFx(run, FX.SLASH, p.x, p.y + 0.9, p.z, Math.atan2(fx, fz), weapon.range, weapon.arcDeg * DEG, null);
+  const n = collectCone(run, p.x, p.z, fx, fz, range, Math.cos(weapon.arcDeg * 0.5 * DEG), LIST);
+  let hits = 0;
   for (let i = 0; i < n; i++) {
     const e = LIST[i];
     LIST[i] = null;
     if (!e.alive || !meleeDyOk(run, e)) continue;
-    playerHit(run, e, weapon.coef, KIND.BASIC, weapon.procCoef, 0);
+    hits++;
+    playerHit(run, e, coef, KIND.BASIC, weapon.procCoef, 0);
+    if (third) stunEnemy(e, COMBO.stun3);
     if (!e.alive) healOnKill(run);
   }
+  const style = third ? SLASH_STYLE.DOWN : combo === 1 ? SLASH_STYLE.LEFT : SLASH_STYLE.RIGHT;
+  pushFx(run, FX.SLASH, p.x, p.y + 0.9, p.z, Math.atan2(fx, fz), range, weapon.arcDeg * DEG, style + 8 * (hits > 15 ? 15 : hits));
+  p.comboN = third ? 0 : combo + 1;
+  p.comboT = 0;
 }
 
 // 직선 찌르기(mode 'thrust'). 정면 range, 폭 width의 직선 위 모든 적을 맞힌다.
@@ -382,6 +397,7 @@ export function stepKit(run, dt) {
   const p = run.player;
   const ch = CHARACTERS[run.charId];
   stepMarks(run, dt);
+  if (p.comboT <= COMBO.reset) p.comboT += dt;
   p.kitDmgTaken = 1;
   p.kitDmgPct = ch.tune.dmg === 1 ? 0 : (ch.tune.dmg - 1) * 100;
   p.kitMarkCrit = 0;

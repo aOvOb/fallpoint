@@ -7,6 +7,7 @@ import { heightAt } from './terrain.js';
 import { createFxView } from './view_fx.js';
 import { createKitFxView } from './view_kitfx.js';
 import { createCharView } from './char_view.js';
+import { MELEE_CHARS } from './kits.js';
 
 // 보스 광선은 5 m 조각 7개(길이 35 m), 광선 2줄. 소환 예고 원은 16조각.
 const BEAM_SEGS = 7;
@@ -416,6 +417,9 @@ export function createRunView(scene) {
     bossEiron, eironShell, eironGlow, eironOrbs,
     cv, drv: { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, onGround: true, dashT: 0, glideT: 0, diveDur: 0, aiming: false, hurtFlashT: 0, fireShotCount: 0, dead: false, deadT: 0 },
     walk: new Float32Array(ENEMY_CAP + 1),
+    // 근접 타격 밀림(그림에서만): 남은 시간, 밀리는 방향, 지난 프레임의 피격 번쩍임 값(새로 맞았는지 본다)
+    knockT: new Float32Array(ENEMY_CAP + 1), knockX: new Float32Array(ENEMY_CAP + 1), knockZ: new Float32Array(ENEMY_CAP + 1),
+    prevFlash: new Float32Array(ENEMY_CAP + 1),
     serial: new Float32Array(ENEMY_CAP + 1),
     t: 0, plWalk: 0, lineN: 0, shadowN: 0, outlineN: 0,
     disposed: false, skyReady: false, fogT: 0,
@@ -521,6 +525,7 @@ function addLine(v, ax, ay, az, bx, by, bz, w, h, hot) {
   v.lineN++;
 }
 
+const KNOCK_TIME = 0.16, KNOCK_DIST = 0.25, KNOCK_NEAR = 8;
 function drawEnemy(v, run, e, ti, t, dt) {
   const mdl = v.models[ti];
   const idx = mdl.n;
@@ -560,8 +565,23 @@ function drawEnemy(v, run, e, ti, t, dt) {
   }
   _c.setRGB(r, g, b);
 
+  // 근접 인양사에게 새로 맞으면 맞은 방향으로 KNOCK_DIST 밀렸다 돌아온다(그림에서만)
+  if (e.hitFlashT > v.prevFlash[i] + 1e-4 && MELEE_CHARS[run.charId] === true) {
+    const p = run.player;
+    const kx = e.x - p.x, kz = e.z - p.z;
+    const kl = Math.sqrt(kx * kx + kz * kz);
+    if (kl > 1e-3 && kl < KNOCK_NEAR) { v.knockT[i] = KNOCK_TIME; v.knockX[i] = kx / kl; v.knockZ[i] = kz / kl; }
+  }
+  v.prevFlash[i] = e.hitFlashT;
+  let kox = 0, koz = 0;
+  if (v.knockT[i] > 0) {
+    v.knockT[i] = v.knockT[i] > dt ? v.knockT[i] - dt : 0;
+    const u = 1 - v.knockT[i] / KNOCK_TIME;
+    const d = KNOCK_DIST * (u < 0.25 ? u / 0.25 : (1 - u) / 0.75);
+    kox = v.knockX[i] * d; koz = v.knockZ[i] * d;
+  }
   const bob = mdl.bob > 0 ? Math.sin(t * 2.2 + i) * mdl.bob : 0;
-  _o.position.set(e.x + shake, e.y + bob, e.z);
+  _o.position.set(e.x + shake + kox, e.y + bob, e.z + koz);
   _o.rotation.set(0, e.yaw, 0);
   _o.scale.set(sc, sc, sc);
   _o.updateMatrix();
@@ -713,7 +733,8 @@ function drawPlayer(v, run, t, dt) {
   cv.update(d, dt, t);
   const hf = p.hurtFlashT > 0 ? Math.min(1, p.hurtFlashT * 6) * 0.7 : 0;
   cv.setFlash(hf);
-  cv.setVisible(!(p.invulnT > 0 && Math.sin(t * 50) > 0.6 && p.dashT <= 0));
+  const whirling = run.charId === 'noeul' && p.kitT[0] > 0;   // 칼춤 중 무적은 깜박이지 않는다(칼날 궤적이 무적을 보여 준다)
+  cv.setVisible(!(p.invulnT > 0 && !whirling && Math.sin(t * 50) > 0.6 && p.dashT <= 0));
   addShadow(v, run, p.x, p.y, p.z, 1.05);
 }
 

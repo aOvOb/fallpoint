@@ -243,3 +243,17 @@ test('근접 인양사의 보조 무장은 조준 대상이 없어도 20 m 안�
   frames(run, 30);
   assert.ok(run.enemies[0].hp < hp0, '12 m 밖이라 베기는 닿지 않지만 보조 무장이 쏜다');
 });
+
+test('근접 기본 공격: 사거리 밖 7 m 안의 대상에게는 내디뎌 벤다', () => {
+  const run = newRun();
+  const p = run.player;
+  p.fireT = 0;
+  const e = put(run, 0, { x: 0, z: -6 });
+  frames(run, 1);
+  assert.equal(e.hp, 1000, '내딛는 중에는 아직 베지 않는다');
+  assert.ok(p.lunged && p.dashT > 0);
+  frames(run, 8);
+  assert.ok(e.hp < 1000, '내디딘 뒤 벤다');
+  assert.ok(p.z < -1.5, `내디딘 거리 ${-p.z}`);
+  assert.equal(p.invulnT, 0, '내딛기는 무적이 아니다');
+});

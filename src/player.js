@@ -667,6 +667,10 @@ function stepDive(run, dt) {
 }
 
 const SIDE_MELEE_RANGE = 20;      // 근접 인양사의 보조 무장 대상 거리(m)
+const MELEE_SEEK = 7;             // 근접 인양사가 조준 대상을 찾는 거리(m). 사거리보다 멀면 공격 때 내디딘다
+const LUNGE_MAX = 2.5;            // 내딛는 최대 거리(m)
+const LUNGE_TIME = 0.08;          // 내딛는 시간(초)
+const LUNGE_IN = 0.5;             // 사거리 안으로 이만큼 더 들어간다(m)
 
 // 수평 거리 r 안에서 가장 가까운 맞힐 수 있는 적(보스 포함). 거리가 같으면 칸 번호가 작은 쪽이다. 없으면 null.
 function nearestWithin(run, r) {
@@ -755,7 +759,7 @@ export function stepPlayer(run, dt) {
   if (p.retargetT > 0) p.retargetT -= dt;
   let target = p.target;
   if (target !== null) {
-    const reach = weapon.range + target.radius;
+    const reach = (melee && weapon.range < MELEE_SEEK ? MELEE_SEEK : weapon.range) + target.radius;
     const ty = target.y + target.height * 0.5 - (p.y + MUZZLE_HEIGHT);
     if (!target.alive || target.despawnT > 0 || dist2XZ(target.x, target.z, p.x, p.z) + (melee ? 0 : ty * ty) > reach * reach || (melee && !meleeDyOk(run, target))) target = null;
   }
@@ -767,10 +771,30 @@ export function stepPlayer(run, dt) {
   if (target !== null) p.yaw = Math.atan2(p.x - target.x, p.z - target.z);
   else p.yaw = cam.yaw;
 
-  // 발사
+  // 발사. 근접은 대상이 사거리 밖이면 먼저 대상 쪽으로 내딛고(LUNGE_TIME 뒤에 벤다), 내디딜 수 없으면 기다린다.
   if (target !== null && p.fireT <= 0) {
-    fireWeapon(run, target, false);
-    p.fireT += attackInterval(st, p.hungerStacks * HUNGER_ATK_SPD + p.kitAtkSpdPct);
+    let fire = true;
+    if (melee && !p.lunged) {
+      const ldx = target.x - p.x;
+      const ldz = target.z - p.z;
+      const ld = Math.sqrt(ldx * ldx + ldz * ldz);
+      const reach = weapon.range + target.radius;
+      if (ld > reach) {
+        fire = false;
+        let step = ld - reach + LUNGE_IN;
+        if (step > LUNGE_MAX) step = LUNGE_MAX;
+        if (ld <= reach + LUNGE_MAX && p.onGround && !p.sliding && p.dashT <= 0 && p.diveDur <= 0 && p.flightDur <= 0) {
+          startDashWith(run, ldx / ld, ldz / ld, step, LUNGE_TIME, 0, false);
+          p.lunged = true;
+          p.fireT = LUNGE_TIME;
+        }
+      }
+    }
+    if (fire) {
+      p.lunged = false;
+      fireWeapon(run, target, false);
+      p.fireT += attackInterval(st, p.hungerStacks * HUNGER_ATK_SPD + p.kitAtkSpdPct);
+    }
   }
   // 근접 인양사는 조준 대상(3 m 안)이 드물어 보조 무장이 놀므로, 20 m 안 가장 가까운 적을 보조 무장의 대상으로 쓴다
   stepSidearms(run, dt, melee ? (sidearmReady(p, dt) ? nearestWithin(run, SIDE_MELEE_RANGE) : null) : target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
@@ -840,7 +864,7 @@ export function selectTarget(run) {
   const p = run.player;
   const atk = p.stats.atkDef;
   const melee = atk.mode === 'melee' || atk.mode === 'thrust';
-  const range = atk.range;
+  const range = melee && atk.range < MELEE_SEEK ? MELEE_SEEK : atk.range;   // 근접은 내디딜 거리까지 대상을 찾는다
   const fbRange = melee ? range : range * AIM_FALLBACK_RANGE_MULT;   // 근접은 예비 규칙도 사거리 전체로 본다(설계 8장 확인 필요 항목)
   const fx = -Math.sin(run.camera.yaw);
   const fz = -Math.cos(run.camera.yaw);

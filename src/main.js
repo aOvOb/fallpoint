@@ -1,7 +1,7 @@
 // 진입점. 화면 상태(시작, 거점, 원정, 일시정지, 결과, 원정 종료)를 잇고 프레임 루프를 돌린다. 설계 4.30.
 // URL 질의: autoplay=1, mode=normal|infinite, tier, seed, god=1, fast=1, hold=1(자동 플레이가 결과 화면에서 멈춤), screen=hub(시작 화면 건너뛰기),
 // xp=숫자(원정 시작 때 경험치를 준다. 카드 화면 확인용), pick=ui(자동 플레이에서도 카드 화면을 열고 0.8초 뒤 자동으로 첫 카드를 고른다. 연결 확인용), pick=hold(열어 두기만 한다).
-import { SIM_DT, MAX_STEPS_PER_FRAME, BEACON, PHASE } from './constants.js';
+import { SIM_DT, MAX_STEPS_PER_FRAME, BEACON, PHASE, FX, SLASH_STYLE } from './constants.js';
 import { createRng } from './rng.js';
 import { createInputState, clearFx } from './state.js';
 import { createStorage, loadSave, writeSave, createDefaultSave } from './save.js';
@@ -522,6 +522,49 @@ function persistLoot() {
   app.persist();
 }
 
+// ---- 타격감(그림과 시간 흐름만. 시뮬레이션 결과는 같다) ----
+// 근접 베기가 적을 맞힌 프레임 뒤에 시뮬레이션 시간을 잠깐 멈춘다(히트스톱). 3타와 치명타는 더 길다. 0.25초에 한 번까지.
+// 3타가 맞았을 때와 칼춤 마무리에는 화면을 짧게 흔든다. 자동 플레이(측정, 스모크)에서는 하지 않는다.
+const HITSTOP = 0.045, HITSTOP_BIG = 0.08, HITSTOP_GAP = 0.25, SHAKE_TIME = 0.1, SHAKE_AMP = 0.09;
+let hitstopT = 0;
+let hitstopGap = 0;
+let shakeT = 0;
+const shakePose = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
+
+function readImpact(run) {
+  const list = run.fx.list;
+  const cnt = run.fx.count;
+  let stop = 0;
+  let crit = false;
+  for (let i = 0; i < cnt; i++) {
+    const f = list[i];
+    if (f.type === FX.CRIT) crit = true;
+    else if (f.type === FX.SLASH && f.ref >= 8) {
+      const style = f.ref % 8;
+      const big = style === SLASH_STYLE.DOWN || style === SLASH_STYLE.WHIRL_END;
+      if (big) shakeT = SHAKE_TIME;
+      const want = big ? HITSTOP_BIG : HITSTOP;
+      if (want > stop) stop = want;
+    } else if (f.type === FX.SLASH && f.ref % 8 === SLASH_STYLE.WHIRL_END) shakeT = SHAKE_TIME;
+  }
+  if (stop > 0 && crit) stop = HITSTOP_BIG;
+  if (stop > 0 && hitstopGap <= 0) {
+    hitstopT = stop;
+    hitstopGap = HITSTOP_GAP;
+  }
+}
+
+function shaken(pose, dt) {
+  if (shakeT <= 0) return pose;
+  shakeT -= dt;
+  const k = shakeT > 0 ? shakeT / SHAKE_TIME : 0;
+  const a = SHAKE_AMP * k;
+  const ph = shakeT * 190;
+  shakePose.x = pose.x + Math.sin(ph) * a; shakePose.y = pose.y + Math.cos(ph * 1.3) * a; shakePose.z = pose.z;
+  shakePose.tx = pose.tx; shakePose.ty = pose.ty; shakePose.tz = pose.tz;
+  return shakePose;
+}
+
 // ---- 프레임 ----
 function runFrame(dt) {
   if (input.pause || input.bag) {
@@ -535,7 +578,9 @@ function runFrame(dt) {
   // 자동 플레이 + fast는 메모리 스모크용 가속: 실시간의 4배, 한 프레임 최대 24단계
   const boost = autoplay && debugFast;
   const maxSteps = boost ? 24 : MAX_STEPS_PER_FRAME;
-  acc += boost ? dt * 4 : dt;
+  if (hitstopGap > 0) hitstopGap -= dt;
+  if (hitstopT > 0) hitstopT -= dt;   // 히트스톱 동안은 시간을 쌓지 않는다
+  else acc += boost ? dt * 4 : dt;
   let steps = 0;
   while (acc >= SIM_DT && steps < maxSteps) {
     if (autoplay && !run.choice.open) autopilotStep(run, input, SIM_DT);
@@ -580,7 +625,8 @@ function runFrame(dt) {
 
   const p = run.player;
   cameraPose(run.camera, run.layout, p.x, p.y, p.z, run.camera.pose, dt);
-  engine.applyCameraPose(run.camera.pose);
+  if (!autoplay) readImpact(run);
+  engine.applyCameraPose(shaken(run.camera.pose, dt));
   view.sync(run, dt);
   view.consumeFx(run);
   hud.update(run, save);

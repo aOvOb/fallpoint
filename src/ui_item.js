@@ -1,6 +1,6 @@
 // 장비 칸, 장비 상세 시트, 옵션 문구. 브라우저 전용 모듈. 설계 4.28, 기획 10.4.
 import { RARITIES, SLOTS, SLOT_INFO, WEAPONS, AFFIXES, LEGENDARIES, SETS } from './data.js';
-import { baseStatKind, baseStatValue, itemName } from './items.js';
+import { baseStatKind, baseStatValue, itemName, setWeaponNames, weaponTypeName } from './items.js';
 import { computeStats, compareStats } from './stats.js';
 import { CHARACTERS, DEFAULT_CHARACTER, LEGEND_VARIANT } from './kits.js';
 import { createEmptyStats } from './state.js';
@@ -129,7 +129,7 @@ export function itemTitle(item) {
 
 // '전설 연사총  ilvl 18'
 export function itemSubtitle(item) {
-  const kind = item.slot === 'weapon' && item.weaponType ? WEAPONS[item.weaponType].name : SLOT_INFO[item.slot].name;
+  const kind = item.slot === 'weapon' && item.weaponType ? weaponTypeName(item.weaponType) : SLOT_INFO[item.slot].name;
   return RARITIES[item.rarity].name + ' ' + kind + '  ilvl ' + item.ilvl;
 }
 
@@ -137,6 +137,7 @@ export function itemSubtitle(item) {
 let viewChar = DEFAULT_CHARACTER;
 export function setViewChar(id) {
   viewChar = CHARACTERS[id] ? id : DEFAULT_CHARACTER;
+  setWeaponNames(CHARACTERS[viewChar].weaponNames);   // 노을처럼 칼을 쓰는 인양사는 무기 이름도 칼 이름으로 보인다
 }
 
 export function uniqueText(item) {

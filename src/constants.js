@@ -173,11 +173,16 @@ export const FX = Object.freeze({
   ORBITAL: 18, FIRE: 19, LIGHTNING: 20, ENEMY_SHOT: 21, SPAWN: 22, HEAL: 23, TOAST: 24, LAND: 25, PAD_LAUNCH: 26, DIVE: 27,
   SIDE_BEAM: 28, SIDE_BURST: 29, SIDE_HIT: 30, STACK_GAIN: 31, GLIDE: 32, WICK: 33,
   CAST: 40,   // 스킬 시전 알림(a는 스킬 칸 번호). 34~39는 스테이지 테마, 40~59는 캐릭터 작업이 쓴다
-  SLASH: 41,  // 부채꼴 베기 자국(x, y, z는 플레이어, a는 바라보는 각 atan2(dx, dz), b는 사거리, c는 호의 전체 각(라디안))
+  // 부채꼴 베기 자국(x, y, z는 플레이어, a는 바라보는 각 atan2(dx, dz), b는 사거리, c는 호의 전체 각(라디안)).
+  // ref는 숫자다: ref % 8이 모양(SLASH_STYLE), floor(ref / 8)이 맞힌 적 수(최대 15)
+  SLASH: 41,
   THRUST: 42, // 직선 찌르기 자국(a는 바라보는 각, b는 길이, c는 폭)
   KIT_BEAM: 43, // 인양사 색 빛줄기(x, y, z에서 a, b, c까지)
   KIT_RING: 44, // 인양사 색 고리(a는 반경, b가 0이 아니면 속이 찬 번쩍임)
-  MARK_POP: 45  // 표식이 터지는 자리(x, y, z)
+  MARK_POP: 45, // 표식이 터지는 자리(x, y, z)
+  CUT_X: 46     // 칼춤이 벤 적 위의 X자 자국(x, y, z, a는 바라보는 각)
 });
+// FX.SLASH의 모양(ref % 8). 근접 3타 콤보의 1, 2, 3타, 가르기, 칼춤 마무리
+export const SLASH_STYLE = Object.freeze({ RIGHT: 0, LEFT: 1, DOWN: 2, CLEAVE: 3, WHIRL_END: 4 });
 export const DMG_STYLE = Object.freeze({ NORMAL: 0, CRIT: 1, PROC: 2, PLAYER: 3 });
 export const MODE_IDS = Object.freeze(['normal', 'infinite']);

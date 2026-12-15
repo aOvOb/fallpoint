@@ -9,7 +9,7 @@ import {
 import { RARITIES, SIDEARMS } from './data.js';
 import { heightAt } from './terrain.js';
 import { aimPreview } from './player.js';
-import { CHARACTERS } from './kits.js';
+import { CHARACTERS, MELEE_CHARS } from './kits.js';
 
 const CHEST_CAP = 24;
 const RING_CAP = 24;
@@ -810,9 +810,12 @@ export function createFxView(scene) {
           break;
         case FX.SIDE_BEAM:
           // 연쇄 방전은 start가 몸 중심이고 튀는 줄은 적에서 적으로 이어진다. 나머지는 총구에서 나간다.
+          // 근접 인양사는 총구 줄기를 그리지 않는다(view_kitfx가 칼 기운으로 그린다).
           if (f.ref === 'arc') {
             addBeam(x, y, z, f.a, f.b, f.c, 6);
             addFlash(f.a, f.b, f.c, 0.2, 0.7, 0.12, SIDE_HEX.arc);
+          } else if (MELEE_CHARS[run.charId] === true) {
+            break;
           } else if (f.ref === 'rail') {
             muzzleOf(run.player);
             addBeam(MZX, MZY, MZZ, f.a, f.b, f.c, 5);

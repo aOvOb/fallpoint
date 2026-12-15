@@ -108,6 +108,7 @@ export const CHARACTERS = deepFreeze({
       shotgun: { name: '넓은 베기', mode: 'melee',  interval: 0.90, coef: 4.2, pellets: 1, spreadDeg: 0, range: 3.8, arcDeg: 170, pierce: false, procCoef: 1.8, critBonus: 0 },
       rail:    { name: '찌르기',    mode: 'thrust', interval: 1.20, coef: 6.2, pellets: 1, spreadDeg: 0, range: 6, width: 1.2, pierce: true, procCoef: 2.5, critBonus: 0.10 },
     },
+    weaponNames: { rifle: '날랜 칼', shotgun: '넓은 칼', rail: '찌르는 칼' },   // 장비 이름에서 무기 틀 이름 대신 쓴다(총 이름이 안 보이게)
     skills: ['cleave', 'burst', 'whirl'], dash: 'flit', air: 'glide',
     passive: { id: 'closeFight', p: { radius: 5, dmgTakenPct: 20, healPct: 1.5, markCrit: 0.15 } },
     cards: ['edge', 'overload', 'keen', 'plating', 'buffer', 'drain', 'stride', 'thruster', 'afterimage'],
@@ -171,6 +172,13 @@ export const CHARACTERS = deepFreeze({
   },
 });
 export const DEFAULT_CHARACTER = 'haram';
+// 기본 공격이 모두 근접(베기, 찌르기)인 인양사. 그림과 소리가 총 대신 칼로 보이게 고를 때 쓴다.
+const meleeChars = {};
+for (const id of Object.keys(CHARACTERS)) {
+  const at = CHARACTERS[id].attack;
+  meleeChars[id] = at !== null && Object.keys(at).every((k) => at[k].mode !== 'shot');
+}
+export const MELEE_CHARS = deepFreeze(meleeChars);
 export const CHARACTER_ORDER = deepFreeze(['haram', 'noeul', 'garam', 'narae', 'yeoul', 'daon']);
 
 // 해금 조건. stat은 세는 값의 이름이다. bossKills, lookouts, seals는 save.chars.tally, clears는 save.stats, deepBest는 심층 낙하 최고 깊이.

@@ -90,7 +90,33 @@ test('베기: 피해는 공격력 x 계수이고 떠 있는 보스도 맞힌다'
   p.target = boss;
   p.yaw = Math.atan2(p.x - boss.x, p.z - boss.z);
   fireWeapon(run, boss, false);
-  assert.ok(Math.abs((1000 - boss.hp) - 10 * 2.0) < 1e-6, `피해 ${1000 - boss.hp}`);
+  assert.ok(Math.abs((1000 - boss.hp) - 10 * 2.0 * 0.7) < 1e-6, `피해 ${1000 - boss.hp}`);
+});
+
+test('베기 3타 콤보: 1, 2타는 0.7배, 3타는 1.6배에 1 m 더 닿고 졸개를 잠깐 멈춘다. 1.2초 쉬면 1타부터다', () => {
+  const run = newRun('noeul');
+  const p = run.player;
+  const a = put(run, 0, { x: 0, z: -2 });
+  const far = put(run, 1, { x: 0.2, z: -4.5 });   // 3.8 m 밖, 4.8 m 안
+  const styles = [];
+  const dmg = [];
+  for (let k = 0; k < 4; k++) {
+    const before = a.hp;
+    p.target = a;
+    p.yaw = Math.atan2(p.x - a.x, p.z - a.z);
+    run.fx.count = 0;
+    fireWeapon(run, a, false);
+    dmg.push(before - a.hp);
+    for (let i = 0; i < run.fx.count; i++) if (run.fx.list[i].type === FX.SLASH) styles.push(run.fx.list[i].ref % 8);
+    if (k === 2) { assert.ok(far.hp < 1000, '3타는 4.8 m까지 닿는다'); assert.ok(a.stunT > 0.15); }
+    if (k < 2) assert.equal(far.hp, 1000);
+  }
+  assert.deepEqual(styles, [0, 1, 2, 0]);
+  assert.ok(Math.abs(dmg[0] - 14) < 1e-6 && Math.abs(dmg[1] - 14) < 1e-6 && Math.abs(dmg[2] - 32) < 1e-6, `${dmg}`);
+  p.comboT = 1.3;
+  run.fx.count = 0;
+  fireWeapon(run, a, false);
+  assert.equal(run.fx.list[0].ref % 8, 0, '쉬었으면 1타');
 });
 
 test('베기: 넓은 베기는 170도, 빠른 베기는 110도 부채꼴이다', () => {
@@ -153,8 +179,9 @@ test('표식: 표식 붙은 적에게 기본 공격 치명타 확률이 15% 오�
     p.target = a;
     p.yaw = Math.atan2(p.x - a.x, p.z - a.z);
     const before = a.hp;
+    p.comboN = 0; p.comboT = 0;
     fireWeapon(run, a, false);
-    if (before - a.hp > 10 * 2.0 + 1e-6) crits++;
+    if (before - a.hp > 10 * 2.0 * 0.7 + 1e-6) crits++;
     run.fx.count = 0;
   }
   assert.ok(crits > 400 * 0.15 * 0.6 && crits < 400 * 0.15 * 1.5, `치명타 ${crits}`);

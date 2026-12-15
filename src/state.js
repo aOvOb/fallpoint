@@ -89,6 +89,9 @@ export function createPlayer() {
     slowT: 0, slowPct: 0, burnT: 0, burnDps: 0, burnTickT: 0, lavaT: 0, lavaTickT: 0, regenAcc: 0,
     railStacks: 0, railShotCrit: false, hungerStacks: 0, hungerT: 0, stormHits: 0, ashBuffT: 0, thornsT: 0,
     fireShotCount: 0, hurtFlashT: 0,
+    // 근접 기본 공격(설계 CHARACTER_DESIGN 2.2). comboN은 다음 베기의 타수(0, 1, 2), comboT는 마지막 베기 뒤 지난 시간(1.2초를 넘으면 1타부터),
+    // lunged는 사거리 밖 대상에게 내디딘 뒤 다음 공격을 기다리는 중인지, blockN은 무적으로 막은 공격 수(칼춤이 시전 때 0으로 되돌린다)
+    comboN: 0, comboT: 0, lunged: false, blockN: 0,
     coyoteT: 0, sliding: false, hoverUsed: false,   // hoverUsed: 이번 공중에서 체공을 이미 폈다(땅에 닿으면 풀린다)
     // 부양구 비행(수직 설계 2장). flightDur가 0보다 크면 비행 중이다. padIdx는 지금 서 있는 부양구(없으면 -1).
     flightT: 0, flightDur: 0, flightPad: -1, flightX0: 0, flightY0: 0, flightZ0: 0, padIdx: -1, fallTop: 0,

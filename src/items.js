@@ -308,9 +308,19 @@ export function rerollCandidates(rng, item, index) {
   return rollAffixes(rng, item.slot, 2, item.ilvl, exclude);
 }
 
+// 화면에 보이는 무기 틀 이름을 인양사별로 바꿔 쓰는 표(없으면 null, WEAPONS 이름 그대로). ui_item.setViewChar가 정한다.
+// 이름 글만 바꾸고 장비 자료는 그대로다.
+let weaponNames = null;
+export function setWeaponNames(names) {
+  weaponNames = names || null;
+}
+export function weaponTypeName(type) {
+  return weaponNames !== null && weaponNames[type] ? weaponNames[type] : WEAPONS[type].name;
+}
+
 export function itemName(item) {
   if (item.uniqueId) return LEGENDARIES[item.uniqueId].name;
   if (item.setId) return SETS[item.setId].pieces[item.slot];
-  if (item.slot === 'weapon') return WEAPONS[item.weaponType].name;
+  if (item.slot === 'weapon') return weaponTypeName(item.weaponType);
   return SLOT_INFO[item.slot].name;
 }

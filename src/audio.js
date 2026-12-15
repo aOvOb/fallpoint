@@ -1,13 +1,17 @@
 // 효과음. WebAudio 발진기와 잡음만으로 합성한다. 음원 파일은 쓰지 않는다.
 // 기획 10.5, 설계 4.25.
-import { FX } from './constants.js';
+import { FX, SLASH_STYLE } from './constants.js';
 import { RARITY, WEAPON_TYPES } from './data.js';
+import { MELEE_CHARS } from './kits.js';
 
 export const SOUND_IDS = [
   'fire_rifle', 'fire_shotgun', 'fire_rail', 'hit', 'crit', 'shatter', 'orbital', 'dash', 'dive', 'dive_hit', 'hurt', 'enemy_die',
   'flux', 'chest', 'drop', 'drop_rare', 'levelup', 'beacon_on', 'beacon_done', 'boss', 'ui', 'enhance',
   'side_rifle', 'side_shotgun', 'side_rail', 'side_arc', 'stack', 'glide',
+  'swing1', 'swing2', 'swing3', 'cut', 'blade_wave', 'whirl_end',
 ];
+// 근접 베기 휘두름 소리. 1, 2, 3타 순서(3타가 가장 낮고 무겁다)
+const SWING_IDS = ['swing1', 'swing2', 'swing3'];
 
 // 같은 소리는 이 창(초) 안에 최대 개수까지만 낸다.
 const PLAY_WINDOW = 0.05;
@@ -227,6 +231,30 @@ const SYNTH = {
     noise(t, 0.12, 0.25, 'bandpass', 3000, 1500);
     osc('sawtooth', 900, 400, t, 0.1, 0.06);
   },
+  // 근접 베기(설계 CHARACTER_DESIGN 2.2): 칼바람 소리. 타수마다 음높이가 다르다
+  swing1(t) {
+    noise(t, 0.13, 0.32, 'bandpass', 1400, 4200);
+  },
+  swing2(t) {
+    noise(t, 0.13, 0.32, 'bandpass', 1700, 5200);
+  },
+  swing3(t) {
+    noise(t, 0.2, 0.42, 'bandpass', 700, 3000);
+    osc('sine', 180, 70, t + 0.03, 0.16, 0.18);
+  },
+  // 베는 소리: 짧고 날카로운 금속성 찰과음
+  cut(t) {
+    noise(t, 0.06, 0.4, 'highpass', 3200, 1800);
+    osc('triangle', 1900, 900, t, 0.06, 0.08);
+  },
+  // 근접 인양사의 보조 무장(칼 기운)
+  blade_wave(t) {
+    noise(t, 0.08, 0.14, 'bandpass', 2500, 5000);
+  },
+  whirl_end(t) {
+    noise(t, 0.3, 0.5, 'bandpass', 500, 3500);
+    osc('sine', 140, 50, t + 0.02, 0.25, 0.3);
+  },
   glide(t) {
     noise(t, 0.3, 0.22, 'bandpass', 500, 2200);
     osc('sine', 330, 520, t, 0.25, 0.08);
@@ -269,11 +297,19 @@ export function consumeFx(run) {
   let sideRifle = false;   // 보조 무장은 한 발에 줄이 여럿이라 이 프레임에 종류마다 한 번만 낸다
   let sideRail = false;
   let sideArc = false;
+  const melee = MELEE_CHARS[run.charId] === true;
   for (let i = 0; i < n; i++) {
     const r = list[i];
     switch (r.type) {
+      case FX.SLASH:
+        if (r.ref % 8 <= SLASH_STYLE.DOWN) play(SWING_IDS[r.ref % 8]);
+        else if (r.ref % 8 === SLASH_STYLE.WHIRL_END) play('whirl_end');
+        if (r.ref >= 8) play('cut');
+        break;
+      case FX.CUT_X: play('cut'); break;
       case FX.SIDE_BEAM:
         if (r.ref === 'arc') { if (!sideArc) { sideArc = true; play('side_arc'); } }
+        else if (melee) { if (!sideRifle) { sideRifle = true; play('blade_wave'); } }
         else if (r.ref === 'rail') { if (!sideRail) { sideRail = true; play('side_rail'); } }
         else if (!sideRifle) { sideRifle = true; play('side_rifle'); }
         break;
