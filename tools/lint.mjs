@@ -11,7 +11,7 @@ const PURE = new Set([
   'constants', 'data', 'rng', 'mathx', 'pool', 'state', 'items', 'stats', 'save', 'modes',
   'inventory', 'runlogic', 'nav', 'terrain', 'camera', 'combat', 'effects', 'player', 'enemies',
   'spawner', 'bosses', 'stage', 'sim', 'autopilot', 'kits', 'sidearm', 'theme_parts', 'skilldefs', 'unlocks', 'wclass', 'char_parts',
-  'kit_core', 'kit_noeul', 'kit_garam', 'kit_narae', 'kit_yeoul', 'kit_daon',
+  'kit_core', 'kit_noeul', 'kit_garam', 'kit_narae', 'kit_yeoul', 'kit_daon', 'dmath', 'statehash',
 ].map((n) => n + '.js'));
 
 // 설계 1.3의 의존 방향 표. 위 줄은 아래 줄만 import한다. 같은 줄끼리와 위 줄 import는 위반이다.
@@ -23,7 +23,7 @@ const LAYERS = [
   ['account'],
   ['dom', 'icons', 'install', 'item_icons', 'skill_icons', 'card_icons', 'kit_text'],
   ['viewport'],
-  ['sim', 'autopilot'],
+  ['sim', 'autopilot', 'statehash'],
   ['stage'],
   ['bosses'],
   ['spawner'],
@@ -44,7 +44,7 @@ const LAYERS = [
   ['wclass'],
   ['items'],
   ['state'],
-  ['rng', 'mathx', 'pool', 'skilldefs'],
+  ['rng', 'mathx', 'pool', 'skilldefs', 'dmath'],
   ['constants', 'data', 'kits', 'char_parts'],
 ];
 // 설계 1.3 아래 글에 적힌 예외. 같은 줄 import를 허용한다.

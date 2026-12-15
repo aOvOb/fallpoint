@@ -1,0 +1,729 @@
+{
+ "normal": {
+  "haram:3": [
+   {
+    "depth": 1,
+    "hash": 651002659,
+    "steps": 18863,
+    "kills": 320,
+    "outcome": "stageResult",
+    "items": [
+     "ijkvmvvl9",
+     "i7nai55xd",
+     "ic700pvu0"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 150872293,
+    "steps": 11975,
+    "kills": 186,
+    "outcome": "stageResult",
+    "items": [
+     "ijkvmvvl9",
+     "i7nai55xd",
+     "ic700pvu0",
+     "i9dzzbo6y",
+     "io674tgrh",
+     "ijxaj2pji"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 1075326393,
+    "steps": 17594,
+    "kills": 253,
+    "outcome": "dead",
+    "items": [
+     "ijkvmvvl9",
+     "i7nai55xd",
+     "ic700pvu0",
+     "i9dzzbo6y",
+     "io674tgrh",
+     "ijxaj2pji",
+     "iq2z49xut"
+    ]
+   }
+  ],
+  "haram:11": [
+   {
+    "depth": 1,
+    "hash": 526750973,
+    "steps": 19001,
+    "kills": 346,
+    "outcome": "stageResult",
+    "items": [
+     "id4wkgzck",
+     "i3knqocgn",
+     "ixzkhd4qe"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 3462264230,
+    "steps": 12108,
+    "kills": 206,
+    "outcome": "stageResult",
+    "items": [
+     "id4wkgzck",
+     "i3knqocgn",
+     "ixzkhd4qe",
+     "im9qdevgk",
+     "ityat7epj",
+     "i4gd4glsa"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 1993574631,
+    "steps": 19487,
+    "kills": 277,
+    "outcome": "stageResult",
+    "items": [
+     "id4wkgzck",
+     "i3knqocgn",
+     "ixzkhd4qe",
+     "im9qdevgk",
+     "ityat7epj",
+     "i4gd4glsa",
+     "idprkdu08",
+     "ivjknm1aa",
+     "it60irscu"
+    ]
+   }
+  ],
+  "haram:27": [
+   {
+    "depth": 1,
+    "hash": 2522734314,
+    "steps": 18539,
+    "kills": 343,
+    "outcome": "stageResult",
+    "items": [
+     "ij4l5wpag",
+     "irm239kpf",
+     "imndjnbu4"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 75448698,
+    "steps": 22382,
+    "kills": 334,
+    "outcome": "stageResult",
+    "items": [
+     "ij4l5wpag",
+     "irm239kpf",
+     "imndjnbu4",
+     "i8ku1xobe",
+     "ie8zfihea"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 3203036049,
+    "steps": 17560,
+    "kills": 232,
+    "outcome": "dead",
+    "items": [
+     "ij4l5wpag",
+     "irm239kpf",
+     "imndjnbu4",
+     "i8ku1xobe",
+     "ie8zfihea",
+     "ifx1o9jzt",
+     "iupygew4m",
+     "imrlj6z2d",
+     "il18v3y1z",
+     "izlrvoqjt"
+    ]
+   }
+  ],
+  "noeul:3": [
+   {
+    "depth": 1,
+    "hash": 831781998,
+    "steps": 21003,
+    "kills": 343,
+    "outcome": "stageResult",
+    "items": [
+     "iazkasiod",
+     "iuan3htb2",
+     "ija8sshn0",
+     "i98jc2s8o",
+     "iri83my4r"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 3154766458,
+    "steps": 24964,
+    "kills": 378,
+    "outcome": "stageResult",
+    "items": [
+     "iazkasiod",
+     "iuan3htb2",
+     "ija8sshn0",
+     "i98jc2s8o",
+     "iri83my4r",
+     "i8aymguul"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 3969013620,
+    "steps": 20934,
+    "kills": 307,
+    "outcome": "stageResult",
+    "items": [
+     "iazkasiod",
+     "iuan3htb2",
+     "ija8sshn0",
+     "i98jc2s8o",
+     "iri83my4r",
+     "i8aymguul",
+     "iqazxrq85",
+     "imnff2ncj",
+     "ij7zxtozi",
+     "icq0eschi"
+    ]
+   }
+  ],
+  "noeul:11": [
+   {
+    "depth": 1,
+    "hash": 1318694594,
+    "steps": 31460,
+    "kills": 521,
+    "outcome": "stageResult",
+    "items": [
+     "i8xa2vv90",
+     "iqg6vk0b2",
+     "ilri9ha5y~b",
+     "ighlpw2y7~b",
+     "ikhpeaaqg"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 4258383970,
+    "steps": 30941,
+    "kills": 436,
+    "outcome": "dead",
+    "items": [
+     "i8xa2vv90",
+     "iqg6vk0b2",
+     "ilri9ha5y~b",
+     "ighlpw2y7~b",
+     "ikhpeaaqg",
+     "ij8aansfv",
+     "id4y1owjn"
+    ]
+   }
+  ],
+  "noeul:27": [
+   {
+    "depth": 1,
+    "hash": 2556385513,
+    "steps": 20272,
+    "kills": 341,
+    "outcome": "stageResult",
+    "items": [
+     "ir7nufohr~b",
+     "is1vqslzl",
+     "imfxsxyjj~b",
+     "i7tpz5uif~b",
+     "ir7i3cq2s"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 837402514,
+    "steps": 24820,
+    "kills": 402,
+    "outcome": "stageResult",
+    "items": [
+     "ir7nufohr~b",
+     "is1vqslzl",
+     "imfxsxyjj~b",
+     "i7tpz5uif~b",
+     "ir7i3cq2s",
+     "iow91nlff~b",
+     "i4lcoanon~b",
+     "ip503afkz"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 1197766757,
+    "steps": 19115,
+    "kills": 272,
+    "outcome": "stageResult",
+    "items": [
+     "ir7nufohr~b",
+     "is1vqslzl",
+     "imfxsxyjj~b",
+     "i7tpz5uif~b",
+     "ir7i3cq2s",
+     "iow91nlff~b",
+     "i4lcoanon~b",
+     "ip503afkz",
+     "idtay8i5c",
+     "iu7digjwc",
+     "i271piykv",
+     "ivyhk7jea"
+    ]
+   }
+  ],
+  "garam:3": [
+   {
+    "depth": 1,
+    "hash": 3852226446,
+    "steps": 19430,
+    "kills": 360,
+    "outcome": "stageResult",
+    "items": [
+     "ic2wn5979"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 2755069963,
+    "steps": 8097,
+    "kills": 114,
+    "outcome": "dead",
+    "items": [
+     "ic2wn5979",
+     "ib06tzpn3",
+     "i8pt97vvu"
+    ]
+   }
+  ],
+  "garam:11": [
+   {
+    "depth": 1,
+    "hash": 3279881069,
+    "steps": 18561,
+    "kills": 318,
+    "outcome": "stageResult",
+    "items": [
+     "ipmym5347",
+     "im7tq7yec",
+     "iyzatigv3",
+     "iqg6vk0b2",
+     "ibukvsnwa"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 1751535102,
+    "steps": 14767,
+    "kills": 223,
+    "outcome": "stageResult",
+    "items": [
+     "ipmym5347",
+     "im7tq7yec",
+     "iyzatigv3",
+     "iqg6vk0b2",
+     "ibukvsnwa",
+     "ikocjszhs",
+     "iqmrlrimo",
+     "i1aor55ja"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 1929203718,
+    "steps": 14647,
+    "kills": 196,
+    "outcome": "dead",
+    "items": [
+     "ipmym5347",
+     "im7tq7yec",
+     "iyzatigv3",
+     "iqg6vk0b2",
+     "ibukvsnwa",
+     "ikocjszhs",
+     "iqmrlrimo",
+     "i1aor55ja",
+     "io4bdbwk0",
+     "ijsol4xds"
+    ]
+   }
+  ],
+  "garam:27": [
+   {
+    "depth": 1,
+    "hash": 1385799709,
+    "steps": 19445,
+    "kills": 356,
+    "outcome": "stageResult",
+    "items": [
+     "ii702ocy7",
+     "i17khip68",
+     "ipd63k3q1"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 923947697,
+    "steps": 19607,
+    "kills": 299,
+    "outcome": "stageResult",
+    "items": [
+     "ii702ocy7",
+     "i17khip68",
+     "ipd63k3q1",
+     "iol9zrylu",
+     "imfxsxyjj",
+     "id7zgz7ba"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 2422336742,
+    "steps": 9511,
+    "kills": 137,
+    "outcome": "dead",
+    "items": [
+     "ii702ocy7",
+     "i17khip68",
+     "ipd63k3q1",
+     "iol9zrylu",
+     "imfxsxyjj",
+     "id7zgz7ba",
+     "i3gml21gr",
+     "izkjstq1r",
+     "iaffwodym"
+    ]
+   }
+  ],
+  "narae:3": [
+   {
+    "depth": 1,
+    "hash": 3076586736,
+    "steps": 19776,
+    "kills": 328,
+    "outcome": "stageResult",
+    "items": [
+     "i3lh7sxjs"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 2776031419,
+    "steps": 10380,
+    "kills": 148,
+    "outcome": "dead",
+    "items": [
+     "i3lh7sxjs",
+     "icp5dci2v",
+     "igrv59pkq"
+    ]
+   }
+  ],
+  "narae:11": [
+   {
+    "depth": 1,
+    "hash": 3617412023,
+    "steps": 18930,
+    "kills": 340,
+    "outcome": "stageResult",
+    "items": [
+     "i9nabprlz~s",
+     "iqg6vk0b2"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 700648548,
+    "steps": 12944,
+    "kills": 196,
+    "outcome": "dead",
+    "items": [
+     "i9nabprlz~s",
+     "iqg6vk0b2",
+     "i02it3jai",
+     "i4kmjsm6b~s"
+    ]
+   }
+  ],
+  "narae:27": [
+   {
+    "depth": 1,
+    "hash": 1872588795,
+    "steps": 20082,
+    "kills": 339,
+    "outcome": "stageResult",
+    "items": [
+     "icvr7nufo~s",
+     "i96z8vyol"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 1661964149,
+    "steps": 14549,
+    "kills": 218,
+    "outcome": "dead",
+    "items": [
+     "icvr7nufo~s",
+     "i96z8vyol",
+     "iacme99v7"
+    ]
+   }
+  ],
+  "yeoul:3": [
+   {
+    "depth": 1,
+    "hash": 3588396336,
+    "steps": 18986,
+    "kills": 345,
+    "outcome": "stageResult",
+    "items": [
+     "ii6wq9qma",
+     "iqcn7xgj1"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 1750984581,
+    "steps": 16110,
+    "kills": 265,
+    "outcome": "stageResult",
+    "items": [
+     "ii6wq9qma",
+     "iqcn7xgj1",
+     "ija8sshn0",
+     "ilguv45qh",
+     "ifov10pl4"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 2822120283,
+    "steps": 12266,
+    "kills": 180,
+    "outcome": "dead",
+    "items": [
+     "ii6wq9qma",
+     "iqcn7xgj1",
+     "ija8sshn0",
+     "ilguv45qh",
+     "ifov10pl4",
+     "i2ej5uket~s",
+     "iokkazgd0"
+    ]
+   }
+  ],
+  "yeoul:11": [
+   {
+    "depth": 1,
+    "hash": 1188269009,
+    "steps": 18364,
+    "kills": 313,
+    "outcome": "stageResult",
+    "items": [
+     "ifrfyq436~s",
+     "i6pku9zw1~s"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 2831655482,
+    "steps": 10336,
+    "kills": 133,
+    "outcome": "dead",
+    "items": [
+     "ifrfyq436~s",
+     "i6pku9zw1~s",
+     "i22n5aaxu~s"
+    ]
+   }
+  ],
+  "yeoul:27": [
+   {
+    "depth": 1,
+    "hash": 3272627804,
+    "steps": 19703,
+    "kills": 355,
+    "outcome": "stageResult",
+    "items": [
+     "i0zegh1s8",
+     "ifu6xs1tq"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 1834314354,
+    "steps": 12495,
+    "kills": 200,
+    "outcome": "dead",
+    "items": [
+     "i0zegh1s8",
+     "ifu6xs1tq",
+     "ijkmhmsc8~s",
+     "i16escp6x",
+     "inpwuecw4",
+     "iakg28pe8"
+    ]
+   }
+  ],
+  "daon:3": [
+   {
+    "depth": 1,
+    "hash": 2336192796,
+    "steps": 18864,
+    "kills": 339,
+    "outcome": "stageResult",
+    "items": [
+     "iohee1zac",
+     "iuan3htb2",
+     "ifzeavul8"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 3910365931,
+    "steps": 13594,
+    "kills": 193,
+    "outcome": "dead",
+    "items": [
+     "iohee1zac",
+     "iuan3htb2",
+     "ifzeavul8",
+     "i9hbimy7b",
+     "i38t3sl38",
+     "i33r3t3tr"
+    ]
+   }
+  ],
+  "daon:11": [
+   {
+    "depth": 1,
+    "hash": 566349599,
+    "steps": 18521,
+    "kills": 325,
+    "outcome": "stageResult",
+    "items": [
+     "i9iyahe48"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 1929256322,
+    "steps": 15835,
+    "kills": 255,
+    "outcome": "stageResult",
+    "items": [
+     "i9iyahe48",
+     "isdy9c9nq",
+     "i77vy8pmy",
+     "i3jai6s0n"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 1182634089,
+    "steps": 11532,
+    "kills": 165,
+    "outcome": "dead",
+    "items": [
+     "i9iyahe48",
+     "isdy9c9nq",
+     "i77vy8pmy",
+     "i3jai6s0n",
+     "if65yp9g5~h",
+     "ilg0vko0s",
+     "iado1wu3b",
+     "iwguxfjhq",
+     "i86wzug7f~h"
+    ]
+   }
+  ],
+  "daon:27": [
+   {
+    "depth": 1,
+    "hash": 2979054894,
+    "steps": 18458,
+    "kills": 325,
+    "outcome": "stageResult",
+    "items": [
+     "ik3rgt0de",
+     "ipzoeft3j~h"
+    ]
+   },
+   {
+    "depth": 2,
+    "hash": 4101076856,
+    "steps": 16806,
+    "kills": 265,
+    "outcome": "stageResult",
+    "items": [
+     "ik3rgt0de",
+     "ipzoeft3j~h",
+     "iu49j34ma~h"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 3301830205,
+    "steps": 14559,
+    "kills": 198,
+    "outcome": "dead",
+    "items": [
+     "ik3rgt0de",
+     "ipzoeft3j~h",
+     "iu49j34ma~h",
+     "ipd63k3q1",
+     "i84uu8eq6",
+     "inyibmj0a",
+     "ivvtkfitm"
+    ]
+   }
+  ]
+ },
+ "infinite": [
+  {
+   "depth": 1,
+   "hash": 2211176292,
+   "steps": 19516,
+   "kills": 332,
+   "outcome": "stageResult",
+   "items": [
+    "i2ydgxk43",
+    "ipjjkkuo1",
+    "i6eu9l24y"
+   ]
+  },
+  {
+   "depth": 2,
+   "hash": 1610730878,
+   "steps": 13704,
+   "kills": 216,
+   "outcome": "stageResult",
+   "items": [
+    "i2ydgxk43",
+    "ipjjkkuo1",
+    "i6eu9l24y",
+    "iho1jgvus"
+   ]
+  },
+  {
+   "depth": 3,
+   "hash": 2585302255,
+   "steps": 19069,
+   "kills": 269,
+   "outcome": "dead",
+   "items": [
+    "i2ydgxk43",
+    "ipjjkkuo1",
+    "i6eu9l24y",
+    "iho1jgvus",
+    "iitbrmkuq",
+    "iqast1w7b",
+    "iua5sq43s"
+   ]
+  }
+ ]
+}
