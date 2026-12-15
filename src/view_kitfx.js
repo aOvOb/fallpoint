@@ -568,6 +568,17 @@ export function createKitFxView(scene) {
         setM(mFloor, nf, d.x, d.y + 0.08, d.z, 1.1, 1, 1.1, 0);
         setC(mFloor, nf, hex, 0.5);
         nf++;
+      } else if (kind === DEPLOY.SEEKER && d.mode === DEPLOY_MODE.QUEEN && nbody + 3 <= BODY_CAP) {
+        // 왕반디: 반디 몸의 2.2배 마름모 하나와 둘레를 도는 작은 반디 2개
+        setM(mBody, nbody, d.x, d.y, d.z, 0.35, 0.35, 0.35, t * 6);
+        setC(mBody, nbody, hex, 1.4);
+        nbody++;
+        for (let j = 0; j < 2; j++) {
+          const ang = t * 7 + j * Math.PI;
+          setM(mBody, nbody, d.x + Math.sin(ang) * 0.7, d.y + 0.15 * Math.sin(t * 9 + j), d.z + Math.cos(ang) * 0.7, 0.12, 0.12, 0.12, t * 12);
+          setC(mBody, nbody, hex, 1.1);
+          nbody++;
+        }
       } else if (kind === DEPLOY.SEEKER && nbody < BODY_CAP) {
         setM(mBody, nbody, d.x, d.y, d.z, 0.16, 0.16, 0.16, t * 12);
         setC(mBody, nbody, hex, 1.2);

@@ -100,14 +100,13 @@ function useEscort(run, mode, u, v) {
   if (!skillReady(p, 'escort')) return;
   const D = SKILL_DEFS.escort;
   spendSkill(p, 'escort');
-  const d = placeDeploy(run, DEPLOY.TURRET, D.max, false);
+  const d = placeDeploy(run, DEPLOY.TURRET, D.max, false, DEPLOY_MODE.ESCORT);
   let left = false;
   const dl = run.deploys;
   for (let i = 0; i < dl.length; i++) {
     const o = dl[i];
     if (o !== d && o.active && o.kind === DEPLOY.TURRET && o.mode === DEPLOY_MODE.ESCORT && o.side < 0) left = true;
   }
-  d.mode = DEPLOY_MODE.ESCORT;
   d.follow = true;
   d.side = left ? 1 : -1;
   d.t = D.life; d.period = D.period; d.tickT = D.period;

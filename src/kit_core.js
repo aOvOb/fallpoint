@@ -11,6 +11,7 @@
 //   AREA 회오리, 칼춤: follow(플레이어를 따라감), radius, period, tickT, slow
 //   LINE 올무 줄: (x, z)에서 (bx, bz)까지, radius(줄에서 이 거리 안), period, tickT, slow
 //   변형(mode, DEPLOY_MODE): ESCORT 뜬 포대는 follow가 참이고 side(-1 왼쪽, 1 오른쪽) 자리에 떠서 플레이어 조준 대상을 먼저 쏜다
+//     QUEEN 왕반디는 SEEKER지만 닿아도 터지지 않고 대상 곁에 붙어 period마다 문다(tickT). 지형에 막히면 넘어간다
 import { KIND, FX, DEPLOY, DEPLOY_MODE, ENEMY_CAP, SLASH_STYLE } from './constants.js';
 import { CHARACTERS } from './kits.js';
 import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
@@ -254,15 +255,16 @@ export function popTrap(run, d) {
   explode(run, x, y + 0.5, z, radius, coef, KIND.SKILL, procCoef, stun, 0);
 }
 
-// 같은 종류가 max개 이상이면 가장 오래된 것을 지운다(popOld가 참이고 덫이면 터뜨린다). 풀이 가득이면 가장 오래된 것을 쓴다.
-// 새 칸을 비워 종류와 순서만 채워 돌려준다. 나머지 칸은 부른 쪽이 채운다.
-export function placeDeploy(run, kind, max, popOld) {
+// 같은 종류, 같은 변형 동작(mode, 주지 않으면 0)이 max개 이상이면 가장 오래된 것을 지운다(popOld가 참이고 덫이면 터뜨린다). 풀이 가득이면 가장 오래된 것을 쓴다.
+// 새 칸을 비워 종류, 변형 동작, 순서만 채워 돌려준다. 나머지 칸은 부른 쪽이 채운다.
+export function placeDeploy(run, kind, max, popOld, mode) {
   const list = run.deploys;
+  const m = mode === undefined ? 0 : mode;
   let n = 0;
   let oldest = null;
   for (let i = 0; i < list.length; i++) {
     const d = list[i];
-    if (!d.active || d.kind !== kind) continue;
+    if (!d.active || d.kind !== kind || d.mode !== m) continue;
     n++;
     if (oldest === null || d.serial < oldest.serial) oldest = d;
   }
@@ -278,6 +280,7 @@ export function placeDeploy(run, kind, max, popOld) {
   }
   clearDeploy(d);
   d.kind = kind;
+  d.mode = m;
   d.serial = ++run.deploySerial;
   return d;
 }
@@ -351,6 +354,7 @@ function stepSeeker(run, d, dt) {
   const dist = Math.sqrt(dx * dx + dz * dz);   // 반디는 지면 위 hover에 묶여 있으니 닿음은 수평 거리로 잰다(설계 2.1)
   const reach = e.radius + SEEKER_HIT;
   let step = d.speed * dt;
+  if (d.mode === DEPLOY_MODE.QUEEN) { stepQueen(run, d, e, dx, dz, dist, reach, step, dt); return; }
   if (dist <= reach + step) {
     // 닿았다. 터진다.
     d.active = false;
@@ -374,6 +378,24 @@ function stepSeeker(run, d, dt) {
   d.x = nx;
   d.z = nz;
   d.y = g + d.range;
+}
+
+// 왕반디(SET_SKILL_DESIGN 2.8): 대상 곁(닿는 거리)까지 날아가 붙고, period마다 대상을 문다. 터지지 않는다.
+// 앞 지면이 높으면 넘어간다(지면 위 range 높이를 지킨다). 물기 간격은 붙어 있지 않아도 센다
+function stepQueen(run, d, e, dx, dz, dist, reach, step, dt) {
+  if (dist > reach) {
+    let s = dist - reach;
+    if (s > step) s = step;
+    d.x += dx / dist * s;
+    d.z += dz / dist * s;
+    d.y = groundAt(run, d.x, d.z) + d.range;
+  }
+  d.tickT -= dt;
+  if (d.tickT > TICK_EPS) return;
+  d.tickT += d.period;
+  if (dist > reach + step) return;   // 아직 닿지 않았으면 물지 않는다
+  pushFx(run, FX.KIT_RING, e.x, e.y + e.height + 0.2, e.z, 0.6, 0, 0, null);
+  playerHit(run, e, d.coef, KIND.SKILL, d.procCoef, 0);
 }
 
 // 범위형(회오리, 칼춤): 반경 안 모든 적에게 피해와 감속

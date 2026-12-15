@@ -2,7 +2,7 @@
 // 모듈 로드 때 player.js의 SKILL_CAST, DASH_CAST와 kit_core.js의 PASSIVE_STEP에 자기 함수를 넣는다.
 // 반디(SEEKER)와 등지(NEST)와 지킴 고리의 피해(AREA)는 kit_core.js가 갱신하는 놓는 것이다.
 // 전체가 @hot 구역이다(kit_core.js 머리 글과 같은 규칙).
-import { FX, DEPLOY, PLAY_HALF } from './constants.js';
+import { FX, DEPLOY, DEPLOY_MODE, PLAY_HALF } from './constants.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { pushFx } from './state.js';
@@ -10,7 +10,7 @@ import { steepAt, heightAt } from './terrain.js';
 import {
   SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2,
 } from './player.js';
-import { PASSIVE_STEP, facingOf, placeDeploy, spawnSeeker, collectCircle } from './kit_core.js';
+import { PASSIVE_STEP, facingOf, placeDeploy, spawnSeeker, collectCircle, setDmgMult } from './kit_core.js';
 
 const FACE = { x: 0, z: 0 };                    // alloc-ok: 바라보는 방향 출력
 const AIMP = { x: 0, y: 0, z: 0 };              // alloc-ok: aimPoint2 출력
@@ -60,6 +60,61 @@ function useSeekers(run, mode, u, v) {
     p.kitN[1] = 1; p.kitT[2] = AIMP.x; p.kitT[3] = AIMP.z;
   } else p.kitN[1] = 0;
   emitSkill(run, 'seekers', null, D.procCoef, p.x, p.y, p.z);
+}
+
+// 왕반디의 대상: 끌어서 쓰면 드래그한 자리에서 8 m 안 가장 가까운 적, 아니면 조준 대상, 없으면 플레이어에서 22 m 안 가장 가까운 적. 없으면 null
+function queenTarget(run, mode, u, v) {
+  const p = run.player;
+  const Q = SKILL_DEFS.queen;
+  let ax = p.x, az = p.z, r = Q.range;
+  if (mode > 0) {
+    aimPoint2(run, 0, mode, u, v, AIMP);
+    ax = AIMP.x; az = AIMP.z; r = AIM_PICK;
+  } else if (p.target !== null && p.target.alive && p.target.despawnT <= 0) return p.target;
+  const n = collectCircle(run, ax, az, r, LIST);
+  let best = null;
+  let bestD = Infinity;
+  for (let i = 0; i < n; i++) {
+    const e = LIST[i];
+    LIST[i] = null;
+    const dx = e.x - ax;
+    const dz = e.z - az;
+    const dd = dx * dx + dz * dz;
+    if (dd < bestD) { bestD = dd; best = e; }
+  }
+  return best;
+}
+
+// 왕반디(SET_SKILL_DESIGN 2.8): 왕반디 수가 A칸 최대 충전 수보다 적으면 새로 내보낸다. 다 있으면 가장 오래된 왕반디를 새 대상에게 보내고 12초를 다시 센다.
+// 대상으로 삼을 적이 없으면 시전하지 않고 대기시간도 쓰지 않는다. 날기와 물기는 kit_core.js의 놓는 것 갱신이 한다
+function useQueen(run, mode, u, v) {
+  const p = run.player;
+  if (!skillReady(p, 'queen')) return;
+  const Q = SKILL_DEFS.queen;
+  const e = queenTarget(run, mode, u, v);
+  if (e === null) return;
+  spendSkill(p, 'queen');
+  const max = p.chargeMax.queen > 0 ? p.chargeMax.queen : 1;
+  const dl = run.deploys;
+  let n = 0;
+  let old = null;
+  for (let i = 0; i < dl.length; i++) {
+    const d = dl[i];
+    if (!d.active || d.kind !== DEPLOY.SEEKER || d.mode !== DEPLOY_MODE.QUEEN) continue;
+    n++;
+    if (old === null || d.serial < old.serial) old = d;
+  }
+  let d = old;
+  if (n < max || d === null) {
+    d = placeDeploy(run, DEPLOY.SEEKER, max, false, DEPLOY_MODE.QUEEN);
+    d.x = p.x; d.z = p.z; d.y = p.y + Q.hoverH;
+    d.coef = Q.coef * setDmgMult(p, 'queen'); d.speed = Q.speed; d.range = Q.hoverH; d.period = Q.period; d.procCoef = Q.procCoef;
+    d.tickT = 0;
+  } else pushFx(run, FX.KIT_BEAM, d.x, d.y, d.z, e.x, e.y + e.height * 0.5, e.z, null);   // 옮겨 가는 길
+  d.t = Q.life;
+  d.target = e;
+  pushFx(run, FX.KIT_RING, e.x, e.y + 0.2, e.z, 1.2, 0, 0, null);
+  emitSkill(run, 'queen', null, Q.procCoef, d.x, d.y, d.z);
 }
 
 // 등지: 드래그한 자리(자동이면 대상 쪽)에 15초 동안 2.5초마다 반디 1마리(120%). 바닥에 1개만.
@@ -140,7 +195,7 @@ function passiveDaon(run, dt) {
     const D = SKILL_DEFS.seekers;
     p.kitT[1] -= dt;
     if (p.kitT[1] <= TICK_EPS) {
-      launchSeeker(run, D.coef, p.kitN[1] > 0, p.kitT[2], p.kitT[3]);
+      launchSeeker(run, D.coef * setDmgMult(p, 'seekers'), p.kitN[1] > 0, p.kitT[2], p.kitT[3]);
       p.kitN[0]--;
       p.kitT[1] += D.gap;
     }
@@ -168,5 +223,6 @@ function passiveDaon(run, dt) {
 SKILL_CAST.seekers = useSeekers; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.nest = useNest; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.ward = useWard; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.queen = useQueen; // alloc-ok: 모듈 로드 때 한 번
 DASH_CAST.lift = useLift; // alloc-ok: 모듈 로드 때 한 번
 PASSIVE_STEP.daon = passiveDaon; // alloc-ok: 모듈 로드 때 한 번

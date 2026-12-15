@@ -192,3 +192,86 @@ test('등지: L4가 있으면 B칸 피해(놓을 때 계수)가 40% 오른다', 
   }
   assert.ok(Math.abs(coefs[1] / coefs[0] - 1.4) < 1e-9, `${coefs}`);
 });
+
+// ---- 왕반디(SET_SKILL_DESIGN 2.8, 6장 5단계) ----
+const { DEPLOY_MODE } = await import('../src/constants.js');
+const QN = (await import('../src/kits.js')).KIT_SKILLS.queen;
+const { spawnSeeker } = await import('../src/kit_core.js');
+
+function queenRun() {
+  const run = newRun();
+  const p = run.player;
+  p.skills[0] = 'queen';
+  p.chargeMax.queen = 1; p.charges.queen = 1; p.cd.queen = 0; p.cdMax.queen = QN.cd;
+  return run;
+}
+const queens = (run) => run.deploys.filter((d) => d.active && d.kind === DEPLOY.SEEKER && d.mode === DEPLOY_MODE.QUEEN);
+function refill(run) { run.player.charges.queen = run.player.chargeMax.queen; run.player.cd.queen = 0; }
+
+test('왕반디: 터지지 않고 대상 곁에서 0.6초마다 공격력의 70%로 물며 12초 뒤 사라진다', () => {
+  const run = queenRun();
+  const e = put(run, 0, { x: 0, z: -5, hp: 100000 });
+  run.input.skillA = true;
+  const hits = [];
+  let last = e.hp;
+  for (let i = 0; i < Math.round((QN.life + 1) / DT); i++) {
+    stepPlayer(run, DT); stepKit(run, DT); stepStrikes(run, DT); run.fx.count = 0;
+    if (e.hp !== last) { hits.push(last - e.hp); last = e.hp; }
+    if (i === 60) assert.equal(queens(run).length, 1, '닿아도 터지지 않는다');
+  }
+  assert.ok(Math.abs(hits[0] - QN.coef * 10 * T) < 1e-6, `한 번 물기 ${hits[0]}`);
+  assert.ok(hits.length >= 18 && hits.length <= 20, `물기 수 ${hits.length}`);
+  assert.equal(queens(run).length, 0);
+});
+
+test('왕반디: 있을 때 다시 쓰면 드래그한 자리의 적에게 옮겨 가고 12초가 다시 시작된다', () => {
+  const run = queenRun();
+  put(run, 0, { x: 0, z: -5 });
+  const far = put(run, 1, { x: 20, z: 0 });
+  run.input.skillA = true;
+  frames(run, 120);
+  const [q] = queens(run);
+  assert.ok(q.t < QN.life - 1.5);
+  refill(run);
+  run.input.skillA = true;
+  run.input.castModes[0] = 1; run.input.castUs[0] = 1; run.input.castVs[0] = 0;
+  frames(run, 1);
+  const qs = queens(run);
+  assert.equal(qs.length, 1);
+  assert.equal(qs[0].target, far);
+  assert.ok(qs[0].t > QN.life - 0.05);
+});
+
+test('왕반디: 대상이 없으면 시전하지 않고, 대상이 죽으면 22 m 안 가장 가까운 적으로 옮긴다', () => {
+  const run = queenRun();
+  run.input.skillA = true;
+  frames(run, 1);
+  assert.equal(queens(run).length, 0);
+  assert.equal(run.player.cd.queen, 0);
+  assert.equal(run.player.charges.queen, 1);
+  const a = put(run, 0, { x: 0, z: -4 });
+  const b = put(run, 1, { x: 6, z: -4 });
+  run.input.skillA = true;
+  frames(run, 1);
+  const [q] = queens(run);
+  assert.equal(q.target, a);
+  a.alive = false;
+  frames(run, 2);
+  assert.equal(q.target, b);
+});
+
+test('왕반디: 이중 약실이면 2마리까지 있고, 반디가 많이 나와도 왕반디가 밀려나지 않는다', () => {
+  const run = queenRun();
+  const p = run.player;
+  p.chargeMax.queen = 2; p.charges.queen = 2;
+  put(run, 0, { x: 0, z: -6, hp: 1e9 });
+  run.input.skillA = true; frames(run, 1);
+  run.input.skillA = true; frames(run, 1);
+  assert.equal(queens(run).length, 2);
+  refill(run);
+  run.input.skillA = true; frames(run, 1);
+  assert.equal(queens(run).length, 2, '셋째는 옮겨 가기다');
+  for (let i = 0; i < 10; i++) spawnSeeker(run, p.x, 1, p.z, 1, 2.5, 14, 1.2, 6, 22);
+  assert.equal(queens(run).length, 2);
+  assert.ok(run.deploys.filter((d) => d.active).length <= 12);
+});
