@@ -40,6 +40,11 @@ function sceneList(fx) {
   list.push({ name: 'fxall', url: `/dev/view_fx.html?still=1&fx=${fx}`, ready: 'true', settle: 2500, limit: 30000 });
   list.push({ name: 'turret', url: `/dev/turret.html?cam=close&fx=${fx}`, ready: 'true', settle: 2500, limit: 30000 });
   list.push({ name: 'hub', url: `/index.html?screen=hub&fx=${fx}`, ready: "!!document.querySelector('#screens button')", settle: 2500, limit: 30000 });
+  // 부양구 기둥 바로 옆의 카메라(재의 평원 첫 부양구에서 약 3 m)
+  list.push({ name: 'pad', url: `/dev/world.html?theme=plains&still=1&at=-35,-29.7&yaw=12&pitch=8&dist=9.8&fx=${fx}`, ready: '__fp.report().ready', settle: 1500, limit: 30000 });
+  // 일시정지(강화 아이템 20종)와 설정 화면. 작은 화면은 --size 568x320으로 찍는다
+  list.push({ name: 'pause', url: '/dev/screens.html?hold=pause20&still=1', ready: 'window.__fpDone === true', settle: 300, limit: 30000 });
+  list.push({ name: 'settings', url: '/dev/screens.html?hold=settings&still=1', ready: 'window.__fpDone === true', settle: 300, limit: 30000 });
   return list;
 }
 
