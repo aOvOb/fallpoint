@@ -64,7 +64,7 @@ const mpRoom = params.get('mp') === '1' ? params.get('room') : null;
 const mpAutoN = Math.max(0, Math.min(4, Math.floor(Number(params.get('mpn')) || 0)));
 const slotParam = params.has('slot');
 const mpAutoUi = autoplay && !params.has('mpui');   // 자동 플레이는 대기실과 결과 화면도 자동으로 넘긴다. mpui=1이면 화면을 그대로 두고 시험 도구가 누른다
-const mpEnabled = params.get('mp') === '1' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';   // 함께하기 버튼은 ?mp=1이나 로컬에서만 보인다
+const mpEnabled = params.get('mp') !== '0';   // 함께하기 버튼은 늘 보인다. ?mp=0이면 숨긴다
 const paramFx = ['high', 'mid', 'low'].indexOf(params.get('fx')) >= 0 ? params.get('fx') : null;   // 화려함 질의. 자동 플레이(스모크, 측정)는 없으면 낮음
 initInstall();
 if (!autoplay) registerSw(params.get('sw') === '1');
