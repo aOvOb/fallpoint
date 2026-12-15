@@ -64,7 +64,6 @@ export function enemyDmgScale(tier, C) {
 // 스킬 id별 표의 키 순서와 충전식 스킬 목록. 모듈 로드 때 한 번 만든다.
 const SKILL_KEYS = Object.keys(SKILL_DEFS);
 const CHARGE_IDS = SKILL_KEYS.filter((id) => id === 'shatter' || SKILL_DEFS[id].charges > 0);
-// 전용 세트(SET_SKILL_DESIGN 2.1). 대상 스킬 id에서 변형 스킬 id로 가는 표와 2부위 대기시간 감소(퍼센트 수)
 
 // 이 플레이어가 지금 가진 스킬(칸 3개, 이동기, 공중)인가. 칸 3개는 p.skills(변형 스킬 포함)를 본다
 function ownsSkill(p, ch, id) {

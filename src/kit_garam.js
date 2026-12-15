@@ -2,7 +2,7 @@
 // 모듈 로드 때 player.js의 SKILL_CAST, DASH_CAST와 kit_core.js의 PASSIVE_STEP에 자기 함수를 넣는다.
 // 기본 공격(연발포, 부채포, 관통포)은 player.js의 shot 경로와 kit_core.js의 splash가 맡는다.
 // 전체가 @hot 구역이다(kit_core.js 머리 글과 같은 규칙).
-import { KIND, FX, DEPLOY, OWNER, STRIKE, PLAY_HALF, GRAVITY } from './constants.js';
+import { KIND, FX, DEPLOY, DEPLOY_MODE, OWNER, STRIKE, PLAY_HALF, GRAVITY } from './constants.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { pushFx } from './state.js';
@@ -11,7 +11,7 @@ import {
   SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2,
 } from './player.js';
 import { explode, spawnStrike } from './combat.js';
-import { PASSIVE_STEP, facingOf, placeDeploy } from './kit_core.js';
+import { PASSIVE_STEP, facingOf, placeDeploy, setDmgMult } from './kit_core.js';
 
 const FACE = { x: 0, z: 0 };                    // alloc-ok: 바라보는 방향 출력
 const AIMP = { x: 0, y: 0, z: 0 };              // alloc-ok: aimPoint2 출력
@@ -88,9 +88,37 @@ function useTurret(run, mode, u, v) {
   const d = placeDeploy(run, DEPLOY.TURRET, D.max, false);
   d.x = SPOT.x; d.z = SPOT.z; d.y = groundAt(run, SPOT.x, SPOT.z);
   d.t = D.life; d.period = D.period; d.tickT = D.period;
-  d.coef = D.coef; d.range = D.range; d.procCoef = D.procCoef;
+  d.coef = D.coef * setDmgMult(p, 'turret'); d.range = D.range; d.procCoef = D.procCoef;
   pushFx(run, FX.KIT_RING, d.x, d.y + 0.2, d.z, 1.6, 1, 0, null);
   emitSkill(run, 'turret', null, D.procCoef, d.x, d.y, d.z);
+}
+
+// 뜬 포대(SET_SKILL_DESIGN 2.5): 누르면 바로 가람 곁에 포대 하나를 띄운다. 2대까지이고 3대째면 가장 오래된 것이 사라진다.
+// 비어 있는 쪽(왼쪽 뒤 먼저, 다음 오른쪽 뒤)에 띄운다. 따라다니기와 쏘기는 kit_core.js의 놓는 것 갱신이 한다
+function useEscort(run, mode, u, v) {
+  const p = run.player;
+  if (!skillReady(p, 'escort')) return;
+  const D = SKILL_DEFS.escort;
+  spendSkill(p, 'escort');
+  const d = placeDeploy(run, DEPLOY.TURRET, D.max, false);
+  let left = false;
+  const dl = run.deploys;
+  for (let i = 0; i < dl.length; i++) {
+    const o = dl[i];
+    if (o !== d && o.active && o.kind === DEPLOY.TURRET && o.mode === DEPLOY_MODE.ESCORT && o.side < 0) left = true;
+  }
+  d.mode = DEPLOY_MODE.ESCORT;
+  d.follow = true;
+  d.side = left ? 1 : -1;
+  d.t = D.life; d.period = D.period; d.tickT = D.period;
+  d.coef = D.coef * setDmgMult(p, 'escort'); d.range = D.range; d.procCoef = D.procCoef;
+  const bx = Math.sin(p.yaw), bz = Math.cos(p.yaw);
+  const off = D.side * Math.SQRT1_2;
+  d.x = p.x + (bx + bz * d.side) * off;
+  d.z = p.z + (bz - bx * d.side) * off;
+  d.y = p.y + D.lift;
+  pushFx(run, FX.KIT_RING, d.x, d.y, d.z, 0.8, 1, 0, null);
+  emitSkill(run, 'escort', null, D.procCoef, d.x, d.y, d.z);
 }
 
 // 버티기 자세: 4초 동안 제자리에 선다. 공격 속도, 피해 감소는 패시브 갱신이 건다. 점프나 이동기를 누르면 풀린다.
@@ -189,5 +217,6 @@ function passiveGaram(run, dt) {
 SKILL_CAST.turret = useTurret; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.brace = useBrace; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.barrage = useBarrage; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.escort = useEscort; // alloc-ok: 모듈 로드 때 한 번
 DASH_CAST.recoil = useRecoil; // alloc-ok: 모듈 로드 때 한 번
 PASSIVE_STEP.garam = passiveGaram; // alloc-ok: 모듈 로드 때 한 번

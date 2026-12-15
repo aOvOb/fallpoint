@@ -176,6 +176,7 @@ function createDeploy() {
   return {
     active: false, kind: 0, x: 0, y: 0, z: 0, bx: 0, bz: 0, t: 0, tickT: 0, armT: 0, n: 0,
     coef: 0, radius: 0, range: 0, period: 0, procCoef: 0, stun: 0, slow: 0, speed: 0, follow: false, target: null, serial: 0,
+    mode: 0, side: 0,   // mode는 변형 동작(DEPLOY_MODE), side는 뜬 포대의 왼쪽(-1), 오른쪽(1)
   };
 }
 

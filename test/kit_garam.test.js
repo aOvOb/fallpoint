@@ -231,3 +231,77 @@ test('받는 피해: 방어도 20과 자리 잡기가 겹친다', () => {
   damagePlayer(run, 100, null, null);
   assert.ok(Math.abs((hp0 - run.player.hp) - 100 * 0.8 * 0.9) < 1e-6);
 });
+
+// ---- 뜬 포대(SET_SKILL_DESIGN 2.5, 6장 5단계) ----
+const { DEPLOY_MODE, DEPLOY_CAP } = await import('../src/constants.js');
+const ES = (await import('../src/kits.js')).KIT_SKILLS.escort;
+
+function escortRun() {
+  const run = newRun();
+  const p = run.player;
+  p.skills[0] = 'escort';
+  p.chargeMax.escort = 2; p.charges.escort = 2; p.cd.escort = 0;
+  p.cdMax.escort = ES.cd;
+  return run;
+}
+const escorts = (run) => run.deploys.filter((d) => d.active && d.kind === DEPLOY.TURRET && d.mode === DEPLOY_MODE.ESCORT);
+function press(run) { run.input.skillA = true; frames(run, 1); }
+
+test('뜬 포대: 누르면 바로 왼쪽 뒤, 다음은 오른쪽 뒤 1.4 m, 발 위 2.2 m에 뜨고 3대째면 가장 오래된 것이 사라진다', () => {
+  const run = escortRun();
+  const p = run.player;
+  press(run);
+  // 대상이 없으면 p.yaw는 카메라 yaw(0)다. 뒤쪽은 +z, 왼쪽 뒤는 -x 쪽
+  const [a] = escorts(run);
+  const aSerial = a.serial;
+  assert.ok(a && a.follow && a.side === -1);
+  assert.ok(Math.abs(Math.hypot(a.x - p.x, a.z - p.z) - 1.4) < 1e-6, `거리 ${Math.hypot(a.x - p.x, a.z - p.z)}`);
+  assert.ok(a.z > p.z && a.x < p.x, `자리 ${a.x}, ${a.z}`);
+  assert.ok(Math.abs(a.y - (p.y + 2.2)) < 1e-6);
+  press(run);
+  const two = escorts(run);
+  assert.equal(two.length, 2);
+  const b = two.find((d) => d !== a);
+  assert.ok(b.side === 1 && b.x > p.x);
+  p.charges.escort = 1; p.cd.escort = 0;
+  press(run);
+  const three = escorts(run);
+  assert.equal(three.length, 2);
+  assert.ok(!three.some((d) => d.serial === aSerial), '가장 오래된 왼쪽 포대가 사라진다');
+  assert.ok(three.some((d) => d.side === -1) && three.some((d) => d.side === 1));
+});
+
+test('뜬 포대: 가람을 따라다니고 가람이 조준하는 적을 먼저 쏴 60%를 주며 20초 뒤 사라진다', () => {
+  const run = escortRun();
+  const p = run.player;
+  press(run);
+  p.x = 5; p.z = 3;
+  frames(run, 1);
+  const [d] = escorts(run);
+  assert.ok(Math.abs(Math.hypot(d.x - p.x, d.z - p.z) - 1.4) < 1e-6, '따라다닌다');
+  const near = put(run, 0, { x: 5, z: 6 });
+  const far = put(run, 1, { x: 5, z: -12 });
+  p.target = far;
+  p.retargetT = 1e9;
+  const before = far.hp;
+  frames(run, Math.round(ES.period / DT) + 1);
+  assert.equal(near.hp, 1000, '가까운 적보다 조준 대상을 쏜다');
+  assert.ok(before - far.hp > 0);
+  // 대상이 사거리(22 m) 밖이면 가장 가까운 적을 쏜다
+  far.z = -40;
+  frames(run, Math.round(ES.period / DT) + 1);
+  assert.ok(near.hp < 1000);
+  frames(run, Math.round(ES.life / DT));
+  assert.equal(escorts(run).length, 0);
+});
+
+test('뜬 포대: 계속 눌러도 놓는 것 풀(12칸)이 넘치지 않고 뜬 포대는 2대를 넘지 않는다', () => {
+  const run = escortRun();
+  const p = run.player;
+  for (let i = 0; i < 30; i++) {
+    p.charges.escort = 2; p.cd.escort = 0;
+    press(run);
+    assert.ok(escorts(run).length <= 2);
+    assert.ok(run.deploys.length <= DEPLOY_CAP);
+  }
+});

@@ -4,7 +4,7 @@
 // 포대의 받침, 머리(방패판), 포신. 재질은 가산 혼합 2종, 일반 혼합 1종(밑판), 불투명 1종(포대)이다.
 // 포대: 세 다리 받침 위에서 머리가 적 쪽으로 돌고, 쏠 때 포신이 뒤로 밀렸다 돌아오며 포구에 섬광(마름모)이 번쩍인다.
 // 근접 인양사(MELEE_CHARS)는 보조 무장의 총구 줄기 대신 날아가는 칼 기운(작은 초승달)을 그린다. view_fx가 총구 줄기를 건너뛴다.
-import { FX, DEPLOY, DEPLOY_CAP, ENEMY_CAP, SLASH_STYLE } from './constants.js';
+import { FX, DEPLOY, DEPLOY_MODE, DEPLOY_CAP, ENEMY_CAP, SLASH_STYLE } from './constants.js';
 import { CHARACTERS, MELEE_CHARS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { markGlow } from './glow.js';
@@ -499,7 +499,20 @@ export function createKitFxView(scene) {
       const d = dl[i];
       if (!d.active) continue;
       const kind = d.kind;
-      if (kind === DEPLOY.TURRET && nt < TURRET_CAP && nbody + 2 <= BODY_CAP && nf < FLOOR_CAP) {
+      if (kind === DEPLOY.TURRET && d.mode === DEPLOY_MODE.ESCORT) {
+        // 뜬 포대: 가람 어깨 뒤에 뜬 마름모가 위아래로 0.15 m 천천히 흔들리고, 몸 아래에 작은 고리 하나
+        const bob = 0.15 * Math.sin(t * 2.4 + d.side);
+        if (nbody < BODY_CAP) {
+          setM(mBody, nbody, d.x, d.y + bob, d.z, 0.28, 0.44, 0.28, t * 2);
+          setC(mBody, nbody, hex, 1.2);
+          nbody++;
+        }
+        if (nr < RING_CAP) {
+          setM(mRing, nr, d.x, d.y + bob - 0.45, d.z, 0.35, 1, 0.35, 0);
+          setC(mRing, nr, hex, 0.7);
+          nr++;
+        }
+      } else if (kind === DEPLOY.TURRET && nt < TURRET_CAP && nbody + 2 <= BODY_CAP && nf < FLOOR_CAP) {
         turretSlot(d, i);
         tRecoil[i] += dt;
         tIdle[i] += dt;

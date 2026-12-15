@@ -10,7 +10,8 @@
 //   SEEKER 반디: target(쫓는 적), speed, radius, range(지면 위 높이)
 //   AREA 회오리, 칼춤: follow(플레이어를 따라감), radius, period, tickT, slow
 //   LINE 올무 줄: (x, z)에서 (bx, bz)까지, radius(줄에서 이 거리 안), period, tickT, slow
-import { KIND, FX, DEPLOY, ENEMY_CAP, SLASH_STYLE } from './constants.js';
+//   변형(mode, DEPLOY_MODE): ESCORT 뜬 포대는 follow가 참이고 side(-1 왼쪽, 1 오른쪽) 자리에 떠서 플레이어 조준 대상을 먼저 쏜다
+import { KIND, FX, DEPLOY, DEPLOY_MODE, ENEMY_CAP, SLASH_STYLE } from './constants.js';
 import { CHARACTERS } from './kits.js';
 import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
 import { acquire } from './pool.js';
@@ -25,6 +26,8 @@ const LIST_CAP = 48;
 const NEAR_FREE = 0.8;      // 부채꼴 안에서 이 거리(적 반지름 더함)보다 가까우면 각도와 관계없이 맞는다
 const SEEKER_HIT = 0.6;     // 반디가 대상 반지름에 더해 터지는 거리
 const TURRET_EYE = 1.2;     // 포대 총구 높이
+const ESCORT = SKILL_DEFS.escort;
+const ESCORT_DIAG = Math.SQRT1_2;   // 뜬 포대는 뒤쪽과 옆쪽으로 45도 방향에 둔다
 // 근접 3타 콤보(설계 CHARACTER_DESIGN 2.2). 1, 2타는 0.7배, 3타는 1.6배라 세 번 평균이 1배다.
 export const COMBO = Object.freeze({ reset: 1.2, mult12: 0.7, mult3: 1.6, reach3: 1, stun3: 0.2 });
 
@@ -238,7 +241,7 @@ export function stunEnemy(e, seconds) {
 function clearDeploy(d) {
   d.kind = 0; d.x = 0; d.y = 0; d.z = 0; d.bx = 0; d.bz = 0; d.t = 0; d.tickT = 0; d.armT = 0; d.n = 0;
   d.coef = 0; d.radius = 0; d.range = 0; d.period = 0; d.procCoef = 0; d.stun = 0; d.slow = 0; d.speed = 0;
-  d.follow = false; d.target = null;
+  d.follow = false; d.target = null; d.mode = 0; d.side = 0;
 }
 
 // 덫이 터진다. 켜지기 전에도 가장 오래된 덫을 터뜨릴 때 부른다.
@@ -304,11 +307,20 @@ function nearestEnemy(run, x, y, z, range, sight) {
   return best;
 }
 
+// 포대가 쏜다. 뜬 포대는 플레이어 조준 대상이 사거리 안이면 그 적을, 아니면 가장 가까운 적을 쏜다. 뜬 포대는 몸이 총구 높이다
 function tickTurret(run, d) {
-  const e = nearestEnemy(run, d.x, d.y + TURRET_EYE, d.z, d.range, true);
+  const escort = d.mode === DEPLOY_MODE.ESCORT;
+  const eye = escort ? 0 : TURRET_EYE;
+  let e = null;
+  const t = run.player.target;
+  if (escort && t !== null && targetable(t)) {
+    const r = d.range + t.radius;
+    if (dist2XZ(t.x, t.z, d.x, d.z) <= r * r) e = t;
+  }
+  if (e === null) e = nearestEnemy(run, d.x, d.y + eye, d.z, d.range, true);
   if (e === null) return;
   const ey = e.y + e.height * 0.5;
-  pushFx(run, FX.KIT_BEAM, d.x, d.y + TURRET_EYE, d.z, e.x, ey, e.z, null);
+  pushFx(run, FX.KIT_BEAM, d.x, d.y + eye, d.z, e.x, ey, e.z, null);
   playerHit(run, e, d.coef, KIND.SKILL, d.procCoef, 0);
 }
 
@@ -403,7 +415,8 @@ function stepDeploys(run, dt) {
       stepSeeker(run, d, dt);
       continue;
     }
-    if (d.follow) { d.x = p.x; d.y = p.y; d.z = p.z; }
+    if (d.follow && d.mode === DEPLOY_MODE.ESCORT) escortSpot(p, d);
+    else if (d.follow) { d.x = p.x; d.y = p.y; d.z = p.z; }
     d.t -= dt;
     if (kind === DEPLOY.TRAP) {
       if (d.armT > 0) { d.armT -= dt; }
@@ -420,6 +433,15 @@ function stepDeploys(run, dt) {
     }
     if (d.t <= TICK_EPS) { d.active = false; d.target = null; }
   }
+}
+
+// 뜬 포대 자리: 플레이어가 바라보는 쪽의 뒤 왼쪽(side -1)이나 뒤 오른쪽(side 1)으로 side m, 발 위 lift m
+function escortSpot(p, d) {
+  const bx = Math.sin(p.yaw), bz = Math.cos(p.yaw);   // 뒤쪽(p.yaw는 대상에서 플레이어로 가는 방향의 각)
+  const off = ESCORT.side * ESCORT_DIAG;
+  d.x = p.x + (bx + bz * d.side) * off;
+  d.z = p.z + (bz - bx * d.side) * off;
+  d.y = p.y + ESCORT.lift;
 }
 
 // 표식 시간을 줄인다.
