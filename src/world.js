@@ -224,7 +224,7 @@ function buildTerrainGeo(stageDef, layout) {
       else if (light > 0) tmpCol.lerp(shadeCol, light / 0.38 * 0.25);
       if (panel) tmpCol.multiplyScalar(0.77);
       if (zone === 2) tmpCol.lerp(low, 0.64);
-      if (foot) tmpCol.lerp(low, 0.44);
+      if (foot) tmpCol.lerp(low, 0.44).lerp(shadeCol, 0.2);   // 절벽 밑동이 바닥과 만나는 자리의 접촉 그늘(SF 방향 4.4)
       // 경사로 색은 주변 3x3 칸의 경사로 비율로 섞어, 사선 경사로 가장자리가 톱니로 켜지고 꺼지지 않게 한다
       let rampK = 0;
       if (layout.zone !== undefined) {
@@ -326,6 +326,7 @@ function buildTerrainGeo(stageDef, layout) {
         tmpCol.multiplyScalar(0.74 + 0.38 * up);
         tmpCol.lerp(shadeCol, 0.3 * (1 - up));
         tmpCol.lerp(sunCol, 0.1 * up);
+        if (up > 0.9) tmpCol.multiplyScalar(1.15);   // 윗단 절단면(SF 방향 4.4)
         color[to] = tmpCol.r;
         color[to + 1] = tmpCol.g;
         color[to + 2] = tmpCol.b;
@@ -859,6 +860,7 @@ export function createStageScene(stageDef, layout) {
   const terrainMat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true }));
   // 낮은 지면은 안개를 조금 먼저 받고, 14~35 m 높이는 안개를 덜 받아(최대 0.55배) 높은 층이 멀리서도 읽힌다.
   // 절벽 면에는 세계 높이 3.5 m마다 가는 어두운 선과 층마다 번갈아 밝기가 다른 띠를 넣는다.
+  // 선은 옅게(양식별 0.10~0.2, 비스듬한 줄은 정체성이라 0.2), 홀수 층은 0.6배 굵기, 세계 좌표 계단 값으로 약 30%를 지워 되풀이를 줄인다(SF 방향 4.4).
   terrainMat.onBeforeCompile = (shader) => {
     shader.uniforms.cliffStyle = { value: CLIFF_STYLE[look.cliffStyle] ?? 0 };
     shader.vertexShader = shader.vertexShader
@@ -892,11 +894,14 @@ export function createStageScene(stageDef, layout) {
         if (vStrata > 0.5) {
           float layer = vWorldY / 3.5;
           float lw = 0.07;
-          float depth = 0.38;
-          if (cliffStyle == 1.0) layer = (vWorldY + (vWorldXZ.x + vWorldXZ.y) * 0.45) / 3.5;
-          if (cliffStyle == 3.0) { layer = vWorldY / 2.4; lw = 0.16; depth = 0.5; }
+          float depth = 0.15;
+          if (cliffStyle == 1.0) { layer = (vWorldY + (vWorldXZ.x + vWorldXZ.y) * 0.45) / 3.5; depth = 0.2; }
+          if (cliffStyle == 3.0) { layer = vWorldY / 2.4; lw = 0.16; depth = 0.2; }
+          if (cliffStyle == 4.0) depth = 0.1;
           float fl = floor(layer + 0.5);
-          float line = 1.0 - smoothstep(0.0, lw, abs(layer - fl));
+          lw *= 1.0 - 0.4 * mod(fl, 2.0);
+          float keep = step(-0.59, sin(floor(vWorldXZ.x / 6.0) * 12.9898 + floor(vWorldXZ.y / 6.0) * 78.233 + fl * 3.1));
+          float line = (1.0 - smoothstep(0.0, lw, abs(layer - fl))) * keep;
           float tint = mod(floor(layer), 2.0) * 0.12;
           if (cliffStyle == 2.0) {
             float gx = (vWorldXZ.x + vWorldXZ.y) / 5.0;
