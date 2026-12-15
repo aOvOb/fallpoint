@@ -89,6 +89,35 @@ export function collectSegment(run, ax, az, bx, bz, half, out) {
   return n;
 }
 
+// 돌진 방향 (fx, fz)(수평 단위) 둘레 원뿔 안의 공중 적(제 발밑 지면에서 minAir m 넘게 뜬 적) 하나를 고른다(WEAPON_CLASS_DESIGN 3.4).
+// 수평 거리 reach 안, 수평 각이 cosHalf 안, 시야가 열린 적 중 방향에 가장 가까운 적이다. 같으면 칸 번호가 앞인 적이다(결정적).
+// 찾으면 out.h에 수평 거리, out.rise에 플레이어 가슴(발 + 1 m)에서 적 몸 가운데까지 높이를 쓰고 적을 돌려준다. 없으면 null.
+export function aerialTarget(run, fx, fz, reach, cosHalf, minAir, out) {
+  const p = run.player;
+  const py = p.y + 1;
+  let best = null;
+  let bestCos = -2;
+  for (let i = 0; i <= ENEMY_CAP; i++) {
+    const e = enemyAt(run, i);
+    if (!targetable(e)) continue;
+    if (e.y - groundAt(run, e.x, e.z) <= minAir) continue;
+    const dx = e.x - p.x;
+    const dz = e.z - p.z;
+    const h = Math.sqrt(dx * dx + dz * dz);
+    if (h > reach + e.radius || h < 1e-3) continue;
+    const c = (dx * fx + dz * fz) / h;
+    if (c < cosHalf || c <= bestCos) continue;
+    const ey = e.y + e.height * 0.5;
+    if (ey - py <= 0) continue;
+    if (!lineOfSight(run, p.x, py, p.z, e.x, ey, e.z)) continue;
+    best = e;
+    bestCos = c;
+    out.h = h;
+    out.rise = ey - py;
+  }
+  return best;
+}
+
 // 부채꼴(원점 (ox, oz), 방향 (fx, fz) 단위, 사거리 range, 반각의 코사인 cosHalf) 안의 적을 out에 담는다.
 export function collectCone(run, ox, oz, fx, fz, range, cosHalf, out) {
   let n = 0;

@@ -23,7 +23,8 @@ export function createInputState() {
     enabled: true,
     // 끌어서 시전(무기 스킬 설계 5, 6장). 버튼 칸(0 A, 1 B, 2 C)마다 하나씩이다. 칸이 달라도 서로 덮어쓰지 않는다.
     // castModes: 0 자동 조준, 1 끌기(castUs, castVs), 2 화면 중심. 스킬 입력이 켜질 때 input.js가 그 칸에 채운다.
-    castModes: [0, 0, 0], castUs: [0, 0, 0], castVs: [0, 0, 0],
+    // 칸 3은 이동기(대시 버튼)다. 끌어서 쓰는 이동기(노을의 스침)만 채운다.
+    castModes: [0, 0, 0, 0], castUs: [0, 0, 0, 0], castVs: [0, 0, 0, 0],
     // 조준 표시용. aimSlot이 -1이면 조준 중이 아니다.
     aimSlot: -1, aimU: 0, aimV: 0, aimMode: 0,
   };
@@ -86,6 +87,8 @@ export function createPlayer() {
     wickLeft: 0, leechT: 0, leechGot: 0,   // 흡혈 송곳: 0.1초 창의 남은 시간과 그 창에서 이미 되찾은 체력
     sideT: new Float32Array(4), sideDmg: 0, glideT: 0,
     dashT: 0, dashDirX: 0, dashDirZ: 0, dashFromX: 0, dashFromZ: 0, invulnT: 0,
+    // 공중 적을 향한 돌진(노을의 가르기, 스침): dashUpT초 동안 dashVY m/s로 솟는다(WEAPON_CLASS_DESIGN 3.4)
+    dashVY: 0, dashUpT: 0,
     slowT: 0, slowPct: 0, burnT: 0, burnDps: 0, burnTickT: 0, lavaT: 0, lavaTickT: 0, regenAcc: 0,
     railStacks: 0, railShotCrit: false, hungerStacks: 0, hungerT: 0, stormHits: 0, ashBuffT: 0, thornsT: 0,
     fireShotCount: 0, hurtFlashT: 0,

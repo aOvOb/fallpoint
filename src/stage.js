@@ -272,7 +272,7 @@ export function startStage(run, n) {
   p.y = heightAt(layout, start.x, start.z);
   p.vx = 0; p.vy = 0; p.vz = 0;
   p.onGround = true;
-  p.dashT = 0; p.glideT = 0; p.riding = false; p.airBaseY = p.y;
+  p.dashT = 0; p.dashUpT = 0; p.glideT = 0; p.riding = false; p.airBaseY = p.y;
   p.wickLeft = p.stackN.wick;   // 불사 심지는 스테이지마다 쌓임 수만큼 쓴다
   p.coyoteT = 0; p.sliding = false;
   p.flightT = 0; p.flightDur = 0; p.flightPad = -1; p.padIdx = -1; p.fallTop = p.y;

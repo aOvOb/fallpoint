@@ -23,6 +23,7 @@ import {
 const JUMP_SPEED = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
 const AIR_JUMP = SKILL_DEFS.double;                                // 노을의 이단 점프(WEAPON_CLASS_DESIGN 3.1)
 const AIR_JUMP_SPEED = Math.sqrt(2 * GRAVITY * AIR_JUMP.height);   // 9.49 m/s. 약한 중력 지대에서도 같은 속도로 솟는다
+const RISE_MIN = 0.5;   // 공중 적을 향한 돌진이 이보다 덜 솟으면 수평으로 간다(m)
 const DASH_SPEED = SKILLS.dash.dist / SKILLS.dash.time;
 const AIM_HALF_COS = Math.cos(AIM_CONE_DEG * DEG * 0.5);   // AIM_CONE_DEG는 원뿔 전체 각
 const SKILL_FALLBACK_DIST = 20;
@@ -162,10 +163,15 @@ function aimPoint(run) {
 }
 
 // 스킬 칸 slot의 최대 조준 거리. 파쇄탄과 궤도 낙하는 aimRange, 내리꽂기는 reach.
+// 조준 칸 번호(0~2 스킬, 3 이동기)의 스킬 id
+export function slotSkillId(run, slot) {
+  const ch = CHARACTERS[run.charId];
+  return slot < 3 ? ch.skills[slot] : ch.dash;
+}
+
 function aimRangeOf(run, slot) {
-  const id = CHARACTERS[run.charId].skills[slot];
-  const d = SKILL_DEFS[id];
-  return d.aimRange !== undefined ? d.aimRange : d.reach;
+  const d = SKILL_DEFS[slotSkillId(run, slot)];
+  return d.aimRange !== undefined ? d.aimRange : d.reach !== undefined ? d.reach : d.dist;
 }
 
 // 끌어서 시전한 목표점을 out(x, y, z)에 쓴다. y는 그 자리의 지면 높이다.
@@ -268,6 +274,7 @@ export function startDashWith(run, dirX, dirZ, dist, time, invuln, asMove = true
   const p = run.player;
   const k = dist / time / DASH_SPEED;
   p.dashT = time;
+  p.dashUpT = 0;
   p.glideT = 0;
   p.dashDirX = dirX * k; p.dashDirZ = dirZ * k;
   p.dashFromX = p.x; p.dashFromZ = p.z;
@@ -282,6 +289,22 @@ export function startDashWith(run, dirX, dirZ, dist, time, invuln, asMove = true
   ev.fromX = p.x; ev.fromZ = p.z;
   ev.toX = p.x + dirX * dist; ev.toZ = p.z + dirZ * dist;
   emit(run, 'onDash', ev);
+}
+
+// 막 시작한 돌진을 공중 적 쪽으로 기울인다(WEAPON_CLASS_DESIGN 3.4). rise m를 upT초 동안 솟고, 남은 돌진은 그 높이에서 수평으로 간다.
+// 높이는 마지막으로 디딘 높이 + 이단 점프 상한(AIR_JUMP.cap)을 넘지 않는다(stepMovement의 상한 자르기와 같다). 상한에 닿으면 rise를 줄인다.
+export function riseDash(run, rise, upT) {
+  const p = run.player;
+  const base = p.onGround ? p.y : p.airBaseY;
+  const room = base + AIR_JUMP.cap - p.y;
+  if (rise > room) rise = room;
+  if (!(rise > RISE_MIN) || !(upT > 0)) return 0;
+  if (p.onGround) { p.airBaseY = p.y; p.airJumps = AIR_JUMP.count; }
+  p.onGround = false;
+  p.coyoteT = 0;
+  p.dashVY = rise / upT;
+  p.dashUpT = upT;
+  return rise;
 }
 
 // 이동 입력(없으면 카메라 정면)이 가리키는 수평 단위 방향을 DIR에 쓴다. 이동기 시전 함수가 쓴다.
@@ -301,6 +324,31 @@ export function moveDirOf(run, out) {
     out.z = -cy;
   }
   return out;
+}
+
+// 이동기 방향을 out에 쓴다. 끌어서 쓰는 이동기(aim 'dir', 노을의 스침)는 드래그한 쪽이고,
+// 탭이면 조이스틱 방향, 조이스틱도 밀지 않았으면 조준 대상 쪽, 대상도 없으면 카메라 정면이다. 다른 이동기는 moveDirOf와 같다.
+function dashDirOf(run, out) {
+  const input = run.input;
+  const p = run.player;
+  if (aimKindOf(CHARACTERS[run.charId].dash) === 'dir') {
+    if (input.castModes[3] > 0) {
+      aimPoint2(run, 3, input.castModes[3], input.castUs[3], input.castVs[3], AP);
+      const dx = AP.x - p.x;
+      const dz = AP.z - p.z;
+      const l = Math.sqrt(dx * dx + dz * dz);
+      if (l > 1e-3) { out.x = dx / l; out.z = dz / l; return out; }
+    }
+    const mx = input.moveX;
+    const my = input.moveY;
+    if (mx * mx + my * my <= 0.0025 && p.target !== null) {
+      const dx = p.target.x - p.x;
+      const dz = p.target.z - p.z;
+      const l = Math.sqrt(dx * dx + dz * dz);
+      if (l > 1e-3) { out.x = dx / l; out.z = dz / l; return out; }
+    }
+  }
+  return moveDirOf(run, out);
 }
 
 // 이동, 점멸, 점프(부양구 위면 비행), 중력, 충돌, 지면 붙이기.
@@ -403,7 +451,16 @@ function stepMovement(run, dt) {
     if (p.glideT < 0) p.glideT = 0;
     if (!p.onGround) cam.wantDist = PAD_CAMERA_DIST;
   }
-  if (!p.onGround) {
+  if (p.dashUpT > 0) {
+    // 공중 적을 향한 돌진의 솟는 구간: 중력 없이 정한 속도로 오른다. 마지막 프레임은 남은 시간만큼만 오른다
+    const s = p.dashUpT < dt ? p.dashUpT : dt;
+    p.vy = p.dashVY * s / dt;
+    p.dashUpT -= s;
+    p.y += p.vy * dt;
+    if (p.dashUpT <= 0) p.vy = 0;   // 다 솟으면 그 자리에서 떨어지기 시작한다
+    if (p.y > p.airBaseY + AIR_JUMP.cap) { p.y = p.airBaseY + AIR_JUMP.cap; p.vy = 0; p.dashUpT = 0; }
+    if (p.y > p.fallTop) p.fallTop = p.y;
+  } else if (!p.onGround) {
     p.vy -= (fk === FIELD.lowgrav ? GRAVITY * run.stageDef.gimmick.gravMult : GRAVITY) * dt;
     if (p.glideT > 0) {
       const fs = SKILL_DEFS[CHARACTERS[run.charId].air].fallSpeed;
@@ -485,6 +542,9 @@ function stepMovement(run, dt) {
     p.fallTop = gy;
     p.onGround = true;
     p.glideT = 0;
+    p.dashUpT = 0;
+    // 돌진 중 벽 가장자리의 가파른 칸에 내려앉으면 돌진을 끝낸다. 남은 돌진이 미끄러짐 없이 윗면으로 들어가 층을 오르는 것을 막는다(노을)
+    if (airId === 'double' && p.dashT > 0 && layout && steepAt(layout, p.x, p.z)) p.dashT = 0;
     // 가파른 면에 내려앉으면 다음 프레임부터 미끄러진다
   }
 }
@@ -751,7 +811,7 @@ export function stepPlayer(run, dt) {
   if (p.hp <= 0) {
     p.vx = 0; p.vz = 0;
     input.jump = false; input.dash = false; input.skillA = false; input.skillB = false; input.skillC = false;
-    input.castModes[0] = 0; input.castModes[1] = 0; input.castModes[2] = 0;
+    input.castModes[0] = 0; input.castModes[1] = 0; input.castModes[2] = 0; input.castModes[3] = 0;
     return;
   }
 
@@ -759,8 +819,12 @@ export function stepPlayer(run, dt) {
   if (input.dash && CHARACTERS[run.charId].dash !== 'dash') {
     input.dash = false;
     const dashFn = DASH_CAST[CHARACTERS[run.charId].dash];
-    if (dashFn !== undefined && p.diveDur <= 0 && p.flightDur <= 0 && p.dashT <= 0) dashFn(run, moveDirOf(run, DIR).x, DIR.z);
+    if (dashFn !== undefined && p.diveDur <= 0 && p.flightDur <= 0 && p.dashT <= 0) {
+      dashDirOf(run, DIR);
+      dashFn(run, DIR.x, DIR.z);
+    }
   }
+  input.castModes[3] = 0;
 
   if (p.diveDur > 0) stepDive(run, dt);
   else if (p.flightDur > 0) {
@@ -873,7 +937,7 @@ export function aimPreview(run, out) {
   const slot = input.aimSlot;
   if (!(slot >= 0) || run.player.hp <= 0) return false;
   const p = run.player;
-  const id = CHARACTERS[run.charId].skills[slot];
+  const id = slotSkillId(run, slot);
   aimPoint2(run, slot, input.aimMode, input.aimU, input.aimV, AP);
   const aoe = 1 + p.stats.aoePct / 100;
   out.slot = slot;
@@ -891,7 +955,7 @@ export function aimPreview(run, out) {
     if (len > 1e-4) { dx /= len; dz /= len; } else { dx = -Math.sin(run.camera.yaw); dz = -Math.cos(run.camera.yaw); }
     out.dirX = dx; out.dirZ = dz;
     out.width = D.width !== undefined ? D.width : 1.2;
-    out.radius = D.reach !== undefined ? D.reach : D.aimRange;
+    out.radius = D.reach !== undefined ? D.reach : D.dist !== undefined ? D.dist : D.aimRange;
   } else if (id === 'dive') {
     const D = SKILLS.dive;
     diveLanding(run, AP.x - p.x, AP.z - p.z, LAND);

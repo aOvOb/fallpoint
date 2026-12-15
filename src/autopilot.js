@@ -776,6 +776,26 @@ function botWants(run, p, st, id, b, stay, enemy) {
   return false;
 }
 
+// 뜬눈이나 떠 있는 보스처럼 제 발밑 지면에서 1 m 넘게 뜬 적인가(노을의 공중 돌진 대상, WEAPON_CLASS_DESIGN 3.4)
+const AIR_ENEMY_GAP = 1;
+function airborne(run, e) {
+  return e.y - (run.layout ? heightAt(run.layout, e.x, e.z) : 0) > AIR_ENEMY_GAP;
+}
+
+// 끌어서 쓰는 이동기(스침)를 적 e 쪽으로 드래그한 것처럼 입력한다. 화면 위쪽이 카메라 정면인 조이스틱 좌표로 바꾼다(aimPoint2의 거꿀)
+function aimDashAt(run, input, e) {
+  const p = run.player;
+  const dx = e.x - p.x;
+  const dz = e.z - p.z;
+  const l = Math.sqrt(dx * dx + dz * dz);
+  if (l < 1e-3) return;
+  const sy = Math.sin(run.camera.yaw);
+  const cy = Math.cos(run.camera.yaw);
+  input.castModes[3] = 1;
+  input.castUs[3] = (cy * dx - sy * dz) / l;
+  input.castVs[3] = (-sy * dx - cy * dz) / l;
+}
+
 function hpLow2(p, st, b) {
   return p.hp < st.maxHp * b.lowHp;
 }
@@ -803,6 +823,8 @@ function botWantsDash(run, p, st, b, stay, enemy) {
     const dx = t.x - p.x;
     const dz = t.z - p.z;
     const d = Math.sqrt(dx * dx + dz * dz);
+    // 떠 있는 적이 스침 거리 안이면 그쪽으로 날아올라 표식을 붙인다(방향은 botSkills가 적 쪽으로 드래그한다)
+    if (airborne(run, t) && d <= SKILL_DEFS.flit.dist && (!stay || endInBeacon(run, p, dx, dz, SKILL_DEFS.flit.dist))) return true;
     if (d < b.min || d > b.range) return false;
     return !stay || endInBeacon(run, p, dx, dz, SKILL_DEFS.flit.dist);
   }
@@ -830,7 +852,11 @@ function botSkills(run, input, p, st, enemy, ed, lowHp, stay) {
     const id = ch.skills[i];
     if (skillReady(p, id) && botWants(run, p, st, id, SKILL_DEFS[id].bot, stay, enemy)) input[SLOT_KEY[i]] = true;
   }
-  if (skillReady(p, ch.dash) && botWantsDash(run, p, st, SKILL_DEFS[ch.dash].bot, stay, enemy)) input.dash = true;
+  if (skillReady(p, ch.dash) && botWantsDash(run, p, st, SKILL_DEFS[ch.dash].bot, stay, enemy)) {
+    input.dash = true;
+    // 끌어서 쓰는 이동기는 떠 있는 적을 노릴 때만 적 쪽으로 드래그한다(체력이 낮아 빠질 때는 이동 방향 그대로)
+    if (SKILL_DEFS[ch.dash].aim === 'dir' && enemy !== null && airborne(run, enemy) && !hpLow2(p, st, SKILL_DEFS[ch.dash].bot)) aimDashAt(run, input, enemy);
+  }
 }
 
 export function autopilotStep(run, input, dt) {

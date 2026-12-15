@@ -16,7 +16,7 @@ function deepFreeze(o) {
 export const KIT_SKILLS = deepFreeze({
   // 노을
   cleave: { name: '가르기', cd: 5, charges: 1, aim: 'dir', reach: 13, coef: 3.8, width: 2, time: 0.26, invuln: 0.31, mark: 5, procCoef: 1.0,
-            desc: '드래그한 방향으로 13 m를 내달리며 길 위의 적을 베고 표식을 붙인다. 달리는 동안 잠깐 피해를 받지 않고, 다음 베기가 내려 베기가 된다.',
+            desc: '드래그한 방향으로 13 m를 내달리며 길 위의 적을 베고 표식을 붙인다. 하늘의 적을 향하면 그 높이로 비스듬히 날아가 벤다. 달리는 동안 잠깐 피해를 받지 않고, 다음 베기가 내려 베기가 된다.',
             bot: { when: 'target', min: 3, range: 15 } },
   burst:  { name: '표식 터뜨리기', short: '표식 터짐', cd: 10, aim: 'none', range: 20, coef: 5.2, healPct: 3, healMaxPct: 15, fallbackRadius: 4, fallbackCoef: 2.6, procCoef: 1.0,
             desc: '표식 붙은 적을 모두 터뜨린다. 한 마리당 체력을 조금 되찾는다. 표식이 없으면 주변을 벤다.',
@@ -25,8 +25,8 @@ export const KIT_SKILLS = deepFreeze({
             blockPct: 20, blockMax: 3, procCoef: 0.3,
             desc: '1.2초 동안 피해를 받지 않고 주변을 다섯 번 벤 뒤, 넓게 크게 베어 표식을 붙인다. 그동안 막은 공격이 많을수록 마지막 베기가 세다.',
             bot: { when: 'near', r: 4, n: 3 } },
-  flit:   { name: '스침', cd: 4, move: true, charges: 2, aim: 'none', dist: 9, time: 0.18, invuln: 0.25, width: 1.5, mark: 5,
-            desc: '조이스틱 방향으로 9 m를 스친다. 지나친 적에게 표식을 붙이고, 다음 베기가 내려 베기가 된다.',
+  flit:   { name: '스침', cd: 4, move: true, charges: 2, aim: 'dir', dist: 9, time: 0.18, invuln: 0.25, width: 1.5, mark: 5,
+            desc: '드래그한 방향으로 9 m를 스친다. 탭하면 조이스틱 방향, 조이스틱을 밀지 않았으면 조준한 적 쪽이다. 하늘의 적을 향하면 그 높이로 비스듬히 날아간다. 지나친 적에게 표식을 붙이고, 다음 베기가 내려 베기가 된다.',
             bot: { when: 'flit', min: 7, range: 16, lowHp: 0.35 } },
   // 노을의 공중 기술(WEAPON_CLASS_DESIGN 3.1). height는 한 번에 솟는 높이(m), cap은 마지막으로 디딘 높이 위 상한(m), count는 한 공중의 횟수다.
   double: { name: '이단 점프', cd: 0, height: 1.8, cap: 6.2, count: 1,

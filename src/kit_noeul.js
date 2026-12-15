@@ -8,17 +8,22 @@ import { SKILL_DEFS } from './skilldefs.js';
 import { dist2XZ } from './mathx.js';
 import { pushFx } from './state.js';
 import {
-  SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2, refillAirJump,
+  SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2, refillAirJump, riseDash,
 } from './player.js';
 import { playerHit, explode, healPlayer, lineOfSight } from './combat.js';
 import {
-  PASSIVE_STEP, facingOf, collectCircle, collectSegment, markEnemy,
+  PASSIVE_STEP, facingOf, collectCircle, collectSegment, markEnemy, aerialTarget,
 } from './kit_core.js';
 
 const LIST = new Array(48).fill(null);          // alloc-ok: 모듈 범위 목록. 판정 대상 담기
 const FACE = { x: 0, z: 0 };                    // alloc-ok: 바라보는 방향 출력
 const AIMP = { x: 0, y: 0, z: 0 };              // alloc-ok: aimPoint2 출력
 const NOEUL = CHARACTERS.noeul;
+const AER = { h: 0, rise: 0 };                  // alloc-ok: aerialTarget 출력
+// 공중 적을 향한 돌진(WEAPON_CLASS_DESIGN 3.4). 돌진 방향 둘레 반각 30도 원뿔 안에서 1 m 넘게 뜬 적을 찾고, 오르는 각은 60도까지다
+const AERIAL_COS = Math.cos(30 * Math.PI / 180);
+const AERIAL_TAN = Math.tan(60 * Math.PI / 180);
+const AERIAL_MIN_AIR = 1;
 
 // @hot
 // 시전 방향을 FACE에 쓴다. 끌어서 시전(mode 1, 2)이면 드래그한 쪽, 아니면 조준 대상 쪽이나 몸이 향한 쪽이다.
@@ -32,6 +37,16 @@ function castDirection(run, mode, u, v) {
     if (l > 1e-3) { FACE.x = dx / l; FACE.z = dz / l; return; }
   }
   facingOf(run, FACE);
+}
+
+// 막 시작한 돌진(거리 dist, 시간 time)을 방향 (fx, fz) 원뿔 안의 공중 적 쪽으로 기울인다. 적까지 수평으로 가는 동안 솟고 남은 길은 수평이다.
+// 오르는 각은 60도까지, 높이는 이단 점프 상한까지다(riseDash). 공중 적이 없으면 수평 그대로다. 솟은 높이를 돌려준다.
+function aimAerial(run, fx, fz, dist, time) {
+  if (aerialTarget(run, fx, fz, dist, AERIAL_COS, AERIAL_MIN_AIR, AER) === null) return 0;
+  const h = AER.h < dist ? AER.h : dist;
+  let rise = AER.rise;
+  if (rise > h * AERIAL_TAN) rise = h * AERIAL_TAN;
+  return riseDash(run, rise, time * h / dist);
 }
 
 // 다 달린 순간 바로 베도록 공격 대기를 줄이고, 다음 베기를 3타(내려 베기)로 만든다(가르기와 스침이 함께 쓴다).
@@ -66,6 +81,7 @@ function useCleave(run, mode, u, v) {
   pushFx(run, FX.SLASH, sx + fx * D.reach * 0.5, p.y + 0.9, sz + fz * D.reach * 0.5, Math.atan2(fx, fz), D.reach * 0.55, 2.2, SLASH_STYLE.CLEAVE);
   pushFx(run, FX.KIT_BEAM, sx, p.y + 1, sz, ex, p.y + 1, ez, null);
   startDashWith(run, fx, fz, D.reach, D.time, D.invuln, false);   // 가르기는 이동기가 아니다(잔상 카드와 onDash 없음)
+  aimAerial(run, fx, fz, D.reach, D.time);
   readyFinisher(p, D.time);
   refillAirJump(p);   // 공중에서 가르면 이단 점프를 되찾는다
   emitSkill(run, 'cleave', null, D.procCoef, ex, p.y, ez);
@@ -157,7 +173,7 @@ function whirlEnd(run, D) {
   p.blockN = 0;
 }
 
-// 스침: 조이스틱 방향으로 짧게 움직인다. 지나친 적(폭 1.5 m)에게 표식을 붙인다.
+// 스침: 드래그한 방향(탭이면 조이스틱 방향, 조이스틱을 밀지 않았으면 조준 대상 쪽)으로 짧게 움직인다. 지나친 적(폭 1.5 m)에게 표식을 붙인다.
 function useFlit(run, dirX, dirZ) {
   const p = run.player;
   if (!skillReady(p, 'flit')) return;
@@ -172,6 +188,7 @@ function useFlit(run, dirX, dirZ) {
   }
   pushFx(run, FX.KIT_BEAM, sx, p.y + 1, sz, sx + dirX * D.dist, p.y + 1, sz + dirZ * D.dist, null);
   startDashWith(run, dirX, dirZ, D.dist, D.time, D.invuln);
+  aimAerial(run, dirX, dirZ, D.dist, D.time);
   readyFinisher(p, D.time);
   refillAirJump(p);   // 공중에서 스치면 이단 점프를 되찾는다
 }

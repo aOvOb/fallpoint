@@ -64,6 +64,7 @@ const CSS = `
 const NAMES = { dash: '대시', jump: '점프' };
 const KEYS = { skillA: 'Q', skillB: 'E', skillC: 'R', dash: 'Shift', jump: 'Space' };
 const SLOT_BUTTONS = ['skillA', 'skillB', 'skillC'];   // 스킬 칸 순서(캐릭터 표의 skills와 같다)
+const AIM_BUTTONS = ['skillA', 'skillB', 'skillC', 'dash'];   // 조준 칸 순서. 칸 3은 이동기다(끌어서 쓰는 이동기만 조준한다)
 const KIT_DEFAULT = CHARACTERS[DEFAULT_CHARACTER].skills;
 
 // 버튼 이름에 해당하는 아이콘 키와 표시 이름. 스킬 칸은 ids의 스킬 id를 따른다.
@@ -269,7 +270,7 @@ export function createInput(root, input, canvas) {
   const keySk = {};     // 키 코드 -> 누름 상태
   const savedLabel = {};
   let aimName = '';
-  const slotAim = ['point', 'point', 'point'];   // 스킬 칸마다 조준 방식(point, dir, none). setKit이 채운다
+  const slotAim = ['point', 'point', 'point', 'none'];   // 조준 칸마다 조준 방식(point, dir, none). setKit이 채운다
 
   function clearAimFields() {
     input.aimSlot = -1;
@@ -296,7 +297,7 @@ export function createInput(root, input, canvas) {
     }
   }
   function fireSkill(name, mode, u, v) {
-    const slot = SLOT_BUTTONS.indexOf(name);
+    const slot = AIM_BUTTONS.indexOf(name);
     input.castModes[slot] = mode;
     input.castUs[slot] = u;
     input.castVs[slot] = v;
@@ -375,7 +376,7 @@ export function createInput(root, input, canvas) {
     if (len > 1) { u /= len; v /= len; }
     s.u = u;
     s.v = v;
-    input.aimSlot = SLOT_BUTTONS.indexOf(name);
+    input.aimSlot = AIM_BUTTONS.indexOf(name);
     input.aimU = u;
     input.aimV = v;
     input.aimMode = 1;
@@ -385,13 +386,13 @@ export function createInput(root, input, canvas) {
   for (let i = 0; i < BUTTON_NAMES.length; i++) {
     const name = BUTTON_NAMES[i];
     const b = buttons[name];
-    if (SLOT_BUTTONS.indexOf(name) >= 0) {
+    if (AIM_BUTTONS.indexOf(name) >= 0) {
       on(b, 'pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
         if (!input.enabled) return;
         if (e.pointerType !== 'mouse') input.touch = true;
-        if (slotAim[SLOT_BUTTONS.indexOf(name)] === 'none') {   // 끌기가 없는 스킬은 대시처럼 누르는 순간 나간다
+        if (slotAim[AIM_BUTTONS.indexOf(name)] === 'none') {   // 끌기가 없는 스킬은 대시처럼 누르는 순간 나간다
           fireSkill(name, 0, 0, 0);
           b.classList.add('fp-down');
           return;
@@ -400,6 +401,9 @@ export function createInput(root, input, canvas) {
       });
       on(b, 'pointermove', (e) => skillMove(name, e));
       on(b, 'pointerup', (e) => { if (sk[name] && sk[name].id === e.pointerId) finishSkill(name, true); else b.classList.remove('fp-down'); });
+      // 끌기가 없는 버튼(대시 등)은 누름 표시만 지운다
+      on(b, 'pointerleave', () => { if (!sk[name]) b.classList.remove('fp-down'); });
+      on(b, 'pointercancel', () => { if (!sk[name]) b.classList.remove('fp-down'); });
       on(b, 'pointercancel', (e) => { if (sk[name] && sk[name].id === e.pointerId) finishSkill(name, false); });
       on(b, 'pointerleave', (e) => { if (sk[name] && sk[name].id === e.pointerId && !sk[name].captured) finishSkill(name, false); });
       on(b, 'contextmenu', (e) => e.preventDefault());
@@ -501,7 +505,7 @@ export function createInput(root, input, canvas) {
 
   function resetState() {
     cancelAim();
-    input.castModes[0] = 0; input.castModes[1] = 0; input.castModes[2] = 0;
+    input.castModes[0] = 0; input.castModes[1] = 0; input.castModes[2] = 0; input.castModes[3] = 0;
     keys.up = keys.down = keys.left = keys.right = false;
     stickId = -1;
     lookId = -1;
@@ -544,6 +548,7 @@ export function createInput(root, input, canvas) {
         slotAim[i] = aimKindOf(id);
       }
       if (!Array.isArray(ch)) {
+        slotAim[3] = SKILL_DEFS[ch.dash] && aimKindOf(ch.dash) === 'dir' ? 'dir' : 'none';   // 이동기는 끌어서 쓰는 것(스침)만 조준한다
         if (SKILL_DEFS[ch.dash]) {
           iconEls.dash.innerHTML = ch.dash === 'dash' ? ICONS.dash : iconOf(ch.dash); // 위 상수의 고정 SVG만 넣는다
           nameEls.dash.textContent = ch.dash === 'dash' ? NAMES.dash : labelOf(ch.dash);
