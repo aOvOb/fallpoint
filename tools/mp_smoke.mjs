@@ -1,6 +1,9 @@
 // 협동 두 창 시험(멀티플레이 설계 5장 3단계). 정적 서버에 중계 서버를 붙여 띄우고, 헤드리스 Chrome 2개(창마다 따로)로
 // 한 창은 방을 만들고 한 창은 그 방에 들어가 봇으로 일반 원정을 끝까지 한다. 두 창의 턴별 상태 해시가 같은지 본다.
 //   node tools/mp_smoke.mjs [--size 320x180] [--minutes 30] [--headed] [--gpu] [--n 2] [--ui] [--chaos] [--shots 경로접두사] [--extra 질의]
+//     [--cpu 4] [--mobile] [--lag 40] [--jitter 30] [--local-code]
+//   휴대폰 조건 측정: --cpu는 CPU를 그 배수만큼 느리게(CDP Emulation.setCPUThrottlingRate), --mobile은 휴대폰 가로 화면(915x412, 배율 2.6),
+//   --lag와 --jitter는 WebSocket 한 방향 지연과 흔들림(ms)을 화면 안에서 흉내, --local-code는 --site의 Origin으로 열되 화면 코드는 이 폴더 것을 쓴다.
 // Chrome은 이 도구가 띄운 것만 PID로 끈다. 일반 Chrome 창은 건드리지 않는다.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -23,6 +26,14 @@ const shots = argOf('--shots', '');
 const extra = argOf('--extra', '');
 const site = argOf('--site', '');   // 배포된 사이트 주소(예 https://fallpoint.aovob7.duckdns.org). 주면 그 사이트의 화면 코드와 중계 서버로 잰다(서버가 Origin을 검사한다)
 const relay = argOf('--relay', '');   // 로컬 화면 코드에서 다른 중계 서버를 쓰고 싶을 때(Origin 검사가 없는 서버만)
+const cpu = Number(argOf('--cpu', '1'));
+const mobile = process.argv.includes('--mobile');
+const lag = Number(argOf('--lag', '0'));
+const jitter = Number(argOf('--jitter', '0'));
+const evalAt = argOf('--eval', '');   // 40초 뒤 모든 창에서 이 식을 한 번 실행하고 진단 수치를 0으로 돌린다(조건을 바꿔 다시 재는 실험용)
+const profile = process.argv.includes('--profile');   // 40초 뒤 첫 창을 15초 동안 CPU 프로파일해 자기 시간이 큰 함수를 낸다
+const localCode = process.argv.includes('--local-code');
+let localPort = 0;
 const nWin = Math.max(2, Math.min(4, Number(argOf('--n', '2'))));
 const ui = process.argv.includes('--ui');
 const chaos = process.argv.includes('--chaos');   // 5단계: 둘째 창에서 30초 탭 숨김, 새로 고침, 강제 어긋남을 차례로 하고 복귀를 본다   // 대기실과 결과 화면을 버튼 누르기로 진행한다(화면만으로 되는지 확인). 캐릭터는 봇이 움직인다
@@ -75,6 +86,68 @@ function connectCdp(wsUrl, onEvent) {
   });
 }
 
+// 화면 안에서 WebSocket의 보내기와 받기를 늦춘다(순서는 지킨다). 휴대폰 회선의 지연과 흔들림 흉내.
+const LAG_SCRIPT = `(() => {
+  const L = ${lag}; const J = ${jitter}; const Native = window.WebSocket;
+  const delay = () => L + Math.random() * J;
+  function Lag(url, p) {
+    const ws = p === undefined ? new Native(url) : new Native(url, p);
+    let handler = null; let inDue = 0; let outDue = 0;
+    Object.defineProperty(ws, 'onmessage', { set(f) { handler = f; }, get() { return handler; } });
+    ws.addEventListener('message', (e) => { inDue = Math.max(inDue, performance.now() + delay()); setTimeout(() => { if (handler) handler(e); }, inDue - performance.now()); });
+    const send = ws.send.bind(ws);
+    ws.send = (d) => { outDue = Math.max(outDue, performance.now() + delay()); setTimeout(() => { try { send(d); } catch (e) { /* 닫힘 */ } }, outDue - performance.now()); };
+    return ws;
+  }
+  Lag.CONNECTING = 0; Lag.OPEN = 1; Lag.CLOSING = 2; Lag.CLOSED = 3;
+  window.WebSocket = Lag;
+})();`;
+
+// --local-code: 배포 사이트 주소로 온 요청을 이 폴더의 정적 서버 내용으로 대신 답한다
+async function serveLocal(cdp, p) {
+  try {
+    const u = new URL(p.request.url);
+    const r = await fetch('http://127.0.0.1:' + localPort + u.pathname + u.search);
+    const body = Buffer.from(await r.arrayBuffer());
+    await cdp.send('Fetch.fulfillRequest', {
+      requestId: p.requestId, responseCode: r.status,
+      responseHeaders: [{ name: 'Content-Type', value: r.headers.get('content-type') || 'application/octet-stream' }, { name: 'Cache-Control', value: 'no-store' }],
+      body: body.toString('base64'),
+    });
+  } catch { try { await cdp.send('Fetch.continueRequest', { requestId: p.requestId }); } catch { /* 무시 */ } }
+}
+
+// 첫 창의 메인 스레드 시간을 15초 동안 갈래별로 잰다(CDP Performance.getMetrics). 값은 15초 중 초
+async function mainThreadSplit(w) {
+  await w.cdp.send('Performance.enable');
+  const get = async () => Object.fromEntries((await w.cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+  const a = await get();
+  await sleep(15000);
+  const b = await get();
+  const d = (k) => (b[k] - a[k]).toFixed(2);
+  console.log(`메인 스레드 15초: 작업 ${d('TaskDuration')}s, 스크립트 ${d('ScriptDuration')}s, 레이아웃 ${d('LayoutDuration')}s, 스타일 ${d('RecalcStyleDuration')}s, 레이아웃 횟수 ${d('LayoutCount')}, 스타일 횟수 ${d('RecalcStyleCount')}`);
+}
+
+async function profileTop(w) {
+  await w.cdp.send('Profiler.enable');
+  await w.cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+  await w.cdp.send('Profiler.start');
+  await sleep(15000);
+  const { profile: pr } = await w.cdp.send('Profiler.stop');
+  const self = new Map();
+  const byId = new Map(pr.nodes.map((n) => [n.id, n]));
+  for (let i = 0; i < pr.samples.length; i++) {
+    const n = byId.get(pr.samples[i]);
+    const dt = pr.timeDeltas[i] / 1000;
+    const f = n.callFrame;
+    const key = (f.functionName || '(익명)') + ' ' + f.url.split('/').pop() + ':' + f.lineNumber;
+    self.set(key, (self.get(key) || 0) + dt);
+  }
+  const total = [...self.values()].reduce((a, b) => a + b, 0);
+  console.log('프로파일 자기 시간 상위(ms, 15초 중):');
+  for (const [k, v] of [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log('  ' + v.toFixed(0).padStart(6) + ' ' + (v / total * 100).toFixed(1).padStart(5) + '% ' + k);
+}
+
 async function openChrome(tag) {
   const [w, h] = size.split('x').map(Number);
   const userDir = await mkdtemp(join(tmpdir(), 'fallpoint-smoke-mp' + tag + '-'));
@@ -93,12 +166,22 @@ async function openChrome(tag) {
     try { return (await (await fetch(`http://127.0.0.1:${dport}/json/list`)).json()).find((t) => t.type === 'page' && t.webSocketDebuggerUrl); } catch { return null; }
   }, 20000, '페이지 대상');
   const errors = [];
-  const cdp = await connectCdp(target.webSocketDebuggerUrl, (method, p) => {
+  let cdp = null;
+  cdp = await connectCdp(target.webSocketDebuggerUrl, (method, p) => {
+    if (method === 'Fetch.requestPaused' && cdp) { serveLocal(cdp, p); return; }
     if (method === 'Runtime.exceptionThrown') errors.push(`예외: ${p.exceptionDetails.exception?.description ?? p.exceptionDetails.text}`);
     else if (method === 'Runtime.consoleAPICalled' && (p.type === 'error' || p.type === 'assert')) errors.push(`console.${p.type}: ${p.args.map((a) => a.value ?? a.description ?? '').join(' ')}`);
   });
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
+  if (cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+  if (mobile) await cdp.send('Emulation.setDeviceMetricsOverride', { width: 915, height: 412, deviceScaleFactor: 2.625, mobile: true });
+  if (lag > 0 || jitter > 0) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: LAG_SCRIPT });
+  if (localCode && site) {
+    await cdp.send('Network.enable');
+    await cdp.send('Network.setBypassServiceWorker', { bypass: true });
+    await cdp.send('Fetch.enable', { patterns: [{ urlPattern: site + '/*' }] });
+  }
   const evalJs = async (expr) => (await cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true })).result?.value;
   return { cdp, errors, evalJs, pid: child.pid };
 }
@@ -113,6 +196,7 @@ async function shot(w, name) {
 
 async function main() {
   const server = await startServer(0, { relay: true });
+  localPort = server.port;
   const base = `${site || 'http://127.0.0.1:' + server.port}/index.html?mp=1&autoplay=1&fx=low${relay ? '&relay=' + encodeURIComponent(relay) : ''}${extra ? '&' + extra : ''}`;
   const t0 = Date.now();
   const wins = [];
@@ -171,12 +255,16 @@ async function main() {
       checks.push({ what, compared: n, firstMismatch: bad });
       console.log(`확인 ${what}: 비교 ${n}, 어긋난 턴 ${bad}`);
     };
+    let evaled = false;
+    let profiled = false;
     let maxCalls = 0;
     let resultShot = false;
     let endShot = false;
     const end = t0 + minutes * 60000;
     for (;;) {
       await sleep(5000);
+      if (evalAt && !evaled && Date.now() - t0 > 40000) { evaled = true; for (const w of wins) { await w.evalJs(evalAt); await w.evalJs('window.__fp.diagReset()'); } }
+      if (profile && !profiled && Date.now() - t0 > 40000) { profiled = true; await mainThreadSplit(wins[0]); }
       last = await Promise.all(wins.map(report));
       const line = last.map((r, i) => r ? `${i}: ${r.state} 깊이${r.depth} 턴${r.mp?.turn} 지연${r.mp?.delay} 멈춤${r.mp?.stalls} 간격평균${r.mp?.gapAvg}최대${r.mp?.gapMax}늦음${r.mp?.gapLate} 따라잡기${r.mp?.catchups} 긴프레임${r.mp?.longFrames} fps${r.fps} 끝${r.mp?.ended}` : `${i}: -`).join(' | ');
       console.log(`${((Date.now() - t0) / 1000).toFixed(0)}s ${line}`);

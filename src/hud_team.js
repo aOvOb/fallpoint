@@ -48,13 +48,14 @@ export function createTeamHud(root, engine) {
     plate.append(ring, label, arrow);
     plate.hidden = true;
     root.appendChild(plate);
-    plates.push({ plate, ring, label, arrow, lastName: '' });
+    plates.push({ plate, ring, label, arrow, lastName: '', lastX: -1e9, lastY: -1e9, lastRot: -1e9, lastInside: null, lastDown: null, lastP: '' });
   }
   root.appendChild(bar);
   const down = el('div', 'fp-team-down');
   down.hidden = true;
   root.appendChild(down);
   const scr = { sx: 0, sy: 0, behind: false };
+  let lastPct = -1;
 
   function stateText(p) {
     if (p.left) return '떠남';
@@ -68,8 +69,8 @@ export function createTeamHud(root, engine) {
     // 문맥 플레이어가 내 자리인 상태에서 부른다. nicks는 자리별 닉네임
     update(run, nicks) {
       const ps = run.players;
-      const w = root.clientWidth || 1;
-      const h = root.clientHeight || 1;
+      const w = engine.width || 1;    // DOM을 읽으면 직전 프레임의 글 갱신 때문에 강제 레이아웃이 돈다. 엔진이 아는 크기를 쓴다
+      const h = engine.height || 1;
       let r = 0;
       for (let i = 0; i < 4; i++) {
         const pl = plates[i];
@@ -98,20 +99,28 @@ export function createTeamHud(root, engine) {
           x = w * 0.5 + dx * t;
           y = h * 0.5 + dy * t;
         }
-        pl.plate.hidden = false;
-        pl.plate.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-100%)`;
-        pl.label.hidden = !inside;
-        pl.arrow.hidden = inside;
-        if (!inside) pl.arrow.style.transform = `rotate(${Math.round(Math.atan2(dy, dx) * 57.29578 + 90)}deg)`;
-        pl.ring.hidden = !p.down;
-        if (p.down) pl.ring.style.setProperty('--p', p.reviveNeed > 0 ? (p.reviveT / p.reviveNeed).toFixed(3) : '0');
+        // 값이 바뀐 것만 DOM에 쓴다(프레임마다 쓰면 스타일 다시 계산이 매번 돈다)
+        if (pl.plate.hidden) pl.plate.hidden = false;
+        const rx = Math.round(x);
+        const ry = Math.round(y);
+        if (rx !== pl.lastX || ry !== pl.lastY) { pl.plate.style.transform = `translate(${rx}px,${ry}px) translate(-50%,-100%)`; pl.lastX = rx; pl.lastY = ry; }
+        if (inside !== pl.lastInside) { pl.label.hidden = !inside; pl.arrow.hidden = inside; pl.lastInside = inside; }
+        if (!inside) {
+          const rot = Math.round(Math.atan2(dy, dx) * 57.29578 + 90);
+          if (rot !== pl.lastRot) { pl.arrow.style.transform = `rotate(${rot}deg)`; pl.lastRot = rot; }
+        }
+        if (p.down !== pl.lastDown) { pl.ring.hidden = !p.down; pl.lastDown = p.down; }
+        if (p.down) {
+          const pv = p.reviveNeed > 0 ? (p.reviveT / p.reviveNeed).toFixed(3) : '0';
+          if (pv !== pl.lastP) { pl.ring.style.setProperty('--p', pv); pl.lastP = pv; }
+        }
       }
       for (; r < 4; r++) rows[r].row.hidden = true;
       const me = run.player;
-      down.hidden = !me.down;
+      if (down.hidden === me.down) down.hidden = !me.down;
       if (me.down) {
         const pct = me.reviveNeed > 0 ? Math.round(me.reviveT / me.reviveNeed * 100) : 0;
-        down.innerHTML = `쓰러졌습니다<small>동료가 3 m 안에 머물면 일어납니다 ${pct}%</small>`;
+        if (pct !== lastPct) { down.innerHTML = `쓰러졌습니다<small>동료가 3 m 안에 머물면 일어납니다 ${pct}%</small>`; lastPct = pct; }
       }
     },
     setVisible(on) {

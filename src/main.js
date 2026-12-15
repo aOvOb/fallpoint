@@ -87,6 +87,32 @@ let fpsCount = 0;
 let fpsStart = performance.now();
 let fps = 0;
 let longFrames = 0;   // 50ms 넘게 걸린 프레임 수(진단)
+// 협동 프레임 진단(화면 시간과 시뮬레이션 단계 수). 시뮬레이션은 읽지 않는다.
+const diagDt = new Float32Array(4096);   // 최근 프레임 시간(ms)
+const diagWork = new Float32Array(4096); // 최근 프레임에서 coop.frame(시뮬레이션 돌리기)에 쓴 시간(ms)
+const diagK = [0, 0, 0, 0, 0, 0, 0, 0, 0];   // 프레임당 돌린 단계 수 칸(0~7, 8 이상)
+let diagN = 0;
+// 화면 움직임 고름(진단): 내가 달리는 프레임에서, 그린 위치가 실제로 움직인 거리 / (속도 x 프레임 시간). 이상적인 값은 늘 1이다.
+let diagPx = 0; let diagPz = 0; let diagPok = false;
+let diagMoveN = 0; let diagStillN = 0; let diagRSum = 0; let diagRSq = 0;
+function diagMove(me, dt) {
+  const sp = Math.hypot(me.vx, me.vz);
+  if (diagPok && sp > 2 && dt > 0 && dt < 0.1) {
+    const r = Math.hypot(me.x - diagPx, me.z - diagPz) / (sp * dt);
+    diagMoveN++; diagRSum += r; diagRSq += r * r;
+    if (r < 0.25) diagStillN++;
+  }
+  diagPx = me.x; diagPz = me.z; diagPok = true;
+}
+const diagSec = [0, 0, 0, 0, 0, 0];   // 프레임당 평균을 내려고 더하는 구간 시간(ms): 앞처리, 시뮬레이션, 그리기 준비(카메라, view), hud, 팀 hud, 그리기 제출(render)
+let diagMultiMs = 0;   // 한 프레임에 4단계(두 턴) 이상 돌린 프레임이 쓴 시간 합
+let diagMultiMax = 0;
+function diagPct(arr, n, q) {
+  const m = Math.min(n, arr.length);
+  if (m === 0) return 0;
+  const a = Array.from(arr.subarray(0, m)).sort((x, y) => x - y);
+  return Math.round(a[Math.min(m - 1, Math.floor(m * q))] * 10) / 10;
+}
 let lastDepth = 0;
 let engine = null;
 let run = null;
@@ -100,6 +126,7 @@ window.__fp = {
   mpHide(ms) { if (coop) { coop.away(true); coopPausedUntil = performance.now() + ms; } },
   // 협동 시험(5단계): 내 시뮬레이션 상태를 일부러 어긋나게 한다(체력 1 깎기). 서버가 다시 맞추기를 보내야 한다
   mpCorrupt() { if (coop && coop.run) coop.run.players[coop.me].hp -= 1; },
+  diagReset() { diagN = 0; diagK.fill(0); diagMultiMs = 0; diagMultiMax = 0; diagSec.fill(0); diagMoveN = 0; diagStillN = 0; diagRSum = 0; diagRSq = 0; },   // 진단 수치를 0으로(조건을 바꾼 뒤 다시 잴 때)
   report() {
     const i = engine ? engine.info() : { calls: 0, geometries: 0, textures: 0 };
     const p = run ? run.player : null;
@@ -116,6 +143,13 @@ window.__fp = {
         gapAvg: coop.ls && coop.ls.gapCount ? Math.round(coop.ls.gapSum / coop.ls.gapCount * 10) / 10 : 0, gapMax: coop.ls ? Math.round(coop.ls.gapMax) : 0,
         gapLate: coop.ls ? coop.ls.gapLate : 0, catchups: coop.ls ? coop.ls.catchups : 0, behind: coop.ls ? coop.ls.behind : 0, longFrames, resyncs: coop.resyncs || 0,
         reconnects: coop.reconnects || 0, replaying: !!coop.replaying, rejoined: !!coop.rejoined,
+        diag: {
+          move: { n: diagMoveN, still: diagMoveN ? Math.round(diagStillN / diagMoveN * 1000) / 10 : 0, mean: diagMoveN ? Math.round(diagRSum / diagMoveN * 100) / 100 : 0, std: diagMoveN ? Math.round(Math.sqrt(Math.max(0, diagRSq / diagMoveN - (diagRSum / diagMoveN) ** 2)) * 100) / 100 : 0 },
+          sec: diagSec.map((v) => Math.round(v / Math.max(1, diagN) * 100) / 100),
+          n: diagN, kHist: diagK.slice(), multiMs: Math.round(diagMultiMs), multiMax: Math.round(diagMultiMax * 10) / 10,
+          dtP50: diagPct(diagDt, diagN, 0.5), dtP95: diagPct(diagDt, diagN, 0.95), dtP99: diagPct(diagDt, diagN, 0.99), dtMax: diagPct(diagDt, diagN, 0.9999),
+          workP50: diagPct(diagWork, diagN, 0.5), workP95: diagPct(diagWork, diagN, 0.95), workP99: diagPct(diagWork, diagN, 0.99),
+        },
       },
     };
   },
@@ -1009,6 +1043,7 @@ function coopNewDepth() {
 }
 
 function coopFrame(dt) {
+  const coopT0 = performance.now();
   if (coop === null || coop.run === null) return;
   if (coop.replaying) { coop.frame(dt * 1000, coopFrameBuf); return; }   // 다시 돌리는 중: 시간 예산만큼 돌리고 그리지 않는다
   if (performance.now() < coopPausedUntil) return;   // 시험용 탭 숨김 흉내(window.__fp.mpHide)
@@ -1054,7 +1089,16 @@ function coopFrame(dt) {
   input.jump = false; input.dash = false; input.skillA = false; input.skillB = false; input.skillC = false; input.interact = false;
   input.castModes.fill(0);
   const depth0 = run.depth;
+  const w0 = performance.now();
   const k = coop.frame(dt * 1000, coopFrameBuf);
+  const w1 = performance.now();
+  const work = w1 - w0;
+  if (coop.ls !== null && coop.ls.started) {   // 진단: 시작 전 대기는 세지 않는다
+    const di = diagN++ & 4095;
+    diagDt[di] = dt * 1000; diagWork[di] = work;
+    diagK[k < 8 ? k : 8]++;
+    if (k >= 4) { diagMultiMs += work; if (work > diagMultiMax) diagMultiMax = work; }
+  }
   if (k > 0) simTotal += k * SIM_DT;
   if (run.depth !== depth0) coopNewDepth();
   const ls = coop.ls;
@@ -1069,13 +1113,18 @@ function coopFrame(dt) {
   engine.applyCameraPose(coopCam.pose);
   view.sync(run, dt);
   view.consumeFx(run);
+  diagMove(me, dt);
+  const w2 = performance.now();
   hud.update(run, save);
   hud.consumeFx(run);
+  const w3 = performance.now();
   teamHud.update(run, coop.nicks);
+  const w4 = performance.now();
   audioConsumeFx(run);
   clearFx(run);
   me.camera = simCam;
   usePlayer(run, 0);
+  if (coop.ls !== null && coop.ls.started) { diagSec[0] += w0 - coopT0; diagSec[1] += work; diagSec[2] += w2 - w1; diagSec[3] += w3 - w2; diagSec[4] += w4 - w3; diagSec[5] += engine.lastRenderMs; }
   if (ls.ended !== null) coopEnd(ls.ended);
 }
 

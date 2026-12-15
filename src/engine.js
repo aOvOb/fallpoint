@@ -37,6 +37,9 @@ export function createEngine(canvas) {
     camera,
     get scene() { return scene; },
     orientation: 'portrait',
+    lastRenderMs: 0,
+    get width() { return cssW; },    // 논리 크기(CSS 픽셀). DOM을 읽지 않고 쓰도록 노출한다
+    get height() { return cssH; },
     halfFovH: 0.8,
     halfFovV: 0.52,
     setScene(s) { scene = s; dirty = true; },
@@ -129,10 +132,12 @@ export function createEngine(canvas) {
     if (dt > MAX_DT_REAL) dt = MAX_DT_REAL;
     if (onFrameFn) onFrameFn(dt);
     if (!idle || dirty) {
+      const r0 = performance.now();
       renderer.info.reset();
       renderer.render(scene, camera);
       glow.render(scene, camera);
       dirty = false;
+      engine.lastRenderMs = performance.now() - r0;   // 진단: 그리기 제출에 쓴 시간(ms). 다음 프레임에 main이 읽는다
     }
   }
 
