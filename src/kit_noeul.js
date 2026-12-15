@@ -333,6 +333,7 @@ function skycutHit(run) {
     LIST[i] = null;
     if (!e.alive) continue;
     playerHit(run, e, D.coef * setDmgMult(p, 'skycut'), KIND.SKILL, D.procCoef, 0);
+    markEnemy(e, D.mark);
   }
   pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, r, 0, 0, null);
 }

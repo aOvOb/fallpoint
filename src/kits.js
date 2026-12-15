@@ -109,17 +109,17 @@ export const KIT_SKILLS = deepFreeze({
               bot: { when: 'queen', range: 22 } },
   // 노을 확장 변형(SF_CYBER_DIRECTION 11.4, 11.5). 주력은 전용 세트 4부위, 이동기와 공중 변형은 모듈 전설 L12, L13이 base 자리에 넣는다.
   // 이동기와 공중 변형은 대기시간, 충전, 이동을 base 스킬 그대로 쓰고 지나온 자리에 공격만 더한다
-  recut:    { name: '되베기', base: 'cleave', cd: 5, charges: 1, aim: 'dir', reach: 13, coef: 2.6, backCoef: 2.0, backDelay: 0.3, width: 2, time: 0.26, invuln: 0.31, mark: 5, procCoef: 1.0,
-              desc: '드래그한 방향으로 13 m를 내달리며 길 위의 적을 공격력의 260%로 베고 표식을 붙인다. 0.3초 뒤 칼빛이 같은 길을 되짚어 돌아오며 길 위의 적을 공격력의 200%로 다시 벤다. 노을은 도착한 자리에 남는다. 달리는 동안 잠깐 피해를 받지 않고, 다음 베기가 내려 베기가 된다.',
+  recut:    { name: '되베기', base: 'cleave', cd: 5, charges: 1, aim: 'dir', reach: 13, coef: 2.6, backCoef: 2.0, backDelay: 0.5, width: 2, time: 0.26, invuln: 0.31, mark: 5, procCoef: 1.0,
+              desc: '드래그한 방향으로 13 m를 내달리며 길 위의 적을 공격력의 260%로 베고 표식을 붙인다. 달리기가 끝나고 0.25초 뒤 칼빛이 같은 길을 되짚어 돌아오며 길 위의 적을 공격력의 200%로 다시 벤다. 노을은 도착한 자리에 남는다. 달리는 동안 잠깐 피해를 받지 않고, 다음 베기가 내려 베기가 된다.',
               bot: { when: 'target', min: 3, range: 15 } },
-  brand:    { name: '연쇄 낙인', base: 'burst', cd: 10, aim: 'none', range: 20, coef: 5.2, healPct: 3, healMaxPct: 15, fallbackRadius: 4, fallbackCoef: 2.6,
-              hopRadius: 6, hopCoef: 1.2, hopMax: 5, hopMark: 5, procCoef: 1.0, hopProc: 0.3,
-              desc: '표식 붙은 적을 모두 터뜨리고 한 마리당 체력을 조금 되찾는다. 터진 적마다 6 m 안에서 표식 없는 가장 가까운 적에게 표식이 옮겨 붙고 공격력의 120% 피해를 준다. 옮겨 붙는 적은 한 번에 5마리까지이고 체력은 되찾지 않는다. 표식이 없으면 주변을 벤다.',
+  brand:    { name: '연쇄 낙인', base: 'burst', cd: 10, aim: 'none', range: 20, coef: 4.0, healPct: 3, healMaxPct: 15, fallbackRadius: 4, fallbackCoef: 2.6,
+              hopRadius: 5, hopCoef: 1.8, hopMax: 5, hopMark: 5, procCoef: 1.0, hopProc: 0.3,
+              desc: '표식 붙은 적을 모두 공격력의 400%로 터뜨리고 한 마리당 체력을 조금 되찾는다. 터진 적마다 5 m 안에서 표식 없는 가장 가까운 적에게 표식이 5초 옮겨 붙고 공격력의 180% 피해를 준다. 옮겨 붙는 적은 한 번에 5마리까지이고 체력은 되찾지 않는다. 표식이 없으면 주변을 벤다.',
               bot: { when: 'marked', n: 3, lowHp: 0.5 } },
-  seam:     { name: '실금', base: 'flit', cd: 4, move: true, aim: 'dir', life: 2.5, width: 1.5, coef: 1.5, mark: 3, lines: 2, procCoef: 0.2,
-              desc: '스침으로 지나온 길이 2.5초 동안 절단선으로 남는다. 선에 닿은 적은 한 번 공격력의 150% 피해를 받고 표식이 3초 붙는다. 선은 2개까지 남는다.' },
-  skycut:   { name: '허공 베기', base: 'double', cd: 0, height: 2.4, cap: 6.2, radius: 3.5, coef: 0.9, perAir: 2, procCoef: 0.2,
-              desc: '공중 점프를 할 때 발밑 3.5 m 안의 적을 공격력의 90%로 벤다. 땅에 닿기 전까지 2번까지 벤다.' },
+  seam:     { name: '실금', base: 'flit', cd: 4, move: true, aim: 'dir', life: 2, width: 2, coef: 1.1, mark: 3, lines: 2, procCoef: 0.2,
+              desc: '스침으로 지나온 길이 2초 동안 절단선으로 남는다. 선에서 1 m 안에 처음 들어온 적은 한 번 공격력의 110% 피해를 받고 표식이 3초 붙는다. 선 하나당 적마다 한 번만 맞고, 선은 2개까지 남는다.' },
+  skycut:   { name: '허공 베기', base: 'double', cd: 0, height: 2.4, cap: 6.2, radius: 3.5, coef: 0.9, mark: 3, perAir: 2, procCoef: 0.2,
+              desc: '공중 점프를 할 때 발밑 3.5 m 안의 적을 공격력의 90%로 베고 표식을 3초 붙인다. 땅에 닿기 전까지 2번까지 벤다.' },
 });
 
 // 인양사 표. ready가 참이어야 해금과 선택이 열린다(설계 6.1 끝). attack이 null이면 WEAPONS 그대로다.

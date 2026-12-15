@@ -92,7 +92,7 @@ test('장착: 되돌이 칼날 4부위는 A칸이, 낙인 사슬 4부위는 B칸
   assert.equal(h.dashSkill, 'dash');
 });
 
-test('되베기: 돌진 260%, 0.3초 뒤 같은 길을 되짚는 칼빛 200%. 길 밖은 맞지 않고, 노을은 도착한 자리에 남는다', () => {
+test('되베기: 돌진 260%, 0.5초 뒤(달리기가 끝나고 0.25초 뒤) 같은 길을 되짚는 칼빛 200%. 길 밖은 맞지 않고, 노을은 도착한 자리에 남는다', () => {
   const run = newRun({ set: 'turn' });
   const p = run.player;
   const on = put(run, 0, { x: 0.5, z: -4 });
@@ -103,8 +103,9 @@ test('되베기: 돌진 260%, 0.3초 뒤 같은 길을 되짚는 칼빛 200%. �
   assert.ok(on.markT > 4.9);
   assert.ok(p.noeulT[0] > 0, '칼빛 예약');
   frames(run, 8);
-  assert.ok(Math.abs(lost(on) - 26 * S2) < 1e-6, '0.3초 전에는 칼빛이 없다');
-  frames(run, 12);
+  frames(run, 8);
+  assert.ok(Math.abs(lost(on) - 26 * S2) < 1e-6, '0.5초 전에는 칼빛이 없다');
+  frames(run, 24);
   assert.ok(Math.abs(lost(on) - (26 + 20 * TD) * S2) < 1e-6, `칼빛 ${lost(on)}`);
   assert.equal(off.hp, 100000);
   frames(run, 60);
@@ -122,20 +123,20 @@ test('되베기: 2부위(되돌이 칼날)에서 가르기 피해 +40%, 변형 �
   assert.ok(Math.abs(lost(on) - 10 * 2.6 * 1.4) < 1e-6, `${lost(on)}`);
 });
 
-test('연쇄 낙인: 표식 적을 터뜨리고 터진 적마다 6 m 안의 표식 없는 가까운 적에게 표식과 120%를 옮긴다. 최대 5마리, 회복은 터진 수만큼', () => {
+test('연쇄 낙인: 표식 적을 터뜨리고 터진 적마다 5 m 안의 표식 없는 가까운 적에게 표식과 180%를 옮긴다. 최대 5마리, 회복은 터진 수만큼', () => {
   const run = newRun({ set: 'chain' });
   const p = run.player;
   p.hp = 100;
   const a = put(run, 0, { x: 0, z: -3 }); a.markT = 5;
   const b = put(run, 1, { x: 0, z: -7 }); b.markT = 5;
-  const near = put(run, 2, { x: 4, z: -3 });      // a에서 4 m, b에서 5 m: a의 대상
+  const near = put(run, 2, { x: 3.5, z: -3 });    // a에서 3.5 m, b에서 5.3 m: a의 대상
   const far = put(run, 3, { x: 3, z: -9 });       // b에서 3.6 m
-  const out = put(run, 4, { x: 30, z: 0 });       // 어디서도 6 m 밖
+  const out = put(run, 4, { x: 30, z: 0 });       // 어디서도 5 m 밖
   run.input.skillB = true;
   frames(run, 1);
-  assert.ok(Math.abs(lost(a) - 52 * S2) < 1e-6 && Math.abs(lost(b) - 52 * S2) < 1e-6, '터진 적 520%');
-  assert.ok(Math.abs(lost(near) - 12 * S2) < 1e-6 && near.markT > 4.9, '옮겨 붙음 120%');
-  assert.ok(Math.abs(lost(far) - 12 * S2) < 1e-6 && far.markT > 4.9);
+  assert.ok(Math.abs(lost(a) - 40 * S2) < 1e-6 && Math.abs(lost(b) - 40 * S2) < 1e-6, '터진 적 400%');
+  assert.ok(Math.abs(lost(near) - 18 * S2) < 1e-6 && near.markT > 4.9, '옮겨 붙음 180%');
+  assert.ok(Math.abs(lost(far) - 18 * S2) < 1e-6 && far.markT > 4.9);
   assert.equal(out.hp, 100000);
   assert.equal(out.markT, 0);
   assert.ok(Math.abs((p.hp - 100) - 2 * 3 / 100 * 240) < 1e-6, `회복 ${p.hp - 100}: 터진 2마리만큼`);
@@ -150,7 +151,7 @@ test('연쇄 낙인: 옮겨 붙는 적은 한 번에 5마리까지이고 같은 
   frames(run, 1);
   const hit = tgt.filter((e) => lost(e) > 0);
   assert.equal(hit.length, 5);
-  for (const e of hit) assert.ok(Math.abs(lost(e) - 12 * S2) < 1e-6, '한 번만 맞았다');
+  for (const e of hit) assert.ok(Math.abs(lost(e) - 18 * S2) < 1e-6, '한 번만 맞았다');
   assert.ok(hit.every((e) => e.markT > 4.9));
 });
 
@@ -170,25 +171,25 @@ function castFlit(run) {
   frames(run, 1);
 }
 
-test('실금: 스침으로 지나온 9 m가 절단선으로 2.5초 남고, 선에 닿은 적은 한 번 150% 피해와 3초 표식을 받는다', () => {
+test('실금: 스침으로 지나온 9 m가 절단선으로 2초 남고, 선에 닿은 적은 한 번 110% 피해와 3초 표식을 받는다', () => {
   const run = newRun({ unique: 'L12' });
   const p = run.player;
   castFlit(run);
-  assert.ok(p.noeulT[10] > 2.4, '선 1개');
+  assert.ok(p.noeulT[10] > 1.9, '선 1개');
   assert.equal(p.noeulT[15], 0);
   frames(run, 20);
   assert.ok(p.z < -8, '이동은 스침 그대로');
   const e = put(run, 0, { x: 0.3, z: -4 });
   const off = put(run, 1, { x: 3, z: -4 });
   frames(run, 4);
-  assert.ok(Math.abs(lost(e) - 15 * TD) < 1e-6 || Math.abs(lost(e) - 15) < 1e-6, `선 피해 ${lost(e)}`);
+  assert.ok(Math.abs(lost(e) - 11 * TD) < 1e-6 || Math.abs(lost(e) - 11) < 1e-6, `선 피해 ${lost(e)}`);
   const first = lost(e);
-  assert.ok(e.markT > 2.5 && e.markT <= 3);
+  assert.ok(e.markT > 2.5 && e.markT <= 3.01);
   assert.equal(off.hp, 100000);
   frames(run, 60);
   assert.equal(lost(e), first, '한 선에서 한 번만 맞는다');
   frames(run, 90);
-  assert.equal(p.noeulT[10], 0, '2.5초 뒤 선이 사라진다');
+  assert.equal(p.noeulT[10], 0, '2초 뒤 선이 사라진다');
 });
 
 test('실금: 선은 2개까지이고 셋째는 가장 오래된 선을 대신한다. 선마다 적이 따로 한 번 맞는다', () => {
@@ -211,7 +212,7 @@ test('실금: 선은 2개까지이고 셋째는 가장 오래된 선을 대신�
   assert.ok(old < p.noeulT[15], '첫째 선이 더 오래됐다');
   p.cd.flit = 0; p.charges.flit = 2; p.x = 20; p.z = 0; p.dashT = 0;
   castFlit(run);   // 셋째: 오래된 첫째 칸을 쓴다
-  assert.ok(p.noeulT[10] > 2.4 && p.noeulT[15] > 0);
+  assert.ok(p.noeulT[10] > 1.9 && p.noeulT[15] > 0);
   assert.equal(lost(e), total);
 });
 
