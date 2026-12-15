@@ -44,6 +44,10 @@ function sceneList(fx) {
     name: 'noeul-start', url: `${GAME}&char=noeul&fx=${fx}`, settle: 0, limit: 120000,
     ready: '(() => { const r = __fp.run; return !!r && r.runTime > 9.6; })()',
   });
+  list.push({   // 대표 장면: 재의 평원 위 궤도 고리와 그 앞의 노을(SF 방향 8장). HERO_SEED로 시드를 바꿔 볼 수 있다
+    name: 'hero', url: `/index.html?autoplay=1&god=1&seed=${process.env.HERO_SEED || 2}&char=noeul&fx=${fx}`, settle: 0, limit: 120000,
+    ready: '(() => { const r = __fp.run; return !!r && r.runTime > 9.6; })()',
+  });
   list.push({
     name: 'haram', url: `${GAME}&char=haram&fx=${fx}`, settle: 60, limit: 120000,
     ready: '(() => { const r = __fp.run; return !!r && r.player.target !== null && r.aliveCount > 3 && r.runTime > 6; })()',
