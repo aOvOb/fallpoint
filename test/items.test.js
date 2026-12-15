@@ -304,3 +304,12 @@ test('세트 드롭 표: 자기 세트가 여럿이어도 자기 세트가 절�
   const own = t.filter((id) => SETS[id].skill);
   assert.equal(own.length * 2, t.length);
 });
+
+test('세트 드롭 표: 확장을 켜면 노을은 전용 세트 3개로 길이 12이고 자기 세트가 절반이다. 끄면 전과 같은 길이 4다', () => {
+  const t = setDropTable('noeul', true, true);
+  assert.equal(t.length, 12);
+  assert.deepEqual([...new Set(t.filter((id) => SETS[id].skill))].sort(), ['chain', 'flash', 'turn']);
+  assert.equal(t.filter((id) => SETS[id].skill).length, 6);
+  assert.deepEqual(setDropTable('noeul', true, false), ['storm', 'ash', 'flash', 'flash']);
+  assert.deepEqual(setDropTable('haram', true, true), ['storm', 'ash', 'guide', 'guide'], '구현하지 않은 인양사는 그대로다');
+});

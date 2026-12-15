@@ -42,6 +42,9 @@ function player(p) {
   for (let i = 0; i < p.kitT.length; i++) num(p.kitT[i]);
   for (let i = 0; i < p.kitN.length; i++) num(p.kitN[i]);
   num(p.target !== null ? p.target.index : -1);
+  // 노을 변형 스킬의 선(되베기 칼빛, 실금 절단선). 선이 없으면 섞지 않아 다른 해시는 그대로다
+  const nt = p.noeulT;
+  if (nt[0] > 0 || nt[10] > 0 || nt[15] > 0) for (let i = 0; i < nt.length; i++) num(nt[i]);
 }
 
 // 협동에서만 더 섞는 칸(솔로 해시는 그대로다). 자리 0 밖의 플레이어, 쓰러짐과 자리 비움, 섬광, 상자를 연 자리, 드롭 주인, 단계 번호.

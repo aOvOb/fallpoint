@@ -155,6 +155,9 @@ export function createPlayer() {
   // 지금 쓰는 이동기와 공중 기술 id(SF_CYBER_DIRECTION 11.6). 모듈 전설 L12, L13이면 변형 스킬 id, 아니면 인양사 표의 dash, air. refreshPlayerStats가 채운다.
   // 대기시간과 충전은 원래 스킬 id(인양사 표의 dash, air) 칸에서 센다. 변형은 모양과 추가 타격만 바꾼다
   p.dashSkill = ''; p.airSkill = '';
+  // 노을 변형 스킬의 상태(SF_CYBER_DIRECTION 11.4, 11.5). 0 되베기 칼빛까지 남은 시간, 1~4 되베기 선(시작 x, z, 끝 x, z), 5 이번 공중에서 허공 베기를 한 횟수,
+  // 6~15 실금 절단선 2개(선마다 x0, z0, x1, z1, 남은 시간). seamHit는 선마다 이미 맞은 적(적 칸 수 + 보스 1)이다. 놓는 것 칸을 쓰지 않는다
+  p.noeulT = new Float32Array(16); p.seamHit = new Uint8Array(2 * (ENEMY_CAP + 1));
   p.cmd = 0;                                      // 이번 단계에 받은 명령(협동 카드 고르기 등). 0이면 없음
   return p;
 }
@@ -409,6 +412,7 @@ export function resetStagePools(run) {
     p.kitT.fill(0);
     p.kitT[0] = brood;
     p.holdT = 0;
+    p.noeulT.fill(0);
   }
   run.boss.markT = 0;
   releaseAll(run.drops);

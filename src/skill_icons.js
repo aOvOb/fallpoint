@@ -52,6 +52,15 @@ ICONS.roll = '<svg ' + ICON_ATTR + '><path d="M19 12a7 7 0 1 1-3-5.7" fill="none
 // 변형 스킬(SET_SKILL_DESIGN 5.1). 원래 스킬 아이콘의 모양을 남기고 한 가지만 바꾼다
 // 번개 칼춤: 칼춤의 두 호 가운데에 번개 꺾임
 ICONS.flurry = '<svg ' + ICON_ATTR + '><path d="M12 3a9 9 0 0 1 8.5 6M12 21a9 9 0 0 1-8.5-6" fill="none" stroke="' + MAG + '" stroke-width="3" stroke-linecap="round"/><path d="M14 4.5L9 12.5h5L9.5 19.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 노을 확장 변형(11.4, 11.5). 형태 규칙은 사선이다. 원래 아이콘의 모양에 한 가지만 더한다
+// 되베기: 가르기 칼날에 되짚어 돌아오는 흰 꺾은 화살표
+ICONS.recut = '<svg ' + ICON_ATTR + '><path d="M3 21C9 9 14 5 21 3 17 9 13 15 3 21z" fill="' + MAG + '"/><path d="M19 19L8 8M8 15V8h7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 연쇄 낙인: 표식 터뜨리기의 마름모 옆에 작은 마름모 둘과 이음 줄
+ICONS.brand = '<svg ' + ICON_ATTR + '><path d="M12 2l4.5 10L12 22 7.5 12z" fill="' + MAG + '"/><path d="M12 6l2 6-2 6-2-6z" fill="#fff"/><path d="M6 12H3.5M18 12h2.5" stroke="' + MAG + '" stroke-width="1.6" stroke-linecap="round"/><path d="M2 12l1.6-2.6L5.2 12l-1.6 2.6zM18.8 12l1.6-2.6L22 12l-1.6 2.6z" fill="' + MAG + '"/></svg>';
+// 실금: 스침의 흰 꺾쇠 뒤에 사선 절단선 둘
+ICONS.seam = '<svg ' + ICON_ATTR + '><path d="M2 21L11 3M7.5 22L15 8" stroke="' + MAG + '" stroke-width="2.2" stroke-linecap="round" opacity=".85"/><path d="M11 5l9 7-9 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 허공 베기: 이단 점프의 꺾쇠 위에 사선 칼날
+ICONS.skycut = '<svg ' + ICON_ATTR + '><path d="M5 13l7-6 7 6M5 20l7-6 7 6" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 6L20 2" stroke="' + MAG + '" stroke-width="2.6" stroke-linecap="round"/></svg>';
 // 쫓는 빛기둥: 가는 빛기둥과 지나온 자리의 바닥 고리 셋
 ICONS.pillar = '<svg ' + ICON_ATTR + '><rect x="14" y="1" width="4" height="17" rx="1.2" fill="#8fe8ff"/><rect x="15.3" y="1" width="1.4" height="17" fill="#fff"/><ellipse cx="16" cy="20" rx="6" ry="1.8" fill="none" stroke="#8fe8ff" stroke-width="1.6"/><ellipse cx="6" cy="20.5" rx="3" ry="1" fill="none" stroke="#8fe8ff" stroke-width="1.2" opacity=".7"/><ellipse cx="2.5" cy="21" rx="1.6" ry=".7" fill="none" stroke="#8fe8ff" stroke-width="1" opacity=".45"/></svg>';
 // 뜬 포대: 포대 몸에 날개, 바닥 대신 작은 고리

@@ -107,6 +107,19 @@ export const KIT_SKILLS = deepFreeze({
   queen:    { name: '왕반디', base: 'seekers', cd: 7, charges: 1, aim: 'point', aimRange: 22, life: 12, period: 0.6, coef: 0.7, speed: 14, range: 22, hoverH: 1.2, procCoef: 0.3,
               desc: '왕반디 1마리를 내보낸다. 왕반디는 12초 동안 터지지 않고 가까운 적을 0.6초마다 물어 공격력의 70% 피해를 준다. 왕반디가 있을 때 다시 쓰면 드래그한 자리의 적에게 옮겨 가고 12초가 다시 시작된다.',
               bot: { when: 'queen', range: 22 } },
+  // 노을 확장 변형(SF_CYBER_DIRECTION 11.4, 11.5). 주력은 전용 세트 4부위, 이동기와 공중 변형은 모듈 전설 L12, L13이 base 자리에 넣는다.
+  // 이동기와 공중 변형은 대기시간, 충전, 이동을 base 스킬 그대로 쓰고 지나온 자리에 공격만 더한다
+  recut:    { name: '되베기', base: 'cleave', cd: 5, charges: 1, aim: 'dir', reach: 13, coef: 2.6, backCoef: 2.0, backDelay: 0.3, width: 2, time: 0.26, invuln: 0.31, mark: 5, procCoef: 1.0,
+              desc: '드래그한 방향으로 13 m를 내달리며 길 위의 적을 공격력의 260%로 베고 표식을 붙인다. 0.3초 뒤 칼빛이 같은 길을 되짚어 돌아오며 길 위의 적을 공격력의 200%로 다시 벤다. 노을은 도착한 자리에 남는다. 달리는 동안 잠깐 피해를 받지 않고, 다음 베기가 내려 베기가 된다.',
+              bot: { when: 'target', min: 3, range: 15 } },
+  brand:    { name: '연쇄 낙인', base: 'burst', cd: 10, aim: 'none', range: 20, coef: 5.2, healPct: 3, healMaxPct: 15, fallbackRadius: 4, fallbackCoef: 2.6,
+              hopRadius: 6, hopCoef: 1.2, hopMax: 5, hopMark: 5, procCoef: 1.0, hopProc: 0.3,
+              desc: '표식 붙은 적을 모두 터뜨리고 한 마리당 체력을 조금 되찾는다. 터진 적마다 6 m 안에서 표식 없는 가장 가까운 적에게 표식이 옮겨 붙고 공격력의 120% 피해를 준다. 옮겨 붙는 적은 한 번에 5마리까지이고 체력은 되찾지 않는다. 표식이 없으면 주변을 벤다.',
+              bot: { when: 'marked', n: 3, lowHp: 0.5 } },
+  seam:     { name: '실금', base: 'flit', cd: 4, move: true, aim: 'dir', life: 2.5, width: 1.5, coef: 1.5, mark: 3, lines: 2, procCoef: 0.2,
+              desc: '스침으로 지나온 길이 2.5초 동안 절단선으로 남는다. 선에 닿은 적은 한 번 공격력의 150% 피해를 받고 표식이 3초 붙는다. 선은 2개까지 남는다.' },
+  skycut:   { name: '허공 베기', base: 'double', cd: 0, height: 2.4, cap: 6.2, radius: 3.5, coef: 0.9, perAir: 2, procCoef: 0.2,
+              desc: '공중 점프를 할 때 발밑 3.5 m 안의 적을 공격력의 90%로 벤다. 땅에 닿기 전까지 2번까지 벤다.' },
 });
 
 // 인양사 표. ready가 참이어야 해금과 선택이 열린다(설계 6.1 끝). attack이 null이면 WEAPONS 그대로다.
@@ -135,7 +148,7 @@ export const CHARACTERS = deepFreeze({
       shotgun: { name: '넓은 베기', mode: 'melee',  interval: 0.90, coef: 4.2, pellets: 1, spreadDeg: 0, range: 4.5, arcDeg: 170, pierce: false, procCoef: 1.8, critBonus: 0 },
       rail:    { name: '찌르기',    mode: 'thrust', interval: 1.20, coef: 6.2, pellets: 1, spreadDeg: 0, range: 6, width: 1.2, pierce: true, procCoef: 2.5, critBonus: 0.10 },
     },
-    skills: ['cleave', 'burst', 'whirl'], dash: 'flit', air: 'double',
+    skills: ['cleave', 'burst', 'whirl'], dash: 'flit', air: 'double', dashVariant: 'seam', airVariant: 'skycut',
     jumpMult: 1.25, airJumps: 1,   // 땅 점프 높이 배수(다른 인양사는 1), 한 공중의 이단 점프 횟수(WEAPON_CLASS_DESIGN 3.1)
     passive: { id: 'closeFight', p: { radius: 5, dmgTakenPct: 20, healPct: 1.0, markCrit: 0.15 } },   // healPct 1.5 -> 1.0(BALANCE 부록 M)
     cards: ['edge', 'overload', 'keen', 'plating', 'buffer', 'drain', 'stride', 'thruster', 'afterimage'],

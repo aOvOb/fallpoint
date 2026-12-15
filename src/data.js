@@ -278,6 +278,17 @@ export const SETS = deepFreeze({
            two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'queen' },
            desc2: '달려드는 반디의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
            desc4: '달려드는 반디가 왕반디로 바뀐다.' },
+  // 확장 전용 세트(SF_CYBER_DIRECTION 11.4). ex가 참이면 EXPAND_GEAR_DROP이 켜져야 떨어진다
+  turn: { ex: true, name: '되돌이 칼날', skill: 'cleave',
+           pieces: { head: '되돌이 칼날의 두건', body: '되돌이 칼날의 도포', legs: '되돌이 칼날의 버선', core: '되돌이 칼날의 칼집' },
+           two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'recut' },
+           desc2: '가르기의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
+           desc4: '가르기가 되베기로 바뀐다.' },
+  chain: { ex: true, name: '낙인 사슬', skill: 'burst',
+           pieces: { head: '낙인 사슬의 눈가리개', body: '낙인 사슬의 조끼', legs: '낙인 사슬의 정강이받이', core: '낙인 사슬의 인장' },
+           two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'brand' },
+           desc2: '표식 터뜨리기의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
+           desc4: '표식 터뜨리기가 연쇄 낙인으로 바뀐다.' },
 });
 export const SET_SLOTS = deepFreeze(['head', 'body', 'legs', 'core']);
 

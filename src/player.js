@@ -267,6 +267,8 @@ function useOrbital(run, mode, u, v) {
 export const SKILL_CAST = { shatter: useShatter, orbital: useOrbital, dive: useDive }; // alloc-ok: 모듈 로드 때 한 번
 // 이동기 id -> 시전 함수(run, dirX, dirZ). 'dash'(점멸 추진)는 stepMovement가 직접 처리하므로 여기 없다.
 export const DASH_CAST = {}; // alloc-ok: 모듈 로드 때 한 번
+// 공중 변형 스킬 id -> 공중 점프를 할 때 부를 함수(run). 인양사 파일이 모듈 로드 때 더한다. 점프 높이와 횟수는 건드리지 않는다
+export const AIR_JUMP_HOOK = {}; // alloc-ok: 모듈 로드 때 한 번
 // 기본 공격 방식(attack 표의 mode) -> 판정 함수(run, target, atk). shot은 fireWeapon이 직접 처리한다.
 export const ATTACK_CAST = {}; // alloc-ok: 모듈 로드 때 한 번
 
@@ -428,6 +430,7 @@ function stepMovement(run, dt) {
     p.hoverUsed = false;
     p.airJumps = airJumpCount(run);
     p.airJumped = false;
+    p.noeulT[5] = 0;
     p.airBaseY = p.y;
     p.riding = false;
   }
@@ -597,6 +600,8 @@ function airJump(run, fk) {
   const nth = p.airJumpMax - p.airJumps;   // 이번 공중의 몇 번째 공중 점프인가(0부터). 1 이상이면 고리를 두 겹으로 그린다
   p.airJumps--;
   p.airJumped = true;
+  const hook = AIR_JUMP_HOOK[p.airSkill];
+  if (hook !== undefined) hook(run);   // 공중 변형(L13)이 공중 점프에 공격을 더한다
   const g = fk === FIELD.lowgrav ? GRAVITY * run.stageDef.gimmick.gravMult : GRAVITY;
   const room = p.airBaseY + AIR_JUMP.cap - p.y;
   let v = room > 0 ? Math.sqrt(2 * g * room) : 0;

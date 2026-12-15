@@ -45,15 +45,15 @@ test('전설 13개의 슬롯과 무기 종류', () => {
   }
 });
 
-test('세트 부위 이름 32개(세트 8개)', () => {
+test('세트 부위 이름(세트 하나에 4개, 모두 다르다)', () => {
   const names = [];
   for (const s of Object.values(D.SETS)) {
     assert.deepEqual(Object.keys(s.pieces), D.SET_SLOTS);
     names.push(...Object.values(s.pieces));
     assert.ok(s.desc2 && s.desc4);
   }
-  assert.equal(names.length, 32);
-  assert.equal(new Set(names).size, 32);
+  assert.equal(names.length, Object.keys(D.SETS).length * 4);
+  assert.equal(new Set(names).size, names.length);
   assert.ok(names.includes('폭풍 전령의 심장석'));
   assert.ok(names.includes('잿더미 순례자의 향로'));
 });
@@ -250,7 +250,11 @@ test('전용 세트: skill과 variant가 스킬 표에 있고, 대상 스킬을 
     assert.equal(owners.length, 1, `${id}: 주인 ${owners}`);
     own.push(owners[0]);
   }
-  assert.equal(new Set(own).size, 6, '인양사마다 1개씩');
+  assert.equal(new Set(own).size, 6, '인양사마다 1개 이상');
+  assert.equal(own.filter((c) => c === 'noeul').length, 3, '노을은 전용 세트가 3개(확장 2개)');
+  // 한 스킬에 세트가 둘 걸리면 안 된다(SF_CYBER_DIRECTION 11.6)
+  const targets = Object.values(D.SETS).filter((s) => s.skill).map((s) => s.skill);
+  assert.equal(new Set(targets).size, targets.length, '대상 스킬이 겹치지 않는다');
   assert.equal(D.NEW_GEAR_DROP, true, '두 번째 배포에서 드롭을 켰다');
   assert.equal(D.LEGENDARIES.L11.slot, 'module');
   assert.equal(D.LEGENDARIES.L11.p.airJumps, 1);
