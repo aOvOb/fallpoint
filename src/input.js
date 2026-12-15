@@ -579,6 +579,18 @@ export function createInput(root, input, canvas) {
         }
       }
     },
+    // 이동기와 공중 버튼의 아이콘과 이름을 지금 쓰는 스킬 id(변형이면 변형 스킬)로 덮는다
+    setKitMove(dashId, airId) {
+      if (SKILL_DEFS[dashId]) {
+        iconEls.dash.innerHTML = dashId === 'dash' ? ICONS.dash : iconOf(dashId); // 위 상수의 고정 SVG만 넣는다
+        nameEls.dash.textContent = dashId === 'dash' ? NAMES.dash : labelOf(dashId);
+        buttons.dash.setAttribute('aria-label', SKILL_DEFS[dashId].name);
+      }
+      if (airIcon && SKILL_DEFS[airId]) {
+        airIcon.innerHTML = airId === 'glide' ? ICONS.glide : iconOf(airId); // 위 상수의 고정 SVG만 넣는다
+        airName.textContent = SKILL_DEFS[airId].name;
+      }
+    },
     setLayout(orientation) {
       wrap.classList.toggle('fp-land', orientation === 'landscape');
     },

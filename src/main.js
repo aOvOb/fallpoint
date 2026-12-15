@@ -431,6 +431,7 @@ function startRun(modeId, tier, seedOverride) {
   if (!autoplay || debugPickUi) run.pickPolicy = null;   // 사람이 직접 고른다. 자동 플레이는 기본 정책('balanced')으로 멈추지 않는다.
   inputCtl.setKit(CHARACTERS[run.charId]);
   inputCtl.setKit(run.player.skills);   // 스킬 칸은 지금 쓰는 스킬(전용 세트 4부위면 변형 스킬)로 덮는다
+  inputCtl.setKitMove(run.player.dashSkill, run.player.airSkill);
   setViewChar(run.charId);
   if (debugXp > 0) grantXp(run, debugXp);
   autoPickT = 0;
@@ -452,7 +453,7 @@ function startRun(modeId, tier, seedOverride) {
   if (!save.tutorial.controls) {
     save.tutorial.controls = true;
     app.persist();
-    hud.showHint('controls', run.charId, run.player.skills, run.player.stats.uniques.L11);
+    hud.showHint('controls', run.charId, run.player.skills, run.player.stats.uniques.L11, run.player.dashSkill, run.player.airSkill);
   }
 }
 
@@ -516,6 +517,7 @@ function enterStageResult() {
       if (!r.ok) return r; // 보관함이 가득 차면 장착하지 않는다. 화면이 이유를 띄운다.
       refreshRun(run, save); // sim.refreshRun이 장착 복사, 능력치, buildEffects까지 한다
       inputCtl.setKit(run.player.skills);   // 세트 4부위가 켜지거나 꺼지면 스킬 버튼이 바뀐다
+      inputCtl.setKitMove(run.player.dashSkill, run.player.airSkill);
       app.persist();
       return r;
     },
@@ -896,6 +898,7 @@ function coopBegin(sess) {
   coopBot = autoplay ? createBotState() : null;
   usePlayer(run, sess.me);
   inputCtl.setKit(run.player.skills);
+  inputCtl.setKitMove(run.player.dashSkill, run.player.airSkill);
   setViewChar(run.charId);
   if (sess.rejoined) {   // 다시 돌린 원정: 가방을 끝나지 않은 원정 기록에 맞춘다
     syncPendingRun(save, run);

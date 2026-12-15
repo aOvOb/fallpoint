@@ -67,16 +67,16 @@ const GLIDE_HINT = '공중에서 점프를 한 번 더 누르면 활공한다. �
 // 전투 시작 조작 안내. 지금 쓰는 스킬 칸 3개(skills, 없으면 인양사 표)를 스킬 표에서 읽어 이름과 설명을 줄마다 쓴다.
 // 변형 스킬(전용 세트 4부위)은 이름 뒤에 "(세트)"를 붙인다.
 // airJump가 참이면(허공 발판을 낀 원정) 공중 기술 설명 앞에 공중 점프 줄을 더한다(SET_SKILL_DESIGN 1.6)
-export function controlsHint(charId, skills, airJump) {
+export function controlsHint(charId, skills, airJump, dashId, airId) {
   const ch = CHARACTERS[charId] || CHARACTERS[DEFAULT_CHARACTER];
   const lines = ['왼쪽을 드래그하면 이동하고, 오른쪽을 드래그하면 시점을 돌린다. 가까운 적은 자동으로 조준한다.'];
   for (const id of skills || ch.skills) {
     const d = SKILL_DEFS[id];
     lines.push(d.name + (d.base ? '(세트)' : '') + ': ' + (d.desc || HARAM_SKILL_HINT[id] || ''));
   }
-  const air = SKILL_DEFS[ch.air];
+  const air = SKILL_DEFS[airId || ch.air];
   if (airJump && ch.air !== 'double') lines.push(AIR_JUMP_HINT);
-  lines.push(ch.air === 'glide' || !air.desc ? GLIDE_HINT : air.name + ': ' + air.desc);
+  lines.push(ch.air === 'glide' && !air.base || !air.desc ? GLIDE_HINT : air.name + ': ' + air.desc);
   return lines.join('\n');
 }
 
@@ -1194,8 +1194,8 @@ export function createHud(root, inputCtl, engine) {
       obDirty = true;
     },
     setLayout: applyLayout,
-    showHint(key, charId, skills, airJump) {
-      const text = key === 'controls' ? controlsHint(charId, skills, airJump) : HINTS[key];
+    showHint(key, charId, skills, airJump, dashId, airId) {
+      const text = key === 'controls' ? controlsHint(charId, skills, airJump, dashId, airId) : HINTS[key];
       if (!text) return;
       hintEnd = performance.now() + (key === 'controls' ? HINT_MS_LONG : HINT_MS);
       hintLeft = 0;

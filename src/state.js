@@ -152,6 +152,9 @@ export function createPlayer() {
   // ---- 협동(멀티플레이 설계 3.5, 3.8). 솔로에서는 바뀌지 않는다 ----
   p.down = false; p.downN = 0; p.reviveT = 0; p.reviveNeed = 0; p.revives = 0;   // 쓰러짐, 쓰러진 횟수, 되살리기 게이지(초), 필요한 시간, 되살아난 횟수
   p.away = false; p.awayT = 0; p.left = false;   // 자리 비움, 자리 비움이 이어진 시간(초), 방을 떠남
+  // 지금 쓰는 이동기와 공중 기술 id(SF_CYBER_DIRECTION 11.6). 모듈 전설 L12, L13이면 변형 스킬 id, 아니면 인양사 표의 dash, air. refreshPlayerStats가 채운다.
+  // 대기시간과 충전은 원래 스킬 id(인양사 표의 dash, air) 칸에서 센다. 변형은 모양과 추가 타격만 바꾼다
+  p.dashSkill = ''; p.airSkill = '';
   p.cmd = 0;                                      // 이번 단계에 받은 명령(협동 카드 고르기 등). 0이면 없음
   return p;
 }

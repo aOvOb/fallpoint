@@ -107,6 +107,8 @@ export function refreshPlayerStats(run) {
   const ch = CHARACTERS[run.charId];
   const s = computeStats(run.equipped, p.level, p.stats, p.cards, p, ch);
   const skillsChanged = fillSkills(p, ch, s);
+  p.dashSkill = ch.dash;
+  p.airSkill = ch.air;
   // 한 공중의 공중 점프 횟수: 인양사 표의 airJumps(노을 1)에 허공 발판(L11)이면 1을 더한다(SET_SKILL_DESIGN 1.2)
   p.airJumpMax = (ch.airJumps | 0) + (s.uniques.L11 ? 1 : 0);
   if (p.airJumps > p.airJumpMax) p.airJumps = p.airJumpMax;
