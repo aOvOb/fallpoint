@@ -15,9 +15,9 @@ function deepFreeze(o) {
 // bot.when 조건 이름: target, cluster, near, lowHp, still, air, marked(노을), trapped(여울), shots(다온). 설계 4.3.
 export const KIT_SKILLS = deepFreeze({
   // 노을
-  cleave: { name: '가르기', cd: 5, charges: 1, aim: 'dir', reach: 9, coef: 3.8, width: 2, time: 0.22, invuln: 0.25, mark: 5, procCoef: 1.0,
-            desc: '드래그한 방향으로 9 m를 내달리며 길 위의 적을 베고 표식을 붙인다. 달리는 동안 잠깐 피해를 받지 않는다.',
-            bot: { when: 'target', min: 3, range: 11 } },
+  cleave: { name: '가르기', cd: 5, charges: 1, aim: 'dir', reach: 13, coef: 3.8, width: 2, time: 0.26, invuln: 0.31, mark: 5, procCoef: 1.0,
+            desc: '드래그한 방향으로 13 m를 내달리며 길 위의 적을 베고 표식을 붙인다. 달리는 동안 잠깐 피해를 받지 않고, 다음 베기가 내려 베기가 된다.',
+            bot: { when: 'target', min: 3, range: 15 } },
   burst:  { name: '표식 터뜨리기', short: '표식 터짐', cd: 10, aim: 'none', range: 20, coef: 5.2, healPct: 3, healMaxPct: 15, fallbackRadius: 4, fallbackCoef: 2.6, procCoef: 1.0,
             desc: '표식 붙은 적을 모두 터뜨린다. 한 마리당 체력을 조금 되찾는다. 표식이 없으면 주변을 벤다.',
             bot: { when: 'marked', n: 3, lowHp: 0.5 } },
@@ -25,9 +25,9 @@ export const KIT_SKILLS = deepFreeze({
             blockPct: 20, blockMax: 3, procCoef: 0.3,
             desc: '1.2초 동안 피해를 받지 않고 주변을 다섯 번 벤 뒤, 넓게 크게 베어 표식을 붙인다. 그동안 막은 공격이 많을수록 마지막 베기가 세다.',
             bot: { when: 'near', r: 4, n: 3 } },
-  flit:   { name: '스침', cd: 4, move: true, charges: 2, aim: 'none', dist: 6, time: 0.15, invuln: 0.25, width: 1.5, mark: 5,
-            desc: '조이스틱 방향으로 짧게 스친다. 지나친 적에게 표식을 붙인다.',
-            bot: { when: 'flit', min: 6, range: 12, lowHp: 0.35 } },
+  flit:   { name: '스침', cd: 4, move: true, charges: 2, aim: 'none', dist: 9, time: 0.18, invuln: 0.25, width: 1.5, mark: 5,
+            desc: '조이스틱 방향으로 9 m를 스친다. 지나친 적에게 표식을 붙이고, 다음 베기가 내려 베기가 된다.',
+            bot: { when: 'flit', min: 7, range: 16, lowHp: 0.35 } },
   // 가람
   turret:  { name: '포대 세우기', cd: 9, charges: 2, aim: 'point', aimRange: 18, coef: 0.6, period: 0.6, range: 22, life: 18, max: 2, procCoef: 0.3,
              desc: '드래그한 자리에 포대를 세운다. 포대는 18초 동안 가까운 적을 쏜다. 2대까지 세울 수 있다.',
@@ -105,8 +105,8 @@ export const CHARACTERS = deepFreeze({
     base: { hp: 240, atk: 10, armor: 10, critChance: 0.05, critDamage: 1.5, moveSpeed: 7.6, regenPct: 0.005 },
     weapons: ['rifle', 'shotgun', 'rail'],
     attack: {
-      rifle:   { name: '빠른 베기', mode: 'melee',  interval: 0.40, coef: 2.0, pellets: 1, spreadDeg: 0, range: 3.2, arcDeg: 110, pierce: false, procCoef: 1.0, critBonus: 0 },
-      shotgun: { name: '넓은 베기', mode: 'melee',  interval: 0.90, coef: 4.2, pellets: 1, spreadDeg: 0, range: 3.8, arcDeg: 170, pierce: false, procCoef: 1.8, critBonus: 0 },
+      rifle:   { name: '빠른 베기', mode: 'melee',  interval: 0.40, coef: 2.0, pellets: 1, spreadDeg: 0, range: 3.8, arcDeg: 110, pierce: false, procCoef: 1.0, critBonus: 0 },
+      shotgun: { name: '넓은 베기', mode: 'melee',  interval: 0.90, coef: 4.2, pellets: 1, spreadDeg: 0, range: 4.5, arcDeg: 170, pierce: false, procCoef: 1.8, critBonus: 0 },
       rail:    { name: '찌르기',    mode: 'thrust', interval: 1.20, coef: 6.2, pellets: 1, spreadDeg: 0, range: 6, width: 1.2, pierce: true, procCoef: 2.5, critBonus: 0.10 },
     },
     weaponNames: { rifle: '날랜 칼', shotgun: '넓은 칼', rail: '찌르는 칼' },   // 장비 이름에서 무기 틀 이름 대신 쓴다(총 이름이 안 보이게)

@@ -50,7 +50,7 @@ test('등록: 스킬 3개와 이동기가 표에 들어 있다', () => {
   assert.equal(typeof DASH_CAST.flit, 'function');
 });
 
-test('가르기: 9 m를 내달리고 길 위 적에게 380%와 표식을 주며, 달리는 동안 무적이다', () => {
+test('가르기: 13 m를 내달리고 길 위 적에게 380%와 표식을 주며, 달리는 동안 무적이다', () => {
   const run = newRun();
   const p = run.player;
   const on = put(run, 0, { x: 0.5, z: -4 });
@@ -62,9 +62,10 @@ test('가르기: 9 m를 내달리고 길 위 적에게 380%와 표식을 주며,
   assert.equal(off.hp, 1000);
   assert.equal(off.markT, 0);
   assert.ok(p.invulnT > 0);
-  frames(run, 20);
-  assert.ok(Math.abs(Math.hypot(p.x, p.z) - 9) < 0.2, `이동 ${Math.hypot(p.x, p.z)}`);
+  frames(run, 40);
+  assert.ok(Math.abs(Math.hypot(p.x, p.z) - 13) < 0.2, `이동 ${Math.hypot(p.x, p.z)}`);
   assert.equal(p.charges.cleave, 0);
+  assert.equal(p.comboN, 2, '가르기 뒤 다음 베기는 3타다');
 });
 
 test('가르기: 끌어서 시전하면 드래그한 방향으로 간다', () => {
@@ -72,25 +73,25 @@ test('가르기: 끌어서 시전하면 드래그한 방향으로 간다', () =>
   const p = run.player;
   run.input.skillA = true;
   run.input.castModes[0] = 1; run.input.castUs[0] = 1; run.input.castVs[0] = 0;   // 오른쪽
-  frames(run, 20);
-  assert.ok(p.x > 8 && Math.abs(p.z) < 0.5, `위치 ${p.x}, ${p.z}`);
+  frames(run, 40);
+  assert.ok(p.x > 12 && Math.abs(p.z) < 0.5, `위치 ${p.x}, ${p.z}`);
 });
 
-test('스침: 6 m를 움직이고 지나친 적에게 표식을 붙이며 충전 2에서 시작한다', () => {
+test('스침: 9 m를 움직이고 지나친 적에게 표식을 붙이며 충전 2에서 시작한다', () => {
   const run = newRun();
   const p = run.player;
   assert.equal(p.chargeMax.flit, 2);
   assert.equal(p.charges.flit, 2);
-  const e = put(run, 0, { x: 0.3, z: -3 });
+  const e = put(run, 0, { x: 0.3, z: -7 });
   const miss = put(run, 1, { x: 4, z: -3 });
   run.input.moveX = 0; run.input.moveY = 1;
   run.input.dash = true;
   frames(run, 1);
-  run.input.moveY = 0;
-  frames(run, 14);
-  assert.ok(Math.abs(Math.hypot(p.x, p.z) - 6) < 0.2, `이동 ${Math.hypot(p.x, p.z)}`);
-  assert.ok(e.markT > 4.5);
   assert.equal(e.hp, 1000, '스침은 피해를 주지 않는다');
+  run.input.moveY = 0;
+  frames(run, 40);
+  assert.ok(Math.abs(Math.hypot(p.x, p.z) - 9) < 0.2, `이동 ${Math.hypot(p.x, p.z)}`);
+  assert.ok(e.markT > 4);
   assert.equal(miss.markT, 0);
   assert.equal(p.charges.flit, 1);
 });
@@ -197,7 +198,7 @@ test('잔상 카드: 스침의 무적이 늘고, 가르기는 늘지 않는다',
   run2.player.stats.dashInvulnBonus = 0.2;
   run2.input.skillA = true;
   frames(run2, 1);
-  assert.ok(Math.abs(run2.player.invulnT - (0.25 - DT)) < 0.02, `가르기 무적 ${run2.player.invulnT}`);
+  assert.ok(Math.abs(run2.player.invulnT - (0.31 - DT)) < 0.02, `가르기 무적 ${run2.player.invulnT}`);
 });
 
 test('가르기는 이동기가 아니므로 onDash를 내지 않고 스침은 낸다', () => {

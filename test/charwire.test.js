@@ -113,7 +113,7 @@ test('selectTarget: 근접 인양사는 높이 차를 보지 않고 수평 거�
   p.x = 0; p.z = 0; p.y = 0;
   const e = r.enemies[0];
   e.alive = true; e.despawnT = 0; e.x = 0; e.z = -3; e.y = 6; e.height = 1.8; e.radius = 0.5;
-  assert.ok(p.stats.atkDef.range === 3.2);
+  assert.ok(p.stats.atkDef.range === 3.8);
   r.layout = null;
   assert.equal(selectTarget(r), e);
   const h = mkRun('haram');

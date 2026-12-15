@@ -34,6 +34,13 @@ function castDirection(run, mode, u, v) {
   facingOf(run, FACE);
 }
 
+// 다 달린 순간 바로 베도록 공격 대기를 줄이고, 다음 베기를 3타(내려 베기)로 만든다(가르기와 스침이 함께 쓴다).
+function readyFinisher(p, time) {
+  if (p.fireT > time) p.fireT = time;
+  p.comboN = 2;
+  p.comboT = 0;
+}
+
 // 가르기: 드래그한 방향으로 내달리며 길 위 폭 2 m 안의 적을 베고 표식을 붙인다. 달리는 동안 잠깐 무적이다.
 function useCleave(run, mode, u, v) {
   const p = run.player;
@@ -59,6 +66,7 @@ function useCleave(run, mode, u, v) {
   pushFx(run, FX.SLASH, sx + fx * D.reach * 0.5, p.y + 0.9, sz + fz * D.reach * 0.5, Math.atan2(fx, fz), D.reach * 0.55, 2.2, SLASH_STYLE.CLEAVE);
   pushFx(run, FX.KIT_BEAM, sx, p.y + 1, sz, ex, p.y + 1, ez, null);
   startDashWith(run, fx, fz, D.reach, D.time, D.invuln, false);   // 가르기는 이동기가 아니다(잔상 카드와 onDash 없음)
+  readyFinisher(p, D.time);
   emitSkill(run, 'cleave', null, D.procCoef, ex, p.y, ez);
 }
 
@@ -163,6 +171,7 @@ function useFlit(run, dirX, dirZ) {
   }
   pushFx(run, FX.KIT_BEAM, sx, p.y + 1, sz, sx + dirX * D.dist, p.y + 1, sz + dirZ * D.dist, null);
   startDashWith(run, dirX, dirZ, D.dist, D.time, D.invuln);
+  readyFinisher(p, D.time);
 }
 
 // 패시브 맞붙기: 5 m 안에 적이 있으면 받는 피해가 줄어든다. 표식 붙은 적에게 기본 공격 치명타 확률이 오른다.
