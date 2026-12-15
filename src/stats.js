@@ -287,7 +287,7 @@ export function boostEffectText(id, n) {
     case 'spring': return '공격 속도가 ' + num(B.per * n) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 오른다.';
     case 'body': return '받는 피해가 ' + num(diminish(B, n)) + '% 줄어든다. ' + DIMINISH_MORE;
     case 'sap': return '1초마다 최대 체력의 ' + num(B.per * n) + '%만큼 체력이 더 찬다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 찬다.';
-    case 'leech': return '주는 피해의 ' + num(Math.min(B.cap, diminish(B, n))) + '%만큼 체력을 되찾는다. ' + DIMINISH_MORE + ' 자동 공격과 지속 피해는 절반만 치고, 모두 합쳐 ' + B.cap + '%까지다.';
+    case 'leech': return '노을 전용. 주는 피해의 ' + num(Math.min(B.cap, diminish(B, n))) + '%만큼 체력을 되찾는다. ' + DIMINISH_MORE + ' 자동 공격과 지속 피해는 절반만 치고, 모두 합쳐 ' + B.cap + '%까지다.';
     case 'legs': return '이동 속도가 ' + num(Math.min(CAPS.moveSpdPct, B.per * n)) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 오르고, 이동 속도 증가는 모두 합쳐 ' + CAPS.moveSpdPct + '%까지다.';
     case 'magnet': return '얻는 섬광이 ' + num(B.per * n) + '% 늘어난다. 섬광은 상자를 여는 데 쓴다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 늘어난다.';
     case 'eye': return '치명타 확률이 ' + num(100 * Math.min(B.cap / 100, 1 - Math.pow(1 - B.p, n))) + '% 오른다. ' + DIMINISH_MORE + ' 이 아이템으로는 ' + B.cap + '%까지 오른다.';

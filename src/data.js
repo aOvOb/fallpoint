@@ -123,7 +123,7 @@ export const SIDEARMS = deepFreeze({
 // tier: common, rare, legend, special. cat: atk, def, util. 쌓임 n의 효과는 formula로 읽는다(1.3).
 //   linear: 값 = per x n. diminish: 1 - 1 / (1 + k x n). prob: 1 - (1 - p)^n, 상한 cap. step, count, sidearm: 아이템마다 다른 규칙.
 //   capped는 linear이되 CAPS 상한을 장비, 카드와 같이 쓴다는 표시다. sidearm은 SIDEARMS의 같은 id를 읽는다.
-// needSkill은 그 스킬이 있는 인양사에게만, needAir는 그 공중 기술이 있는 인양사에게만 나온다는 조건이다(WEAPON_CLASS_DESIGN 2.4).
+// needSkill은 그 스킬이 있는 인양사에게만, needAir는 그 공중 기술이 있는 인양사에게만 나온다는 조건이다(WEAPON_CLASS_DESIGN 2.4). onlyChar는 그 인양사 id 목록에게만 나온다(흡혈 송곳은 노을).
 // item은 바닥에 떨어지는 고정 드롭 객체다(rarity는 색을 맞추려는 장비 희귀도 번호).
 export const BOOST_TIER_IDS = deepFreeze(['common', 'rare', 'legend', 'special']);
 export const BOOST_COLORS = deepFreeze({ common: '#C8CCD0', rare: '#4AA3FF', legend: '#FF9A2E', special: '#B06CFF' });
@@ -153,7 +153,7 @@ export const BOOSTS = deepFreeze({
   ring:    boost('ring', '증폭 고리', 'rare', 'atk', 'linear', { stat: 'skillDmgPct', per: 8 * TUNE }, '스킬 피해가 오른다.'),
   coolant: boost('coolant', '냉각 순환기', 'rare', 'util', 'diminish', { stat: 'cdrPct', k: 0.06 * TUNE }, '스킬을 다시 쓸 수 있을 때까지 걸리는 시간이 줄어든다.'),
   fuel:    boost('fuel', '추진 연료통', 'rare', 'util', 'linear', { stat: 'glideDur', per: 0.3, max: 1.5, needAir: ['glide', 'hover'] }, '활공을 더 오래 할 수 있다. 최대 1.5초 늘어난다.'),
-  leech:   boost('leech', '흡혈 송곳', 'rare', 'def', 'diminish', { stat: 'leechPct', k: 0.018, cap: 12, span: 0.1, spanCap: 0.015, procMult: 0.5 }, '주는 피해의 일부만큼 체력을 되찾는다.'),
+  leech:   boost('leech', '흡혈 송곳', 'rare', 'def', 'diminish', { stat: 'leechPct', k: 0.012, cap: 9, span: 0.1, spanCap: 0.015, procMult: 0.5, onlyChar: ['noeul'] }, '노을 전용. 주는 피해의 일부만큼 체력을 되찾는다.'),
   loader:  boost('loader', '쌍발 장전기', 'legend', 'atk', 'diminish', { stat: 'sidePeriod', k: 0.18 }, '갈래탄 같은 자동 공격이 더 자주 나간다.'),
   amp:     boost('amp', '낙하 증폭기', 'legend', 'atk', 'linear', { stat: 'diveFall', per: 7, needSkill: 'dive' }, '내리꽂기가 더 높은 곳에서 떨어진 것처럼 세진다.'),
   wick:    boost('wick', '불사 심지', 'legend', 'def', 'count', { stat: 'wickCount', per: 1, radius: 8, coef: 5.0, invuln: 2 },

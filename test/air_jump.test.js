@@ -249,7 +249,7 @@ test('추진 연료통과 낙하 증폭기는 쓸 수 없는 인양사에게 나
     assert.equal(boostUsable('fuel', cid), ch.air === 'glide' || ch.air === 'hover', cid);
     assert.equal(boostUsable('amp', cid), ch.skills.includes('dive'), cid);
   }
-  for (const id of BOOST_IDS) assert.equal(boostUsable(id, 'haram'), true, '하람은 다시 굴리지 않는다 ' + id);
+  for (const id of BOOST_IDS) assert.equal(boostUsable(id, 'haram'), id !== 'leech', '하람은 다시 굴리지 않는다 ' + id);
   const run = newRun(flat(), 0, 0);
   let bad = 0;
   let coolant = 0;

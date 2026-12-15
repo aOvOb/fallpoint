@@ -417,10 +417,10 @@ test('boostEffectText: 개수 1, 2, 6에서 문장이 끊기지 않는다', () =
   }
 });
 
-test('쌓임: leech 흡혈은 1개 1.8%, 5개 8.3%, 100개여도 12%', () => {
-  near(withN({ leech: 1 }).leechPct, 100 * 0.018 / 1.018);
-  near(withN({ leech: 5 }).leechPct, 100 * 0.09 / 1.09);
-  assert.equal(withN({ leech: 100 }).leechPct, 12);
+test('쌓임: leech 흡혈은 1개 1.2%, 5개 5.7%, 100개여도 9%', () => {
+  near(withN({ leech: 1 }).leechPct, 100 * 0.012 / 1.012);
+  near(withN({ leech: 5 }).leechPct, 100 * 0.06 / 1.06);
+  assert.equal(withN({ leech: 100 }).leechPct, 9);
   assert.equal(withN({}).leechPct, 0);
-  assert.ok(boostEffectText('leech', 5).includes('8.3%'));
+  assert.ok(boostEffectText('leech', 5).includes('5.7%'));
 });

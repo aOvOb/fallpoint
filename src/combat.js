@@ -413,6 +413,7 @@ export function boostUsable(id, charId) {
   const B = BOOSTS[id];
   const ch = CHARACTERS[charId];
   if (B.needSkill !== undefined && ch.skills.indexOf(B.needSkill) < 0) return false;
+  if (B.onlyChar !== undefined && B.onlyChar.indexOf(charId) < 0) return false;   // 인양사 전용(흡혈 송곳은 노을)
   if (B.needAir !== undefined && B.needAir.indexOf(ch.air) < 0) return false;
   return true;
 }

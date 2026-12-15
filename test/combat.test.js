@@ -523,7 +523,7 @@ test('killEnemy: 보스는 신호기를 굴리고(5%), 모드가 마지막 보�
 });
 
 // ---- 드롭 규칙(무기 스킬 설계 1.4, 1.5, 9장 11단계) ----
-import { dropBoost } from '../src/combat.js';
+import { dropBoost, boostUsable } from '../src/combat.js';
 import { rollBoost } from '../src/items.js';
 import { BOOSTS, BOOST_DROP, GEAR_DROP, BOOST_TIERS } from '../src/data.js';
 import { createRng } from '../src/rng.js';
@@ -709,10 +709,10 @@ test('흡혈 송곳: 기본과 스킬 피해는 전부, 지속 피해와 자동 
   near(run.player.hp, 500 + d2 * pct * 0.5);
 });
 
-test('흡혈 송곳: 쌓임 값은 1개 약 1.8%, 5개 약 8.3%, 상한 12%', () => {
+test('흡혈 송곳: 쌓임 값은 1개 약 1.2%, 5개 약 5.7%, 상한 9%', () => {
   const f = (n) => 100 * (1 - 1 / (1 + BOOSTS.leech.k * n));
-  assert.ok(f(1) > 1.7 && f(1) < 1.9);
-  assert.ok(f(5) > 8.2 && f(5) < 8.4);
+  assert.ok(f(1) > 1.1 && f(1) < 1.3);
+  assert.ok(f(5) > 5.6 && f(5) < 5.8);
   assert.ok(f(50) > BOOSTS.leech.cap);
   assert.equal(leechRun(50).player.stats.leechPct, BOOSTS.leech.cap);
 });
@@ -751,4 +751,21 @@ test('흡혈 송곳: 불사 심지로 버틴 뒤에도 되찾고, 죽은 뒤에�
   p.hp = 1; p.invulnT = 2;
   playerHit(run, e, 1, KIND.BASIC, 0, 0);
   assert.ok(p.hp > 1);
+});
+
+test('흡혈 송곳: 노을에게만 나오고 다른 인양사는 다시 굴리며, 같은 시드면 결과가 같다', () => {
+  const roll = (charId) => {
+    const run = newRun();
+    run.charId = charId;
+    const seen = [];
+    for (let i = 0; i < 400; i++) {
+      dropBoost(run, 'large', 0, 0, 1, 'high', 'def');
+    }
+    for (let k = 0; k < run.drops.length; k++) if (run.drops[k].active) seen.push(run.drops[k].item.relic);
+    return seen;
+  };
+  assert.ok(!boostUsable('leech', 'haram') && boostUsable('leech', 'noeul') && boostUsable('body', 'haram'));
+  const h = roll('haram');
+  assert.ok(h.length > 0 && !h.includes('leech'));
+  assert.deepEqual(roll('haram'), h);
 });
