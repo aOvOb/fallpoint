@@ -71,6 +71,8 @@ const CLEAR_RADIUS = 6;           // 시작, 비컨, 중심 주변에는 소품�
 const ARC_FALLBACK_TRY = 8;
 const ARRANGE_SEED = 104729;      // 배치 번호 a마다 시드에 더하는 값
 const MAX_TRIES = 12;              // 검증에 실패하면 시드에 1을 더해 이만큼까지 다시 만든다
+const AIR_TOP_REACH = 5.2;         // 공중 점프로 올라서는 최고 높이(허공 발판을 낀 활공 인양사, 세트 설계 1.3). 검증기의 공중 윗면 검사 기준
+const AIR_TOP_MIN = 1.0;           // 이보다 낮은 높이 차는 공중 점프가 아니어도 넘는다(공중 윗면 검사)
 const EPS = 1e-4;
 const TWO_PI = Math.PI * 2;
 const EYE_H = 2;                  // 규칙 12에서 눈이 지면에서 떨어진 높이
@@ -2436,6 +2438,41 @@ export function validateLayout(L) {
   L.stats.notBackAt = nbAt;
   if (notFwd > 0) bad.push('걸어서나 부양구로 닿지 못하는 걷는 칸 ' + notFwd + '개');
   if (notBack > 0) bad.push('걸어서나 부양구로 나오지 못하는 걷는 칸 ' + notBack + '개');
+  // 공중 점프로 닿는 윗면(무기 계열 설계 3.2, 세트 설계 1.3): 걸어서 못 가는 걷는 칸(부양구로만 가는 윗면)이
+  // 걸어서 닿는 칸보다 AIR_TOP_MIN 넘게 높고 AIR_TOP_REACH 안이며 가로 5 m(2칸) 안이면 실패다(높이가 같은 칸은 걸어서 넘어간다). 허공 발판을 낀 활공 인양사의 올라서기 5.2 m가 기준이다
+  {
+    let airTop = 0;
+    const atAt = [];
+    for (let c = 0; c < NAV_CELL_COUNT; c++) {
+      if (walk[c] === 0 || jump[c] !== 0 || fwdWalk[c] !== 0) continue;
+      const cx = c % 64;
+      const cz = Math.floor(c / 64);
+      navCellCenter(c, TMP);
+      const tx = TMP.x;
+      const tz = TMP.z;
+      const hc = heightAt(L, tx, tz);
+      let hit = false;
+      for (let dz = -2; dz <= 2 && !hit; dz++) {
+        for (let dx = -2; dx <= 2 && !hit; dx++) {
+          const nx = cx + dx;
+          const nz = cz + dz;
+          if (nx < 0 || nz < 0 || nx >= 64 || nz >= 64) continue;
+          const n = nz * 64 + nx;
+          if (walk[n] === 0 || fwdWalk[n] === 0) continue;
+          navCellCenter(n, TMP);
+          const up = hc - heightAt(L, TMP.x, TMP.z);
+          if (up > AIR_TOP_MIN && up <= AIR_TOP_REACH) hit = true;
+        }
+      }
+      if (hit) {
+        airTop++;
+        if (airTop <= 6) atAt.push([tx, tz]);
+      }
+    }
+    L.stats.airTop = airTop;
+    L.stats.airTopAt = atAt;
+    if (airTop > 0) bad.push('걸어서 못 가는 윗면이 공중 점프 ' + AIR_TOP_REACH + ' m 안에 ' + airTop + '칸');
+  }
   // 시작, 비컨, 봉인 터, 평지와 저지 상자는 걷기만으로 닿아야 한다
   {
     const walkOnly = (p, what) => {

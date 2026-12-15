@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStageLayout, heightAt, resolveCollision, segmentBlocked, validateLayout, moveBody, steepAt, archBoxes } from '../src/terrain.js';
+import { buildStageLayout, buildLayoutOnce, heightAt, resolveCollision, segmentBlocked, validateLayout, moveBody, steepAt, archBoxes } from '../src/terrain.js';
 import { STAGES } from '../src/data.js';
 import { PLAY_HALF } from '../src/constants.js';
 
@@ -339,4 +339,16 @@ test('기믹 구역: 모든 테마와 배치 번호에서 개수, 간격, 구조
       }
     }
   }
+});
+
+test('공중 윗면 검사: 부양구로만 가는 윗면이 걸어서 닿는 칸보다 5.2 m 안으로 높으면 검증에 실패하고 다시 만든다', () => {
+  // 들판 변주 6, 배치 2의 첫 시도에는 그런 윗면 6칸이 있다(검사가 생기기 전에는 이 배치가 쓰였다)
+  const def = STAGES.find((s) => s.id === 'plains');
+  const first = buildLayoutOnce(def, def.seed + 7919 * 6 + 104729 * 2, 6, 2);
+  assert.equal(first.stats.airTop, 6);
+  assert.ok(first.problems.some((p) => p.includes('공중 점프 5.2 m')));
+  const L = buildStageLayout(def, 6, 2);
+  assert.deepEqual(L.problems, []);
+  assert.equal(L.stats.airTop, 0);
+  for (const M of layouts) assert.equal(M.stats.airTop, 0);
 });
