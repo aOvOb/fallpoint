@@ -13,13 +13,15 @@ import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 // 드롭에서 고르는 전설과 세트. 새 장비(L11, 전용 세트)는 NEW_GEAR_DROP이 켜져야 나온다(SET_SKILL_DESIGN 4.3)
 const LEGENDARY_IDS = Object.keys(LEGENDARIES).filter((id) => NEW_GEAR_DROP || id !== 'L11');
 const SET_IDS = Object.keys(SETS).filter((id) => NEW_GEAR_DROP || !SETS[id].skill);
-// 인양사 id -> 세트 희귀도가 뽑혔을 때 고르는 표(SET_SKILL_DESIGN 4.1). 공용 세트(대상 스킬이 없는 세트) 뒤에 자기 세트를 공용 세트 수만큼 돌려 채운다.
-// 자기 세트가 하나면 [storm, ash, 자기, 자기]다. 세트 수나 인양사당 세트 수를 가정하지 않는다. 새 장비가 꺼져 있으면 공용 세트만이다
+// 인양사 id -> 세트 희귀도가 뽑혔을 때 고르는 표(SET_SKILL_DESIGN 4.1). 공용 세트를 자기 세트 수만큼, 자기 세트를 공용 세트 수만큼 되풀이해 자기 세트가 늘 절반이다.
+// 자기 세트가 하나면 [storm, ash, 자기, 자기], 셋이면 길이 12다(SF_CYBER_DIRECTION 11장). 새 장비가 꺼져 있으면 공용 세트만이다
 const COMMON_SET_IDS = Object.keys(SETS).filter((id) => !SETS[id].skill);
 function buildSetTable(cid, on) {
   const own = Object.keys(SETS).filter((id) => SETS[id].skill && CHARACTERS[cid].skills.indexOf(SETS[id].skill) >= 0);
-  const list = COMMON_SET_IDS.slice();
-  if (on) for (let i = 0; i < COMMON_SET_IDS.length && own.length > 0; i++) list.push(own[i % own.length]);
+  if (!on || own.length === 0) return COMMON_SET_IDS.slice();
+  const list = [];
+  for (let k = 0; k < own.length; k++) for (let i = 0; i < COMMON_SET_IDS.length; i++) list.push(COMMON_SET_IDS[i]);
+  for (let i = 0; i < own.length; i++) for (let k = 0; k < COMMON_SET_IDS.length; k++) list.push(own[i]);
   return list;
 }
 const SET_TABLE = {};

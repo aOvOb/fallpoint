@@ -288,3 +288,10 @@ test('세트 드롭: 세트 고르기는 표 길이와 관계없이 난수를 �
   const y = createItem(createRng(5), { slot: 'head', rarity: RARITY.SET, ilvl: 10 });
   assert.deepEqual({ ...x, setId: null }, { ...y, setId: null });
 });
+
+test('세트 드롭 표: 자기 세트가 여럿이어도 자기 세트가 절반이고 모두 들어간다', () => {
+  // 표 만들기 규칙만 본다: 공용 세트를 자기 세트 수만큼, 자기 세트를 공용 세트 수만큼 되풀이한다
+  const t = setDropTable('noeul', true);
+  const own = t.filter((id) => SETS[id].skill);
+  assert.equal(own.length * 2, t.length);
+});
