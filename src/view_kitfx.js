@@ -1,9 +1,10 @@
 // 인양사 스킬 그림: 베기 자국, 찌르기 자국, 인양사 색 빛줄기와 고리, 표식 마름모, 놓는 것(포대, 덫, 등지, 반디, 회오리, 올무 줄).
 // 브라우저 모듈. 전역 THREE(r128)를 쓴다. 설계 CHARACTER_DESIGN 5.3, 5.4.
-// 그리기 호출 7개: 베기 자국(흰 심), 베기 자국 밑판(어두운 자주), 빛줄기, 고리, 표식과 놓는 것의 몸(마름모), 놓는 것 바닥 고리.
-// 재질은 가산 혼합 2종과 일반 혼합 1종(밑판)이다.
+// 그리기 호출 10개: 베기 자국(흰 심), 베기 자국 밑판(어두운 자주), 빛줄기, 고리, 표식과 놓는 것의 몸(마름모), 놓는 것 바닥 고리,
+// 포대의 받침, 머리(방패판), 포신. 재질은 가산 혼합 2종, 일반 혼합 1종(밑판), 불투명 1종(포대)이다.
+// 포대: 세 다리 받침 위에서 머리가 적 쪽으로 돌고, 쏠 때 포신이 뒤로 밀렸다 돌아오며 포구에 섬광(마름모)이 번쩍인다.
 // 근접 인양사(MELEE_CHARS)는 보조 무장의 총구 줄기 대신 날아가는 칼 기운(작은 초승달)을 그린다. view_fx가 총구 줄기를 건너뛴다.
-import { FX, DEPLOY, ENEMY_CAP, SLASH_STYLE } from './constants.js';
+import { FX, DEPLOY, DEPLOY_CAP, ENEMY_CAP, SLASH_STYLE } from './constants.js';
 import { CHARACTERS, MELEE_CHARS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 
@@ -15,6 +16,21 @@ const SLASH_LIFE = 0.22, RING_LIFE = 0.35, BEAM_LIFE = 0.12, POP_LIFE = 0.3, CUT
 const CRESCENT_ARC = 120 * Math.PI / 180;
 const UNDER_HEX = 0x3A1238;   // 베기 자국 밑판 색(어두운 자주). 밝은 바닥에서도 자국이 읽히게 한다
 const WHIRL = SKILL_DEFS.whirl;
+// 포대 그림 값. 길이는 m다. 머리 중심 높이 1.1 m는 kit_core.js의 포대 총구 높이(1.2 m) 아래 한 뼘이다.
+const TURRET_CAP = 6;           // 한 번에 그리는 포대 수 상한
+const T_SCALE = 1.15;           // 모델 배율(인양사 허리 위로 눈에 띄게)
+const T_HEAD_Y = 1.1;           // 머리 중심 높이(배율 전)
+const T_TURN = 14;              // 머리가 적 쪽으로 도는 빠르기(라디안/초)
+const T_SCAN = 0.7;             // 쏠 적이 없을 때 머리가 천천히 도는 빠르기(라디안/초)
+const T_IDLE = 1.2;             // 마지막 사격 뒤 이 시간이 지나면 둘러보기 시작한다(초)
+const T_RECOIL_LIFE = 0.14;     // 포신이 밀렸다 돌아오는 시간(초)
+const T_RECOIL_DIST = 0.2;      // 포신이 밀리는 거리
+const T_FLASH_LIFE = 0.07;      // 포구 섬광 시간(초)
+const T_MUZZLE_Z = 1.0;         // 머리 중심에서 포구까지 앞쪽 거리
+const T_BARREL_X = 0.14;        // 포신 두 개의 가운데에서 옆으로 떨어진 거리
+const T_BARREL_Y = 0.04;        // 머리 중심에서 포신 높이
+const FLASH_HEX = 0xFFE9A0;
+const TAU = Math.PI * 2;
 
 const CHAR_HEX = {};
 const HAS_WHIRL = {};
@@ -60,7 +76,77 @@ function buildResources() {
   const under = new THREE.MeshBasicMaterial({
     transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, fog: false,
   });
-  return { crescent, ring, streak, body, add, addPlain, under };
+  const turret = buildTurretGeos();
+  const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x2a1a08 });
+  return { crescent, ring, streak, body, add, addPlain, under, solid, tBase: turret.base, tHead: turret.head, tBarrel: turret.barrel };
+}
+
+// 포대 지오메트리 세 조각을 만든다. 정점 색을 굽고(재질은 정점 색 + 인스턴스 색), 앞은 +z, 위는 +y다. 판 시작 때 한 번만 부른다.
+//  base: 세 다리 받침과 바닥 위 원통 축. 머리는 이 위에서 돈다.
+//  head: 머리 몸통, 윗판, 앞 방패판, 옆 탄약 상자. 원점이 머리 중심이다.
+//  barrel: 굵은 포신 2개와 포구 테. 원점이 머리 중심이고 +z로 뻗는다. 쏠 때 이 조각만 뒤로 민다.
+function buildTurretGeos() {
+  const STEEL = 0x596075, DARK = 0x353a48, ORANGE = 0xFF8A1F, ORANGE2 = 0xE06A10, RIM = 0xFFE9A0;
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
+  const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _c = new THREE.Color();
+  const parts = [];
+  function add(list, geo, x, y, z, hex) { list.push({ geo, x, y, z, q: null, hex }); }
+  function addQ(list, geo, x, y, z, q, hex) { list.push({ geo, x, y, z, q, hex }); }
+  function merge(list) {
+    const pos = [], nor = [], col = [];
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      const g = it.geo.index ? it.geo.toNonIndexed() : it.geo.clone();
+      _p.set(it.x, it.y, it.z);
+      if (it.q) _q.copy(it.q); else _q.set(0, 0, 0, 1);
+      _m.compose(_p, _q, _s);
+      g.applyMatrix4(_m);
+      const pa = g.attributes.position.array, na = g.attributes.normal.array;
+      _c.setHex(it.hex);
+      for (let j = 0; j < pa.length; j++) { pos.push(pa[j]); nor.push(na[j]); }
+      for (let j = 0; j < pa.length / 3; j++) col.push(_c.r, _c.g, _c.b);
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return out;
+  }
+  // 받침: 세 다리(위 꼭지에서 바닥으로 벌어짐)와 발판, 가운데 축과 주황 테
+  const base = [];
+  const TOP_Y = 0.8, FOOT_R = 0.72;
+  for (let k = 0; k < 3; k++) {
+    const th = Math.PI / 2 + k * Math.PI * 2 / 3;
+    const fx = Math.cos(th) * FOOT_R, fz = Math.sin(th) * FOOT_R;
+    _d.set(fx, 0.05 - TOP_Y, fz);
+    const len = _d.length();
+    _q.setFromUnitVectors(_up, _d.normalize());
+    addQ(base, new THREE.CylinderGeometry(0.06, 0.085, len, 6), fx * 0.5, (TOP_Y + 0.05) * 0.5, fz * 0.5, _q.clone(), STEEL);
+    add(base, new THREE.CylinderGeometry(0.13, 0.15, 0.05, 6), fx, 0.025, fz, ORANGE2);
+  }
+  add(base, new THREE.CylinderGeometry(0.27, 0.3, 0.24, 8), 0, TOP_Y - 0.02, 0, DARK);
+  add(base, new THREE.CylinderGeometry(0.31, 0.31, 0.06, 8), 0, TOP_Y + 0.08, 0, ORANGE);
+  // 머리: 몸통, 주황 윗판, 앞 방패판(어두운 테두리 + 주황 판), 옆 탄약 상자, 뒤 손잡이
+  const head = [];
+  add(head, new THREE.BoxGeometry(0.56, 0.36, 0.6), 0, 0, -0.02, STEEL);
+  add(head, new THREE.BoxGeometry(0.5, 0.06, 0.54), 0, 0.2, -0.02, ORANGE);
+  add(head, new THREE.BoxGeometry(0.9, 0.62, 0.06), 0, 0.02, 0.36, DARK);
+  add(head, new THREE.BoxGeometry(0.8, 0.52, 0.07), 0, 0.02, 0.385, ORANGE);
+  add(head, new THREE.BoxGeometry(0.2, 0.24, 0.34), 0.38, -0.06, -0.04, DARK);
+  add(head, new THREE.BoxGeometry(0.3, 0.06, 0.06), 0, 0.12, -0.36, DARK);
+  // 포신: 굵은 통 두 개, 뿌리의 주황 띠, 끝의 밝은 포구 테
+  const barrel = [];
+  _q.setFromUnitVectors(_up, new THREE.Vector3(0, 0, 1));
+  for (let k = 0; k < 2; k++) {
+    const x = k === 0 ? -T_BARREL_X : T_BARREL_X;
+    const y = T_BARREL_Y;
+    addQ(barrel, new THREE.CylinderGeometry(0.085, 0.095, 0.96, 8), x, y, 0.5, _q.clone(), DARK);
+    addQ(barrel, new THREE.CylinderGeometry(0.105, 0.105, 0.09, 8), x, y, 0.3, _q.clone(), ORANGE);
+    addQ(barrel, new THREE.CylinderGeometry(0.115, 0.115, 0.1, 8), x, y, 0.96, _q.clone(), RIM);
+  }
+  parts.push(merge(base), merge(head), merge(barrel));
+  return { base: parts[0], head: parts[1], barrel: parts[2] };
 }
 
 // 베기 자국 행렬: 바라보는 각(y축) -> 기울기(앞 축) -> 호 안에서 도는 각(y축) 순서로 돌린다. 할당하지 않는다.
@@ -158,6 +244,15 @@ export function createKitFxView(scene) {
   const mRing = makeInst(res.ring, res.addPlain, RING_CAP, root);
   const mBody = makeInst(res.body, res.addPlain, BODY_CAP, root);
   const mFloor = makeInst(res.ring, res.addPlain, FLOOR_CAP, root);
+  const mTBase = makeInst(res.tBase, res.solid, TURRET_CAP, root);
+  const mTHead = makeInst(res.tHead, res.solid, TURRET_CAP, root);
+  const mTBarrel = makeInst(res.tBarrel, res.solid, TURRET_CAP, root);
+  // 포대 칸별 상태(놓는 것 풀 칸 번호가 열쇠). 칸이 새 포대로 바뀌면(serial이 다르면) 처음부터 다시 시작한다.
+  const tSerial = new Int32Array(DEPLOY_CAP);
+  const tYaw = new Float32Array(DEPLOY_CAP);      // 머리가 지금 향한 각(y축)
+  const tGoal = new Float32Array(DEPLOY_CAP);     // 머리가 향하려는 각
+  const tRecoil = new Float32Array(DEPLOY_CAP);   // 쏜 뒤 지난 시간(초). 큰 값이면 가만히 있는 것
+  const tIdle = new Float32Array(DEPLOY_CAP);     // 마지막 사격 뒤 지난 시간(초)
   const recs = new Float32Array(REC_CAP * REC);   // 사라진 칸은 수명 0
   let t = 0;
 
@@ -177,6 +272,28 @@ export function createKitFxView(scene) {
     recs[o + 7] = 0; recs[o + 8] = life; recs[o + 9] = hex; recs[o + 10] = style;
   }
 
+  // 포대 칸이 새 포대로 바뀌었으면 상태를 처음으로 되돌린다
+  function turretSlot(d, i) {
+    if (tSerial[i] === d.serial) return;
+    tSerial[i] = d.serial;
+    tYaw[i] = 0; tGoal[i] = 0; tRecoil[i] = 9; tIdle[i] = 9;
+  }
+
+  // 포대의 사격(빛줄기 fx의 시작점이 포대 위치)을 찾아 머리 각을 정하고 반동과 섬광을 시작한다
+  function noteShot(run, f) {
+    const dl = run.deploys;
+    for (let i = 0; i < dl.length; i++) {
+      const d = dl[i];
+      if (!d.active || d.kind !== DEPLOY.TURRET) continue;
+      if (Math.abs(d.x - f.x) > 0.05 || Math.abs(d.z - f.z) > 0.05) continue;
+      turretSlot(d, i);
+      tGoal[i] = Math.atan2(f.a - f.x, f.c - f.z);
+      tRecoil[i] = 0;
+      tIdle[i] = 0;
+      return;
+    }
+  }
+
   // 이번 프레임의 fx 중 인양사 번호 구간(41~46)을 효과 기록으로 옮긴다. 근접 인양사는 보조 무장의 총구 줄기를 칼 기운으로 바꿔 기록한다.
   function consume(run) {
     const list = run.fx.list;
@@ -188,7 +305,7 @@ export function createKitFxView(scene) {
       switch (f.type) {
         case FX.SLASH: push(K_SLASH, f.x, f.y, f.z, f.a, f.b, f.c, (f.ref % 8) === SLASH_STYLE.WHIRL_END ? SLASH_LIFE * 1.6 : SLASH_LIFE, hex, f.ref % 8); break;
         case FX.THRUST: push(K_THRUST, f.x, f.y, f.z, f.a, f.b, f.c, SLASH_LIFE, hex, 0); break;
-        case FX.KIT_BEAM: push(K_BEAM, f.x, f.y, f.z, f.a, f.b, f.c, BEAM_LIFE, hex, 0); break;
+        case FX.KIT_BEAM: push(K_BEAM, f.x, f.y, f.z, f.a, f.b, f.c, BEAM_LIFE, hex, 0); noteShot(run, f); break;
         case FX.KIT_RING: push(K_RING, f.x, f.y, f.z, f.a, f.b, f.c, RING_LIFE, hex, 0); break;
         case FX.MARK_POP: push(K_POP, f.x, f.y, f.z, 0, 0, 0, POP_LIFE, hex, 0); break;
         case FX.CUT_X: push(K_CUT, f.x, f.y, f.z, f.a, f.b, 0, CUT_LIFE * (f.b > 0.5 ? 1.4 : 1), hex, 0); break;
@@ -240,7 +357,7 @@ export function createKitFxView(scene) {
     t += dt;
     const hex = CHAR_HEX[run.charId] === undefined ? 0xFFFFFF : CHAR_HEX[run.charId];
     ns = 0; nu = 0;
-    let nb = 0, nr = 0, nbody = 0, nf = 0;
+    let nb = 0, nr = 0, nbody = 0, nf = 0, nt = 0;
     // 효과 기록
     for (let i = 0; i < REC_CAP; i++) {
       const o = i * REC;
@@ -353,10 +470,41 @@ export function createKitFxView(scene) {
       const d = dl[i];
       if (!d.active) continue;
       const kind = d.kind;
-      if (kind === DEPLOY.TURRET && nbody < BODY_CAP && nf < FLOOR_CAP) {
-        setM(mBody, nbody, d.x, d.y + 0.7, d.z, 0.34, 0.7, 0.34, t * 2);
-        setC(mBody, nbody, hex, 0.9);
-        nbody++;
+      if (kind === DEPLOY.TURRET && nt < TURRET_CAP && nbody + 2 <= BODY_CAP && nf < FLOOR_CAP) {
+        turretSlot(d, i);
+        tRecoil[i] += dt;
+        tIdle[i] += dt;
+        // 머리: 쏘는 중이면 목표 각으로 빠르게, 한동안 안 쐈으면 천천히 둘러본다
+        if (tIdle[i] > T_IDLE) {
+          tYaw[i] += T_SCAN * dt;
+        } else {
+          let diff = tGoal[i] - tYaw[i];
+          diff -= TAU * Math.round(diff / TAU);
+          const step = T_TURN * dt;
+          tYaw[i] += diff > step ? step : diff < -step ? -step : diff;
+        }
+        const yaw = tYaw[i];
+        const sn = Math.sin(yaw), cs = Math.cos(yaw);
+        const rk = tRecoil[i] < T_RECOIL_LIFE ? 1 - tRecoil[i] / T_RECOIL_LIFE : 0;
+        const slide = T_RECOIL_DIST * rk * T_SCALE;
+        setM(mTBase, nt, d.x, d.y, d.z, T_SCALE, T_SCALE, T_SCALE, 0);
+        setC(mTBase, nt, 0xFFFFFF, 1);
+        setM(mTHead, nt, d.x, d.y + T_HEAD_Y * T_SCALE, d.z, T_SCALE, T_SCALE, T_SCALE, yaw);
+        setC(mTHead, nt, 0xFFFFFF, 1);
+        setM(mTBarrel, nt, d.x - sn * slide, d.y + T_HEAD_Y * T_SCALE, d.z - cs * slide, T_SCALE, T_SCALE, T_SCALE, yaw);
+        setC(mTBarrel, nt, 0xFFFFFF, 1);
+        nt++;
+        // 포구 섬광: 포신 두 개 끝에서 앞으로 길쭉한 마름모가 번쩍인다
+        if (tRecoil[i] < T_FLASH_LIFE) {
+          const kf = 1 - tRecoil[i] / T_FLASH_LIFE;
+          const lz = (T_MUZZLE_Z + 0.2) * T_SCALE - slide;
+          for (let sd = -1; sd <= 1; sd += 2) {
+            const lx = sd * T_BARREL_X * T_SCALE;
+            setM(mBody, nbody, d.x + lx * cs + lz * sn, d.y + (T_HEAD_Y + T_BARREL_Y) * T_SCALE, d.z - lx * sn + lz * cs, 0.1 + 0.07 * kf, 0.1 + 0.07 * kf, 0.3 + 0.25 * kf, yaw);
+            setC(mBody, nbody, FLASH_HEX, 0.5 + 1.4 * kf);
+            nbody++;
+          }
+        }
         setM(mFloor, nf, d.x, d.y + 0.08, d.z, 0.9, 1, 0.9, 0);
         setC(mFloor, nf, hex, 0.5);
         nf++;
@@ -398,6 +546,9 @@ export function createKitFxView(scene) {
     finish(mRing, nr);
     finish(mBody, nbody);
     finish(mFloor, nf);
+    finish(mTBase, nt);
+    finish(mTHead, nt);
+    finish(mTBarrel, nt);
   }
   // @endhot
 
@@ -410,7 +561,7 @@ export function createKitFxView(scene) {
   function dispose() {
     if (parentScene) parentScene.remove(root);
     parentScene = null;
-    const all = [mSlash, mUnder, mBeam, mRing, mBody, mFloor];
+    const all = [mSlash, mUnder, mBeam, mRing, mBody, mFloor, mTBase, mTHead, mTBarrel];
     for (let i = 0; i < all.length; i++) { root.remove(all[i]); all[i].dispose(); }
   }
 
