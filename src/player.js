@@ -256,7 +256,9 @@ function useOrbital(run, mode, u, v) {
   const ax = AIM.x, ay = AIM.y, az = AIM.z;
   p.cd.orbital = p.cdMax.orbital;
   // 기본 타격을 먼저 만든다. L4 처리기가 onSkillUse에서 이 타격을 찾아 coef를 줄이고 추가 타격을 만든다.
-  castOrbital(run, ax, az, 1, 0);
+  // 전용 세트 2부위(인도등)면 피해가 오른다(SET_SKILL_DESIGN 3장)
+  const sp = p.stats.setDmg.orbital;
+  castOrbital(run, ax, az, sp > 0 ? 1 + sp / 100 : 1, 0);
   emitSkill(run, 'orbital', target, SKILLS.orbital.procCoef, ax, ay, az);
 }
 

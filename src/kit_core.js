@@ -11,6 +11,7 @@
 //   AREA 회오리, 칼춤: follow(플레이어를 따라감), radius, period, tickT, slow
 //   LINE 올무 줄: (x, z)에서 (bx, bz)까지, radius(줄에서 이 거리 안), period, tickT, slow
 //   변형(mode, DEPLOY_MODE): ESCORT 뜬 포대는 follow가 참이고 side(-1 왼쪽, 1 오른쪽) 자리에 떠서 플레이어 조준 대상을 먼저 쏜다
+//     CHASE 쫓는 빛기둥은 AREA지만 매 단계 플레이어 조준 대상 쪽으로 수평 speed m/s 움직인다(대상이 없으면 선다)
 //     QUEEN 왕반디는 SEEKER지만 닿아도 터지지 않고 대상 곁에 붙어 period마다 문다(tickT). 지형에 막히면 넘어간다
 import { KIND, FX, DEPLOY, DEPLOY_MODE, ENEMY_CAP, SLASH_STYLE } from './constants.js';
 import { CHARACTERS } from './kits.js';
@@ -19,7 +20,7 @@ import { acquire } from './pool.js';
 import { pushFx } from './state.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { heightAt } from './terrain.js';
-import { ATTACK_CAST, meleeDyOk } from './player.js';
+import { ATTACK_CAST, SKILL_CAST, meleeDyOk, skillReady, spendSkill, emitSkill, aimPoint2 } from './player.js';
 import { lineOfSight, playerHit, explode, healPlayer } from './combat.js';
 
 const TICK_EPS = 1e-6;
@@ -38,6 +39,8 @@ export const PASSIVE_STEP = {}; // alloc-ok: 모듈 로드 때 한 번
 const LIST = new Array(LIST_CAP).fill(null);    // alloc-ok: 모듈 범위 목록. 베기와 스킬 판정용
 const DLIST = new Array(LIST_CAP).fill(null);   // alloc-ok: 모듈 범위 목록. 놓는 것 갱신용
 const FACE = { x: 0, z: 0 };                    // alloc-ok: facingOf 출력
+const AIMP = { x: 0, y: 0, z: 0 };              // alloc-ok: aimPoint2 출력
+const PILLAR = SKILL_DEFS.pillar;
 
 // @hot
 function groundAt(run, x, z) {
@@ -437,7 +440,8 @@ function stepDeploys(run, dt) {
       stepSeeker(run, d, dt);
       continue;
     }
-    if (d.follow && d.mode === DEPLOY_MODE.ESCORT) escortSpot(p, d);
+    if (d.mode === DEPLOY_MODE.CHASE) chaseStep(run, d, dt);
+    else if (d.follow && d.mode === DEPLOY_MODE.ESCORT) escortSpot(p, d);
     else if (d.follow) { d.x = p.x; d.y = p.y; d.z = p.z; }
     d.t -= dt;
     if (kind === DEPLOY.TRAP) {
@@ -455,6 +459,47 @@ function stepDeploys(run, dt) {
     }
     if (d.t <= TICK_EPS) { d.active = false; d.target = null; }
   }
+}
+
+// 쫓는 빛기둥: 플레이어 조준 대상 쪽으로 수평 speed m/s(지형과 관계없이). 높이는 그 자리 지면이다
+function chaseStep(run, d, dt) {
+  const t = run.player.target;
+  if (t === null || !targetable(t)) return;
+  const dx = t.x - d.x;
+  const dz = t.z - d.z;
+  const l = Math.sqrt(dx * dx + dz * dz);
+  if (l < 1e-4) return;
+  const s = d.speed * dt < l ? d.speed * dt : l;
+  d.x += dx / l * s;
+  d.z += dz / l * s;
+  d.y = groundAt(run, d.x, d.z);
+}
+
+// 쫓는 빛기둥(SET_SKILL_DESIGN 2.4, 하람 궤도 낙하의 변형): 드래그한 자리(자동이면 조준 대상 발밑, 없으면 정면 12 m)에 6초 동안 빛기둥을 세운다.
+// 0.5초마다 3.5 m(A10 적용) 안 적에게 130%. 기절은 없다. 1개만이고 다시 쓰면 앞의 것이 사라진다.
+// 하람은 인양사 파일이 없어 시전 함수를 여기 둔다(player.js가 kit_core.js를 부르면 순환 의존이 된다)
+function usePillar(run, mode, u, v) {
+  const p = run.player;
+  if (!skillReady(p, 'pillar')) return;
+  let x;
+  let z;
+  const t = p.target;
+  if (mode > 0) {
+    aimPoint2(run, 1, mode, u, v, AIMP);
+    x = AIMP.x; z = AIMP.z;
+  } else if (t !== null && targetable(t)) {
+    x = t.x; z = t.z;
+  } else {
+    facingOf(run, FACE);
+    x = p.x + FACE.x * 12; z = p.z + FACE.z * 12;
+  }
+  spendSkill(p, 'pillar');
+  const d = placeDeploy(run, DEPLOY.AREA, 1, false, DEPLOY_MODE.CHASE);
+  d.x = x; d.z = z; d.y = groundAt(run, x, z);
+  d.t = PILLAR.life; d.period = PILLAR.period; d.tickT = PILLAR.period;
+  d.coef = PILLAR.coef * setDmgMult(p, 'pillar'); d.radius = PILLAR.radius; d.procCoef = PILLAR.procCoef; d.speed = PILLAR.speed;
+  pushFx(run, FX.KIT_RING, d.x, d.y + 0.2, d.z, PILLAR.radius * (1 + p.stats.aoePct / 100), 1, 0, null);
+  emitSkill(run, 'pillar', t, PILLAR.procCoef, d.x, d.y, d.z);
 }
 
 // 뜬 포대 자리: 플레이어가 바라보는 쪽의 뒤 왼쪽(side -1)이나 뒤 오른쪽(side 1)으로 side m, 발 위 lift m
@@ -495,3 +540,4 @@ export function stepKit(run, dt) {
 ATTACK_CAST.melee = attackMelee; // alloc-ok: 모듈 로드 때 한 번
 ATTACK_CAST.thrust = attackThrust; // alloc-ok: 모듈 로드 때 한 번
 ATTACK_CAST.splash = attackSplash; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.pillar = usePillar; // alloc-ok: 모듈 로드 때 한 번

@@ -583,6 +583,23 @@ export function createKitFxView(scene) {
         setM(mBody, nbody, d.x, d.y, d.z, 0.16, 0.16, 0.16, t * 12);
         setC(mBody, nbody, hex, 1.2);
         nbody++;
+      } else if (kind === DEPLOY.AREA && d.mode === DEPLOY_MODE.CHASE && nf + 2 <= FLOOR_CAP && nb + 2 <= BEAM_CAP) {
+        // 쫓는 빛기둥: 가는 빛기둥(흰 심과 인양사 색 번짐), 바닥 고리, 0.5초마다 안에서 밖으로 퍼지는 고리
+        const rr = d.radius * (1 + run.player.stats.aoePct / 100);
+        setBeam(mBeam, nb, d.x, d.y, d.z, d.x, d.y + 9, d.z, 0.35);
+        setC(mBeam, nb, 0xFFFFFF, 0.8);
+        nb++;
+        setBeam(mBeam, nb, d.x, d.y, d.z, d.x, d.y + 9, d.z, 1.1);
+        setC(mBeam, nb, hex, 0.35);
+        nb++;
+        setM(mFloor, nf, d.x, d.y + 0.1, d.z, rr, 1, rr, 0);
+        setC(mFloor, nf, hex, 0.6);
+        nf++;
+        const ph = d.period > 0 ? 1 - d.tickT / d.period : 0;
+        const pr = rr * (0.15 + 0.85 * (ph < 0 ? 0 : ph > 1 ? 1 : ph));
+        setM(mFloor, nf, d.x, d.y + 0.12, d.z, pr, 1, pr, 0);
+        setC(mFloor, nf, hex, 0.9 * (1 - ph));
+        nf++;
       } else if (kind === DEPLOY.AREA && nf < FLOOR_CAP) {
         setM(mFloor, nf, d.x, d.y + 0.1, d.z, d.radius, 1, d.radius, t * 4);
         setC(mFloor, nf, hex, 0.55 + 0.25 * Math.sin(t * 10));
