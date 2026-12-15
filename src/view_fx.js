@@ -33,6 +33,7 @@ const ORANGE = 0xFF9A2E;
 const AMBER = 0xFFB347;
 const WHITE = 0xF2F4F7;
 const PURPLE = 0xB06CFF;
+const MAGENTA = 0xFF6AD5;   // 노을 색(이단 점프)
 
 // 보조 무장 색(설계 1.5). 쌓임 연출은 부위 쌓임이면 FLASH, 신호기면 PURPLE을 쓴다.
 const SIDE_HEX = {};
@@ -927,6 +928,11 @@ export function createFxView(scene) {
           // 날개를 펴는 순간: 하늘색 고리와 양옆으로 퍼지는 알갱이
           addRing(x, y + 0.5, z, 0.5, 3.2, 0.35, CYAN);
           burst(x, y + 1, z, 10, 4, 1, 0.5, 0.1, CYAN, 0);
+          break;
+        case FX.AIR_JUMP:
+          // 이단 점프: 발밑에 자홍 고리 하나와 아래로 흩어지는 칼바람 알갱이 6개
+          addRing(x, y, z, 0.3, 1.8, 0.28, MAGENTA);
+          burst(x, y, z, 6, 3, -3, 0.35, 0.1, MAGENTA, 4);
           break;
         case FX.DIVE:
           if (f.a < 0.5) {

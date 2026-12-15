@@ -8,7 +8,7 @@ import { SKILL_DEFS } from './skilldefs.js';
 import { dist2XZ } from './mathx.js';
 import { pushFx } from './state.js';
 import {
-  SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2,
+  SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2, refillAirJump,
 } from './player.js';
 import { playerHit, explode, healPlayer, lineOfSight } from './combat.js';
 import {
@@ -67,6 +67,7 @@ function useCleave(run, mode, u, v) {
   pushFx(run, FX.KIT_BEAM, sx, p.y + 1, sz, ex, p.y + 1, ez, null);
   startDashWith(run, fx, fz, D.reach, D.time, D.invuln, false);   // 가르기는 이동기가 아니다(잔상 카드와 onDash 없음)
   readyFinisher(p, D.time);
+  refillAirJump(p);   // 공중에서 가르면 이단 점프를 되찾는다
   emitSkill(run, 'cleave', null, D.procCoef, ex, p.y, ez);
 }
 
@@ -172,6 +173,7 @@ function useFlit(run, dirX, dirZ) {
   pushFx(run, FX.KIT_BEAM, sx, p.y + 1, sz, sx + dirX * D.dist, p.y + 1, sz + dirZ * D.dist, null);
   startDashWith(run, dirX, dirZ, D.dist, D.time, D.invuln);
   readyFinisher(p, D.time);
+  refillAirJump(p);   // 공중에서 스치면 이단 점프를 되찾는다
 }
 
 // 패시브 맞붙기: 5 m 안에 적이 있으면 받는 피해가 줄어든다. 표식 붙은 적에게 기본 공격 치명타 확률이 오른다.

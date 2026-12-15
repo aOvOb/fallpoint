@@ -408,13 +408,22 @@ export function rollScanner(run, source, x, z) {
   if (run.relicRng.chance(SCANNER_DROP[source])) spawnDrop(run, BOOSTS.scanner.item, x, z);
 }
 
+// 강화 아이템이 이 인양사에게 쓸모 있는가(WEAPON_CLASS_DESIGN 2.4). 조건 칸이 없으면 참이다.
+export function boostUsable(id, charId) {
+  const B = BOOSTS[id];
+  const ch = CHARACTERS[charId];
+  if (B.needSkill !== undefined && ch.skills.indexOf(B.needSkill) < 0) return false;
+  if (B.needAir !== undefined && B.needAir.indexOf(ch.air) < 0) return false;
+  return true;
+}
+
 // 강화 아이템 드롭(1.5). 첫째만 minTier('plain' 또는 'high')로 굴리고 나머지는 보통 굴림이다.
 // category는 null 또는 'atk', 'def', 'util'. 전용 난수(run.relicRng)만 쓴다. 드롭 객체는 종류별 고정 객체다.
 export function dropBoost(run, source, x, z, count, minTier, category) {
   for (let i = 0; i < count; i++) {
     let id = rollBoost(run.relicRng, i === 0 ? minTier : 'plain', category);
-    // 낙하 증폭기는 내리꽂기가 있는 인양사에게만 의미가 있다. 없으면 다시 굴린다(굴림 순서는 같은 시드, 같은 인양사에서 늘 같다).
-    for (let k = 0; id === 'amp' && k < 16 && CHARACTERS[run.charId].skills.indexOf('dive') < 0; k++) id = rollBoost(run.relicRng, 'plain', category);
+    // 쓸 수 없는 아이템(낙하 증폭기는 내리꽂기, 추진 연료통은 활공이나 체공이 필요)이 나오면 다시 굴린다(굴림 순서는 같은 시드, 같은 인양사에서 늘 같다).
+    for (let k = 0; k < 16 && !boostUsable(id, run.charId); k++) id = rollBoost(run.relicRng, 'plain', category);
     spawnDrop(run, BOOSTS[id].item, x, z);
   }
 }

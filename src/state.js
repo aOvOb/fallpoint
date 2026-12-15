@@ -93,6 +93,8 @@ export function createPlayer() {
     // lunged는 사거리 밖 대상에게 내디딘 뒤 다음 공격을 기다리는 중인지, blockN은 무적으로 막은 공격 수(칼춤이 시전 때 0으로 되돌린다)
     comboN: 0, comboT: 0, lunged: false, blockN: 0,
     coyoteT: 0, sliding: false, hoverUsed: false,   // hoverUsed: 이번 공중에서 체공을 이미 폈다(땅에 닿으면 풀린다)
+    // 이단 점프(노을, WEAPON_CLASS_DESIGN 3.1). airJumps는 이번 공중에 남은 횟수, airBaseY는 마지막으로 디딘 높이, riding은 이단 점프로 상승 기류를 타는 중인지
+    airJumps: 1, airBaseY: 0, riding: false,
     // 부양구 비행(수직 설계 2장). flightDur가 0보다 크면 비행 중이다. padIdx는 지금 서 있는 부양구(없으면 -1).
     flightT: 0, flightDur: 0, flightPad: -1, flightX0: 0, flightY0: 0, flightZ0: 0, padIdx: -1, fallTop: 0,
     // 내리꽂기(스킬 설계 2.3). diveDur가 0보다 크면 이동 중이다. diveH는 계수와 반경에 쓰는 낙차(m, 낙하 증폭기 포함), diveFall은 실제 낙차(m), diveEcho는 L10 되풀이 예약

@@ -54,6 +54,7 @@ const DIVE_CLUSTER_N = 3;         // 정예와 보스가 아니면 이만큼 모
 // 활공(설계 4.4)
 const GLIDE_FALL = 7;             // 공중에서 낙차(이번 공중 최고점 - 발밑 지면)가 이 이상이면 활공을 편다(m)
 const GLIDE_SWARM_N = 3;          // 체력이 낮고 점멸이 대기 중일 때 3 m 안 근접 적이 이만큼이면 점프해 활공으로 빠진다
+const HOP_WINDOW = 1.5;            // 막혀서 뛴 뒤 이단 점프를 노리는 시간(초). 노을만 쓴다
 const AIR_RANGE = 12;             // 나래: 공중에서 깃 폭격을 쓸 때 적을 세는 거리
 const HOVER_RANGE = 12;           // 나래: 이 거리 안에 적이 있으면 뛰어올라 체공한다
 const GLIDE_CHARGE_FRAC = 0.8;    // 비컨 충전 중에는 예상 착지점이 충전 반경의 이 비율 안일 때만 편다
@@ -94,7 +95,7 @@ const TURN_SIN = [0.565, -0.565, 0.932, -0.932];
 const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
-const S = { zone: -1, zoneT: 0, zonePass: 0, run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, kite: false, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null, still: 0 };
+const S = { zone: -1, zoneT: 0, zonePass: 0, run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, kite: false, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null, still: 0, hopT: 0 };
 // 측정 도구가 --know로 바꾼다. 'seen'은 본 상자만 안다(새 기본), 'all'은 모든 상자를 처음부터 안다(옛 방식).
 export const AUTOPILOT_CONFIG = { know: 'seen' };
 const ZONE_MAX = 81;
@@ -607,6 +608,7 @@ function resetState(run) {
   S.detourT = 0;
   S.detourSign = 1;
   S.stuckCount = 0;
+  S.hopT = 0;
   S.kite = false;
   S.wantBeacon = false;
   S.flowX = NaN;
@@ -621,6 +623,7 @@ function resetState(run) {
 // 활공을 펼 때인가. 공중에서 낙차가 GLIDE_FALL 이상이거나, 체력이 낮고 점멸이 대기 중인데 근접 적이 붙은 때다.
 // 비컨 충전 중에는 예상 착지점이 충전 반경 안일 때만 편다. 부양구 비행, 내리꽂기 중이거나 이번에 내리꽂기를 쓰면 안 편다.
 function wantGlide(run, p, st, wx, wz, lowHp, stay, diving) {
+  if (CHARACTERS[run.charId].air === 'double') return false;   // 이단 점프(노을)는 활공처럼 펴지 않는다(설계 3.3)
   if (diving || p.glideT > 0 || p.cd[CHARACTERS[run.charId].air] > 0 || p.flightDur > 0 || p.diveDur > 0 || !run.layout) return false;
   const gy = heightAt(run.layout, p.x, p.z);
   const swarm = lowHp && p.cd.dash > 0 && K.close >= GLIDE_SWARM_N;
@@ -1027,7 +1030,7 @@ export function autopilotStep(run, input, dt) {
       if (S.stuckCount >= 2) S.detourSign = -S.detourSign;
       S.detourT = DETOUR_TIME * S.stuckCount;
       // 길이 없거나(흐름장이 이 칸에서 목표로 이어지지 않는 낮은 턱 안쪽) 흐름장 목표가 없으면 뛰어서 턱을 넘어 본다
-      if (p.onGround && (!flowGoal || !(flowDist(run.layout, GF, p.x, p.z) < Infinity))) input.jump = true;
+      if (p.onGround && (!flowGoal || !(flowDist(run.layout, GF, p.x, p.z) < Infinity))) { input.jump = true; S.hopT = HOP_WINDOW; }
     } else {
       S.stuckCount = 0;
     }
@@ -1103,7 +1106,13 @@ export function autopilotStep(run, input, dt) {
 
   // 활공(설계 4.4). 방향은 위에서 정한 이동 입력 그대로다.
   if (!p.onGround && wantGlide(run, p, st, wx, wz, lowHp, stay, input.skillC)) input.jump = true;
-  else if (p.onGround && lowHp && p.cd.dash > 0 && p.cd[CHARACTERS[run.charId].air] <= 0 && K.close >= GLIDE_SWARM_N && p.flightDur <= 0 && !p.sliding) input.jump = true;
+  else if (p.onGround && lowHp && p.cd.dash > 0 && CHARACTERS[run.charId].air !== 'double' && p.cd[CHARACTERS[run.charId].air] <= 0 && K.close >= GLIDE_SWARM_N && p.flightDur <= 0 && !p.sliding) input.jump = true;
+
+  // 이단 점프(노을, 설계 3.3): 막혀서 뛴 뒤에만, 정점을 지나 떨어지기 시작하면 한 번 더 뛴다(끼임 탈출)
+  if (S.hopT > 0) {
+    S.hopT -= dt;
+    if (CHARACTERS[run.charId].air === 'double' && !p.onGround && p.vy < 0 && p.airJumps > 0 && p.flightDur <= 0) { input.jump = true; S.hopT = 0; }
+  }
 
   // 체공 규칙(나래, 설계 3.3): 지상이고 12 m 안에 적이 있으면 점프하고, 정점을 지나면 체공을 편다.
   // 비컨 충전 중에는 충전 반경의 80% 안에서만 한다. 활공 규칙이 이미 누르기로 했으면 그대로 둔다.

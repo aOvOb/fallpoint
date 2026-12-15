@@ -322,6 +322,7 @@ export function consumeFx(run) {
       case FX.ORBITAL: play('orbital'); break;
       case FX.DASH: play('dash'); break;
       case FX.GLIDE: play('glide'); break;
+      case FX.AIR_JUMP: play('blade_wave'); break;
       case FX.WICK: play('dive_hit'); break;
       case FX.DIVE: play(r.a < 0.5 ? 'dive' : 'dive_hit'); break;
       case FX.PLAYER_HURT: play('hurt'); break;

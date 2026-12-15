@@ -21,6 +21,8 @@ import {
 } from './combat.js';
 
 const JUMP_SPEED = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
+const AIR_JUMP = SKILL_DEFS.double;                                // 노을의 이단 점프(WEAPON_CLASS_DESIGN 3.1)
+const AIR_JUMP_SPEED = Math.sqrt(2 * GRAVITY * AIR_JUMP.height);   // 9.49 m/s. 약한 중력 지대에서도 같은 속도로 솟는다
 const DASH_SPEED = SKILLS.dash.dist / SKILLS.dash.time;
 const AIM_HALF_COS = Math.cos(AIM_CONE_DEG * DEG * 0.5);   // AIM_CONE_DEG는 원뿔 전체 각
 const SKILL_FALLBACK_DIST = 20;
@@ -324,7 +326,8 @@ function stepMovement(run, dt) {
   const onLava = fk === FIELD.lava && (p.onGround || p.y - heightAt(run.layout, p.x, p.z) <= LAVA_AIR_GAP);
   if (fk !== 0 && !run.fieldSeen && (fk !== FIELD.lava || onLava)) {
     run.fieldSeen = true;
-    pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, run.stageDef.gimmick.toast);
+    const gm = run.stageDef.gimmick;
+    pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, gm.toastAirJump !== undefined && CHARACTERS[run.charId].air === 'double' ? gm.toastAirJump : gm.toast);
   }
 
   // 쇳물 못: 닿아 있는 동안 초당 최대 체력의 일부가 들어가고, 벗어나도 1초 더 탄다. 작열 화상과 따로 센다.
@@ -370,7 +373,13 @@ function stepMovement(run, dt) {
 
   // 지금 서 있는 부양구(HUD의 점프 버튼 강조도 이 값을 읽는다)
   p.padIdx = layout && p.onGround && !p.sliding && p.dashT <= 0 ? padIndexAt(layout, p.x, p.y, p.z, PAD_RADIUS) : -1;
-  if (p.onGround) p.hoverUsed = false;
+  if (p.onGround) {
+    p.hoverUsed = false;
+    p.airJumps = AIR_JUMP.count;
+    p.airBaseY = p.y;
+    p.riding = false;
+  }
+  const airId = CHARACTERS[run.charId].air;
   if (input.jump) {
     input.jump = false;
     if (p.padIdx >= 0) {
@@ -382,7 +391,10 @@ function stepMovement(run, dt) {
       p.onGround = false; p.coyoteT = 0;
     } else if (p.glideT > 0) {
       p.glideT = 0;   // 한 번 더 누르면 접고 떨어진다
-    } else if (!p.onGround && p.cd[CHARACTERS[run.charId].air] <= 0 && !(p.hoverUsed && CHARACTERS[run.charId].air === 'hover')) {
+    } else if (airId === 'double') {
+      if (p.riding) p.riding = false;   // 기류를 타는 중에 다시 누르면 내린다
+      else if (!p.onGround && p.diveDur <= 0) airJump(run, fk);
+    } else if (!p.onGround && p.cd[airId] <= 0 && !(p.hoverUsed && airId === 'hover')) {
       startGlide(run);
     }
   }
@@ -403,7 +415,21 @@ function stepMovement(run, dt) {
       if (p.y < cap) p.vy = run.stageDef.gimmick.rise;
       else if (p.vy > 0) p.vy = 0;
     }
+    // 이단 점프로 기류를 타는 중(노을): 구역 안에서는 활공과 같은 속도와 상한으로 뜨고, 구역을 벗어나면 끝난다
+    if (p.riding) {
+      if (fk !== FIELD.updraft) p.riding = false;
+      else {
+        const cap = heightAt(layout, p.x, p.z) + run.stageDef.gimmick.capAbove;
+        if (p.y < cap) p.vy = run.stageDef.gimmick.rise;
+        else if (p.vy > 0) p.vy = 0;
+      }
+    }
     p.y += p.vy * dt;
+    // 이단 점프의 높이 상한: 마지막으로 디딘 높이 + cap. 중력이 다른 구역으로 넘어가도 넘지 않는다(기류를 탈 때는 기류 상한을 따른다)
+    if (airId === 'double' && !p.riding && p.y > p.airBaseY + AIR_JUMP.cap) {
+      p.y = p.airBaseY + AIR_JUMP.cap;
+      if (p.vy > 0) p.vy = 0;
+    }
     if (p.y > p.fallTop) p.fallTop = p.y;
   }
 
@@ -480,6 +506,31 @@ function startGlide(run) {
   p.cd[air] = p.cdMax[air];
   if (p.vy < G.liftMin) p.vy = G.liftMin;
   pushFx(run, FX.GLIDE, p.x, p.y, p.z, 0, 0, 0, null);
+}
+
+// 이단 점프(WEAPON_CLASS_DESIGN 3.1). 상승 기류 안이면 횟수를 쓰지 않고 기류를 탄다.
+// 솟는 속도는 9.49 m/s와 상한까지 남은 높이로 닿는 속도 중 작은 쪽이다. 지금 더 빨리 솟는 중이면 그대로 둔다.
+function airJump(run, fk) {
+  const p = run.player;
+  if (fk === FIELD.updraft) {
+    p.riding = true;
+    pushFx(run, FX.AIR_JUMP, p.x, p.y, p.z, 0, 0, 0, null);
+    return;
+  }
+  if (p.airJumps <= 0) return;
+  p.airJumps--;
+  const g = fk === FIELD.lowgrav ? GRAVITY * run.stageDef.gimmick.gravMult : GRAVITY;
+  const room = p.airBaseY + AIR_JUMP.cap - p.y;
+  let v = room > 0 ? Math.sqrt(2 * g * room) : 0;
+  if (v > AIR_JUMP_SPEED) v = AIR_JUMP_SPEED;
+  if (p.vy < v) p.vy = v;
+  p.coyoteT = 0;
+  pushFx(run, FX.AIR_JUMP, p.x, p.y, p.z, 0, 0, 0, null);
+}
+
+// 이단 점프 횟수를 되찾는다(노을의 가르기와 스침이 부른다)
+export function refillAirJump(p) {
+  p.airJumps = AIR_JUMP.count;
 }
 
 // 부양구 비행 시작(수직 설계 2장). 현재 위치에서 착지점까지 고정 포물선을 탄다.
@@ -713,7 +764,7 @@ export function stepPlayer(run, dt) {
 
   if (p.diveDur > 0) stepDive(run, dt);
   else if (p.flightDur > 0) {
-    if (input.jump && p.cd[CHARACTERS[run.charId].air] <= 0) {
+    if (input.jump && CHARACTERS[run.charId].air !== 'double' && p.cd[CHARACTERS[run.charId].air] <= 0) {
       // 비행 중 점프 입력은 비행을 끊고 활공을 편다
       p.flightDur = 0; p.flightT = 0; p.flightPad = -1; p.padIdx = -1;
       p.coyoteT = 0;

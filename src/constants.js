@@ -180,7 +180,8 @@ export const FX = Object.freeze({
   KIT_BEAM: 43, // 인양사 색 빛줄기(x, y, z에서 a, b, c까지)
   KIT_RING: 44, // 인양사 색 고리(a는 반경, b가 0이 아니면 속이 찬 번쩍임)
   MARK_POP: 45, // 표식이 터지는 자리(x, y, z)
-  CUT_X: 46     // 칼춤이 벤 적 위의 X자 자국(x, y, z, a는 바라보는 각)
+  CUT_X: 46,    // 칼춤이 벤 적 위의 X자 자국(x, y, z, a는 바라보는 각)
+  AIR_JUMP: 47  // 이단 점프(x, y, z는 발밑)
 });
 // FX.SLASH의 모양(ref % 8). 근접 3타 콤보의 1, 2, 3타, 가르기, 칼춤 마무리
 export const SLASH_STYLE = Object.freeze({ RIGHT: 0, LEFT: 1, DOWN: 2, CLEAVE: 3, WHIRL_END: 4 });

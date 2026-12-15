@@ -71,10 +71,10 @@ test('모든 인양사의 스킬 id가 SKILL_DEFS에 있고 이동기와 공중 
     assert.equal(c.bars.length, 3, cid);
     assert.match(c.fx, /^#[0-9A-F]{6}$/);
   }
-  assert.equal(Object.keys(KIT_SKILLS).length, 21);
+  assert.equal(Object.keys(KIT_SKILLS).length, 22);
   for (const id of Object.keys(KIT_SKILLS)) {
     const d = KIT_SKILLS[id];
-    assert.ok(d.name && d.desc && d.cd > 0, id);
+    assert.ok(d.name && d.desc && (d.cd > 0 || id === 'double'), id);   // 이단 점프는 대기시간이 없다
     assert.ok(['point', 'dir', 'none'].includes(aimKindOf(id)), id);
   }
   assert.equal(aimKindOf('shatter'), 'point');

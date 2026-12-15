@@ -21,6 +21,8 @@ const MAG = '#FF6AD5';
 ICONS.cleave = '<svg ' + ICON_ATTR + '><path d="M3 21C9 9 14 5 21 3 17 9 13 15 3 21z" fill="' + MAG + '"/><path d="M5 19L18 6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
 ICONS.burst = '<svg ' + ICON_ATTR + '><path d="M12 2l4.5 10L12 22 7.5 12z" fill="' + MAG + '"/><path d="M12 6l2 6-2 6-2-6z" fill="#fff"/><path d="M2 12h4M18 12h4" stroke="' + MAG + '" stroke-width="2" stroke-linecap="round"/></svg>';
 ICONS.whirl = '<svg ' + ICON_ATTR + '><path d="M12 3a9 9 0 0 1 8.5 6M12 21a9 9 0 0 1-8.5-6" fill="none" stroke="' + MAG + '" stroke-width="3" stroke-linecap="round"/><path d="M21.5 4.5v6h-6M2.5 19.5v-6h6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 이단 점프: 아래 발판 줄과 위로 겹친 꺾쇠 둘
+ICONS.double = '<svg ' + ICON_ATTR + '><path d="M5 13l7-6 7 6M5 20l7-6 7 6" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 3.5h10" stroke="' + MAG + '" stroke-width="2.4" stroke-linecap="round"/></svg>';
 ICONS.flit = '<svg ' + ICON_ATTR + '><path d="M3 7h8M1 12h10M3 17h8" stroke="' + MAG + '" stroke-width="2" stroke-linecap="round" opacity=".7"/><path d="M11 5l9 7-9 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // 가람의 스킬 아이콘(호박)
 const AMB = '#FFB02E';

@@ -1026,8 +1026,11 @@ export function createHud(root, inputCtl, engine) {
       if (inputCtl.buttons.jump) inputCtl.buttons.jump.classList.toggle('fp-pad', onPad);
     }
 
-    // 공중이고 활공 대기시간이 0이면 점프 버튼이 활공 버튼이 된다(날개 아이콘, 하늘색 테두리)
-    const air = !p.onGround && p.glideT <= 0 && p.cd[CD_BUTTONS[4][1]] <= 0 && p.diveDur <= 0 && p.hp > 0;
+    // 공중이고 활공 대기시간이 0이면 점프 버튼이 활공 버튼이 된다(날개 아이콘, 하늘색 테두리).
+    // 이단 점프(노을)는 남은 횟수가 있거나 상승 기류 위일 때 켜진다. 대기시간이 없어 덮개는 뜨지 않는다
+    const air = !p.onGround && p.diveDur <= 0 && p.hp > 0 && (CD_BUTTONS[4][1] === 'double'
+      ? p.airJumps > 0 && !p.riding
+      : p.glideT <= 0 && p.cd[CD_BUTTONS[4][1]] <= 0);
     if (air !== airGlow) {
       airGlow = air;
       if (inputCtl.buttons.jump) inputCtl.buttons.jump.classList.toggle('fp-air', air);

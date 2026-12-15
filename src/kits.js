@@ -28,6 +28,9 @@ export const KIT_SKILLS = deepFreeze({
   flit:   { name: '스침', cd: 4, move: true, charges: 2, aim: 'none', dist: 9, time: 0.18, invuln: 0.25, width: 1.5, mark: 5,
             desc: '조이스틱 방향으로 9 m를 스친다. 지나친 적에게 표식을 붙이고, 다음 베기가 내려 베기가 된다.',
             bot: { when: 'flit', min: 7, range: 16, lowHp: 0.35 } },
+  // 노을의 공중 기술(WEAPON_CLASS_DESIGN 3.1). height는 한 번에 솟는 높이(m), cap은 마지막으로 디딘 높이 위 상한(m), count는 한 공중의 횟수다.
+  double: { name: '이단 점프', cd: 0, height: 1.8, cap: 6.2, count: 1,
+            desc: '공중에서 점프를 한 번 더 누르면 한 번 더 뛴다. 가르기나 스침을 쓰면 다시 뛸 수 있다.' },
   // 가람
   turret:  { name: '포대 세우기', cd: 9, charges: 2, aim: 'point', aimRange: 18, coef: 0.6, period: 0.6, range: 22, life: 18, max: 2, procCoef: 0.3,
              desc: '드래그한 자리에 포대를 세운다. 포대는 18초 동안 가까운 적을 쏜다. 2대까지 세울 수 있다.',
@@ -110,7 +113,7 @@ export const CHARACTERS = deepFreeze({
       rail:    { name: '찌르기',    mode: 'thrust', interval: 1.20, coef: 6.2, pellets: 1, spreadDeg: 0, range: 6, width: 1.2, pierce: true, procCoef: 2.5, critBonus: 0.10 },
     },
     weaponNames: { rifle: '날랜 칼', shotgun: '넓은 칼', rail: '찌르는 칼' },   // 장비 이름에서 무기 틀 이름 대신 쓴다(총 이름이 안 보이게)
-    skills: ['cleave', 'burst', 'whirl'], dash: 'flit', air: 'glide',
+    skills: ['cleave', 'burst', 'whirl'], dash: 'flit', air: 'double',
     passive: { id: 'closeFight', p: { radius: 5, dmgTakenPct: 20, healPct: 1.5, markCrit: 0.15 } },
     cards: ['edge', 'overload', 'keen', 'plating', 'buffer', 'drain', 'stride', 'thruster', 'afterimage'],
     look: 'noeul', fx: '#FF6AD5', bars: [4, 3, 4], tune: { dmg: 0.85, hp: 1 }, bot: { style: 'brawl', keep: 2.5 }, ready: true,
