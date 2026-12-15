@@ -587,6 +587,35 @@ export function createKitFxView(scene) {
         setM(mFloor, nf, d.x, d.y + 0.1, d.z, d.radius, 1, d.radius, t * 4);
         setC(mFloor, nf, hex, 0.55 + 0.25 * Math.sin(t * 10));
         nf++;
+      } else if (kind === DEPLOY.LINE && d.mode === DEPLOY_MODE.LANE && nb + 8 <= BEAM_CAP) {
+        // 바람길: 띠 양 가장자리에 빛줄기 2줄, 안쪽에 길 방향으로 흐르는 짧은 줄기 6개. 나래가 띠 위에 뜨면 발밑에 고리
+        const lx = d.bx - d.x, lz = d.bz - d.z;
+        const ll = Math.sqrt(lx * lx + lz * lz) || 1;
+        const ux = lx / ll, uz = lz / ll;
+        const sx = -uz * d.radius, sz = ux * d.radius;
+        const y = d.y + 0.25;
+        for (let sd = -1; sd <= 1; sd += 2) {
+          setBeam(mBeam, nb, d.x + sx * sd, y, d.z + sz * sd, d.bx + sx * sd, y, d.bz + sz * sd, 0.12);
+          setC(mBeam, nb, hex, 0.55);
+          nb++;
+        }
+        for (let j = 0; j < 6; j++) {
+          const ph = (t * 0.9 + j / 6) % 1;
+          const a0 = ph * ll, a1 = a0 + 2.2 < ll ? a0 + 2.2 : ll;
+          const off = ((j * 0.37) % 1 - 0.5) * 1.4 * d.radius;   // 띠 안 옆자리를 줄기마다 다르게
+          const ox = -uz * off, oz = ux * off;
+          setBeam(mBeam, nb, d.x + ux * a0 + ox, y + 0.3, d.z + uz * a0 + oz, d.x + ux * a1 + ox, y + 0.3, d.z + uz * a1 + oz, 0.09);
+          setC(mBeam, nb, j % 2 === 0 ? 0xFFFFFF : hex, Math.sin(ph * Math.PI) * 0.9);
+          nb++;
+        }
+        const px = p.x - d.x, pz = p.z - d.z;
+        const along = px * ux + pz * uz;
+        const side = px * -uz + pz * ux;
+        if (!p.onGround && along >= 0 && along <= ll && side * side <= d.radius * d.radius && nr < RING_CAP) {
+          setM(mRing, nr, p.x, p.y - 0.1, p.z, 0.7, 1, 0.7, 0);
+          setC(mRing, nr, hex, 0.8);
+          nr++;
+        }
       } else if (kind === DEPLOY.LINE && nb < BEAM_CAP) {
         setBeam(mBeam, nb, d.x, d.y + 0.3, d.z, d.bx, d.y + 0.3, d.bz, 0.08);
         setC(mBeam, nb, hex, 0.7 + 0.3 * Math.sin(t * 6));

@@ -290,3 +290,62 @@ test('회오리: L4가 있으면 B칸 피해(놓을 때 계수)가 40% 오른다
   }
   assert.ok(Math.abs(coefs[1] / coefs[0] - 1.4) < 1e-9, `${coefs}`);
 });
+
+// ---- 바람길(SET_SKILL_DESIGN 2.6, 6장 5단계) ----
+const { DEPLOY_MODE } = await import('../src/constants.js');
+const WL = (await import('../src/kits.js')).KIT_SKILLS.windlane;
+
+function laneRun() {
+  const run = newRun();
+  const p = run.player;
+  p.skills[1] = 'windlane';
+  p.cd.windlane = 0; p.cdMax.windlane = WL.cd;
+  return run;
+}
+const lanes = (run) => run.deploys.filter((d) => d.active && d.kind === DEPLOY.LINE && d.mode === DEPLOY_MODE.LANE);
+
+test('바람길: 드래그한 방향으로 길이 20 m 띠를 6초 동안 내고 띠(2.5 m) 안 적에게 1초마다 140%와 감속 2초, 1개만', () => {
+  const run = laneRun();
+  const p = run.player;
+  const on = put(run, 0, { x: 12, z: 2 });
+  const off = put(run, 1, { x: 12, z: 4 });
+  run.input.skillB = true;
+  run.input.castModes[1] = 1; run.input.castUs[1] = 1; run.input.castVs[1] = 0;   // 오른쪽(+x)
+  frames(run, 1);
+  const [d] = lanes(run);
+  assert.ok(d && Math.abs(Math.hypot(d.bx - d.x, d.bz - d.z) - 20) < 1e-6 && d.bx > d.x);
+  assert.equal(d.radius, 2.5);
+  frames(run, Math.round(1 / DT));
+  assert.ok(Math.abs((1000 - on.hp) - WL.coef * 10 * T) < 1e-6, `피해 ${1000 - on.hp}`);
+  assert.ok(on.slowT > 1.9);
+  assert.equal(off.hp, 1000);
+  p.cd.windlane = 0;
+  run.input.skillB = true;
+  frames(run, 1);
+  assert.equal(lanes(run).length, 1);
+  frames(run, Math.round(6.1 / DT));
+  assert.equal(lanes(run).length, 0);
+});
+
+test('바람길: 위에서 체공 중이면 체공 시간이 줄지 않고 높이는 더하지 않으며, 띠 밖이면 전과 같이 준다', () => {
+  for (const onLane of [true, false]) {
+    const run = laneRun();
+    const p = run.player;
+    run.input.skillB = true;
+    run.input.castModes[1] = 1; run.input.castUs[1] = 1; run.input.castVs[1] = 0;
+    frames(run, 1);
+    const [d] = lanes(run);
+    d.bx = 0; d.bz = -20;   // 활공하면 앞(-z)으로 나아가니 띠를 앞쪽으로 둔다
+    if (!onLane) { p.x = 10; }
+    lift(run);
+    run.input.jump = true;
+    frames(run, 1);
+    const g0 = p.glideT;
+    p.y = 30;
+    frames(run, 60);
+    if (onLane) {
+      assert.ok(Math.abs(p.glideT - g0) < 1e-9, `체공 ${g0} -> ${p.glideT}`);
+      assert.ok(p.vy <= 0, '떠오르지 않는다');
+    } else assert.ok(p.glideT < g0 - 0.9);
+  }
+});

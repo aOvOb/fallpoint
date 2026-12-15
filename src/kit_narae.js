@@ -2,9 +2,9 @@
 // 모듈 로드 때 player.js의 SKILL_CAST, DASH_CAST와 kit_core.js의 PASSIVE_STEP에 자기 함수를 넣는다.
 // 체공(점프 칸의 공중 기술)은 player.js의 활공 코드가 CHARACTERS.narae.air 표로 처리한다. 회오리는 kit_core.js의 AREA 놓는 것이다.
 // 전체가 @hot 구역이다(kit_core.js 머리 글과 같은 규칙).
-import { KIND, FX, DEPLOY, OWNER, STRIKE, PLAY_HALF, GRAVITY } from './constants.js';
+import { KIND, FX, DEPLOY, DEPLOY_MODE, OWNER, STRIKE, PLAY_HALF, GRAVITY } from './constants.js';
 import { CHARACTERS } from './kits.js';
-import { DEG } from './mathx.js';
+import { DEG, segPointDist2 } from './mathx.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { pushFx } from './state.js';
 import { steepAt, heightAt, fieldAt, FIELD } from './terrain.js';
@@ -13,7 +13,7 @@ import {
 } from './player.js';
 import { playerHit, spawnStrike } from './combat.js';
 import {
-  PASSIVE_STEP, facingOf, placeDeploy, collectSegment, slowEnemy,
+  PASSIVE_STEP, facingOf, placeDeploy, collectSegment, slowEnemy, setDmgMult,
 } from './kit_core.js';
 
 const FACE = { x: 0, z: 0 };                    // alloc-ok: 바라보는 방향 출력
@@ -104,10 +104,43 @@ function useTwister(run, mode, u, v) {
   d.follow = false;
   d.x = tx; d.z = tz; d.y = groundAt(run, tx, tz);
   d.t = D.life; d.period = D.period; d.tickT = D.period;
-  d.coef = D.coef * (p.stats.uniques.L4 ? 1.4 : 1); d.radius = D.radius; d.procCoef = D.procCoef;   // L4(별지기의 눈): B칸 스킬 피해 +40%
+  d.coef = D.coef * (p.stats.uniques.L4 ? 1.4 : 1) * setDmgMult(p, 'twister'); d.radius = D.radius; d.procCoef = D.procCoef;   // L4(별지기의 눈): B칸 스킬 피해 +40%
   d.slow = D.slow * (1 + 0.15 * p.cards.knot);
   pushFx(run, FX.KIT_RING, d.x, d.y + 0.2, d.z, D.radius * (1 + p.stats.aoePct / 100), 1, 0, null);
   emitSkill(run, 'twister', null, D.procCoef, d.x, d.y, d.z);
+}
+
+// 바람길(SET_SKILL_DESIGN 2.6): 발밑에서 드래그한 방향(자동이면 대상 쪽)으로 길이 20 m, 줄에서 2.5 m 안의 띠를 6초 동안 낸다.
+// 1초마다 띠 안 적에게 140%와 감속 2초(질긴 매듭 카드 적용). 1개만. 체공 유지는 패시브 갱신이 한다
+function useWindlane(run, mode, u, v) {
+  const p = run.player;
+  if (!skillReady(p, 'windlane')) return;
+  const D = SKILL_DEFS.windlane;
+  castDirection(run, 1, mode, u, v);
+  let bx = p.x + FACE.x * D.aimRange;
+  let bz = p.z + FACE.z * D.aimRange;
+  if (bx > PLAY_HALF) bx = PLAY_HALF; else if (bx < -PLAY_HALF) bx = -PLAY_HALF;
+  if (bz > PLAY_HALF) bz = PLAY_HALF; else if (bz < -PLAY_HALF) bz = -PLAY_HALF;
+  spendSkill(p, 'windlane');
+  const d = placeDeploy(run, DEPLOY.LINE, 1, false, DEPLOY_MODE.LANE);
+  d.x = p.x; d.z = p.z; d.y = groundAt(run, p.x, p.z);
+  d.bx = bx; d.bz = bz;
+  d.t = D.life; d.period = D.period; d.tickT = D.period;
+  d.coef = D.coef * (p.stats.uniques.L4 ? 1.4 : 1) * setDmgMult(p, 'windlane'); d.radius = D.width; d.procCoef = D.procCoef;
+  d.slow = D.slow * (1 + 0.15 * p.cards.knot);
+  pushFx(run, FX.KIT_BEAM, d.x, d.y + 0.4, d.z, bx, d.y + 0.4, bz, null);
+  emitSkill(run, 'windlane', null, D.procCoef, d.x, d.y, d.z);
+}
+
+// 나래가 체공 중이고 바람길 띠(줄에서 수평 radius m) 안이면 참
+function onWindlane(run, p) {
+  const list = run.deploys;
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i];
+    if (!d.active || d.kind !== DEPLOY.LINE || d.mode !== DEPLOY_MODE.LANE) continue;
+    if (segPointDist2(d.x, d.z, d.bx, d.bz, p.x, p.z) <= d.radius * d.radius) return true;
+  }
+  return false;
 }
 
 // 깃 폭격: 3초 동안 0.3초마다 발밑 지면에 폭탄을 떨군다(10발). 공중이면 반경 3 m에 170%, 지상이면 반경 2.2 m에 120%.
@@ -170,13 +203,18 @@ function passiveNarae(run, dt) {
     p.kitT[0] = p.kitT[0] > dt ? p.kitT[0] - dt : 0;
     if (p.kitN[0] <= 0) p.kitT[0] = 0;
   }
+  // 바람길 위에서 체공 중이면 이 단계에 줄어든 체공 시간을 되돌려 준다(높이는 더하지 않는다)
+  if (p.glideT > 0 && !p.onGround && onWindlane(run, p)) {
+    const full = glideDuration(run);
+    p.glideT = p.glideT + dt < full ? p.glideT + dt : full;
+  }
   let inTwister = false;
   if (!p.onGround && p.flightDur <= 0 && p.diveDur <= 0) {
     const list = run.deploys;
     const D = SKILL_DEFS.twister;
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
-      if (!d.active || d.kind !== DEPLOY.AREA) continue;
+      if (!d.active || d.kind !== DEPLOY.AREA || d.mode !== DEPLOY_MODE.BASE) continue;
       const r = d.radius * (1 + p.stats.aoePct / 100);
       const dx = p.x - d.x;
       const dz = p.z - d.z;
@@ -196,5 +234,6 @@ function passiveNarae(run, dt) {
 SKILL_CAST.quill = useQuill; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.twister = useTwister; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.strafe = useStrafe; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.windlane = useWindlane; // alloc-ok: 모듈 로드 때 한 번
 DASH_CAST.gust = useGust; // alloc-ok: 모듈 로드 때 한 번
 PASSIVE_STEP.narae = passiveNarae; // alloc-ok: 모듈 로드 때 한 번
