@@ -18,7 +18,7 @@ const GAME = '/index.html?autoplay=1&god=1&seed=7';
 function sceneList(fx) {
   const list = [];
   for (const id of THEMES) {
-    list.push({ name: `theme-${id}`, url: `/dev/world.html?theme=${id}&still=1&start=0&fx=${fx}`, ready: '__fp.report().ready', settle: 1500, limit: 30000 });
+    list.push({ name: `theme-${id}`, url: `/dev/world.html?theme=${id}&still=1&start=0&pitch=6&dist=16&fx=${fx}`, ready: '__fp.report().ready', settle: 1500, limit: 30000 });
   }
   list.push({
     name: 'noeul', url: `${GAME}&char=noeul&fx=${fx}`, settle: 120, limit: 120000,
