@@ -8,24 +8,9 @@ import { SKILL_DEFS } from './skilldefs.js';
 import { isUnlocked, unlockProgress, unseenChars } from './unlocks.js';
 import { icon } from './icons.js';
 import { skillIcon, passiveIcon } from './skill_icons.js';
+import { BASE_DESC, PASSIVE_DESC } from './kit_text.js';
 import { vp, toLogical } from './viewport.js';
 
-// 하람의 스킬 설명(기본 스킬 표 data.js에는 설명이 없다)
-const BASE_DESC = {
-  shatter: '조준한 곳으로 파쇄탄을 쏜다. 터지면서 주변의 적에게 피해를 준다.',
-  orbital: '조준한 곳에 잠시 뒤 궤도 포격이 떨어진다. 맞은 적은 잠깐 멈춘다.',
-  dive: '높은 곳에서 아래의 적에게 내리꽂는다. 높이 떨어질수록 세다.',
-  dash: '조이스틱 방향으로 짧게 점멸한다. 달리는 동안 잠깐 피해를 받지 않는다.',
-};
-// 패시브 설명. 값은 CHARACTERS[id].passive.p와 맞춘다.
-const PASSIVE_DESC = {
-  haram: '특별한 패시브는 없다. 장비와 카드로 키운다.',
-  noeul: '맞붙기: 5 m 안에 적이 있으면 받는 피해가 20% 줄고, 기본 공격으로 처치하면 체력을 조금 되찾는다. 표식 붙은 적에게는 치명타 확률이 15% 오른다.',
-  garam: '자리 잡기: 1.5초 동안 가만히 서 있으면 주는 피해가 15% 오르고 받는 피해가 10% 줄어든다. 움직이면 사라진다. 버티기 자세 중에는 늘 켜져 있다.',
-  narae: '높이 뜨기: 떠 있는 동안 주는 피해가 25% 오르고 받는 피해가 15% 줄어든다.',
-  yeoul: '사냥감: 묶이거나 느려진 모든 적에게 주는 피해가 25% 오른다. 보스는 묶이거나 느려지지 않아 해당하지 않는다.',
-  daon: '불어나는 떼: 적을 5마리 처치할 때마다 달려드는 반디가 하나 저절로 나간다.',
-};
 // 받침(끝 글자의 받침)이 있으면 '이', 없으면 '가'
 function iga(name) {
   const c = name.charCodeAt(name.length - 1) - 0xAC00;

@@ -7,6 +7,8 @@ import { getInfRecord } from './save.js';
 import { threatValue, threatLabel } from './runlogic.js';
 import { getMode } from './modes.js';
 import { CHARACTERS } from './kits.js';
+import { kitSkillList } from './kit_text.js';
+import { skillIcon, passiveIcon } from './skill_icons.js';
 import { el, clear, injectCss, confirmDialog, fmt, fmtTime } from './dom.js';
 import { renderItemCell, openItemSheet, itemTitle, itemSubtitle } from './ui_item.js';
 import { withIcon } from './icons.js';
@@ -95,6 +97,15 @@ function buildCss() {
 .fps-btx{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
 .fps-boost-icon{width:28px;height:28px;flex:none}
 .fps-pause .fps-info{gap:4px}
+.fps-tabs{display:flex;gap:6px}
+.fps-tab{flex:1;min-height:44px;padding:0 8px;border:1px solid #3a3f4d;border-radius:8px;background:#20232b;color:#aab3c2;font:700 13px system-ui,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.fps-tab.fps-on{background:#3a3f4d;border-color:#ffb02e;color:#fff}
+.fps-sr{display:flex;align-items:flex-start;gap:8px;padding:5px 8px;border-left:3px solid #ffb02e;border-radius:6px;background:#20232b;text-align:left}
+.fps-sic{flex:none;width:30px;height:30px;padding:3px;border-radius:8px;background:rgba(255,255,255,.08)}
+.fps-sic svg{display:block;width:100%;height:100%}
+.fps-stag{flex:none;padding:0 6px;border:1px solid #aab3c2;border-radius:999px;font-size:13px;font-weight:800;line-height:18px;color:#aab3c2}
+.fps-sn{min-width:0;font-size:14px;font-weight:700;line-height:1.3;color:#fff}
+.fps-sd{font-size:13px;line-height:1.4;color:#aab3c2;word-break:keep-all}
 .fps-empty{padding:14px;border-radius:12px;background:#20232b;color:#aab;font-size:14px;text-align:center}
 .fps-toast{position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:88vw;padding:10px 16px;border-radius:10px;background:rgba(10,14,24,.92);border:1px solid #ffffff55;font-size:14px;font-weight:600;z-index:2;text-align:center}
 .fps-rot{position:absolute;inset:0;z-index:60;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;box-sizing:border-box;padding:24px;background:#080a10;color:#fff;font:600 19px/1.4 system-ui,sans-serif;text-align:center}
@@ -125,7 +136,7 @@ function buildCss() {
 .fps-panel{gap:8px;padding:12px 16px}
 .fps-pause{width:min(94vw,760px);display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);grid-template-rows:auto auto 1fr;grid-template-areas:"h l" "i l" "b l";column-gap:20px;align-content:center}
 .fps-pause .fps-bw{grid-area:l;min-height:0}
-.fps-pause .fps-bl{max-height:calc(100vh - 84px)}
+.fps-pause .fps-bl{max-height:calc(100vh - 134px)}
 .fps-pause .fps-h1{grid-area:h}
 .fps-pause .fps-info{grid-area:i;gap:2px}
 .fps-pause .fps-btns{grid-area:b;align-self:end}
@@ -321,7 +332,15 @@ export function createScreens(root, app) {
     let kinds = 0;
     for (let i = 0; i < BOOST_ORDER.length; i++) if (run.player.stackN[BOOST_ORDER[i]] > 0) kinds++;
     const bw = el('div', 'fps-bw');
-    bw.appendChild(el('div', 'fps-bh', kinds > 0 ? '강화 아이템 ' + kinds + '종' : '강화 아이템'));
+    // 탭: 강화 아이템 목록과 지금 인양사의 스킬 설명. 두 목록은 같은 자리를 나눠 쓴다.
+    const tabs = el('div', 'fps-tabs');
+    const tabItems = el('button', 'fps-tab fps-on', kinds > 0 ? '강화 아이템 ' + kinds + '종' : '강화 아이템');
+    const tabSkills = el('button', 'fps-tab', '스킬 설명');
+    tabItems.type = 'button';
+    tabSkills.type = 'button';
+    tabs.appendChild(tabItems);
+    tabs.appendChild(tabSkills);
+    bw.appendChild(tabs);
     const bl = el('div', 'fps-bl');
     if (kinds === 0) bl.appendChild(el('div', 'fps-empty', '아직 얻은 강화 아이템이 없습니다.'));
     for (let i = 0; i < BOOST_ORDER.length; i++) {
@@ -344,6 +363,35 @@ export function createScreens(root, app) {
       bl.appendChild(row);
     }
     bw.appendChild(bl);
+    const sl = el('div', 'fps-bl fps-sl');
+    sl.hidden = true;
+    sl.style.display = 'none';
+    const list = kitSkillList(run.charId);
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      const row = el('div', 'fps-sr');
+      const ic = el('div', 'fps-sic');
+      ic.innerHTML = s.id === null ? passiveIcon(run.charId) : skillIcon(s.id);   // skill_icons.js의 고정 SVG 문자열
+      const tx = el('div', 'fps-btx');
+      const hd = el('div', 'fps-bhd');
+      hd.appendChild(el('span', 'fps-stag', s.tag));
+      hd.appendChild(el('span', 'fps-sn', s.name));
+      tx.appendChild(hd);
+      tx.appendChild(el('div', 'fps-sd', s.desc));
+      row.appendChild(ic);
+      row.appendChild(tx);
+      sl.appendChild(row);
+    }
+    bw.appendChild(sl);
+    const showTab = (skills) => {
+      bl.style.display = skills ? 'none' : '';
+      sl.style.display = skills ? '' : 'none';
+      sl.hidden = !skills;
+      tabItems.classList.toggle('fps-on', !skills);
+      tabSkills.classList.toggle('fps-on', skills);
+    };
+    tabItems.addEventListener('click', () => showTab(false));
+    tabSkills.addEventListener('click', () => showTab(true));
     p.appendChild(bw);
     const btns = el('div', 'fps-btns fps-col');
     btns.appendChild(button('계속', 'fps-main fps-wide', () => { if (cb.onResume) cb.onResume(); }));

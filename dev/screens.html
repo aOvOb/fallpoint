@@ -269,6 +269,20 @@ const STEPS = [
     screens.showPause(run, { onResume: noop, onAbandon: noop, onSettings: noop });
     check('20종 목록', has('강화 아이템 20종') && document.querySelectorAll('.fps-br').length === 20);
   }],
+  ['pausekit', () => {
+    // 가람의 일시정지: 스킬 설명 탭(스크린샷용). 탭을 눌러 바꾼다.
+    const run = settle(makeRun('normal', 2));
+    run.charId = 'garam';
+    screens.showPause(run, { onResume: noop, onAbandon: noop, onSettings: noop });
+    const rows = () => document.querySelectorAll('.fps-sr');
+    check('스킬 6줄', rows().length === 6);
+    check('처음은 강화 아이템 탭', document.querySelector('.fps-sl').style.display === 'none');
+    clickText('스킬 설명');
+    check('스킬 문구', has('버티기 자세') && has('자리 잡기') && has('이동기') && has('공중'));
+    check('스킬 탭이 보임', document.querySelector('.fps-sl').style.display !== 'none' && document.querySelector('.fps-bl').style.display === 'none');
+    if (new URLSearchParams(location.search).get('tab') !== 'items') return;
+    clickText('강화 아이템 5종');
+  }],
   ['pausedone', () => {
     // 깊이 완료 단계의 일시정지는 포기 대신 결과로
     const run = settle(makeRun('normal', 3));
