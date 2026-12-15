@@ -1,9 +1,11 @@
 // 보관함 처리: 장착, 분해, 강화, 옵션 다시 뽑기, 임시 수령함. 순수 모듈. 모두 save를 직접 바꾼다.
 import { STASH_SIZE } from './constants.js';
-import { SLOTS, AFFIXES } from './data.js';
+import { SLOTS, AFFIXES, WEAPON_CLASS_IDS } from './data.js';
+import { DEFAULT_CHARACTER } from './kits.js';
 import {
-  salvageYield, enhanceCost, rerollCost, rerollCandidates, affixValueRange,
+  salvageYield, enhanceCost, rerollCost, rerollCandidates, affixValueRange, weaponClassOf,
 } from './items.js';
+import { weaponSlots, canEquip, syncWeaponSlot } from './wclass.js';
 
 const MATERIAL_KEYS = ['scrap', 'dust', 'shard', 'glow'];
 const MATERIAL_NAMES = { gold: '골드', scrap: '고철', dust: '별가루', shard: '궤도 핵편', glow: '잔광' };
@@ -28,9 +30,14 @@ export function findItem(save, id) {
   return null;
 }
 
+// 다른 계열 칸에 장착해 둔 무기도 장착 중으로 친다(일괄 분해, 자동 분해에서 사라지지 않게)
 export function isEquipped(save, id) {
   for (let i = 0; i < SLOTS.length; i++) {
     if (save.equipped[SLOTS[i]] === id) return true;
+  }
+  const w = save.weaponByClass;
+  if (w && typeof w === 'object') {
+    for (let i = 0; i < WEAPON_CLASS_IDS.length; i++) if (w[WEAPON_CLASS_IDS[i]] === id) return true;
   }
   return false;
 }
@@ -44,9 +51,19 @@ export function equippedItems(save) {
   return out;
 }
 
+// 무기는 그 무기의 계열 칸에 장착한다. 지금 고른 인양사의 계열이 아니어도 된다(그 계열 인양사가 출격할 때 쓴다)
 export function equip(save, id) {
   const item = indexIn(save.stash, id) >= 0 ? findItem(save, id) : null;
   if (!item) return { ok: false, prevId: null, reason: '보관함에 없는 장비입니다.' };
+  if (item.slot === 'weapon') {
+    const w = weaponSlots(save);
+    const cls = weaponClassOf(item);
+    const prev = w[cls] || null;
+    if (prev === id) return { ok: false, prevId: prev, reason: '이미 장착 중입니다.' };
+    w[cls] = id;
+    syncWeaponSlot(save);
+    return { ok: true, prevId: prev, weaponClass: cls };
+  }
   const prevId = save.equipped[item.slot] || null;
   if (prevId === id) return { ok: false, prevId, reason: '이미 장착 중입니다.' };
   save.equipped[item.slot] = id;
@@ -222,21 +239,28 @@ export function canSortie(save) {
   return save.overflow.length === 0;
 }
 
-export function equipFromBag(save, bag, bagIndex) {
+// charId는 출격한 인양사다(없으면 고른 인양사). 그 인양사가 못 끼는 무기는 거절한다.
+export function equipFromBag(save, bag, bagIndex, charId) {
   const item = bag[bagIndex];
   if (!item) return { ok: false, reason: '가방에 없는 장비입니다.' };
-  const prevId = save.equipped[item.slot] || null;
+  const who = charId || (save.chars ? save.chars.selected : DEFAULT_CHARACTER);
+  if (!canEquip(who, item)) return { ok: false, reason: '이 인양사는 낄 수 없는 무기입니다.' };
+  const weapon = item.slot === 'weapon';
+  const cls = weapon ? weaponClassOf(item) : null;
+  const prevId = weapon ? weaponSlots(save)[cls] || null : save.equipped[item.slot] || null;
   const prevIdx = prevId ? indexIn(save.stash, prevId) : -1;
   if (prevIdx < 0 && save.stash.length >= STASH_SIZE) {
     return { ok: false, reason: '보관함이 가득 찼습니다.' };
   }
   save.stash.push(item);
+  if (weapon) weaponSlots(save)[cls] = item.id;
   save.equipped[item.slot] = item.id;
   if (prevIdx >= 0) {
     bag[bagIndex] = save.stash.splice(prevIdx, 1)[0];
   } else {
     bag.splice(bagIndex, 1);
   }
+  if (weapon) syncWeaponSlot(save);
   return { ok: true };
 }
 

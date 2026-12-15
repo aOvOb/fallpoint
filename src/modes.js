@@ -8,6 +8,7 @@ import { STAGES, STAGE_SLOTS, BOSSES, MODE_NAMES, INF_RECORD_REWARDS } from './d
 import { themePick } from './rng.js';
 import { rollLegendaryOrSet } from './items.js';
 import { getInfRecord } from './save.js';
+import { charClassOf } from './wclass.js';
 
 function infDepthQ(depth) {
   const q = INF_DEPTH_Q_STEP * Math.max(0, depth - INF_DEPTH_Q_START);
@@ -56,7 +57,7 @@ function infOnDepthComplete(save, run, rng) {
     save.materials.glow += r.glow;
     let item = null;
     if (r.item) {
-      item = rollLegendaryOrSet(rng, 5 * tier);
+      item = rollLegendaryOrSet(rng, 5 * tier, charClassOf(run.charId));
       if (bagCount(run) < BAG_SIZE) run.bagSecured.push(item);
       else save.overflow.push(item);
     }

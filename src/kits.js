@@ -94,7 +94,8 @@ export const CHARACTERS = deepFreeze({
   haram: {
     name: '하람', title: '인양사', concept: '파쇄탄과 궤도 낙하로 멀리서 무리를 지운다.',
     base: { hp: 200, atk: 10, armor: 0, critChance: 0.05, critDamage: 1.5, moveSpeed: 7, regenPct: 0.005 },
-    weapons: ['rifle', 'shotgun', 'rail'],   // 쓸 수 있는 무기 종류
+    weapons: ['rifle', 'shotgun', 'rail'],   // 쓸 수 있는 무기 틀
+    weaponClass: 'gun',                      // 낄 수 있는 무기 계열(data.js WEAPON_CLASSES)
     attack: null,
     skills: ['shatter', 'orbital', 'dive'],  // 버튼 A, B, C 순서. SKILLS의 id
     dash: 'dash',
@@ -106,13 +107,12 @@ export const CHARACTERS = deepFreeze({
   noeul: {
     name: '노을', title: '칼잡이', concept: '적 사이를 가르고 표식을 한꺼번에 터뜨린다.',
     base: { hp: 240, atk: 10, armor: 10, critChance: 0.05, critDamage: 1.5, moveSpeed: 7.6, regenPct: 0.005 },
-    weapons: ['rifle', 'shotgun', 'rail'],
+    weapons: ['rifle', 'shotgun', 'rail'], weaponClass: 'blade',
     attack: {
       rifle:   { name: '빠른 베기', mode: 'melee',  interval: 0.40, coef: 2.0, pellets: 1, spreadDeg: 0, range: 3.8, arcDeg: 110, pierce: false, procCoef: 1.0, critBonus: 0 },
       shotgun: { name: '넓은 베기', mode: 'melee',  interval: 0.90, coef: 4.2, pellets: 1, spreadDeg: 0, range: 4.5, arcDeg: 170, pierce: false, procCoef: 1.8, critBonus: 0 },
       rail:    { name: '찌르기',    mode: 'thrust', interval: 1.20, coef: 6.2, pellets: 1, spreadDeg: 0, range: 6, width: 1.2, pierce: true, procCoef: 2.5, critBonus: 0.10 },
     },
-    weaponNames: { rifle: '날랜 칼', shotgun: '넓은 칼', rail: '찌르는 칼' },   // 장비 이름에서 무기 틀 이름 대신 쓴다(총 이름이 안 보이게)
     skills: ['cleave', 'burst', 'whirl'], dash: 'flit', air: 'double',
     passive: { id: 'closeFight', p: { radius: 5, dmgTakenPct: 20, healPct: 1.5, markCrit: 0.15 } },
     cards: ['edge', 'overload', 'keen', 'plating', 'buffer', 'drain', 'stride', 'thruster', 'afterimage'],
@@ -121,7 +121,7 @@ export const CHARACTERS = deepFreeze({
   garam: {
     name: '가람', title: '포수', concept: '인양포와 포대로 한 자리를 지킨다.',
     base: { hp: 260, atk: 10, armor: 20, critChance: 0.05, critDamage: 1.5, moveSpeed: 6.3, regenPct: 0.005 },
-    weapons: ['rifle', 'shotgun', 'rail'],
+    weapons: ['rifle', 'shotgun', 'rail'], weaponClass: 'gun',
     attack: {
       rifle:   { name: '연발포', mode: 'shot', interval: 0.50, coef: 1.7, pellets: 1, spreadDeg: 0,  range: 26, pierce: false, procCoef: 1.2, critBonus: 0, splash: { radius: 1.8, coef: 0.85 } },
       shotgun: { name: '부채포', mode: 'shot', interval: 1.10, coef: 0.55, pellets: 8, spreadDeg: 16, range: 13, pierce: false, procCoef: 0.3, critBonus: 0 },
@@ -135,7 +135,7 @@ export const CHARACTERS = deepFreeze({
   narae: {
     name: '나래', title: '바람타기', concept: '떠 있는 동안 세지고, 높은 곳에서 적 머리 위를 지나며 싸운다.',
     base: { hp: 170, atk: 10, armor: 0, critChance: 0.08, critDamage: 1.5, moveSpeed: 7.7, regenPct: 0.005 },
-    weapons: ['rifle', 'shotgun', 'rail'],
+    weapons: ['rifle', 'shotgun', 'rail'], weaponClass: 'bolt',
     attack: {
       rifle:   { name: '쌍깃',   mode: 'shot', interval: 0.20, coef: 0.75, pellets: 1, spreadDeg: 0,  range: 28, pierce: false, procCoef: 0.8, critBonus: 0 },
       shotgun: { name: '깃 부채', mode: 'shot', interval: 0.80, coef: 0.42, pellets: 8, spreadDeg: 14, range: 15, pierce: false, procCoef: 0.3, critBonus: 0 },
@@ -149,7 +149,7 @@ export const CHARACTERS = deepFreeze({
   yeoul: {
     name: '여울', title: '덫놓이', concept: '적이 올 길에 덫과 줄을 깔고, 걸린 적을 석궁으로 잡는다.',
     base: { hp: 185, atk: 10, armor: 0, critChance: 0.05, critDamage: 1.5, moveSpeed: 7.2, regenPct: 0.005 },
-    weapons: ['rifle', 'shotgun', 'rail'],
+    weapons: ['rifle', 'shotgun', 'rail'], weaponClass: 'bolt',
     attack: {
       rifle:   { name: '연발 석궁', mode: 'shot', interval: 0.33, coef: 1.25, pellets: 1, spreadDeg: 0,  range: 28, pierce: false, procCoef: 1.0, critBonus: 0 },
       shotgun: { name: '갈래 살',   mode: 'shot', interval: 0.95, coef: 0.5,  pellets: 8, spreadDeg: 12, range: 14, pierce: false, procCoef: 0.3, critBonus: 0 },
@@ -163,7 +163,7 @@ export const CHARACTERS = deepFreeze({
   daon: {
     name: '다온', title: '반디 몰이꾼', concept: '등의 벌집에서 반디를 풀어, 반디가 대신 쫓아가 싸우게 한다.',
     base: { hp: 190, atk: 10, armor: 0, critChance: 0.05, critDamage: 1.5, moveSpeed: 7, regenPct: 0.005 },
-    weapons: ['rifle', 'shotgun', 'rail'],
+    weapons: ['rifle', 'shotgun', 'rail'], weaponClass: 'hive',
     attack: {
       rifle:   { name: '반디 침',   mode: 'shot', interval: 0.30, coef: 1.05, pellets: 1, spreadDeg: 0,  range: 28, pierce: false, procCoef: 1.0, critBonus: 0 },
       shotgun: { name: '반디 떼',   mode: 'shot', interval: 1.00, coef: 0.5,  pellets: 8, spreadDeg: 18, range: 14, pierce: false, procCoef: 0.3, critBonus: 0 },

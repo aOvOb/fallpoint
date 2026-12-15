@@ -465,7 +465,7 @@ function enterStageResult() {
   setControls(false);
   screens.showStageResult(run, {
     onEquip(bagIndex) {
-      const r = equipFromBag(save, run.bagSecured, bagIndex);
+      const r = equipFromBag(save, run.bagSecured, bagIndex, run.charId);
       if (!r.ok) return r; // 보관함이 가득 차면 장착하지 않는다. 화면이 이유를 띄운다.
       refreshRun(run, save); // sim.refreshRun이 장착 복사, 능력치, buildEffects까지 한다
       app.persist();

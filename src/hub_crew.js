@@ -4,6 +4,8 @@
 // app.preview: { show(id, locked), celebrate(id), setVisible(v) }. 없으면 3D 없이 목록만 동작한다.
 import { el, clear, injectCss } from './dom.js';
 import { CHARACTERS, CHARACTER_ORDER, UNLOCKS } from './kits.js';
+import { WEAPON_CLASSES } from './data.js';
+import { syncWeaponSlot } from './wclass.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { isUnlocked, unlockProgress, unseenChars } from './unlocks.js';
 import { icon } from './icons.js';
@@ -221,7 +223,7 @@ export function createCrewTab(pane, app) {
     if (!mystery) head.appendChild(el('span', 'fphc-title', ch.title));
     det.appendChild(head);
     if (open) {
-      det.appendChild(el('p', 'fphc-concept', ch.concept));
+      det.appendChild(el('p', 'fphc-concept', ch.concept + ' 무기: ' + WEAPON_CLASSES[ch.weaponClass].name + ' 계열'));
       const bars = el('div', 'fphc-bars');
       for (let i = 0; i < 3; i++) {
         const row = el('div', 'fphc-bar');
@@ -278,6 +280,7 @@ export function createCrewTab(pane, app) {
       go.appendChild(el('span', '', cur ? ch.name + iga(ch.name) + ' 출격 인양사입니다' : '이 인양사로 정하기'));
       go.addEventListener('click', () => {
         s.chars.selected = viewId;
+        syncWeaponSlot(s);   // 이 인양사 계열에 마지막으로 낀 무기가 저절로 장착된다
         if (app.persist) app.persist();
         render();
         if (app.gotoTab) app.gotoTab('sortie');

@@ -73,7 +73,8 @@ if (AP.AUTOPILOT_CONFIG) AP.AUTOPILOT_CONFIG.know = KNOW;   // 옛 src 사본에
 const { steepAt, heightAt } = await load('terrain.js');
 const { buildEffects } = await load('effects.js');
 const { createItem, baseStatValue } = await load('items.js');
-const { LEVEL_CARDS, CARD_CATEGORIES } = await load('kits.js');
+const { LEVEL_CARDS, CARD_CATEGORIES, CHARACTERS: CHARS } = await load('kits.js');
+const WC = await load('wclass.js').catch(() => null);   // 옛 src 사본에는 없다
 const { equipFromBag } = await load('inventory.js');
 
 const { PHASE, BEACON, FX, SIM_DT, OWNER, DMG_STYLE, PLAYER_RADIUS, ENEMY_CAP } = C;
@@ -138,11 +139,13 @@ function applyGear(save, kind, tier, seed) {
   for (const slot of D.SLOTS) {
     const rarity = kind === 'max' ? D.RARITY.LEGENDARY : (kind === 'plus' ? D.RARITY.EPIC : D.RARITY.RARE);
     const uniqueId = kind === 'max' && slot === 'weapon' ? 'L1' : null;
-    const item = createItem(rng, { slot, weaponType: slot === 'weapon' ? 'rifle' : null, rarity, ilvl, uniqueId, setId: null });
+    const weaponClass = CHARS[save.chars.selected] ? CHARS[save.chars.selected].weaponClass : undefined;   // 무기는 측정하는 인양사의 계열로 만든다
+    const item = createItem(rng, { slot, weaponType: slot === 'weapon' ? 'rifle' : null, rarity, ilvl, uniqueId, setId: null, weaponClass });
     if (kind === 'plus') item.enh = 4;
     if (kind === 'max') item.enh = 8;
     save.stash.push(item);
     save.equipped[slot] = item.id;
+    if (slot === 'weapon' && save.weaponByClass && weaponClass) save.weaponByClass[weaponClass] = item.id;
   }
 }
 
@@ -165,7 +168,7 @@ function autoEquip(ctx) {
         if (v > bestVal + 1e-9) { bestVal = v; best = i; }
       }
       if (best < 0) break;
-      if (!equipFromBag(save, run.bagSecured, best).ok) break;
+      if (!equipFromBag(save, run.bagSecured, best, run.charId).ok) break;
       refreshRun(run, save);
       changed = true;
     }
@@ -240,6 +243,12 @@ function newDepthRec() {
 
 function setup(modeId, tier, seed, opts) {
   const save = createDefaultSave();
+  // 측정하는 인양사로 출격하는 저장을 만든다. 무기 계열이 있는 src면 그 계열의 기본 무기를 받고 장착한다(사람이 인양사를 고를 때와 같다)
+  if (CHAR && CHARS[CHAR] && WC) {
+    save.chars.selected = CHAR;
+    if (save.chars.unlocked.indexOf(CHAR) < 0) save.chars.unlocked.push(CHAR);
+    WC.settleClassWeapons(save);
+  }
   applyGear(save, opts.gear, tier, seed);
   const input = createInputState();
   const run = newRun(save, modeId, tier, seed, input, CHAR || undefined);

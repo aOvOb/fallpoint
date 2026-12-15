@@ -1,6 +1,7 @@
 // 장비 칸, 장비 상세 시트, 옵션 문구. 브라우저 전용 모듈. 설계 4.28, 기획 10.4.
-import { RARITIES, SLOTS, SLOT_INFO, WEAPONS, AFFIXES, LEGENDARIES, SETS } from './data.js';
-import { baseStatKind, baseStatValue, itemName, setWeaponNames, weaponTypeName } from './items.js';
+import { RARITIES, SLOTS, SLOT_INFO, WEAPONS, AFFIXES, LEGENDARIES, SETS, WEAPON_CLASSES } from './data.js';
+import { baseStatKind, baseStatValue, itemName, weaponTypeName, weaponClassOf } from './items.js';
+import { canEquip, classCharNames } from './wclass.js';
 import { computeStats, compareStats } from './stats.js';
 import { CHARACTERS, DEFAULT_CHARACTER, LEGEND_VARIANT } from './kits.js';
 import { createEmptyStats } from './state.js';
@@ -44,6 +45,10 @@ function buildCss() {
 .fpi-eq{left:3px;top:3px;padding:2px 3px;border-radius:4px;background:#000a;color:#fff}
 .fpi-lock{position:absolute;right:3px;top:3px;width:16px;height:16px}
 .fpi-up{position:absolute;right:3px;top:40%;width:16px;height:16px}
+.fpi-cell.fpi-off svg.fpi-icon{filter:brightness(.6)}
+.fpi-cls{right:4px;top:3px;padding:1px 3px;border-radius:4px;background:#000b;color:#ffd0f2;font-size:13px}
+.fpi-cell .fpi-lock~.fpi-cls,.fpi-cls.fpi-cls-l{right:22px}
+.fpi-no{color:#ffb0c8}
 .fpi-sheet{color:#eee;font:15px/1.45 system-ui,sans-serif}
 .fpi-head{display:flex;align-items:flex-start;gap:10px}
 .fpi-detail-icon{box-sizing:border-box;flex:none;width:48px;height:48px;background:#20232b;border-radius:8px}
@@ -129,7 +134,7 @@ export function itemTitle(item) {
 
 // '전설 연사총  ilvl 18'
 export function itemSubtitle(item) {
-  const kind = item.slot === 'weapon' && item.weaponType ? weaponTypeName(item.weaponType) : SLOT_INFO[item.slot].name;
+  const kind = item.slot === 'weapon' && item.weaponType ? weaponTypeName(item.weaponType, weaponClassOf(item)) : SLOT_INFO[item.slot].name;
   return RARITIES[item.rarity].name + ' ' + kind + '  ilvl ' + item.ilvl;
 }
 
@@ -137,7 +142,19 @@ export function itemSubtitle(item) {
 let viewChar = DEFAULT_CHARACTER;
 export function setViewChar(id) {
   viewChar = CHARACTERS[id] ? id : DEFAULT_CHARACTER;
-  setWeaponNames(CHARACTERS[viewChar].weaponNames);   // 노을처럼 칼을 쓰는 인양사는 무기 이름도 칼 이름으로 보인다
+}
+
+// 받침이 있으면 '은', 없으면 '는'
+function eun(name) {
+  const c = name.charCodeAt(name.length - 1);
+  return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 !== 0 ? '은' : '는';
+}
+
+// 지금 인양사가 못 끼는 무기의 안내 한 줄. 낄 수 있으면 빈 글(WEAPON_CLASS_DESIGN 1.6)
+export function classLine(item) {
+  if (canEquip(viewChar, item)) return '';
+  const nm = CHARACTERS[viewChar].name;
+  return nm + eun(nm) + ' 낄 수 없습니다. 낄 수 있는 인양사: ' + classCharNames(weaponClassOf(item));
 }
 
 export function uniqueText(item) {
@@ -149,7 +166,7 @@ export function uniqueText(item) {
 
 // 장비 상세에 보이는 "지금 인양사의 기본 공격" 이름. 무기가 아니면 빈 글.
 export function attackLine(item) {
-  if (item.slot !== 'weapon' || !item.weaponType) return '';
+  if (item.slot !== 'weapon' || !item.weaponType || !canEquip(viewChar, item)) return '';
   const ch = CHARACTERS[viewChar];
   const def = ch.attack ? ch.attack[item.weaponType] : WEAPONS[item.weaponType];
   return '지금 인양사(' + ch.name + ')의 기본 공격: ' + def.name;
@@ -179,6 +196,11 @@ export function renderItemCell(item, opts) {
   cell.appendChild(el('span', 'fpi-tag fpi-ilvl', String(item.ilvl)));
   if (item.enh > 0) cell.appendChild(el('span', 'fpi-tag fpi-enh', '+' + item.enh));
   if (o.equipped) cell.appendChild(el('span', 'fpi-tag fpi-eq', '장착'));
+  // 지금 인양사가 못 끼는 무기: 아이콘을 어둡게 하고 오른쪽 위에 계열 글자를 단다
+  if (item.slot === 'weapon' && !canEquip(viewChar, item)) {
+    cell.classList.add('fpi-off');
+    cell.appendChild(el('span', 'fpi-tag fpi-cls' + (item.locked ? ' fpi-cls-l' : ''), WEAPON_CLASSES[weaponClassOf(item)].short));
+  }
   if (item.locked) cell.appendChild(lockIcon());
   if (o.upgrade) cell.appendChild(upIcon());
   if (o.onClick) cell.addEventListener('click', () => o.onClick(item));
@@ -196,6 +218,12 @@ function equippedMap(save) {
   const m = {};
   for (let i = 0; i < SLOTS.length; i++) m[SLOTS[i]] = findById(save, save.equipped[SLOTS[i]]);
   return m;
+}
+
+// 이 장비와 견줄 장착 장비. 무기는 같은 계열 칸에 장착한 무기다
+function equippedFor(save, item) {
+  if (item.slot === 'weapon' && save.weaponByClass) return findById(save, save.weaponByClass[weaponClassOf(item)]);
+  return findById(save, save.equipped[item.slot]);
 }
 
 function arrow(dir) {
@@ -248,8 +276,9 @@ function compareSection(item, ctx) {
 export function openItemSheet(item, ctx) {
   injectCss('fpi-css', buildCss());
   const save = ctx.save;
-  const cur = findById(save, save.equipped[item.slot]);
+  const cur = equippedFor(save, item);
   const isEquipped = !!cur && cur.id === item.id;
+  const noLine = classLine(item);   // 못 끼는 무기면 안내 줄. 견주기는 같은 계열 칸의 무기와 한다
   const root = el('div', 'fpi-sheet');
   let handle = null;
   const close = () => { if (handle) handle.close(); };
@@ -308,6 +337,8 @@ export function openItemSheet(item, ctx) {
 
   const al = attackLine(item);
   if (al) root.appendChild(el('div', 'fpi-sub', al));
+  if (noLine) root.appendChild(el('div', 'fpi-sub fpi-no', noLine));
+  if (item.copy) root.appendChild(el('div', 'fpi-sub', '옮겨 받은 무기입니다. 분해해도 재료가 나오지 않습니다.'));
   const uq = uniqueText(item);
   if (uq) {
     root.appendChild(el('hr', 'fpi-sep'));
@@ -320,8 +351,8 @@ export function openItemSheet(item, ctx) {
   }
 
   root.appendChild(el('hr', 'fpi-sep'));
-  if (isEquipped) root.appendChild(el('div', 'fpi-sub', '현재 장착 중인 장비입니다.'));
-  else root.appendChild(compareSection(item, ctx));
+  if (isEquipped) root.appendChild(el('div', 'fpi-sub', noLine ? WEAPON_CLASSES[weaponClassOf(item)].name + ' 칸에 장착 중인 장비입니다.' : '현재 장착 중인 장비입니다.'));
+  else if (!noLine) root.appendChild(compareSection(item, ctx));
 
   // 버튼줄
   const btns = el('div', 'fpi-btns');
@@ -337,7 +368,7 @@ export function openItemSheet(item, ctx) {
     close();
     if (ctx.onSalvage) ctx.onSalvage(item);
   });
-  const equipBtn = el('button', 'fpi-btn fpi-main', isEquipped ? '장착 중' : '장착');
+  const equipBtn = el('button', 'fpi-btn fpi-main', isEquipped ? '장착 중' : noLine ? WEAPON_CLASSES[weaponClassOf(item)].name + ' 칸에 장착' : '장착');
   equipBtn.type = 'button';
   withIcon(equipBtn, 'check');
   equipBtn.disabled = isEquipped;

@@ -10,6 +10,8 @@ import { equippedItems, canSortie } from './inventory.js';
 import { computeStats, setCounts } from './stats.js';
 import { createEmptyStats } from './state.js';
 import { itemName } from './items.js';
+import { WEAPON_CLASSES } from './data.js';
+import { charClassOf } from './wclass.js';
 import { createSlotIcon, renderItemCell } from './ui_item.js';
 import { icon, withIcon } from './icons.js';
 import { CHARACTERS } from './kits.js';
@@ -386,7 +388,9 @@ export function createHub(root, app) {
         b.addEventListener('click', () => openStash(slot));
         w.appendChild(b);
       }
-      w.appendChild(el('div', 'fph-slotl', item ? itemName(item) : SLOT_INFO[slot].name + ' 비어 있음'));
+      // 무기 칸은 지금 인양사의 계열을 함께 쓴다('무기(칼)')
+      const slotName = slot === 'weapon' ? SLOT_INFO[slot].name + '(' + WEAPON_CLASSES[charClassOf(s.chars.selected)].name + ')' : SLOT_INFO[slot].name;
+      w.appendChild(el('div', 'fph-slotl', item ? itemName(item) : slotName + ' 비어 있음'));
       grid.appendChild(w);
     }
     scroll.appendChild(grid);

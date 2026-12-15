@@ -35,6 +35,34 @@ const GEAR_ART = {
   rail: '<path d="M5 19h48l6 5v5H29v6h30v5l-6 5H31l-5 8H14l3-12H5Z" fill="#e9f2ff"/><path d="M22 25h32v14H22Z" fill="#81e6df"/><path d="M35 20v24m9-24v24" fill="none" stroke="#101a32" stroke-width="4"/>',
 };
 
+// 총포가 아닌 무기 계열의 그림(WEAPON_CLASS_DESIGN 1.6). 계열마다 빠름, 넓음, 한 방 틀 하나씩이다. 없으면 총포 그림을 쓴다.
+const CLASS_ART = {
+  blade: {
+    // 날랜 칼: 가늘고 짧은 날과 손잡이
+    rifle: '<path d="M48 6 56 8 26 40 22 36Z" fill="#e9f2ff"/><path d="m17 37 10 10-3 3-10-10Z" fill="#81e6df"/><path d="m19 45-9 9" fill="none" stroke="#81e6df" stroke-width="6"/>',
+    // 넓은 칼: 넓은 날과 굵은 손잡이
+    shotgun: '<path d="M44 4c8 2 14 8 16 16L30 46 18 34Z" fill="#e9f2ff"/><path d="m40 14-18 18" fill="none" stroke="#81e6df" stroke-width="4"/><path d="m13 33 18 18-4 4L9 37Z" fill="#81e6df"/><path d="m16 48-9 9" fill="none" stroke="#e9f2ff" stroke-width="6"/>',
+    // 찌르는 칼: 길고 곧은 날과 둥근 막이
+    rail: '<path d="M59 5 30 40l-6-6Z" fill="#e9f2ff"/><circle cx="25" cy="39" r="8" fill="#81e6df"/><path d="m20 44-12 12" fill="none" stroke="#e9f2ff" stroke-width="6"/>',
+  },
+  bolt: {
+    // 빠른 살: 짧은 화살 둘
+    rifle: '<path d="M8 40 44 14M12 52l36-26" fill="none" stroke="#e9f2ff" stroke-width="5"/><path d="m44 6 12 2-4 12Zm4 12 12 2-4 12Z" fill="#81e6df"/>',
+    // 갈래 살: 부채꼴로 퍼지는 화살 셋
+    shotgun: '<path d="M10 54 30 12M10 54l38-24M10 54l44 0" fill="none" stroke="#e9f2ff" stroke-width="5"/><path d="m27 4 9 9-11 3Zm23 20 6 11-12 0Zm6 25 6 5-6 5Z" fill="#81e6df"/>',
+    // 쇠살: 굵고 긴 쇠 살 하나
+    rail: '<path d="M6 46 46 18" fill="none" stroke="#e9f2ff" stroke-width="9"/><path d="m42 8 18 4-8 16Z" fill="#81e6df"/><path d="m6 46 2 10 8-6Z" fill="#81e6df"/>',
+  },
+  hive: {
+    // 침 벌통: 육각 통과 앞으로 나간 침 하나
+    rifle: '<path d="M22 12 38 12 46 26 38 40 22 40 14 26Z" fill="#e9f2ff"/><path d="M22 20h16M20 28h20" fill="none" stroke="#81e6df" stroke-width="4"/><path d="m46 46 12 12" fill="none" stroke="#81e6df" stroke-width="5"/>',
+    // 떼 벌통: 육각 통과 흩어진 반디 넷
+    shotgun: '<path d="M18 18 32 18 39 30 32 42 18 42 11 30Z" fill="#e9f2ff"/><path d="M18 26h14M17 34h16" fill="none" stroke="#81e6df" stroke-width="4"/><circle cx="50" cy="12" r="5" fill="#81e6df"/><circle cx="55" cy="30" r="5" fill="#81e6df"/><circle cx="48" cy="48" r="5" fill="#81e6df"/><circle cx="32" cy="56" r="4" fill="#81e6df"/>',
+    // 빛 벌통: 육각 통과 곧게 뻗는 빛줄기
+    rail: '<path d="M10 22 24 22 31 34 24 46 10 46 3 34Z" fill="#e9f2ff"/><path d="M31 34h29" fill="none" stroke="#81e6df" stroke-width="7"/><path d="M31 34h29" fill="none" stroke="#e9f2ff" stroke-width="2.5"/>',
+  },
+};
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const activeArt = new WeakMap();
 
@@ -42,8 +70,9 @@ export function boostIconArt(id) {
   return Object.hasOwn(BOOST_ART, id) ? BOOST_ART[id] : '';
 }
 
-export function gearIconArt(slot, weaponType) {
+export function gearIconArt(slot, weaponType, weaponClass) {
   if (slot === 'weapon' && (weaponType === 'rifle' || weaponType === 'shotgun' || weaponType === 'rail')) {
+    if (weaponClass && Object.hasOwn(CLASS_ART, weaponClass)) return CLASS_ART[weaponClass][weaponType];
     return GEAR_ART[weaponType];
   }
   return Object.hasOwn(GEAR_ART, slot) ? GEAR_ART[slot] : GEAR_ART.weapon;
@@ -52,7 +81,7 @@ export function gearIconArt(slot, weaponType) {
 export function itemIconArt(item) {
   if (!item) return '';
   if (item.relic) return boostIconArt(item.relic);
-  return item.slot ? gearIconArt(item.slot, item.weaponType) : '';
+  return item.slot ? gearIconArt(item.slot, item.weaponType, item.weaponClass) : '';
 }
 
 export function setItemIconArt(node, art) {

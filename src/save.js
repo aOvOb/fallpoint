@@ -1,9 +1,10 @@
 // 저장 모듈. localStorage는 이 파일만 만진다(설계 3.2, 4.7, 기획 11.6).
 import { TIER_MAX } from './constants.js';
-import { SLOTS, WEAPON_TYPES, AFFIX_IDS, AFFIXES, RARITIES, RARITY, LEGENDARIES, SETS, SET_SLOTS } from './data.js';
-import { affixValueRange } from './items.js';
+import { SLOTS, WEAPON_TYPES, AFFIX_IDS, AFFIXES, RARITIES, RARITY, LEGENDARIES, SETS, SET_SLOTS, WEAPON_CLASS_IDS } from './data.js';
+import { affixValueRange, weaponClassOf } from './items.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 import { applyUnlocks } from './unlocks.js';
+import { ensureClassWeapons, syncWeaponSlot } from './wclass.js';
 
 export const SAVE_KEY = 'nakhajeom.save.v1';
 
@@ -52,9 +53,17 @@ export function createStorage() {
 
 function makeItem(id, slot, weaponType) {
   return {
-    id, slot, weaponType, rarity: 0, ilvl: 1, affixes: [],
-    uniqueId: null, setId: null, enh: 0, rerollIndex: null, rerollCount: 0, locked: false,
+    id, slot, weaponType, weaponClass: slot === 'weapon' ? 'gun' : null, rarity: 0, ilvl: 1, affixes: [],
+    uniqueId: null, setId: null, enh: 0, rerollIndex: null, rerollCount: 0, locked: false, copy: false,
   };
+}
+
+// 계열마다 장착한 무기 id(WEAPON_CLASS_DESIGN 1.3). equipped.weapon은 늘 고른 인양사 계열의 칸과 같다
+function createWeaponByClass() {
+  const o = {};
+  for (let i = 0; i < WEAPON_CLASS_IDS.length; i++) o[WEAPON_CLASS_IDS[i]] = null;
+  o.gun = 'start-weapon';
+  return o;
 }
 
 // 인양사 해금 진행(설계 CHARACTER_DESIGN 3.4). tally는 사건이 날 때마다 올라가는 누적 값이다.
@@ -77,6 +86,7 @@ export function createDefaultSave() {
     clearedTier: 0,
     selectedMode: 'normal',
     equipped: { weapon: 'start-weapon', head: 'start-head', body: 'start-body', legs: null, core: null, module: null },
+    weaponByClass: createWeaponByClass(),
     stash: [
       makeItem('start-weapon', 'weapon', 'rifle'),
       makeItem('start-head', 'head', null),
@@ -149,6 +159,7 @@ function validateItem(raw) {
     id: raw.id,
     slot: raw.slot,
     weaponType,
+    weaponClass: weaponClassOf(raw),   // 칸이 없으면 id 꼬리로 되살린다(옛 판 클라이언트가 지운 경우)
     rarity,
     ilvl: num(raw.ilvl, 1, 1, 30, true),
     affixes,
@@ -158,6 +169,7 @@ function validateItem(raw) {
     rerollIndex,
     rerollCount: num(raw.rerollCount, 0, 0, 1e9, true),
     locked: bool(raw.locked, false),
+    copy: raw.copy === true,   // 저장 이전으로 받은 복사본(분해해도 재료가 나오지 않는다)
   };
 }
 
@@ -295,6 +307,23 @@ export function validateSave(obj) {
     }
     s.equipped[slot] = found && found.slot === slot ? found.id : null;
   }
+  // 계열 칸. 보관함에 있고 계열이 맞는 무기만 남긴다. 장착 중인 무기는 그 계열 칸을 이긴다. 나머지는 끝의 이전에서 채운다
+  const hadClassSlots = isObj(obj.weaponByClass);
+  const wbc = hadClassSlots ? obj.weaponByClass : {};
+  s.weaponByClass = {};
+  for (let i = 0; i < WEAPON_CLASS_IDS.length; i++) {
+    const c = WEAPON_CLASS_IDS[i];
+    let ok = null;
+    for (let j = 0; j < s.stash.length && typeof wbc[c] === 'string'; j++) {
+      if (s.stash[j].id === wbc[c]) { if (s.stash[j].slot === 'weapon' && s.stash[j].weaponClass === c) ok = wbc[c]; break; }
+    }
+    s.weaponByClass[c] = ok;
+  }
+  if (s.equipped.weapon !== null) {
+    for (let j = 0; j < s.stash.length; j++) {
+      if (s.stash[j].id === s.equipped.weapon) { s.weaponByClass[s.stash[j].weaponClass] = s.equipped.weapon; break; }
+    }
+  }
 
   s.pity = num(obj.pity, 0, 0, 1e9, true);
   const st = isObj(obj.settings) ? obj.settings : {};
@@ -350,6 +379,10 @@ export function validateSave(obj) {
   // 옛 저장(chars 없음) 소급: 일반 원정 한 번 완주는 보스 3마리를 쓰러뜨린 것이다. 완주 횟수 x 3을 보스 처치 수로 친다.
   if (!isObj(obj.chars) && s.stats.clears > 0) s.chars.tally.bossKills = s.stats.clears * 3;
   applyUnlocks(s);   // 조건을 채운 인양사를 연다(옛 저장의 완주 기록과 심층 낙하 기록도 여기서 읽힌다)
+  // 무기 계열 이전(WEAPON_CLASS_DESIGN 1.7). 계열 칸이 없던 옛 저장은 장착 중이던 무기의 복사본을, 아니면 기본 무기를
+  // 무기가 없는 계열에 준다. 그 뒤 계열 칸과 equipped.weapon을 맞춘다. 여러 번 검증해도 결과가 같다.
+  ensureClassWeapons(s, !hadClassSlots);
+  syncWeaponSlot(s);
   return s;
 }
 

@@ -429,11 +429,17 @@ export function dropBoost(run, source, x, z, count, minTier, category) {
   }
 }
 
-// 장비 드롭. 장비 굴림은 run.rng를 쓴다.
+// 장비 드롭. 장비 굴림은 run.rng를 쓴다. 무기는 출격한 인양사의 계열로만 나온다(WEAPON_CLASS_DESIGN 1.4). 계열은 난수를 쓰지 않는다.
+const DROP_OPTS = {}; // alloc-ok: 모듈 로드 때 한 번. 계열 id -> rollDrop opts
+for (const id of Object.keys(CHARACTERS)) {
+  const c = CHARACTERS[id].weaponClass;
+  if (!DROP_OPTS[c]) DROP_OPTS[c] = Object.freeze({ category: null, forceRarity: null, ilvl: null, weaponClass: c }); // alloc-ok: 모듈 로드 때 한 번
+}
 export function dropLoot(run, source, x, z, count) {
   const findPct = run.player.stats.findPct;
+  const opts = DROP_OPTS[CHARACTERS[run.charId].weaponClass];
   for (let i = 0; i < count; i++) {
-    const item = rollDrop(run.rng, source, run.tier, findPct, run.qBonus, null); // alloc-ok: 드롭
+    const item = rollDrop(run.rng, source, run.tier, findPct, run.qBonus, opts); // alloc-ok: 드롭
     spawnDrop(run, item, x, z);
   }
 }

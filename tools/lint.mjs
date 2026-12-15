@@ -10,7 +10,7 @@ const SRC = resolve(fileURLToPath(new URL('../src', import.meta.url)));
 const PURE = new Set([
   'constants', 'data', 'rng', 'mathx', 'pool', 'state', 'items', 'stats', 'save', 'modes',
   'inventory', 'runlogic', 'nav', 'terrain', 'camera', 'combat', 'effects', 'player', 'enemies',
-  'spawner', 'bosses', 'stage', 'sim', 'autopilot', 'kits', 'sidearm', 'theme_parts', 'skilldefs', 'unlocks', 'char_parts',
+  'spawner', 'bosses', 'stage', 'sim', 'autopilot', 'kits', 'sidearm', 'theme_parts', 'skilldefs', 'unlocks', 'wclass', 'char_parts',
   'kit_core', 'kit_noeul', 'kit_garam', 'kit_narae', 'kit_yeoul', 'kit_daon',
 ].map((n) => n + '.js'));
 
@@ -40,6 +40,7 @@ const LAYERS = [
   ['stats'],
   ['save'],
   ['unlocks'],
+  ['wclass'],
   ['items'],
   ['state'],
   ['rng', 'mathx', 'pool', 'skilldefs'],

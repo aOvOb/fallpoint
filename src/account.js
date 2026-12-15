@@ -3,6 +3,7 @@
 // 구글 클라이언트 ID는 이 코드에 없다. 서버가 /api/auth/start 에서 처리한다.
 import { createDefaultSave, validateSave, writeSave } from './save.js';
 import { applyUnlocks } from './unlocks.js';
+import { settleClassWeapons } from './wclass.js';
 
 export const ACCOUNT_KEY = 'nakhajeom.account.v1';
 export const BACKUP_KEY = 'nakhajeom.save.backup.v1';
@@ -305,6 +306,7 @@ export function createAccount(opts) {
     const next = validateSave(serverSave);
     mergeChars(next, save);   // 이 기기에서만 연 인양사가 사라지지 않게 합친다
     applyUnlocks(next);
+    settleClassWeapons(next);   // 합쳐서 연 인양사의 계열에 무기가 없으면 하나 준다(WEAPON_CLASS_DESIGN 1.8)
     for (const k of Object.keys(save)) delete save[k];
     Object.assign(save, next);
     writeSave(storage, save);
@@ -353,7 +355,7 @@ export function createAccount(opts) {
         }
         // upload
         if (d.backup === 'server') backup('server', server.save);
-        if (server) { mergeChars(save, validateSave(server.save)); applyUnlocks(save); writeSave(storage, save); }
+        if (server) { mergeChars(save, validateSave(server.save)); applyUnlocks(save); settleClassWeapons(save); writeSave(storage, save); }
         const mark = seq;
         const at = meta.localUpdatedAt || now();
         const p = await request('PUT', 'me/save', { baseVersion: d.base, updatedAt: at, save });

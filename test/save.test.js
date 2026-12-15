@@ -48,7 +48,9 @@ test('validateSave: 빠진 필드 채움, clearedTier와 infinite 기본값', ()
   assert.deepEqual(s.tutorial, { controls: false, chest: false, beacon: false });
   assert.deepEqual(s.hints, { autoSalvage: false, infiniteUnlocked: false });
   assert.equal(s.pendingRun, null);
-  assert.deepEqual(s.equipped, { weapon: null, head: null, body: null, legs: null, core: null, module: null });
+  // 무기가 하나도 없는 계열(연 인양사 하람의 총포)에는 기본 무기를 넣고 장착한다(WEAPON_CLASS_DESIGN 1.7)
+  assert.deepEqual(s.equipped, { weapon: 'start-weapon', head: null, body: null, legs: null, core: null, module: null });
+  assert.deepEqual(s.weaponByClass, { gun: 'start-weapon', blade: null, bolt: null, hive: null });
 });
 
 test('validateSave: 범위 보정', () => {
@@ -235,7 +237,7 @@ test('옛 저장: pendingRun에 bagStage, lostItems, 쌓임 같은 낯선 칸이
   const r = recoverPendingRun(s);
   assert.equal(r.items.length, 1);
   assert.equal(r.boostCount, 0);
-  assert.equal(s.stash.length, 1);
+  assert.equal(s.stash.length, 2);   // 되찾은 머리 장비와, 검증 때 받은 총포 기본 무기
 });
 
 test('원정 중 pendingRun: 시작 때 빈 칸, 장비를 주울 때마다 복사하고 저장 왕복 뒤에도 같다. 강화 아이템은 저장하지 않는다', () => {

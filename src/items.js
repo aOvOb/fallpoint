@@ -6,6 +6,7 @@ import {
 import {
   RARITY, RARITY_RANK, RARITIES, SLOTS, SLOT_INFO, WEAPON_TYPES, WEAPONS, AFFIXES, AFFIX_IDS,
   LEGENDARIES, SETS, SET_SLOTS, DROP_SOURCES, SALVAGE, BOOSTS, BOOST_IDS, BOOST_TIERS, GEAR_TOP_MULT,
+  WEAPON_CLASSES,
 } from './data.js';
 
 const LEGENDARY_IDS = Object.keys(LEGENDARIES);
@@ -123,7 +124,27 @@ function pickUnique(rng, slot) {
   return rng.pick(list);
 }
 
-// opts = { slot, weaponType, rarity, ilvl, uniqueId, setId }
+// 무기 계열의 id 꼬리('~b' 같은 것). 총포는 빈 글이다(WEAPON_CLASS_DESIGN 1.3)
+export function classTail(cls) {
+  const c = WEAPON_CLASSES[cls];
+  return c && c.mark ? '~' + c.mark : '';
+}
+
+// 무기의 계열. weaponClass 칸이 올바르면 그대로, 아니면 id 꼬리로, 그것도 없으면 총포다. 무기가 아니면 null(1.7의 1번)
+export function weaponClassOf(item) {
+  if (!item || item.slot !== 'weapon') return null;
+  if (typeof item.weaponClass === 'string' && WEAPON_CLASSES[item.weaponClass]) return item.weaponClass;
+  const id = typeof item.id === 'string' ? item.id : '';
+  const at = id.lastIndexOf('~');
+  if (at >= 0) {
+    const mark = id.slice(at + 1);
+    for (const c of Object.keys(WEAPON_CLASSES)) if (WEAPON_CLASSES[c].mark !== '' && WEAPON_CLASSES[c].mark === mark) return c;
+  }
+  return 'gun';
+}
+
+// opts = { slot, weaponType, rarity, ilvl, uniqueId, setId, weaponClass }. weaponClass가 없으면 총포다.
+// 계열은 난수를 쓰지 않는다. 같은 시드면 계열을 바꿔도 틀, 희귀도, 옵션이 같고 id 꼬리와 계열 칸만 다르다.
 export function createItem(rng, opts) {
   const rarity = opts.rarity;
   let slot = opts.slot;
@@ -151,10 +172,12 @@ export function createItem(rng, opts) {
   }
 
   const ilvl = opts.ilvl;
+  const weaponClass = slot === 'weapon' ? (opts.weaponClass && WEAPON_CLASSES[opts.weaponClass] ? opts.weaponClass : 'gun') : null;
   return {
-    id: newItemId(rng),
+    id: newItemId(rng) + classTail(weaponClass),
     slot,
     weaponType,
+    weaponClass,
     rarity,
     ilvl,
     affixes: rollAffixes(rng, slot, RARITIES[rarity].affixCount, ilvl, null),
@@ -164,6 +187,7 @@ export function createItem(rng, opts) {
     rerollIndex: null,
     rerollCount: 0,
     locked: false,
+    copy: false,
   };
 }
 
@@ -179,12 +203,13 @@ function rollDropSlot(rng, rarity, category) {
   return slot;
 }
 
-// opts = { category: null|'weapon'|'armor'|'trinket', forceRarity: null|rarity, ilvl: null|수 }
+// opts = { category: null|'weapon'|'armor'|'trinket', forceRarity: null|rarity, ilvl: null|수, weaponClass: null|계열 id }
 export function rollDrop(rng, source, tier, findPct, qBonus, opts) {
   const src = DROP_SOURCES[source];
   const category = opts ? opts.category : null;
   const forceRarity = opts ? opts.forceRarity : null;
   const forceIlvl = opts ? opts.ilvl : null;
+  const weaponClass = opts ? opts.weaponClass : null;
   const Q = tierQOf(tier) + src.q + findPct / 100 + qBonus;
   let rarity = forceRarity;
   if (rarity === null || rarity === undefined) {
@@ -201,7 +226,7 @@ export function rollDrop(rng, source, tier, findPct, qBonus, opts) {
   const slot = rollDropSlot(rng, rarity, category);
   const high = source === 'boss' || source === 'clear';
   const ilvl = forceIlvl !== null && forceIlvl !== undefined ? forceIlvl : rollIlvl(rng, tier, high);
-  return createItem(rng, { slot, weaponType: null, rarity, ilvl, uniqueId: null, setId: null });
+  return createItem(rng, { slot, weaponType: null, rarity, ilvl, uniqueId: null, setId: null, weaponClass });
 }
 
 // 강화 아이템 굴림(1.4). kind는 BOOST_TIERS의 키('plain' 또는 'high'), category는 null 또는 'atk', 'def', 'util'.
@@ -228,20 +253,20 @@ export function rollBoost(rng, kind, category) {
   return rng.pick(BOOST_LISTS[chosen][ci]);
 }
 
-// 보정 장치. pity는 전설이나 세트가 나오지 않은 연속 횟수
-export function rollClearReward(rng, tier, findPct, pity) {
+// 보정 장치. pity는 전설이나 세트가 나오지 않은 연속 횟수. weaponClass는 출격한 인양사의 계열이다(무기가 나오면 이 계열)
+export function rollClearReward(rng, tier, findPct, pity, weaponClass) {
   if (pity >= PITY_THRESHOLD) {
-    return { item: rollLegendaryOrSet(rng, rollIlvl(rng, tier, true)), pity: 0 };
+    return { item: rollLegendaryOrSet(rng, rollIlvl(rng, tier, true), weaponClass), pity: 0 };
   }
-  const item = rollDrop(rng, 'clear', tier, findPct, 0, null);
+  const item = rollDrop(rng, 'clear', tier, findPct, 0, weaponClass ? { category: null, forceRarity: null, ilvl: null, weaponClass } : null);
   const top = item.rarity === RARITY.LEGENDARY || item.rarity === RARITY.SET;
   return { item, pity: top ? 0 : pity + 1 };
 }
 
-export function rollLegendaryOrSet(rng, ilvl) {
+export function rollLegendaryOrSet(rng, ilvl, weaponClass) {
   const rarity = rng.chance(0.5) ? RARITY.LEGENDARY : RARITY.SET;
   const slot = rollDropSlot(rng, rarity, null);
-  return createItem(rng, { slot, weaponType: null, rarity, ilvl, uniqueId: null, setId: null });
+  return createItem(rng, { slot, weaponType: null, rarity, ilvl, uniqueId: null, setId: null, weaponClass });
 }
 
 export function baseStatKind(slot) {
@@ -265,9 +290,11 @@ export function spentEnhanceScrap(item) {
   return sum;
 }
 
+// 저장 이전으로 받은 복사본(copy)은 재료가 나오지 않는다. 받은 뒤 들인 강화 고철만 돌려준다.
 export function salvageYield(item) {
   const T = tierCoef(item.ilvl);
   const s = SALVAGE[item.rarity];
+  if (item.copy === true) return { scrap: Math.floor(spentEnhanceScrap(item) * ENHANCE_REFUND), dust: 0, shard: 0, glow: 0 };
   return {
     scrap: s.scrap * T + Math.floor(spentEnhanceScrap(item) * ENHANCE_REFUND),
     dust: s.dust,
@@ -308,19 +335,15 @@ export function rerollCandidates(rng, item, index) {
   return rollAffixes(rng, item.slot, 2, item.ilvl, exclude);
 }
 
-// 화면에 보이는 무기 틀 이름을 인양사별로 바꿔 쓰는 표(없으면 null, WEAPONS 이름 그대로). ui_item.setViewChar가 정한다.
-// 이름 글만 바꾸고 장비 자료는 그대로다.
-let weaponNames = null;
-export function setWeaponNames(names) {
-  weaponNames = names || null;
-}
-export function weaponTypeName(type) {
-  return weaponNames !== null && weaponNames[type] ? weaponNames[type] : WEAPONS[type].name;
+// 무기 이름은 계열과 틀로 정한다(WEAPON_CLASS_DESIGN 1.1). 계열이 없으면 총포 이름이다.
+export function weaponTypeName(type, cls) {
+  const c = WEAPON_CLASSES[cls] || WEAPON_CLASSES.gun;
+  return c.names[type] || WEAPONS[type].name;
 }
 
 export function itemName(item) {
   if (item.uniqueId) return LEGENDARIES[item.uniqueId].name;
   if (item.setId) return SETS[item.setId].pieces[item.slot];
-  if (item.slot === 'weapon') return weaponTypeName(item.weaponType);
+  if (item.slot === 'weapon') return weaponTypeName(item.weaponType, weaponClassOf(item));
   return SLOT_INFO[item.slot].name;
 }

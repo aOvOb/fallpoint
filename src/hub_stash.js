@@ -1,8 +1,9 @@
 // 거점 보관함 탭. 브라우저 전용 모듈. 설계 4.29, 기획 5.2와 10.4.
 // 120칸 격자, 슬롯 필터, 정렬, 일괄 분해, 임시 수령함. 저장 객체를 바꾸는 일은 모두 inventory.js가 한다.
 import { STASH_SIZE } from './constants.js';
-import { RARITIES, SLOTS, SLOT_INFO } from './data.js';
-import { baseStatKind, baseStatValue } from './items.js';
+import { RARITIES, SLOTS, SLOT_INFO, WEAPON_CLASSES } from './data.js';
+import { baseStatKind, baseStatValue, weaponClassOf } from './items.js';
+import { charClassOf, classCharNames } from './wclass.js';
 import {
   findItem, isEquipped, equip, salvage, bulkSalvage, bulkSalvagePreview, toggleLock, claimOverflow,
 } from './inventory.js';
@@ -77,9 +78,10 @@ export function createStashTab(container, app) {
   const root = el('div', 'fpt-root');
   container.appendChild(root);
 
-  // 장착 중인 같은 슬롯 장비보다 기본 능력치가 높은가
+  // 장착 중인 같은 슬롯 장비보다 기본 능력치가 높은가. 무기는 같은 계열 칸에 장착한 무기와 견준다
   function isUpgrade(item) {
-    const curId = app.save.equipped[item.slot];
+    const wbc = app.save.weaponByClass;
+    const curId = item.slot === 'weapon' && wbc ? wbc[weaponClassOf(item)] : app.save.equipped[item.slot];
     if (!curId || curId === item.id) return false;
     const cur = findItem(app.save, curId);
     if (!cur || baseStatKind(cur.slot) !== baseStatKind(item.slot)) return false;
@@ -118,7 +120,12 @@ export function createStashTab(container, app) {
       mode: 'stash',
       onEquip: (it) => {
         const r = equip(app.save, it.id);
-        changed(r.ok ? itemTitle(it) + ' 장착' : r.reason);
+        let msg = r.ok ? itemTitle(it) + ' 장착' : r.reason;
+        // 지금 인양사의 계열이 아닌 무기는 그 계열 칸에 들어간다. 어느 인양사가 쓰는지 알린다
+        if (r.ok && r.weaponClass && r.weaponClass !== charClassOf(app.save.chars.selected)) {
+          msg = WEAPON_CLASSES[r.weaponClass].name + ' 칸에 장착했습니다(' + classCharNames(r.weaponClass) + ')';
+        }
+        changed(msg);
       },
       onSalvage: (it) => {
         const r = salvage(app.save, it.id);

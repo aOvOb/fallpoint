@@ -13,6 +13,7 @@ import { salvageYield, rollClearReward } from './items.js';
 import { CHARACTERS, DEFAULT_CHARACTER, CARD_CATEGORIES, LEVEL_CARDS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { applyUnlocks } from './unlocks.js';
+import { charClassOf, settleClassWeapons } from './wclass.js';
 
 // 기획 6.1, 13.3. 상한 없음
 export function threatValue(threatTimeSec, depth) {
@@ -411,6 +412,7 @@ export function flushTally(save, run) {
   st.bossKills += t.bossKills; st.lookouts += t.lookouts; st.seals += t.seals;
   t.bossKills = 0; t.lookouts = 0; t.seals = 0;
   const opened = applyUnlocks(save);
+  if (opened.length > 0) settleClassWeapons(save);   // 새 인양사의 계열에 무기가 없으면 하나 준다
   if (opened.length > 0) {
     const list = openedInRun.get(run);
     if (list) for (let i = 0; i < opened.length; i++) list.push(opened[i]);
@@ -465,12 +467,12 @@ export function refreshRun(run, save) {
 }
 
 // 완주 보상과 등급 해금. 골드와 장비를 저장에 더하고 결과를 돌려준다.
-function applyClear(save, mode, tier, findPct, rng) {
+function applyClear(save, mode, tier, findPct, rng, charId) {
   const out = { gold: 0, rewardItem: null, unlockedTier: null, infiniteHint: false, toOverflow: 0 };
   if (mode.hasClearReward) {
     save.gold += RUN_CLEAR_GOLD * tier;
     out.gold = RUN_CLEAR_GOLD * tier;
-    const r = rollClearReward(rng, tier, findPct, save.pity);
+    const r = rollClearReward(rng, tier, findPct, save.pity, charClassOf(charId));
     save.pity = r.pity;
     out.rewardItem = r.item;
     out.toOverflow = placeItems(save, [r.item]);
@@ -555,7 +557,7 @@ export function settleRunEnd(save, run, how, rng) {
   let unlockedTier = null;
   let infiniteHint = false;
   if (kind === 'clear') {
-    const c = applyClear(save, mode, tier, run.player.stats.findPct, rng);
+    const c = applyClear(save, mode, tier, run.player.stats.findPct, rng, run.charId);
     gold += c.gold;
     rewardItem = c.rewardItem;
     unlockedTier = c.unlockedTier;
@@ -599,7 +601,7 @@ export function recoverPendingRun(save, rng, mode) {
   let unlockedTier = null;
   let infiniteHint = false;
   if (p.final === true && rng && mode) {
-    const c = applyClear(save, mode, p.tier, 0, rng);
+    const c = applyClear(save, mode, p.tier, 0, rng, save.chars.selected);   // 끊긴 원정은 출격 인양사를 따로 적지 않아 고른 인양사로 친다
     how = 'clear';
     gold += c.gold;
     rewardItem = c.rewardItem;
@@ -608,6 +610,7 @@ export function recoverPendingRun(save, rng, mode) {
     toOverflow += c.toOverflow;
   }
   const opened = applyUnlocks(save);   // 복구한 완주가 조건을 채웠을 수 있다
+  if (opened.length > 0) settleClassWeapons(save);
   save.pendingRun = null;
   return {
     how, modeId: p.mode, tier: p.tier, depth: p.depth, timeSec: p.timeSec, kills: 0,

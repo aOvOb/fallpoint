@@ -36,6 +36,15 @@ export const WEAPONS = deepFreeze({
   shotgun: { name: '산탄포', interval: 0.9,  coef: 0.5, pellets: 8, spreadDeg: 12, range: 14, pierce: false, procCoef: 0.3, critBonus: 0 },
   rail:    { name: '레일건', interval: 1.2,  coef: 5.2, pellets: 1, spreadDeg: 0,  range: 40, pierce: true,  procCoef: 2.5, critBonus: 0.10 },
 });
+// 무기 계열(WEAPON_CLASS_DESIGN 1.1, 1.3). 계열은 능력치를 바꾸지 않고 이름과 낄 수 있는 인양사만 정한다.
+// mark는 총포가 아닌 무기 id 끝에 '~'와 함께 붙는 표식이다(계열 칸이 사라진 저장에서 계열을 되살린다). short는 보관함 칸의 한 글자 표식이다.
+export const WEAPON_CLASSES = deepFreeze({
+  gun:   { name: '총포', mark: '',  short: '총', names: { rifle: '연사총', shotgun: '산탄포', rail: '레일건' } },
+  blade: { name: '칼',   mark: 'b', short: '칼', names: { rifle: '날랜 칼', shotgun: '넓은 칼', rail: '찌르는 칼' } },
+  bolt:  { name: '살',   mark: 's', short: '살', names: { rifle: '빠른 살', shotgun: '갈래 살', rail: '쇠살' } },
+  hive:  { name: '벌통', mark: 'h', short: '벌', names: { rifle: '침 벌통', shotgun: '떼 벌통', rail: '빛 벌통' } },
+});
+export const WEAPON_CLASS_IDS = deepFreeze(Object.keys(WEAPON_CLASSES));
 
 export const SKILLS = deepFreeze({
   shatter: { name: '파쇄탄',    cd: 5,  coef: 4.5, radius: 5, speed: 60, procCoef: 1.0, aimRange: 24 },
