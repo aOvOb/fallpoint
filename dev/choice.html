@@ -23,7 +23,7 @@
 </div>
 <script type="module">
 // 쓰는 법: /dev/choice.html 은 가짜 상태로 카드 선택 화면을 띄운다. 버튼으로 3장, 2장 경우를 연다.
-// ?auto=3 또는 ?auto=2 이면 열린 채로 시작한다(스크린샷용). 카드를 고르면 아래에 결과를 적고 남은 선택이 있으면 다시 연다.
+// ?auto=3 또는 ?auto=2 이면 열린 채로 시작한다(스크린샷용). ?ids=a,b,c 는 그 카드 3장을 연다. window.__choiceCheck()는 모든 카드가 안 넘치는지 잰다. 카드를 고르면 아래에 결과를 적고 남은 선택이 있으면 다시 연다.
 import { createChoiceUI } from '../src/choice_ui.js';
 
 const errors = [];
@@ -59,6 +59,28 @@ ui.hide();
 check('닫힘', !ui.isOpen());
 if (auto === '3') open(full, 6, 2);
 else if (auto === '2') open(two, 9, 1);
+const ids = new URLSearchParams(location.search).get('ids');
+if (ids) open({ n: 3, ids: ids.split(','), level: 3 }, 3, 1);
+// 모든 카드를 3장씩 열어 카드 안에 내용이 다 들어가는지, 카드가 화면 안에 있는지 잰다. 넘친 카드 목록을 돌려준다.
+window.__choiceCheck = async () => {
+  const { LEVEL_CARDS } = await import('../src/kits.js');
+  const all = Object.keys(LEVEL_CARDS);
+  const bad = [];
+  for (let i = 0; i < all.length; i += 3) {
+    const grp = [all[i], all[(i + 1) % all.length], all[(i + 2) % all.length]];
+    ui.show({ n: 3, ids: grp, level: 3 }, owned, 3, 0, () => {});
+    await new Promise((r) => requestAnimationFrame(() => r()));
+    const cards = document.querySelectorAll('.fp-card');
+    cards.forEach((c, k) => {
+      const cr = c.getBoundingClientRect();
+      const st = c.querySelector('.fp-card-stack').getBoundingClientRect();
+      const nm = c.querySelector('.fp-card-name').getBoundingClientRect();
+      if (st.bottom > cr.bottom + 0.5 || cr.bottom > innerHeight || cr.right > innerWidth || cr.left < 0 || nm.right > cr.right) bad.push(grp[k] + ' 카드하단 ' + Math.round(cr.bottom) + ' 높이 ' + innerHeight);
+    });
+  }
+  ui.hide();
+  return bad;
+};
 window.__choiceErrors = errors;
 </script>
 </body>

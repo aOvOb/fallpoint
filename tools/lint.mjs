@@ -20,7 +20,7 @@ const LAYERS = [
   ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'char_view', 'view_kitfx', 'hub_crew', 'world', 'audio', 'input', 'engine', 'choice_ui'],
   ['ui_item'],
   ['account'],
-  ['dom', 'icons', 'install', 'item_icons', 'skill_icons'],
+  ['dom', 'icons', 'install', 'item_icons', 'skill_icons', 'card_icons', 'kit_text'],
   ['viewport'],
   ['sim', 'autopilot'],
   ['stage'],
