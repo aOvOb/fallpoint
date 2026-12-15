@@ -32,6 +32,10 @@ function sceneList(fx) {
     name: 'beacon', url: `${GAME}&char=haram&fast=1&fx=${fx}`, settle: 1500, limit: 240000,
     ready: '(() => { const r = __fp.run; return !!r && r.beacon.state === 2; })()',
   });
+  list.push({
+    name: 'card', url: `${GAME}&char=haram&pick=hold&xp=300&fx=${fx}`, settle: 800, limit: 120000,
+    ready: '(() => { const r = __fp.run; return !!r && r.choice.open; })()',
+  });
   list.push({ name: 'drops', url: `/dev/view_fx.html?drops=1&fx=${fx}`, ready: 'true', settle: 2500, limit: 30000 });
   list.push({ name: 'fxall', url: `/dev/view_fx.html?still=1&fx=${fx}`, ready: 'true', settle: 2500, limit: 30000 });
   list.push({ name: 'turret', url: `/dev/turret.html?cam=close&fx=${fx}`, ready: 'true', settle: 2500, limit: 30000 });
