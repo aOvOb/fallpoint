@@ -84,12 +84,13 @@ test('장착: 되돌이 칼날 4부위는 A칸이, 낙인 사슬 4부위는 B칸
   assert.equal(newRun({ unique: 'L12' }).player.airSkill, 'double');
   assert.equal(newRun({ unique: 'L13' }).player.airSkill, 'skycut');
   assert.equal(newRun({ unique: 'L13' }).player.dashSkill, 'flit');
-  // 다른 인양사는 변형이 없어 L12, L13을 껴도 그대로다
+  // 다른 인양사의 변형은 kit_move_variants.test.js가 본다. 모듈이 없으면 원래 이동기다
   const save = createDefaultSave();
   const m = item('module', { uniqueId: 'L12' });
   save.stash.push(m); save.equipped.module = m.id;
   const h = beginRun(save, getMode('normal'), 1, 11, createInputState(), 'haram').player;
-  assert.equal(h.dashSkill, 'dash');
+  assert.equal(h.dashSkill, 'trail');
+  assert.equal(beginRun(createDefaultSave(), getMode('normal'), 1, 11, createInputState(), 'haram').player.dashSkill, 'dash');
 });
 
 test('되베기: 돌진 260%, 0.5초 뒤(달리기가 끝나고 0.25초 뒤) 같은 길을 되짚는 칼빛 200%. 길 밖은 맞지 않고, 노을은 도착한 자리에 남는다', () => {

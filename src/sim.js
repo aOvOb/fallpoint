@@ -18,6 +18,7 @@ import './kit_garam.js';
 import './kit_yeoul.js';
 import './kit_narae.js';
 import './kit_daon.js';
+import './kit_move.js';
 import { stepEnemies, stepEnemyShots } from './enemies.js';
 import { stepSpawner } from './spawner.js';
 import { stepBoss } from './bosses.js';

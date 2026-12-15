@@ -588,6 +588,9 @@ function stepMarks(run, dt) {
 }
 
 // 한 단계. stepPlayer 다음에 부른다. 순서: 표식, 패시브 배수 초기화와 인양사 패시브, 놓는 것.
+// 인양사 파일이 아닌 곳(kit_move.js)이 한 단계마다 부를 함수들. 모듈 로드 때 채운다
+export const STEP_HOOKS = []; // alloc-ok: 모듈 로드 때 한 번
+
 export function stepKit(run, dt) {
   const p = run.player;
   const ch = CHARACTERS[run.player.charId];
@@ -600,6 +603,7 @@ export function stepKit(run, dt) {
   p.kitQuarryPct = 0;
   const fn = PASSIVE_STEP[run.player.charId];
   if (fn !== undefined) fn(run, dt);
+  for (let i = 0; i < STEP_HOOKS.length; i++) STEP_HOOKS[i](run, dt);
   stepDeploys(run, dt);
 }
 // @endhot

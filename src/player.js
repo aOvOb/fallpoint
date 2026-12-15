@@ -129,6 +129,8 @@ function startDash(run, dirX, dirZ) {
   const inv = SKILLS.dash.invuln + p.stats.dashInvulnBonus;   // 잔상 카드가 늘린다
   if (p.invulnT < inv) p.invulnT = inv;
   pushFx(run, FX.DASH, p.x, p.y, p.z, 0, 0, 0, null);
+  const hook = DASH_START_HOOK[p.dashSkill];
+  if (hook !== undefined) hook(run, dirX, dirZ, SKILLS.dash.dist, SKILLS.dash.time);   // 꼬리빛 추진(L12)
   const ev = run.ev;
   ev.target = null;
   ev.x = p.x; ev.y = p.y; ev.z = p.z;
@@ -271,6 +273,9 @@ export const SKILL_CAST = { shatter: useShatter, fork: useShatter, orbital: useO
 // 이동기 id -> 시전 함수(run, dirX, dirZ). 'dash'(점멸 추진)는 stepMovement가 직접 처리하므로 여기 없다.
 export const DASH_CAST = {}; // alloc-ok: 모듈 로드 때 한 번
 // 공중 변형 스킬 id -> 공중 점프를 할 때 부를 함수(run). 인양사 파일이 모듈 로드 때 더한다. 점프 높이와 횟수는 건드리지 않는다
+// 이동기 변형(L12)이 이동을 시작하는 순간 부르는 함수 표(키는 p.dashSkill)와 지연 타격 처리 표(키는 strike.variant). kit_move.js가 채운다
+export const DASH_START_HOOK = {}; // alloc-ok: 모듈 로드 때 한 번
+export const STRIKE_HOOK = {}; // alloc-ok: 모듈 로드 때 한 번
 export const AIR_JUMP_HOOK = {}; // alloc-ok: 모듈 로드 때 한 번
 // 기본 공격 방식(attack 표의 mode) -> 판정 함수(run, target, atk). shot은 fireWeapon이 직접 처리한다.
 export const ATTACK_CAST = {}; // alloc-ok: 모듈 로드 때 한 번
@@ -289,6 +294,8 @@ export function startDashWith(run, dirX, dirZ, dist, time, invuln, asMove = true
   const inv = asMove ? invuln + p.stats.dashInvulnBonus : invuln;
   if (p.invulnT < inv) p.invulnT = inv;
   if (!asMove) return;
+  const hook = DASH_START_HOOK[p.dashSkill];
+  if (hook !== undefined) hook(run, dirX, dirZ, dist, time);   // 이동기 변형(L12)
   const ev = run.ev;
   ev.target = null;
   ev.x = p.x; ev.y = p.y; ev.z = p.z;
@@ -1311,6 +1318,9 @@ export function stepStrikes(run, dt) {
       // strike.radius는 aoePct 적용 전 기본 반경이다. explode가 aoePct를 곱한다.
       if (kind === STRIKE.SHATTER_LAUNCH) {
         shatterBlast(run, x, y + 0.5, z, coef, procCoef, SKILLS.shatter.radius);
+      } else if (kind === STRIKE.HOOK) {
+        const h = STRIKE_HOOK[variant];
+        if (h !== undefined) h(run, x, y, z, radius, coef, procCoef, dmg, stun);
       } else if (kind === STRIKE.CROSS) {
         crossRim(run, x, y, z, radius, coef, procCoef);
       } else if (kind === STRIKE.DIVE) {

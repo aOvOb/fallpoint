@@ -71,7 +71,7 @@ test('모든 인양사의 스킬 id가 SKILL_DEFS에 있고 이동기와 공중 
     assert.equal(c.bars.length, 3, cid);
     assert.match(c.fx, /^#[0-9A-F]{6}$/);
   }
-  assert.equal(Object.keys(KIT_SKILLS).length, 42);   // 인양사 스킬 22개와 변형 스킬 20개(SET_SKILL_DESIGN 2장 6개, 하람 2개, SF_CYBER_DIRECTION 11장 노을 4개, 가람 2개, 여울 2개, 나래 2개, 다온 2개). 확장 변형이 늘면 이 수가 는다
+  assert.equal(Object.keys(KIT_SKILLS).length, 49);   // 인양사 스킬 22개와 변형 스킬 27개(이동기, 공중 7개 포함)(SET_SKILL_DESIGN 2장 6개, 하람 2개, SF_CYBER_DIRECTION 11장 노을 4개, 가람 2개, 여울 2개, 나래 2개, 다온 2개). 확장 변형이 늘면 이 수가 는다
   for (const id of Object.keys(KIT_SKILLS)) {
     const d = KIT_SKILLS[id];
     assert.ok(d.name && d.desc && (d.cd > 0 || id === 'double' || id === 'skycut'), id);   // 이단 점프와 그 변형은 대기시간이 없다

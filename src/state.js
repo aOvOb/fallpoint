@@ -161,6 +161,8 @@ export function createPlayer() {
   p.noeulT = new Float32Array(16); p.seamHit = new Uint8Array(2 * (ENEMY_CAP + 1));
   // 교차 포격 둘레 폭발: 적 칸마다 마지막으로 맞은 단계의 스테이지 시간과 그 단계의 횟수. 한 단계 안의 중복을 막는 임시 값이라 해시에 넣지 않는다
   p.crossT = new Float32Array(ENEMY_CAP + 1); p.crossN = new Uint8Array(ENEMY_CAP + 1);
+  // 이동기와 공중 기술 변형(kit_move.js)의 임시 값. 칸 뜻은 그 파일 머리 글에 있다
+  p.moveT = new Float32Array(16); p.moveHit = new Uint8Array(ENEMY_CAP + 1);
   p.cmd = 0;                                      // 이번 단계에 받은 명령(협동 카드 고르기 등). 0이면 없음
   return p;
 }
@@ -417,6 +419,7 @@ export function resetStagePools(run) {
     p.kitT[0] = brood;
     p.holdT = 0;
     p.noeulT.fill(0);
+    p.moveT.fill(0);
   }
   run.boss.markT = 0;
   releaseAll(run.drops);
