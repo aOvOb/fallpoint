@@ -145,6 +145,16 @@ function buildCss() {
 .fps-col{gap:6px}
 .fps-hint{display:none}
 }
+@media (orientation:landscape) and (max-height:360px){
+.fps-pause{padding:10px 14px;row-gap:6px}
+.fps-pause .fps-h1{font-size:18px}
+.fps-pause .fps-kv{min-height:20px;font-size:13px}
+.fps-pause .fps-kv span:first-child{font-size:12px}
+.fps-pause .fps-btns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.fps-pause .fps-btns .fps-btn{min-height:44px;padding:0 4px;font-size:14px;white-space:nowrap}
+.fps-pause .fps-btns .fps-btn:first-child{grid-column:1/-1}
+.fps-pause .fps-bl{max-height:calc(100vh - 90px)}
+}
 @keyframes fps-pop{0%{transform:scale(.94);opacity:0}100%{transform:scale(1);opacity:1}}
 @keyframes fps-glint{0%,100%{box-shadow:0 0 6px 0 var(--fps-c)}50%{box-shadow:0 0 18px 3px var(--fps-c)}}
 .fps-row.fps-top{animation:fps-pop .35s ease-out,fps-glint 2.2s ease-in-out .35s infinite}
