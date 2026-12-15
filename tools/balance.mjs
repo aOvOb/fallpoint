@@ -12,6 +12,8 @@
 //   node tools/balance.mjs --gears plus,max   일반 원정에서 측정할 장비 구성(기본: 등급 1은 start,fit / 그 밖은 start,entry,plus,fit)
 //   node tools/balance.mjs --char noeul      측정할 인양사(기본: 저장에서 고른 인양사, 곧 하람)
 //   node tools/balance.mjs --boss-diag       보스전 진단 표(깊이별 초당 피해, 받은 피해, 근접 시간 비율)를 더한다
+//   node tools/balance.mjs --set flash:4     전용 세트를 머리, 몸통, 다리, 코어 순서로 n부위(기본 4) 낀다. 낀 장비에 세트만 붙이고, 빈 칸이면 ilvl 1 세트 장비를 만든다
+//   node tools/balance.mjs --unique L11      모듈 칸에 전설 장비를 낀다(허공 발판 등). 결과 화면 자동 장착은 이 칸들을 바꾸지 않는다
 //   node tools/balance.mjs --know all         봇이 상자를 처음부터 다 안다(옛 방식). 기본 seen은 본 상자만 안다(설계 3.5)
 //
 // 조작 모사 단계. src/autopilot.js가 사람에 가깝게 움직이므로(거리 두기, 뜬눈과 침꾼 우선 조준, 상자를 다 열고 비컨,
@@ -57,6 +59,11 @@ const KNOW = argOf('--know', 'seen');
 const CHAR = argOf('--char', '');
 const BOSS_DIAG = args.includes('--boss-diag');
 const SRC_DIR = resolve(argOf('--src', resolve(HERE, '..', 'src')));
+const SET_ARG = argOf('--set', '');
+const SET_ID = SET_ARG ? SET_ARG.split(':')[0] : '';
+const SET_N = SET_ARG && SET_ARG.indexOf(':') >= 0 ? parseInt(SET_ARG.split(':')[1], 10) : 4;
+const UNIQUE_ID = argOf('--unique', '');
+const LOCKED_SLOTS = new Set();   // --set, --unique로 낀 칸(자동 장착이 바꾸지 않는다)
 const SRC_URL = pathToFileURL(SRC_DIR).href + '/';
 const load = (name) => import(SRC_URL + name);
 
@@ -149,11 +156,39 @@ function applyGear(save, kind, tier, seed) {
   }
 }
 
+// --set, --unique: 세트 부위와 전설 장비를 낀다(SET_SKILL_DESIGN 4.6)
+function applySetAndUnique(save, seed) {
+  LOCKED_SLOTS.clear();
+  const rng = createRng(seed * 104729 + 17);
+  if (SET_ID) {
+    const slots = D.SET_SLOTS.slice(0, SET_N);
+    for (const slot of slots) {
+      const id = save.equipped[slot];
+      let it = id ? save.stash.find((x) => x.id === id) : null;
+      if (!it) {
+        it = createItem(rng, { slot, weaponType: null, rarity: D.RARITY.SET, ilvl: 1, uniqueId: null, setId: SET_ID });
+        save.stash.push(it);
+        save.equipped[slot] = it.id;
+      }
+      it.setId = SET_ID;
+      LOCKED_SLOTS.add(slot);
+    }
+  }
+  if (UNIQUE_ID) {
+    const L = D.LEGENDARIES[UNIQUE_ID];
+    const it = createItem(rng, { slot: L.slot, weaponType: null, rarity: D.RARITY.LEGENDARY, ilvl: 1, uniqueId: UNIQUE_ID, setId: null });
+    save.stash.push(it);
+    save.equipped[L.slot] = it.id;
+    LOCKED_SLOTS.add(L.slot);
+  }
+}
+
 // 결과 화면 자동 장착. 슬롯마다 가방에서 기본 능력치가 가장 높은 장비를 고르고, 지금 것보다 높으면 장착한다.
 function autoEquip(ctx) {
   const { save, run } = ctx;
   let changed = false;
   for (const slot of D.SLOTS) {
+    if (LOCKED_SLOTS.has(slot)) continue;
     for (;;) {
       const cur = run.equipped[slot];
       const curVal = cur ? baseStatValue(cur) : -1;
@@ -250,6 +285,7 @@ function setup(modeId, tier, seed, opts) {
     WC.settleClassWeapons(save);
   }
   applyGear(save, opts.gear, tier, seed);
+  if (SET_ID || UNIQUE_ID) applySetAndUnique(save, seed);
   const input = createInputState();
   const run = newRun(save, modeId, tier, seed, input, CHAR || undefined);
   if (opts.god) run.debug.god = true;

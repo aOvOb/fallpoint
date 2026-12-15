@@ -3,7 +3,7 @@
 // 난수를 쓰지 않는다(시간 기반 옆걸음). 상태는 모듈 안 작은 객체 하나이고 run이 바뀌면 스스로 초기화한다.
 import {
   ENEMY_CAP, INTERACT_RADIUS, PICKUP_RADIUS, PHASE, BEACON, BEACON_RADIUS, PLAY_HALF, PLAYER_RADIUS, OWNER, PAD_ENEMY_RADIUS,
-  BASE_MOVE_SPEED, SCANNER_RANGE, DEPLOY,
+  BASE_MOVE_SPEED, SCANNER_RANGE, DEPLOY, DEPLOY_MODE,
 } from './constants.js';
 import { SKILLS, BOOSTS } from './data.js';
 import { CHARACTERS } from './kits.js';
@@ -14,7 +14,7 @@ import { steepAt, slopeAt, heightAt, fieldAt, FIELD } from './terrain.js';
 import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable, nearestWalkable } from './nav.js';
 
 const STILL_SECONDS = 3;          // 이만큼 한 자리에 있으면 "자리를 잡은 것"으로 본다(버티기 자세 같은 스킬 조건)
-const DEPLOY_OF = { turret: DEPLOY.TURRET, nest: DEPLOY.NEST, snare: DEPLOY.TRAP };   // 놓는 것 스킬 id -> 종류
+const DEPLOY_OF = { turret: DEPLOY.TURRET, nest: DEPLOY.NEST, snare: DEPLOY.TRAP, escort: DEPLOY.TURRET };   // 놓는 것 스킬 id -> 종류
 const SLOT_KEY = ['skillA', 'skillB', 'skillC'];   // 스킬 칸 번호 -> 입력 이름
 // 근접형(brawl) 움직임(설계 4.3): 대상에게 keep까지 다가가 싸운다. 체력이 KITE_IN 아래면 거리 두기로 바꾸고 KITE_OUT을 넘으면 돌아온다.
 const BRAWL_KITE_IN = 0.35;
@@ -757,6 +757,37 @@ function botWants(run, p, st, id, b, stay, enemy) {
     return false;
   }
   if (b.when === 'near') return countAround(run, p, b.r, false) >= b.n;
+  if (b.when === 'flurry') {   // 번개 칼춤(SET_SKILL_DESIGN 4.5): r 안에 적 n마리 이상, 정예나 보스, 또는 체력이 낮고 1마리 이상. 비컨 충전 중이면 r 안의 적이 모두 충전 반경 안일 때만
+    const n = countAround(run, p, b.r, false);
+    if (n === 0) return false;
+    if (stay && !allInBeacon(run, p, b.r)) return false;
+    return n >= b.n || CNT.big || hpLow;
+  }
+  if (b.when === 'traps') {   // 덫 쏟아붓기: 깔린 덫이 n개 이상이고 대상이 range 안이며 대상 주변 r에 적 cluster마리 이상이거나 대상이 정예나 보스. 또는 체력이 낮고 덫이 1개 이상
+    const traps = deployCount(run, DEPLOY.TRAP);
+    if (hpLow && traps >= 1) return true;
+    if (t === null || traps < b.n) return false;
+    const dx = t.x - p.x;
+    const dz = t.z - p.z;
+    if (dx * dx + dz * dz > b.range * b.range) return false;
+    return t.isElite || t.isBoss || countAroundPoint(run, t.x, t.z, b.r) >= b.cluster;
+  }
+  if (b.when === 'queen') {   // 왕반디: 대상이 range 안이고 왕반디가 없을 때, 또는 대상이 정예나 보스인데 왕반디가 다른 적을 물고 있을 때
+    if (t === null) return false;
+    const dx = t.x - p.x;
+    const dz = t.z - p.z;
+    if (dx * dx + dz * dz > b.range * b.range) return false;
+    let has = false;
+    let onT = false;
+    const list = run.deploys;
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      if (!d.active || d.kind !== DEPLOY.SEEKER || d.mode !== DEPLOY_MODE.QUEEN) continue;
+      has = true;
+      if (d.target === t) onT = true;
+    }
+    return !has || ((t.isElite || t.isBoss) && !onT);
+  }
   if (b.when === 'shots') {   // 날아오는 적 탄이 r 안에 n발 이상이거나, near 안에 적이 3마리 이상
     let n = 0;
     const shots = run.enemyShots;
@@ -774,6 +805,23 @@ function botWants(run, p, st, id, b, stay, enemy) {
     return countAround(run, p, b.near, false) >= 3;
   }
   return false;
+}
+
+// r 안의 적이 모두 비컨 충전 반경 안인가(번개 칼춤이 비컨 밖으로 끌려 나가지 않게)
+function allInBeacon(run, p, r) {
+  const bc = run.beacon;
+  const br = (bc.radius > 0 ? bc.radius : BEACON_RADIUS) * STAY_FRAC;
+  for (let i = 0; i <= ENEMY_CAP; i++) {
+    const e = i < ENEMY_CAP ? run.enemies[i] : run.boss;
+    if (!e.alive || e.despawnT > 0) continue;
+    const dx = e.x - p.x;
+    const dz = e.z - p.z;
+    if (dx * dx + dz * dz > r * r) continue;
+    const bx = e.x - bc.x;
+    const bz = e.z - bc.z;
+    if (bx * bx + bz * bz > br * br) return false;
+  }
+  return true;
 }
 
 // 뜬눈이나 떠 있는 보스처럼 제 발밑 지면에서 1 m 넘게 뜬 적인가(노을의 공중 돌진 대상, WEAPON_CLASS_DESIGN 3.4)
@@ -838,8 +886,10 @@ function botSkills(run, input, p, st, enemy, ed, lowHp, stay) {
     // 대상이 있고 사거리 안일 때만 쓴다
     if (p.target !== null) {
       if (p.charges.shatter > 0) input.skillA = true;
-      if (p.cd.orbital <= 0) input.skillB = true;
+      if (p.skills[1] === 'orbital' && p.cd.orbital <= 0) input.skillB = true;
     }
+    // 쫓는 빛기둥(세트 4부위)일 때만 스킬 표 규칙을 쓴다. 세트가 없는 하람은 위 옛 규칙 그대로다(SET_SKILL_DESIGN 4.5)
+    if (p.skills[1] !== 'orbital' && skillReady(p, p.skills[1]) && botWants(run, p, st, p.skills[1], SKILL_DEFS[p.skills[1]].bot, stay, p.target)) input.skillB = true;
     // 내리꽂기. 비컨 충전 중인지는 아래 목표 정하기와 같은 식으로 미리 본다. 부양구 비행 중에도 조건이 맞으면 쓴다.
     if (p.cd.dive <= 0 && p.diveDur <= 0 && p.hp >= st.maxHp * DIVE_HP
       && diveWanted(run, p, bc.state === BEACON.ARMING || bc.state === BEACON.ACTIVE)) input.skillC = true;
@@ -851,6 +901,10 @@ function botSkills(run, input, p, st, enemy, ed, lowHp, stay) {
   for (let i = 0; i < 3; i++) {
     const id = p.skills[i];
     if (skillReady(p, id) && botWants(run, p, st, id, SKILL_DEFS[id].bot, stay, enemy)) input[SLOT_KEY[i]] = true;
+  }
+  // 덫 쏟아붓기를 가진 여울은 물림 덫을 자기 발밑에 놓아 던질 덫을 모은다(대상 발밑에 놓으면 바로 터진다)
+  if (input.skillA && p.skills[2] === 'pour' && p.skills[0] === 'snare') {
+    input.castModes[0] = 1; input.castUs[0] = 0; input.castVs[0] = 0;
   }
   if (skillReady(p, ch.dash) && botWantsDash(run, p, st, SKILL_DEFS[ch.dash].bot, stay, enemy)) {
     input.dash = true;
