@@ -1,6 +1,6 @@
 // 진입점. 화면 상태(시작, 거점, 원정, 일시정지, 결과, 원정 종료)를 잇고 프레임 루프를 돌린다. 설계 4.30.
 // URL 질의: autoplay=1, mode=normal|infinite, tier, seed, god=1, fast=1, hold=1(자동 플레이가 결과 화면에서 멈춤), screen=hub(시작 화면 건너뛰기),
-// xp=숫자(원정 시작 때 경험치를 준다. 카드 화면 확인용), pick=ui(자동 플레이에서도 카드 화면을 열고 0.8초 뒤 자동으로 첫 카드를 고른다. 연결 확인용), pick=hold(열어 두기만 한다).
+// xp=숫자(원정 시작 때 경험치를 준다. 카드 화면 확인용), slow=0.25(원정 화면을 그 배율로 느리게 돌린다. 스크린숏용), pick=ui(자동 플레이에서도 카드 화면을 열고 0.8초 뒤 자동으로 첫 카드를 고른다. 연결 확인용), pick=hold(열어 두기만 한다).
 import { SIM_DT, MAX_STEPS_PER_FRAME, BEACON, PHASE, FX, SLASH_STYLE } from './constants.js';
 import { createRng } from './rng.js';
 import { createInputState, clearFx } from './state.js';
@@ -48,6 +48,7 @@ const debugFast = params.get('fast') === '1';
 const debugPickUi = params.get('pick') === 'ui' || params.get('pick') === 'hold';
 const debugPickHold = params.get('pick') === 'hold';   // 카드를 자동으로 고르지 않고 열어 둔다(화면 확인용)
 const debugXp = Math.max(0, Math.floor(Number(params.get('xp')) || 0));
+const debugSlow = Math.max(0.05, Math.min(1, Number(params.get('slow')) || 1));   // 화면 확인용 느린 재생(시간 배율)
 initInstall();
 if (!autoplay) registerSw(params.get('sw') === '1');
 const AUTO_PICK_WAIT = 0.8;   // pick=ui일 때 카드를 고르기까지 기다리는 시간(초)
@@ -567,6 +568,7 @@ function shaken(pose, dt) {
 
 // ---- 프레임 ----
 function runFrame(dt) {
+  dt *= debugSlow;   // slow 질의가 있으면 시뮬레이션과 그림을 함께 느리게 돌린다
   if (input.pause || input.bag) {
     input.pause = false;
     input.bag = false;

@@ -207,30 +207,32 @@ export function createKitFxView(scene) {
   // 베기 자국 하나(흰 심과 밑판). 모양마다 기울기와 도는 방향이 다르다. u는 0에서 1로 가는 진행도, k는 1에서 0으로 가는 남은 비율.
   // 돌수록 심의 호가 짧아져(꼬리가 따라붙어) 얇아져 보인다.
   let ns = 0, nu = 0;
-  function slashOne(x, y, z, face, roll, spin, sx, sz, k, u, col) {
+  function slashOne(x, y, z, face, roll, spin, sx, sz, k, u, col, under) {
     if (ns < SLASH_CAP) {
       const tail = 1 - 0.45 * u;
       setQ(mSlash, ns, x, y, z, sx * tail, sz, face, roll, spin);
       setC(mSlash, ns, u < 0.35 ? 0xFFFFFF : col, k * 1.5);
       ns++;
     }
-    if (nu < SLASH_CAP) {
+    if (under && nu < SLASH_CAP) {
       setQ(mUnder, nu, x, y - 0.03, z, sx * (0.4 + 0.6 * k), sz * 1.05, face, roll, spin);
       setC(mUnder, nu, UNDER_HEX, 1);
       nu++;
     }
   }
 
+  // 호의 반지름은 칼끝이 지나는 거리(사거리의 0.62배)다. 사거리 끝까지 그리면 바닥의 큰 고리처럼 보인다.
   function drawSlash(style, x, y, z, a, b, k, col) {
     const u = 1 - k;
     const e = 1 - k * k * k;   // 처음에 빠르고 끝에 느려지는 휘두름
-    if (style === SLASH_STYLE.RIGHT) slashOne(x, y + 0.25, z, a, 0.55, -0.75 + 1.5 * e, b * 0.85, b, k, u, col);
-    else if (style === SLASH_STYLE.LEFT) slashOne(x, y + 0.25, z, a, -0.55, 0.75 - 1.5 * e, b * 0.85, b, k, u, col);
-    else if (style === SLASH_STYLE.DOWN) slashOne(x, y + 0.5, z, a, 1.35, 0.85 - 1.7 * e, 1.9, b * 0.95, k, u, col);
-    else if (style === SLASH_STYLE.CLEAVE) slashOne(x, y, z, a, 0.15, -0.3 + 0.6 * e, b * 0.7, b * (0.9 + 0.2 * u), k, u, col);
+    const R = b * 0.62;
+    if (style === SLASH_STYLE.RIGHT) slashOne(x, y + 0.35, z, a, 0.55, -0.75 + 1.5 * e, R * 0.9, R, k, u, col, true);
+    else if (style === SLASH_STYLE.LEFT) slashOne(x, y + 0.35, z, a, -0.55, 0.75 - 1.5 * e, R * 0.9, R, k, u, col, true);
+    else if (style === SLASH_STYLE.DOWN) slashOne(x, y + 0.6, z, a, 1.35, 0.85 - 1.7 * e, 1.7, R * 1.1, k, u, col, true);
+    else if (style === SLASH_STYLE.CLEAVE) slashOne(x, y, z, a, 0.15, -0.3 + 0.6 * e, b * 0.7, b * (0.9 + 0.2 * u), k, u, col, true);
     else if (style === SLASH_STYLE.WHIRL_END) {
-      const r = b * (0.75 + 0.3 * e);
-      for (let j = 0; j < 3; j++) slashOne(x, y, z, a + j * 2.094 + 3.2 * e, 0.12, 0, r, r, k, u, col);
+      const r = b * (0.7 + 0.3 * e);
+      for (let j = 0; j < 3; j++) slashOne(x, y, z, a + j * 2.094 + 3.2 * e, 0.12, 0, r, r, k, u, col, j === 0);
     }
   }
 
@@ -316,22 +318,22 @@ export function createKitFxView(scene) {
         const r = R * (0.42 + 0.2 * j);
         const dir = j === 1 ? -1 : 1;
         const roll = j === 0 ? 0.24 : j === 1 ? -0.2 : 0.1;
-        slashOne(p.x, p.y + 0.45 + 0.5 * j, p.z, t * 15 * dir + j * 2.1, roll, 0, r * 0.9, r, fade, 0.3, j === 1 ? 0xFFFFFF : hex);
+        slashOne(p.x, p.y + 0.45 + 0.5 * j, p.z, t * 15 * dir + j * 2.1, roll, 0, r * 0.9, r, fade, 0.3, j === 1 ? 0xFFFFFF : hex, false);
       }
       if (ns < SLASH_CAP) {
         setQ(mSlash, ns, p.x, p.y + 0.08, p.z, R * 0.95, R, -t * 9, 0, 0);
-        setC(mSlash, ns, hex, 0.55 * fade);
+        setC(mSlash, ns, hex, 0.2 * fade);
         ns++;
       }
       if (ns < SLASH_CAP) {
         setQ(mSlash, ns, p.x, p.y + 0.08, p.z, R * 0.95, R, -t * 9 + Math.PI, 0, 0);
-        setC(mSlash, ns, hex, 0.55 * fade);
+        setC(mSlash, ns, hex, 0.2 * fade);
         ns++;
       }
       if (nf < FLOOR_CAP) {
         const rr = R * (0.96 + 0.04 * Math.sin(t * 20));
         setM(mFloor, nf, p.x, p.y + 0.07, p.z, rr, 1, rr, 0);
-        setC(mFloor, nf, hex, 0.45 * fade);
+        setC(mFloor, nf, hex, 0.3 * fade);
         nf++;
       }
     }
