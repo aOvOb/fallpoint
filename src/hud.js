@@ -63,13 +63,14 @@ const HARAM_SKILL_HINT = Object.freeze({
 });
 const GLIDE_HINT = '공중에서 점프를 한 번 더 누르면 활공한다. 천천히 내려오며 멀리 날아간다.';
 
-// 전투 시작 조작 안내. 인양사의 스킬 칸 3개를 스킬 표에서 읽어 이름과 설명을 줄마다 쓴다.
-export function controlsHint(charId) {
+// 전투 시작 조작 안내. 지금 쓰는 스킬 칸 3개(skills, 없으면 인양사 표)를 스킬 표에서 읽어 이름과 설명을 줄마다 쓴다.
+// 변형 스킬(전용 세트 4부위)은 이름 뒤에 "(세트)"를 붙인다.
+export function controlsHint(charId, skills) {
   const ch = CHARACTERS[charId] || CHARACTERS[DEFAULT_CHARACTER];
   const lines = ['왼쪽을 드래그하면 이동하고, 오른쪽을 드래그하면 시점을 돌린다. 가까운 적은 자동으로 조준한다.'];
-  for (const id of ch.skills) {
+  for (const id of skills || ch.skills) {
     const d = SKILL_DEFS[id];
-    lines.push(d.name + ': ' + (d.desc || HARAM_SKILL_HINT[id] || ''));
+    lines.push(d.name + (d.base ? '(세트)' : '') + ': ' + (d.desc || HARAM_SKILL_HINT[id] || ''));
   }
   const air = SKILL_DEFS[ch.air];
   lines.push(ch.air === 'glide' || !air.desc ? GLIDE_HINT : air.name + ': ' + air.desc);
@@ -153,22 +154,23 @@ const BEACON_TEXT_DONE = '비컨으로 돌아가 상호작용을 누르세요';
 const LV_TEXT = [];
 for (let i = 0; i <= LEVEL_CAP; i++) LV_TEXT.push('레벨 업 Lv' + i);
 // 대기시간 덮개를 붙일 버튼과 스킬 id. 스킬 칸은 캐릭터 표의 순서를 따른다.
-// 버튼 이름과 스킬 id 짝. 인양사가 바뀌면 setHudChar가 스킬 id를 바꿔 끼운다(원정마다 한 번).
+// 버튼 이름과 스킬 id 짝. 인양사나 지금 쓰는 스킬 칸(p.skills)이 바뀌면 setHudChar가 스킬 id를 바꿔 끼운다.
 const KIT = CHARACTERS[DEFAULT_CHARACTER].skills;
 const CD_BUTTONS = [['skillA', KIT[0]], ['skillB', KIT[1]], ['dash', 'dash'], ['skillC', KIT[2]], ['jump', 'glide']];
 const DIVE_BTN = 3;             // CD_BUTTONS에서 내리꽂기 버튼 번호(하람의 C칸)
 const CHG_BTNS = [0, 2];        // 충전 수를 보이는 버튼 번호(A칸과 이동기)
 let HUD_CHAR = DEFAULT_CHARACTER;   // 강화 아이템 이름과 그림을 인양사 계열 판으로 읽는 데 쓴다
 let HUD_BLADE = false;
-function setHudChar(id) {
+function setHudChar(id, skills) {
   const ch = CHARACTERS[id];
+  const sk = skills || ch.skills;
   HUD_CHAR = id;
   HUD_BLADE = ch.weaponClass === 'blade';
   setIconBlade(HUD_BLADE);
-  CD_BUTTONS[0][1] = ch.skills[0];
-  CD_BUTTONS[1][1] = ch.skills[1];
+  CD_BUTTONS[0][1] = sk[0];
+  CD_BUTTONS[1][1] = sk[1];
   CD_BUTTONS[2][1] = ch.dash;
-  CD_BUTTONS[3][1] = ch.skills[2];
+  CD_BUTTONS[3][1] = sk[2];
   CD_BUTTONS[4][1] = ch.air;
 }
 
@@ -940,9 +942,10 @@ export function createHud(root, inputCtl, engine) {
 
   function update(run, save) {
     if (!visible) return;
-    if (run.charId !== hudChar) {   // 인양사가 바뀌었으면 버튼과 스킬 id 짝을 바꾸고 덮개를 비운다
+    const sk = run.player.skills;
+    if (run.charId !== hudChar || sk[0] !== CD_BUTTONS[0][1] || sk[1] !== CD_BUTTONS[1][1] || sk[2] !== CD_BUTTONS[3][1]) {   // 인양사나 스킬 칸이 바뀌었으면 버튼과 스킬 id 짝을 바꾸고 덮개를 비운다
       hudChar = run.charId;
-      setHudChar(hudChar);
+      setHudChar(hudChar, sk);
       for (let i = 0; i < CD_BUTTONS.length; i++) { cdLast[i] = -1; cdCount[i] = -1; cdOverlay[i].hidden = true; setCool(i, false); }
       for (let c = 0; c < CHG_BTNS.length; c++) { lastChg[c] = -1; lastChgMax[c] = -1; }
     }
@@ -1168,8 +1171,8 @@ export function createHud(root, inputCtl, engine) {
       obDirty = true;
     },
     setLayout: applyLayout,
-    showHint(key, charId) {
-      const text = key === 'controls' ? controlsHint(charId) : HINTS[key];
+    showHint(key, charId, skills) {
+      const text = key === 'controls' ? controlsHint(charId, skills) : HINTS[key];
       if (!text) return;
       hintEnd = performance.now() + (key === 'controls' ? HINT_MS_LONG : HINT_MS);
       hintLeft = 0;

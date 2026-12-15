@@ -245,7 +245,7 @@ function onHitStorm4(run, ev) {
 function onKillAsh4(run) {
   const p = run.player;
   const d = SETS.ash.four.cdrOnKill;
-  const ids = CHARACTERS[run.charId].skills;   // 스킬 칸 3개(하람은 파쇄탄, 궤도 낙하, 내리꽂기)
+  const ids = p.skills;   // 지금 쓰는 스킬 칸 3개(하람은 파쇄탄, 궤도 낙하, 내리꽂기. 변형 스킬 포함)
   for (let i = 0; i < 3; i++) {
     const k = ids[i];
     p.cd[k] = p.cd[k] > d ? p.cd[k] - d : 0;

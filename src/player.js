@@ -165,8 +165,7 @@ function aimPoint(run) {
 // 스킬 칸 slot의 최대 조준 거리. 파쇄탄과 궤도 낙하는 aimRange, 내리꽂기는 reach.
 // 조준 칸 번호(0~2 스킬, 3 이동기)의 스킬 id
 export function slotSkillId(run, slot) {
-  const ch = CHARACTERS[run.charId];
-  return slot < 3 ? ch.skills[slot] : ch.dash;
+  return slot < 3 ? run.player.skills[slot] : CHARACTERS[run.charId].dash;
 }
 
 function aimRangeOf(run, slot) {
@@ -215,7 +214,8 @@ export function aimPoint2(run, slot, mode, u, v, out) {
 }
 
 export function emitSkill(run, name, target, procCoef, x, y, z) {
-  const slot = CHARACTERS[run.charId].skills.indexOf(name);
+  const sk = run.player.skills;
+  const slot = sk[0] === name ? 0 : sk[1] === name ? 1 : sk[2] === name ? 2 : -1;
   if (slot >= 0) pushFx(run, FX.CAST, run.player.x, run.player.y, run.player.z, slot, 0, 0, null);   // 그리기 쪽 스킬 자세
   const ev = run.ev;
   ev.target = target;
@@ -923,9 +923,9 @@ export function stepPlayer(run, dt) {
   // 근접 인양사는 조준 대상(3 m 안)이 드물어 보조 무장이 놀므로, 7 m 안 가장 가까운 적을 보조 무장의 대상으로 쓴다. 없으면 타이머는 0에서 기다린다
   stepSidearms(run, dt, melee ? (sidearmReady(p, dt) ? nearestWithin(run, SIDE_MELEE_RANGE) : null) : target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
 
-  // 스킬 입력. 버튼 칸 순서대로 캐릭터 표의 스킬 id를 찾아 시전 함수를 부른다.
+  // 스킬 입력. 버튼 칸 순서대로 지금 쓰는 스킬 id(p.skills, 변형 스킬 포함)를 찾아 시전 함수를 부른다.
   // 끌어서 시전이면 input.castModes, castUs, castVs의 그 버튼 칸 값을 쓴다. 칸마다 따로라서 다른 칸의 요청을 덮지 않는다.
-  const ids = CHARACTERS[run.charId].skills;
+  const ids = p.skills;
   for (let i = 0; i < SKILL_INPUT.length; i++) {
     const key = SKILL_INPUT[i];
     if (input[key]) {

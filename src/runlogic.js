@@ -6,7 +6,7 @@ import {
   ELITE_PER_TIER, ELITE_PER_THREAT, BAG_SIZE, STASH_SIZE, LEVEL_CAP, LEVEL_UP_HEAL,
   STAGE_CLEAR_GOLD, RUN_CLEAR_GOLD, FX,
 } from './constants.js';
-import { SLOTS, THREAT_LABELS, RARITY_RANK, RARITY, STACK_STEPS, SIDEARMS, SIDEARM_TUNE, BOOSTS, BOOST_IDS, BOOST_CONVERT } from './data.js';
+import { SLOTS, THREAT_LABELS, RARITY_RANK, RARITY, STACK_STEPS, SIDEARMS, SIDEARM_TUNE, BOOSTS, BOOST_IDS, BOOST_CONVERT, SETS } from './data.js';
 import { createRunState, pushFx } from './state.js';
 import { computeStats, xpToNext, skillCooldown } from './stats.js';
 import { salvageYield, rollClearReward } from './items.js';
@@ -64,10 +64,19 @@ export function enemyDmgScale(tier, C) {
 // 스킬 id별 표의 키 순서와 충전식 스킬 목록. 모듈 로드 때 한 번 만든다.
 const SKILL_KEYS = Object.keys(SKILL_DEFS);
 const CHARGE_IDS = SKILL_KEYS.filter((id) => id === 'shatter' || SKILL_DEFS[id].charges > 0);
+// 전용 세트(SET_SKILL_DESIGN 2.1). 대상 스킬 id에서 변형 스킬 id로 가는 표와 2부위 대기시간 감소(퍼센트 수)
+const SET_VARIANT_OF = {};
+for (const id of Object.keys(SETS)) if (SETS[id].skill) SET_VARIANT_OF[SETS[id].skill] = SETS[id].four.variant;
+const SET_SKILL_CDR = 20;
 
-// 이 인양사가 가진 스킬(칸 3개, 이동기, 공중)인가
-function ownsSkill(ch, id) {
-  return ch.skills[0] === id || ch.skills[1] === id || ch.skills[2] === id || ch.dash === id || ch.air === id;
+// 이 플레이어가 지금 가진 스킬(칸 3개, 이동기, 공중)인가. 칸 3개는 p.skills(변형 스킬 포함)를 본다
+function ownsSkill(p, ch, id) {
+  return p.skills[0] === id || p.skills[1] === id || p.skills[2] === id || ch.dash === id || ch.air === id;
+}
+
+// 지금 쓰는 스킬 칸 3개를 p.skills에 쓴다(SET_SKILL_DESIGN 3장). 장비와 인양사로만 정해지므로 모든 기기에서 같다.
+function fillSkills(p, ch) {
+  for (let i = 0; i < 3; i++) p.skills[i] = ch.skills[i];
 }
 
 // 능력치를 다시 계산하고 쿨다운 상한과 충전 상한을 갱신한다. 체력은 비율을 유지한다.
@@ -77,13 +86,21 @@ export function refreshPlayerStats(run) {
   const ratio = oldMax > 0 ? p.hp / oldMax : 1;
   const ch = CHARACTERS[run.charId];
   const s = computeStats(run.equipped, p.level, p.stats, p.cards, p, ch);
+  fillSkills(p, ch);
   for (let i = 0; i < SKILL_KEYS.length; i++) p.cdMax[SKILL_KEYS[i]] = skillCooldown(s, SKILL_KEYS[i]);
-  // 충전식 스킬은 이 인양사가 가진 것만 상한을 둔다. L7(이중 약실)은 A칸 스킬의 충전을 1 늘린다.
+  // 전용 세트 2부위: 대상 스킬과 그 변형 스킬의 대기시간이 20% 줄어든다. A7 등을 계산한 뒤에 곱한다
+  if (s.setSkill !== null) {
+    const cut = 1 - SET_SKILL_CDR / 100;
+    p.cdMax[s.setSkill] *= cut;
+    const v = SET_VARIANT_OF[s.setSkill];
+    if (v !== undefined) p.cdMax[v] *= cut;
+  }
+  // 충전식 스킬은 이 인양사가 지금 가진 것만 상한을 둔다. L7(이중 약실)은 A칸 스킬의 충전을 1 늘린다.
   for (let i = 0; i < CHARGE_IDS.length; i++) {
     const id = CHARGE_IDS[i];
-    if (!ownsSkill(ch, id)) continue;
+    if (!ownsSkill(p, ch, id)) continue;
     let mx = id === 'shatter' ? 1 : SKILL_DEFS[id].charges;
-    if (s.uniques.L7 && ch.skills[0] === id) mx++;
+    if (s.uniques.L7 && p.skills[0] === id) mx++;
     p.chargeMax[id] = mx;
     if (p.charges[id] > mx) p.charges[id] = mx;
   }

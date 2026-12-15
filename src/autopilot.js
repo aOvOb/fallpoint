@@ -849,7 +849,7 @@ function botSkills(run, input, p, st, enemy, ed, lowHp, stay) {
   }
   const ch = CHARACTERS[run.charId];
   for (let i = 0; i < 3; i++) {
-    const id = ch.skills[i];
+    const id = p.skills[i];
     if (skillReady(p, id) && botWants(run, p, st, id, SKILL_DEFS[id].bot, stay, enemy)) input[SLOT_KEY[i]] = true;
   }
   if (skillReady(p, ch.dash) && botWantsDash(run, p, st, SKILL_DEFS[ch.dash].bot, stay, enemy)) {

@@ -390,6 +390,7 @@ function startRun(modeId, tier, seedOverride) {
   run.debug.fastClear = debugFast;
   if (!autoplay || debugPickUi) run.pickPolicy = null;   // 사람이 직접 고른다. 자동 플레이는 기본 정책('balanced')으로 멈추지 않는다.
   inputCtl.setKit(CHARACTERS[run.charId]);
+  inputCtl.setKit(run.player.skills);   // 스킬 칸은 지금 쓰는 스킬(전용 세트 4부위면 변형 스킬)로 덮는다
   setViewChar(run.charId);
   if (debugXp > 0) grantXp(run, debugXp);
   autoPickT = 0;
@@ -411,7 +412,7 @@ function startRun(modeId, tier, seedOverride) {
   if (!save.tutorial.controls) {
     save.tutorial.controls = true;
     app.persist();
-    hud.showHint('controls', run.charId);
+    hud.showHint('controls', run.charId, run.player.skills);
   }
 }
 
@@ -474,6 +475,7 @@ function enterStageResult() {
       const r = equipFromBag(save, run.bagSecured, bagIndex, run.charId);
       if (!r.ok) return r; // 보관함이 가득 차면 장착하지 않는다. 화면이 이유를 띄운다.
       refreshRun(run, save); // sim.refreshRun이 장착 복사, 능력치, buildEffects까지 한다
+      inputCtl.setKit(run.player.skills);   // 세트 4부위가 켜지거나 꺼지면 스킬 버튼이 바뀐다
       app.persist();
       return r;
     },

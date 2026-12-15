@@ -37,7 +37,7 @@ function spotOk(run, x, z) {
 // 자리가 안 되면(가파르거나 이동 범위 밖) 플레이어 쪽으로 8점을 훑어 처음 되는 자리를, 없으면 발밑을 쓴다.
 function castSpot(run, slot, mode, u, v) {
   const p = run.player;
-  const range = SKILL_DEFS[CHARACTERS[run.charId].skills[slot]].aimRange;
+  const range = SKILL_DEFS[p.skills[slot]].aimRange;
   let tx;
   let tz;
   if (mode > 0) {

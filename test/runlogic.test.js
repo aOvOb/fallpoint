@@ -893,3 +893,39 @@ test('심층 낙하 깊이 5를 마치면 정산 직후 다온이 열린다(flus
   settleDepthComplete(save, run, createRng(1));
   assert.ok(save.chars.unlocked.includes('daon'), JSON.stringify(save.chars.unlocked));
 });
+
+// 세트 장비 4부위를 만들어 저장에 넣고 장착한다(SET_SKILL_DESIGN 시험용)
+function equipSetPieces(save, setId, n = 4) {
+  const slots = ['head', 'body', 'legs', 'core'].slice(0, n);
+  for (const slot of slots) {
+    const it = { id: 'set-' + setId + '-' + slot, slot, weaponType: null, weaponClass: null, rarity: 5, ilvl: 5, affixes: [], uniqueId: null, setId, enh: 0, rerollIndex: null, rerollCount: 0, locked: false, copy: false };
+    save.stash.push(it);
+    save.equipped[slot] = it.id;
+  }
+}
+
+test('p.skills: 원정을 만들면 인양사의 스킬 칸 3개가 들어간다(SET_SKILL_DESIGN 6장 2단계)', async () => {
+  const { CHARACTERS, CHARACTER_ORDER } = await import('../src/kits.js');
+  const { beginRun: br } = await import('../src/runlogic.js');
+  for (const cid of CHARACTER_ORDER) {
+    const run = br(createDefaultSave(), getMode('normal'), 1, 3, createInputState(), cid);
+    assert.deepEqual(run.player.skills, CHARACTERS[cid].skills.slice(), cid);
+  }
+});
+
+test('전용 세트 2부위: 대상 스킬의 대기시간이 20% 줄고 다른 스킬은 그대로다', async () => {
+  const { beginRun: br } = await import('../src/runlogic.js');
+  const base = br(createDefaultSave(), getMode('normal'), 1, 3, createInputState(), 'noeul');
+  const save = createDefaultSave();
+  equipSetPieces(save, 'flash', 2);
+  const run = br(save, getMode('normal'), 1, 3, createInputState(), 'noeul');
+  assert.ok(Math.abs(run.player.cdMax.whirl - base.player.cdMax.whirl * 0.8) < 1e-9);
+  assert.ok(Math.abs(run.player.cdMax.flurry - base.player.cdMax.flurry * 0.8) < 1e-9);
+  assert.equal(run.player.cdMax.burst, base.player.cdMax.burst);
+  // 주인이 아니면 대기시간도 그대로다
+  const save2 = createDefaultSave();
+  equipSetPieces(save2, 'flash', 2);
+  const h = br(save2, getMode('normal'), 1, 3, createInputState(), 'haram');
+  const h0 = br(createDefaultSave(), getMode('normal'), 1, 3, createInputState(), 'haram');
+  assert.equal(h.player.cdMax.orbital, h0.player.cdMax.orbital);
+});
