@@ -10,9 +10,11 @@ import { stepPlayer, SKILL_CAST, DASH_CAST } from '../src/player.js';
 import { stepKit } from '../src/kit_core.js';
 import { dropBoost, damagePlayer } from '../src/combat.js';
 import { BOOSTS } from '../src/data.js';
+import { CHARACTERS } from '../src/kits.js';
 import '../src/kit_noeul.js';
 
 const DT = SIM_DT;
+const TD = CHARACTERS.noeul.tune.dmg;   // 패시브 갱신 뒤에 나는 피해(칼춤)에는 인양사 피해 배수가 붙는다
 
 function newRun() {
   const run = beginRun(createDefaultSave(), getMode('normal'), 1, 11, createInputState(), 'noeul');
@@ -150,11 +152,11 @@ test('칼춤: 1.2초 동안 무적으로 0.2초마다 90%씩 5번, 끝에 반경
   assert.ok(p.kitT[0] > 1.1);
   assert.ok(p.invulnT > 1.1, '지속 시간만큼 무적');
   frames(run, Math.round(1.0 / DT));
-  assert.ok(Math.abs((1000 - e.hp) - 10 * 0.9 * 5) < 1e-6, `베기 피해 ${1000 - e.hp}`);
+  assert.ok(Math.abs((1000 - e.hp) - 10 * 0.9 * 5 * TD) < 1e-6, `베기 피해 ${1000 - e.hp}`);
   assert.equal(outer.hp, 1000);
   frames(run, Math.round(0.3 / DT));
-  assert.ok(Math.abs((1000 - e.hp) - 10 * (0.9 * 5 + 3.0)) < 1e-6, `합 ${1000 - e.hp}`);
-  assert.ok(Math.abs((1000 - outer.hp) - 30) < 1e-6);
+  assert.ok(Math.abs((1000 - e.hp) - 10 * (0.9 * 5 + 3.0) * TD) < 1e-6, `합 ${1000 - e.hp}`);
+  assert.ok(Math.abs((1000 - outer.hp) - 30 * TD) < 1e-6);
   assert.ok(e.markT > 4.5 && outer.markT > 4.5);
   assert.equal(p.kitT[0], 0);
 });
@@ -172,7 +174,7 @@ test('칼춤: 무적이라 피해를 받지 않고, 막은 공격 하나마다 �
   assert.ok(p.invulnT > 1, `무적 유지 ${p.invulnT}`);
   assert.equal(p.hp, hp0);
   frames(run, Math.round(1.3 / DT));
-  assert.ok(Math.abs((1e6 - e.hp) - 10 * (0.9 * 5 + 3.0 * 1.6)) < 1e-6, `합 ${1e6 - e.hp}`);
+  assert.ok(Math.abs((1e6 - e.hp) - 10 * (0.9 * 5 + 3.0 * 1.6) * TD) < 1e-6, `합 ${1e6 - e.hp}`);
 });
 
 test('대기시간: 가르기는 충전 1이고 5초, 표식 터뜨리기는 10초, 칼춤은 12초다', () => {

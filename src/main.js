@@ -75,6 +75,7 @@ let webgl = false;
 
 window.__fp = {
   app: null,
+  get run() { return run; },   // 진단과 자동 확인용(스크린숏 도구가 적과의 거리를 본다)
   report() {
     const i = engine ? engine.info() : { calls: 0, geometries: 0, textures: 0 };
     const p = run ? run.player : null;
