@@ -3,7 +3,7 @@
 // fx=high|mid|low(화려함. 없으면 설정값, 자동 플레이는 낮음), xp=숫자(원정 시작 때 경험치를 준다. 카드 화면 확인용), slow=0.25(원정 화면을 그 배율로 느리게 돌린다. 스크린숏용), pick=ui(자동 플레이에서도 카드 화면을 열고 0.8초 뒤 자동으로 첫 카드를 고른다. 연결 확인용), pick=hold(열어 두기만 한다).
 import { SIM_DT, MAX_STEPS_PER_FRAME, BEACON, PHASE, FX, SLASH_STYLE } from './constants.js';
 import { createRng } from './rng.js';
-import { createInputState, clearFx } from './state.js';
+import { createInputState, clearFx, usePlayer, createCameraState } from './state.js';
 import { createStorage, loadSave, writeSave, createDefaultSave } from './save.js';
 import { createAccount } from './account.js';
 import { MODES } from './modes.js';
@@ -11,9 +11,15 @@ import { canSortie, equipFromBag } from './inventory.js';
 import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun, flushLoot, applyPick, grantXp, syncPendingRun } from './runlogic.js';
 import { CHARACTERS, MELEE_CHARS } from './kits.js';
 import { setViewChar } from './ui_item.js';
-import { cameraPose } from './camera.js';
+import { cameraPose, applyLook } from './camera.js';
 import { newRun, nextDepth, stepSim, refreshRun } from './sim.js';
-import { autopilotStep } from './autopilot.js';
+import { autopilotStep, createBotState } from './autopilot.js';
+import { syncChests } from './coop.js';
+import { createFrame, frameFromInput } from './netcode.js';
+import { CMD_CONTINUE } from './lockstep.js';
+import { PROTO_VER } from './mproto.js';
+import { relayUrl } from './net.js';
+import { createCoopSession, loadoutFromSave } from './coop_client.js';
 import { createEngine } from './engine.js';
 import { createFxWatch, lowerFxLevel } from './glow.js';
 import { createStageScene, createHubScene } from './world.js';
@@ -28,8 +34,8 @@ import { initInstall, registerSw } from './install.js';
 import { vp, isTouchDevice, setOrientationMode, initViewport, syncViewport, onViewportChange } from './viewport.js';
 import { initAudio, suspendAudio, setVolume, consumeFx as audioConsumeFx, play } from './audio.js';
 
-const S = Object.freeze({ TITLE: 0, HUB: 1, RUN: 2, PAUSE: 3, RESULT: 4, RUN_END: 5 });
-const STATE_NAMES = ['title', 'hub', 'run', 'pause', 'result', 'run_end'];
+const S = Object.freeze({ TITLE: 0, HUB: 1, RUN: 2, PAUSE: 3, RESULT: 4, RUN_END: 5, COOP: 6 });
+const STATE_NAMES = ['title', 'hub', 'run', 'pause', 'result', 'run_end', 'coop'];
 const LOOT_SAVE_MS = 1000; // 잔해 골드와 분해 재료를 저장 파일에 쓰는 최소 간격
 const AUTO_RESULT_WAIT = 0.3;
 const AUTO_RESTART_WAIT = 1;
@@ -50,6 +56,11 @@ const debugPickUi = params.get('pick') === 'ui' || params.get('pick') === 'hold'
 const debugPickHold = params.get('pick') === 'hold';   // 카드를 자동으로 고르지 않고 열어 둔다(화면 확인용)
 const debugXp = Math.max(0, Math.floor(Number(params.get('xp')) || 0));
 const debugSlow = Math.max(0.05, Math.min(1, Number(params.get('slow')) || 1));   // 화면 확인용 느린 재생(시간 배율)
+// 협동(멀티플레이 설계 5장 3단계): mp=1&room=new 는 방을 만들고, room=코드 는 그 방에 들어간다. mpn=2 이면 방장이 그 인원이 모였을 때 바로 출격한다.
+// slot=2 처럼 slot이 있으면 메모리 저장을 쓰고 탭 검사를 건너뛴다(한 브라우저에서 창 두 개로 시험). nick=닉네임
+const mpRoom = params.get('mp') === '1' ? params.get('room') : null;
+const mpAutoN = Math.max(0, Math.min(4, Math.floor(Number(params.get('mpn')) || 0)));
+const slotParam = params.has('slot');
 const paramFx = ['high', 'mid', 'low'].indexOf(params.get('fx')) >= 0 ? params.get('fx') : null;   // 화려함 질의. 자동 플레이(스모크, 측정)는 없으면 낮음
 initInstall();
 if (!autoplay) registerSw(params.get('sw') === '1');
@@ -77,7 +88,8 @@ let webgl = false;
 
 window.__fp = {
   app: null,
-  get run() { return run; },   // 진단과 자동 확인용(스크린숏 도구가 적과의 거리를 본다)
+  get run() { return run; },
+  mpHashes() { return coop && coop.hashLog ? Object.fromEntries(coop.hashLog) : null; },   // 협동 시험: 턴별 상태 해시   // 진단과 자동 확인용(스크린숏 도구가 적과의 거리를 본다)
   report() {
     const i = engine ? engine.info() : { calls: 0, geometries: 0, textures: 0 };
     const p = run ? run.player : null;
@@ -88,6 +100,10 @@ window.__fp = {
       depth: run ? run.depth : lastDepth, phase: run ? run.phase : -1, outcome: run ? run.outcome : null,
       hp: p ? Math.round(p.hp) : 0, level: p ? p.level : 0, picks: p ? p.pickCount : 0, choiceOpen: run ? run.choice.open : false,
       state: STATE_NAMES[state], webgl, errors: errors.slice(),
+      mp: coop === null ? null : {
+        state: coop.state, code: coop.code, me: coop.me, turn: coop.ls ? coop.ls.next : 0, ended: coop.ls ? coop.ls.ended : null,
+        delay: coop.ls ? coop.ls.delay : 0, stalls: coop.ls ? coop.ls.stalls : 0, resyncs: coop.resyncs || 0,
+      },
     };
   },
 };
@@ -160,12 +176,12 @@ function showTabBlocker(claim) {
   });
 }
 
-const tabClaim = autoplay ? null : await claimTab();
+const tabClaim = (autoplay || slotParam) ? null : await claimTab();
 const otherTabActive = tabClaim !== null && !tabClaim.primary;
 if (tabClaim && tabClaim.primary) window.addEventListener('pagehide', () => tabClaim.bye());
 
-const storage = autoplay ? createMemoryStorage() : createStorage();
-const loaded = (autoplay || otherTabActive) ? { save: createDefaultSave(), status: 'new' } : loadSave(storage);
+const storage = (autoplay || slotParam) ? createMemoryStorage() : createStorage();
+const loaded = (autoplay || slotParam || otherTabActive) ? { save: createDefaultSave(), status: 'new' } : loadSave(storage);
 const save = loaded.save;
 if (autoplay) {
   save.unlockedTier = Math.max(save.unlockedTier, paramTier);
@@ -173,7 +189,7 @@ if (autoplay) {
 }
 const seedBase = paramSeed !== null ? paramSeed : (Math.random() * 2147483647) | 0;
 // 마지막 깊이를 끝낸 원정(pendingRun.final)은 완주로 정산한다(보상 장비 추첨에 쓰는 rng를 따로 둔다)
-const recovered = (autoplay || otherTabActive) ? null : recoverPendingRun(save, createRng(seedBase + 2000), save.pendingRun ? MODES[save.pendingRun.mode] : null);
+const recovered = (autoplay || slotParam || otherTabActive) ? null : recoverPendingRun(save, createRng(seedBase + 2000), save.pendingRun ? MODES[save.pendingRun.mode] : null);
 if (recovered) writeSave(storage, save);
 setViewChar(save.chars.selected);   // 장비 문구는 처음부터 고른 인양사를 따른다
 const app = {
@@ -191,7 +207,7 @@ const app = {
   setHubTab(id) { if (sceneKind === 'hub') engine.applyCameraPose(id === 'crew' ? CREW_POSE : HUB_POSE); },
 };
 // 계정(구글 로그인, 저장 동기화). 자동 플레이와 다른 탭이 열려 있을 때는 쓰지 않는다. 서버가 없으면 조용히 게스트다.
-if (!autoplay && !otherTabActive) {
+if (!autoplay && !slotParam && !otherTabActive) {
   app.account = createAccount({
     save,
     storage,
@@ -698,6 +714,155 @@ function runFrame(dt) {
   else if (run.outcome === 'dead') enterDeath();
 }
 
+// ---- 협동(멀티플레이 설계 4.2, 5장 3단계) ----
+// 시뮬레이션은 coop_client의 락스텝이 턴 단위로 돌린다. 여기서는 내 입력을 프레임으로 만들고, 내 자리 문맥으로 그린다.
+// 화면 카메라(coopCam)는 내 손으로 바로 돌고, 시뮬레이션 쪽 카메라는 턴에 실린 시점으로 따라온다.
+let coop = null;
+let coopCam = null;
+let coopBot = null;
+let coopPickCmd = 0;
+const coopFrameBuf = createFrame();
+const coopScratch = () => createDefaultSave();
+
+function coopStatus(text) {
+  if (screens) screens.showNotice(text);
+}
+
+function startCoop(room) {
+  state = S.COOP;
+  hub.hide();
+  screens.hideAll();
+  coop = createCoopSession({
+    url: relayUrl(params),
+    ver: PROTO_VER,
+    nick: params.get('nick') || '',
+    save,
+    scratchSave: coopScratch,
+    onRoom(r) {
+      window.__fp.room = r.code;
+      if (r.state !== 'lobby') return;
+      const me = r.seats[r.me];
+      if (me && !me.char) coop.setLoadout(loadoutFromSave(save, autoplay));
+      if (r.me !== r.host && me && me.char && !me.ready) coop.ready(true);
+      if (r.me === r.host && mpAutoN > 0 && r.seats.length >= mpAutoN && r.seats.every((x, i) => x.char && (i === r.host || x.ready))) coop.start();
+    },
+    onBegin: coopBegin,
+    onError(text) { coopStatus(text); },
+    onClosed(text) {
+      if (run !== null && coop && coop.run === run) coopEnd(coop.ls.ended || 'return');
+      coopStatus(text);
+    },
+  });
+  if (room === 'new') coop.create();
+  else coop.join(room);
+}
+
+function coopBegin(sess) {
+  run = sess.run;
+  run.debug.god = debugGod;
+  coopCam = createCameraState();
+  const me = run.players[sess.me];
+  coopCam.yaw = me.camera.yaw;
+  coopCam.pitch = me.camera.pitch;
+  coopBot = autoplay ? createBotState() : null;
+  usePlayer(run, sess.me);
+  inputCtl.setKit(run.player.skills);
+  setViewChar(run.charId);
+  usePlayer(run, 0);
+  worldScene = createStageScene(run.stageDef, run.layout);
+  if (view) view.attach(worldScene.scene);
+  else view = createRunView(worldScene.scene);
+  warmUpScene(worldScene.scene);
+  engine.setScene(worldScene.scene);
+  sceneKind = 'world';
+  lastDepth = run.depth;
+  fxWatch.reset();
+  screens.hideAll();
+  applySettings(false);
+  setControls(true);
+  if (autoplay) input.enabled = true;   // 협동 자동 플레이는 봇이 입력 칸을 채운다
+}
+
+function coopEnd(how) {
+  const r = coop.run;
+  usePlayer(r, coop.me);
+  const summary = settleRunEnd(save, r, how === 'dead' ? 'death' : how, app.rng);
+  usePlayer(r, 0);
+  app.persist();
+  if (coop.state !== 'closed') coop.leave();
+  endRun(summary);
+}
+
+function coopNewDepth() {
+  const next = createStageScene(run.stageDef, run.layout);
+  view.attach(next.scene);
+  engine.setScene(next.scene);
+  worldScene.dispose();
+  worldScene = next;
+  lastDepth = run.depth;
+}
+
+function coopFrame(dt) {
+  if (coop === null || coop.state !== 'run' || coop.replaying > 0 || run === null || coop.run !== run) return;
+  const meIdx = coop.me;
+  const me = run.players[meIdx];
+  const simCam = me.camera;
+  coopCam.halfFovH = engine.halfFovH;
+  coopCam.halfFovV = engine.halfFovV;
+  coopCam.autoLook = save.settings.autoLook !== false;
+  coopCam.wantDist = simCam.wantDist;
+  // 내 자리 문맥에서 화면 카메라를 끼워 봇과 시점 조작을 처리한다(시뮬레이션 상태는 바꾸지 않는다)
+  usePlayer(run, meIdx);
+  me.camera = coopCam;
+  if (coopBot !== null && run.outcome === null && !me.choice.open && !me.down) {
+    syncChests(run, meIdx);
+    autopilotStep(run, input, SIM_DT, coopBot);
+  }
+  applyLook(coopCam, input);
+  me.camera = simCam;
+  usePlayer(run, 0);
+  let cmd = 0;
+  if (me.choice.open) {
+    if (coopBot !== null) cmd = 1;
+    else if (coopPickCmd > 0) { cmd = coopPickCmd; coopPickCmd = 0; }
+    else if (!choiceUI.isOpen()) {
+      lockWasOn = false;
+      if (document.exitPointerLock) document.exitPointerLock();
+      inputCtl.cancelAim();
+      usePlayer(run, meIdx);
+      choiceUI.show(run.choice, me.cards, run.choice.level, me.pendingPicks - 1, (slot) => { coopPickCmd = slot + 1; choiceUI.hide(); clearPickInput(); });
+      usePlayer(run, 0);
+    }
+  } else if (choiceUI.isOpen()) choiceUI.hide();
+  if (run.outcome === 'stageResult') cmd = CMD_CONTINUE;   // 결과 화면은 4단계에서 붙인다. 지금은 바로 계속한다
+  frameFromInput(coopFrameBuf, input, coopCam.yaw, coopCam.pitch, cmd);
+  input.jump = false; input.dash = false; input.skillA = false; input.skillB = false; input.skillC = false; input.interact = false;
+  input.castModes.fill(0);
+  const depth0 = run.depth;
+  const k = coop.frame(dt * 1000, coopFrameBuf);
+  if (k > 0 && !run.choice.open) simTotal += k * 2 * SIM_DT;
+  if (run.depth !== depth0) coopNewDepth();
+  const ls = coop.ls;
+  usePlayer(run, meIdx);
+  if (ls.settled) { ls.settled = false; app.persist(); }
+  if (run.saveDirty) { syncPendingRun(save, run); run.saveDirty = false; app.persist(); }
+  if (flushLoot(save, run)) lootDirty = true;
+  if (lootDirty && performance.now() - lootSavedAt >= LOOT_SAVE_MS) persistLoot();
+  // 그리기: 내 자리 문맥, 화면 카메라
+  me.camera = coopCam;
+  cameraPose(coopCam, run.layout, me.x, me.y, me.z, coopCam.pose, dt);
+  engine.applyCameraPose(coopCam.pose);
+  view.sync(run, dt);
+  view.consumeFx(run);
+  hud.update(run, save);
+  hud.consumeFx(run);
+  audioConsumeFx(run);
+  clearFx(run);
+  me.camera = simCam;
+  usePlayer(run, 0);
+  if (ls.ended !== null) coopEnd(ls.ended);
+}
+
 // 화려함 자동 낮춤(미술 방향 5.2). 사용자가 직접 고르지 않았고 질의(fx=)나 자동 플레이로 정하지도 않았으면,
 // 원정 중 10초 평균이 40fps 아래일 때 한 판에 한 번 한 단계 낮추고 저장한다. 설정 화면은 저장된 값을 보여 준다.
 // 실제 시간(performance.now)으로 재고 시뮬레이션에는 넘기지 않는다.
@@ -732,10 +897,11 @@ function onFrame(dt) {
 
   updateRotateGuard();
   if (state === S.RUN) runFrame(dt);
+  else if (state === S.COOP) coopFrame(dt);
   else if (state === S.RESULT && autoplay && !holdResult) {
     autoWait += dt;
     if (autoWait >= AUTO_RESULT_WAIT) continueRun();
-  } else if (state === S.RUN_END && autoplay && !holdResult) {
+  } else if (state === S.RUN_END && autoplay && !holdResult && !mpRoom) {
     autoWait += dt;
     if (autoWait >= AUTO_RESTART_WAIT) {
       autoSeedStep += 1;
@@ -780,6 +946,7 @@ function boot() {
     window.addEventListener('pointerup', tryLandscape, true);   // 전체 화면 요청은 손을 뗀 사용자 동작 안에서만 허용된다
     window.addEventListener('keydown', wake, true);
     document.addEventListener('visibilitychange', () => {
+      if (coop !== null && coop.state === 'run') coop.away(document.hidden);
       if (document.hidden) { pauseRun(); persistLoot(); suspendAudio(); if (app.account) app.account.flush(); }
       else initAudio();
     });
@@ -803,6 +970,7 @@ function boot() {
     });
   }
 
+  if (mpRoom) { startCoop(mpRoom); return; }
   if (autoplay) {
     state = S.HUB;
     startRun(paramMode, paramTier, null);

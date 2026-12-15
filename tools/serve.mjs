@@ -64,13 +64,19 @@ async function handle(req, res) {
 }
 
 // 서버를 띄우고 실제 포트와 종료 함수를 돌려준다. host는 127.0.0.1로 고정한다.
-export function startServer(port = 8123) {
+// opts.relay가 참이면 같은 포트의 /mp/ws에 협동 중계 서버(server/relay.mjs)를 붙인다(멀티플레이 설계 5장 3단계).
+export async function startServer(port = 8123, opts = {}) {
   const server = createServer((req, res) => {
     handle(req, res).catch(() => {
       if (!res.headersSent) res.writeHead(500);
       res.end();
     });
   });
+  let relay = null;
+  if (opts.relay) {
+    const { createRelay } = await import('../server/relay.mjs');
+    relay = createRelay({ server, tickHz: opts.tickHz });
+  }
   return new Promise((ok, fail) => {
     server.once('error', fail);
     server.listen(port, '127.0.0.1', () => {
@@ -78,6 +84,7 @@ export function startServer(port = 8123) {
       ok({
         port: actual,
         close: () => new Promise((done) => {
+          if (relay) relay.close();
           server.close(() => done());
           server.closeAllConnections();
         }),
@@ -86,7 +93,7 @@ export function startServer(port = 8123) {
   });
 }
 
-// 직접 실행한 경우: node tools/serve.mjs --port 8123
+// 직접 실행한 경우: node tools/serve.mjs --port 8123 [--relay]
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const i = process.argv.indexOf('--port');
   const port = i >= 0 ? Number(process.argv[i + 1]) : 8123;
@@ -94,6 +101,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.error('--port 값이 올바르지 않다');
     process.exit(1);
   }
-  const server = await startServer(port);
-  console.log(`http://127.0.0.1:${server.port}`);
+  const withRelay = process.argv.includes('--relay');
+  const server = await startServer(port, { relay: withRelay });
+  console.log(`http://127.0.0.1:${server.port}${withRelay ? ' (협동 중계 /mp/ws 포함)' : ''}`);
 }

@@ -17,11 +17,12 @@ const PURE = new Set([
 // 설계 1.3의 의존 방향 표. 위 줄은 아래 줄만 import한다. 같은 줄끼리와 위 줄 import는 위반이다.
 const LAYERS = [
   ['main'],
-  ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'char_view', 'view_kitfx', 'hub_crew', 'world', 'audio', 'input', 'engine', 'choice_ui'],
+  ['screens', 'lobby', 'hud_team', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'char_view', 'view_kitfx', 'hub_crew', 'world', 'audio', 'input', 'engine', 'choice_ui'],
   ['glow'],
   ['ui_item'],
+  ['coop_client'],
   ['account'],
-  ['dom', 'icons', 'install', 'item_icons', 'skill_icons', 'card_icons', 'kit_text'],
+  ['net', 'dom', 'icons', 'install', 'item_icons', 'skill_icons', 'card_icons', 'kit_text'],
   ['viewport'],
   ['lockstep'],
   ['sim', 'autopilot', 'statehash'],
