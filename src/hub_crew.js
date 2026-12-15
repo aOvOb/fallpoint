@@ -123,7 +123,17 @@ function figure() {
 // st는 지금 저장의 장착으로 계산한 능력치다. 전용 세트 4부위면 변형 스킬을, 2부위면 원래 스킬에 세트 줄을 더해 보인다(SET_SKILL_DESIGN 5.3)
 function slotInfo(ch, slot, st) {
   if (slot === 4) return { name: '패시브', icon: passiveIcon(ch.id), desc: PASSIVE_DESC[ch.id] || '', set: false };
-  if (slot === 5) return { name: SKILL_DEFS[ch.air].name, icon: skillIcon(ch.air), desc: SKILL_DEFS[ch.air].desc || '', set: false };   // 활공 자리의 공중 기술(나래의 체공)
+  if (slot === 5) {   // 활공 자리의 공중 기술(나래의 체공). 모듈 전설 L13이면 변형이다
+    const av = st && st.uniques.L13 && CHARACTERS[ch.id].airVariant ? CHARACTERS[ch.id].airVariant : '';
+    const aid = av || ch.air;
+    return { name: SKILL_DEFS[aid].name, icon: skillIcon(aid), desc: (SKILL_DEFS[aid].desc || '') + (av ? '
+원래 기술: ' + SKILL_DEFS[ch.air].name : ''), set: !!av };
+  }
+  if (slot === 3 && st && st.uniques.L12 && CHARACTERS[ch.id].dashVariant) {   // 이동기. 모듈 전설 L12이면 변형이다
+    const dv = SKILL_DEFS[CHARACTERS[ch.id].dashVariant];
+    return { name: dv.name, icon: skillIcon(CHARACTERS[ch.id].dashVariant), desc: (dv.desc || '') + '
+원래 기술: ' + SKILL_DEFS[ch.dash].name, set: true };
+  }
   const base = slot === 3 ? ch.dash : ch.skills[slot];
   const sw = slot < 3 && st ? st.setSwap[base] : '';
   const id = sw ? sw : base;
@@ -141,6 +151,7 @@ function ownSetLines(save, charId) {
     if (setOwner(id) !== charId) continue;
     const have = {};
     for (let i = 0; i < save.stash.length; i++) if (save.stash[i].setId === id) have[save.stash[i].slot] = true;
+    if (Object.keys(have).length === 0) continue;   // 가진 부위가 없는 세트는 숨긴다(SF_CYBER_DIRECTION 11.7)
     out.push('전용 세트: ' + SETS[id].name + ' (' + Object.keys(have).length + '/' + SET_SLOTS.length + ')');
   }
   return out;

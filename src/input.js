@@ -43,6 +43,7 @@ const CSS = `
 .fp-in-jump.fp-ajump .fp-ic-ground,.fp-in-jump.fp-ajump .fp-nm-ground,.fp-in-jump.fp-ajump .fp-ic-air,.fp-in-jump.fp-ajump .fp-nm-air{display:none}
 .fp-in-jump.fp-ajump .fp-ic-aj{display:block}
 .fp-in-btn.fp-setv{border-color:#2EE6C8;box-shadow:0 0 0 1px #2EE6C8 inset}
+.fp-in-btn.fp-movev,.fp-in-btn.fp-movev.fp-air{border-color:#FF9A2E;box-shadow:0 0 0 1px #FF9A2E inset}
 .fp-in-jump.fp-ajump .fp-nm-aj{display:inline}
 .fp-ajdots{display:none;position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);gap:4px;pointer-events:none}
 .fp-in-jump.fp-ajm .fp-ajdots{display:flex}
@@ -585,10 +586,12 @@ export function createInput(root, input, canvas) {
         iconEls.dash.innerHTML = dashId === 'dash' ? ICONS.dash : iconOf(dashId); // 위 상수의 고정 SVG만 넣는다
         nameEls.dash.textContent = dashId === 'dash' ? NAMES.dash : labelOf(dashId);
         buttons.dash.setAttribute('aria-label', SKILL_DEFS[dashId].name);
+        buttons.dash.classList.toggle('fp-movev', SKILL_DEFS[dashId].base !== undefined);   // 모듈 전설로 바뀐 이동기는 테두리를 전설 색으로(SF_CYBER_DIRECTION 11.7)
       }
       if (airIcon && SKILL_DEFS[airId]) {
         airIcon.innerHTML = airId === 'glide' ? ICONS.glide : iconOf(airId); // 위 상수의 고정 SVG만 넣는다
         airName.textContent = SKILL_DEFS[airId].name;
+        if (buttons.jump) buttons.jump.classList.toggle('fp-movev', SKILL_DEFS[airId].base !== undefined);
       }
     },
     setLayout(orientation) {
