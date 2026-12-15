@@ -229,7 +229,8 @@ export function emitSkill(run, name, target, procCoef, x, y, z) {
 // 끌어서 시전(무기 스킬 설계 5장). mode는 0 자동 조준(지금), 1 끌기(u, v), 2 화면 중심. 봇은 항상 0이다.
 function useShatter(run, mode, u, v) {
   const p = run.player;
-  if (p.charges.shatter <= 0) return;
+  const id = p.skills[0] === 'fork' ? 'fork' : 'shatter';   // 갈래 파쇄탄(세트 4부위)도 같은 시전을 쓴다
+  if (p.charges[id] <= 0) return;
   let target = null;
   if (mode > 0) {
     aimPoint2(run, 0, mode, u, v, AP);
@@ -238,10 +239,12 @@ function useShatter(run, mode, u, v) {
     target = aimPoint(run);
   }
   const ax = AIM.x, ay = AIM.y, az = AIM.z;
-  if (!castShatter(run, 1, mode > 0)) return;
-  if (p.charges.shatter >= p.chargeMax.shatter) p.cd.shatter = p.cdMax.shatter;
-  p.charges.shatter--;
-  emitSkill(run, 'shatter', target, SKILLS.shatter.procCoef, ax, ay, az);
+  const sp = p.stats.setDmg.shatter;
+  const mult = (id === 'fork' ? SKILL_DEFS.fork.coef / SKILLS.shatter.coef : 1) * (sp > 0 ? 1 + sp / 100 : 1);
+  if (!castShatter(run, mult, mode > 0)) return;
+  if (p.charges[id] >= p.chargeMax[id]) p.cd[id] = p.cdMax[id];
+  p.charges[id]--;
+  emitSkill(run, id, target, SKILLS.shatter.procCoef, ax, ay, az);
 }
 
 function useOrbital(run, mode, u, v) {
@@ -264,7 +267,7 @@ function useOrbital(run, mode, u, v) {
 }
 
 // 스킬 id -> 시전 함수(run, 시전 방식, u, v). 인양사 파일(kit_*.js)이 모듈 로드 때 자기 함수를 더한다.
-export const SKILL_CAST = { shatter: useShatter, orbital: useOrbital, dive: useDive }; // alloc-ok: 모듈 로드 때 한 번
+export const SKILL_CAST = { shatter: useShatter, fork: useShatter, orbital: useOrbital, dive: useDive, rift: useDive }; // alloc-ok: 모듈 로드 때 한 번
 // 이동기 id -> 시전 함수(run, dirX, dirZ). 'dash'(점멸 추진)는 stepMovement가 직접 처리하므로 여기 없다.
 export const DASH_CAST = {}; // alloc-ok: 모듈 로드 때 한 번
 // 공중 변형 스킬 id -> 공중 점프를 할 때 부를 함수(run). 인양사 파일이 모듈 로드 때 더한다. 점프 높이와 횟수는 건드리지 않는다
@@ -707,7 +710,8 @@ export function diveLanding(run, dx, dz, out) {
 
 function useDive(run, mode, u, v) {
   const p = run.player;
-  if (p.cd.dive > 0 || p.diveDur > 0) return;
+  const id = p.skills[2] === 'rift' ? 'rift' : 'dive';   // 균열 낙하(세트 4부위)도 같은 이동과 낙차 계산을 쓴다
+  if (p.cd[id] > 0 || p.diveDur > 0) return;
   const D = SKILLS.dive;
   const layout = run.layout;
   const target = mode > 0 ? null : p.target;
@@ -745,10 +749,10 @@ function useDive(run, mode, u, v) {
   p.diveX1 = lx; p.diveY1 = ly; p.diveZ1 = lz;
   p.onGround = false; p.coyoteT = 0;
   p.vx = 0; p.vy = 0; p.vz = 0;
-  p.cd.dive = p.cdMax.dive;
+  p.cd[id] = p.cdMax[id];
   if (p.invulnT < dur + D.tail) p.invulnT = dur + D.tail;
   pushFx(run, FX.DIVE, p.x, y0, p.z, 0, dur, fall, null);
-  emitSkill(run, 'dive', target, D.procCoef, lx, ly, lz);
+  emitSkill(run, id, target, D.procCoef, lx, ly, lz);
 }
 
 // 내리꽂기 이동 한 프레임. 이동, 점프, 점멸 입력은 버리고 위치를 곡선으로 정한다. moveBody와 소품 충돌은 거치지 않는다.
@@ -787,22 +791,43 @@ function stepDive(run, dt) {
   p.fallTop = gy;
   p.diveDur = 0;
   cam.wantDist = CAMERA_DIST;
-  const D = SKILLS.dive;
+  const rift = p.skills[2] === 'rift';
+  const D = rift ? SKILL_DEFS.rift : SKILLS.dive;
   const h = p.diveH;
-  const coef = D.coef + D.coefPerM * h;
-  const radius = D.radius + D.radiusPerM * h;
+  const sp = p.stats.setDmg.dive;
+  const sm = sp > 0 ? 1 + sp / 100 : 1;
+  const coef = (D.coef + D.coefPerM * h) * sm;
+  const radius = D.radius + (rift ? 0 : D.radiusPerM * h);
   const fall = p.diveFall;
   if (fall >= LAND_DIP_FALL) {
     pushFx(run, FX.LAND, p.x, gy, p.z, fall, 0, 0, null);
     cam.dipT = LAND_DIP_TIME;
   }
   pushFx(run, FX.DIVE, p.x, gy, p.z, 1, radius * (1 + p.stats.aoePct / 100), fall, null);
-  explodeDive(run, p.x, gy, p.z, radius, coef, D.procCoef, D.stun, D.hitDy);
+  explodeDive(run, p.x, gy, p.z, radius, coef, D.procCoef, D.stun, SKILLS.dive.hitDy);
+  if (rift) riftCrack(run, h, sm);
   if (p.diveEcho) {
     // L10: 착지 뒤 같은 자리에 충격파가 한 번 더 난다
     p.diveEcho = false;
     const E = LEGENDARIES.L10.p;
     spawnStrike(run, OWNER.PLAYER, STRIKE.DIVE, p.x, p.z, radius, E.delay, coef * E.dmgMult, 0, D.procCoef, D.stun);
+  }
+}
+
+// 균열 낙하: 착지점에서 뛰어든 방향으로 구간 4개가 0.15초 간격으로 차례로 터진다. 구간마다 피해 = 150% + 낙차 1 m당 7%.
+// 균열은 수평으로만 뻗는다. 뛰어든 거리가 0.5 m보다 짧으면 카메라 방향이다.
+function riftCrack(run, h, sm) {
+  const p = run.player;
+  const R = SKILL_DEFS.rift;
+  let dx = p.diveX1 - p.diveX0;
+  let dz = p.diveZ1 - p.diveZ0;
+  let len = Math.sqrt(dx * dx + dz * dz);
+  if (len < 0.5) { dx = -msin(p.camera.yaw); dz = -mcos(p.camera.yaw); len = 1; }
+  dx /= len; dz /= len;
+  const c = (R.crackCoef + R.crackPerM * h) * sm;
+  for (let k = 0; k < R.segments; k++) {
+    const d = R.segLen * (k + 0.5);
+    spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, p.x + dx * d, p.z + dz * d, R.segRadius, R.segGap * (k + 1), c, 0, R.procCoef, 0);
   }
 }
 
@@ -992,7 +1017,7 @@ export function aimPreview(run, out) {
     out.dirX = dx; out.dirZ = dz;
     out.width = D.width !== undefined ? D.width : 1.2;
     out.radius = D.reach !== undefined ? D.reach : D.dist !== undefined ? D.dist : D.aimRange;
-  } else if (id === 'dive') {
+  } else if (id === 'dive' || id === 'rift') {
     const D = SKILLS.dive;
     diveLanding(run, AP.x - p.x, AP.z - p.z, LAND);
     out.lx = LAND.x; out.ly = LAND.y; out.lz = LAND.z;
@@ -1003,7 +1028,7 @@ export function aimPreview(run, out) {
     if (h < 0) h = 0;
     h += p.stackN.amp * BOOSTS.amp.per;
     if (h > D.hMax) h = D.hMax;
-    out.radius = (D.radius + D.radiusPerM * h) * aoe;
+    out.radius = (id === 'rift' ? SKILL_DEFS.rift.radius : D.radius + D.radiusPerM * h) * aoe;
   } else {
     out.radius = SKILL_DEFS[id].radius * aoe;
   }
@@ -1178,14 +1203,29 @@ export function castOrbital(run, x, z, coefMult, delay) {
 }
 
 // 파쇄탄 폭발. L7이면 그 자리에 불길 지대를 남긴다(반경에 aoePct 적용).
-function shatterBlast(run, x, y, z, coef, procCoef) {
+function shatterBlast(run, x, y, z, coef, procCoef, radius) {
   const st = run.player.stats;
   pushFx(run, FX.SHATTER, x, y, z, 0, 0, 0, null);
-  explode(run, x, y, z, SKILLS.shatter.radius, coef, KIND.SKILL, procCoef, 0, 0);
+  explode(run, x, y, z, radius, coef, KIND.SKILL, procCoef, 0, 0);
   if (st.uniques.L7) {
     const f = LEGENDARIES.L7.p;
     spawnZone(run, OWNER.PLAYER, ZONE.PLAYER_FIRE, x, z, x, z, f.fireRadius * (1 + st.aoePct / 100), f.fireTime, st.atk * f.fireCoef);
   }
+}
+
+// 갈래 파쇄탄: 중앙 폭발 뒤 FORK.delay초에 쏜 방향 기준 앞, 뒤, 양옆 FORK.dist m 자리에 작은 폭발이 난다.
+// 파편 피해는 중앙 피해와 같은 배수(세트 2부위, 아이템)를 받는다.
+function forkBlast(run, x, y, z, dx, dz, coef, procCoef) {
+  const F = SKILL_DEFS.fork;
+  shatterBlast(run, x, y, z, coef, procCoef, F.radius);
+  let len = Math.sqrt(dx * dx + dz * dz);
+  if (len < 1e-4) { dx = 0; dz = -1; len = 1; }
+  dx = dx / len * F.dist; dz = dz / len * F.dist;
+  const c = F.shardCoef * coef / F.coef;
+  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, x + dx, z + dz, F.shardRadius, F.delay, c, 0, F.procCoef, 0);
+  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, x - dx, z - dz, F.shardRadius, F.delay, c, 0, F.procCoef, 0);
+  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, x - dz, z + dx, F.shardRadius, F.delay, c, 0, F.procCoef, 0);
+  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, x + dz, z - dx, F.shardRadius, F.delay, c, 0, F.procCoef, 0);
 }
 
 // 파쇄탄 이동. 적, 지형, 목표 거리 중 먼저 닿는 곳에서 터진다. 탄마다 쏜 자리로 문맥을 바꾼다(끝나면 자리 0).
@@ -1220,7 +1260,8 @@ export function stepPlayerShots(run, dt) {
       const coef = s.coef;
       const proc = s.procCoef;
       s.active = false;
-      shatterBlast(run, nx, ny, nz, coef, proc);
+      if (run.player.skills[0] === 'fork') forkBlast(run, nx, ny, nz, s.dx, s.dz, coef, proc);
+      else shatterBlast(run, nx, ny, nz, coef, proc, SKILLS.shatter.radius);
     } else {
       s.x = nx; s.y = ny; s.z = nz;
     }
@@ -1250,7 +1291,7 @@ export function stepStrikes(run, dt) {
       const p = run.player;
       // strike.radius는 aoePct 적용 전 기본 반경이다. explode가 aoePct를 곱한다.
       if (kind === STRIKE.SHATTER_LAUNCH) {
-        shatterBlast(run, x, y + 0.5, z, coef, procCoef);
+        shatterBlast(run, x, y + 0.5, z, coef, procCoef, SKILLS.shatter.radius);
       } else if (kind === STRIKE.DIVE) {
         pushFx(run, FX.DIVE, x, y, z, 1, radius * (1 + p.stats.aoePct / 100), 0, null);
         explodeDive(run, x, y, z, radius, coef, procCoef, stun, SKILLS.dive.hitDy);

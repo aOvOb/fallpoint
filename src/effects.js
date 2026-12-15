@@ -204,7 +204,7 @@ function onFireL9(run, ev) {
 
 // L10 메아리 상자. ev.x, ev.z는 스킬의 목표 지점이다. 되풀이는 onSkillUse를 부르지 않는다.
 function onSkillUseL10(run, ev) {
-  const skill = ev.skill;
+  const skill = ev.skill === 'fork' ? 'shatter' : ev.skill === 'rift' ? 'dive' : ev.skill;   // 하람 변형은 원래 스킬과 같은 되풀이 규칙을 탄다
   const P = L.L10.p;
   if (skill !== 'shatter' && skill !== 'orbital' && skill !== 'dive') {
     // 새 인양사: 30% 확률로 그 스킬의 대기시간이 절반만 남는다(설계 CHARACTER_DESIGN 2.1)

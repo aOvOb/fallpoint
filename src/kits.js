@@ -127,6 +127,14 @@ export const KIT_SKILLS = deepFreeze({
   delta:    { name: '삼각 올무', base: 'wire', cd: 11, aim: 'point', aimRange: 14, life: 8, width: 1.2, period: 1, coef: 1.1, slow: 2, side: 4, procCoef: 0.3,
               desc: '발밑과 드래그한 자리를 두 꼭짓점으로 하고, 그 가운데에서 오른쪽으로 4 m 떨어진 곳을 셋째 꼭짓점으로 삼아 삼각형 줄을 8초 동안 친다. 세 변에서 1.2 m 안의 적은 1초마다 공격력의 110% 피해를 받고 2초 느려진다. 두 변이 겹치는 곳에서도 한 번만 맞는다.',
               bot: { when: 'cluster', r: 5, n: 3, range: 14 } },
+  // 하람 확장 변형(11.4). 하람의 파쇄탄과 내리꽂기는 data.js SKILLS에 있고 시전은 player.js가 한다
+  fork:     { name: '갈래 파쇄탄', base: 'shatter', cd: 5, charges: 1, aim: 'point', aimRange: 24, coef: 3.0, radius: 3.5, shardCoef: 1.8, shardRadius: 2.5, dist: 4, delay: 0.18, procCoef: 1.0,
+              desc: '조준한 곳까지 탄을 쏜다. 닿으면 반경 3.5 m에 공격력의 300% 피해를 준다. 0.18초 뒤 그 자리의 앞, 뒤, 왼쪽, 오른쪽 4 m 자리에서 반경 2.5 m 폭발이 한 번씩 더 나서 180%를 준다.',
+              bot: { when: 'target', range: 24 } },
+  rift:     { name: '균열 낙하', base: 'dive', cd: 9, aim: 'point', reach: 16, coef: 2.2, coefPerM: 0.18, radius: 4, stun: 0.6, crackCoef: 1.5, crackPerM: 0.07, segments: 4, segLen: 3, segGap: 0.15, segRadius: 1.5, procCoef: 1.0,
+              desc: '조준한 곳으로 뛰어들어 착지한다. 착지하면 반경 4 m에 공격력의 220%에 낙차 1 m당 18%를 더한 피해를 주고 0.6초 기절시킨다. 그 뒤 뛰어든 방향으로 길이 12 m, 폭 3 m의 균열이 0.15초마다 3 m씩 터지며, 구간마다 150%에 낙차 1 m당 7%를 더해 준다.',
+              bot: { when: 'target', range: 16 } },
+
   // 나래, 다온 확장 변형(11.4)
   route:    { name: '깃 항로', base: 'strafe', cd: 14, aim: 'none', dur: 3, period: 0.3, delay: 0.45, airRadius: 3, airCoef: 1.5, groundRadius: 2.5, groundCoef: 1.0, lastRadius: 4, lastCoef: 2.5, procCoef: 0.3,
               desc: '3초 동안 0.3초마다 지금 서 있는 자리를 기록해 열 곳을 만든다. 기록한 자리는 0.45초 뒤 폭발한다. 땅 위에서 기록한 자리는 반경 2.5 m에 공격력의 100%, 공중에서 기록한 자리는 반경 3 m에 150%다. 마지막 열 번째 자리는 반경 4 m에 250%로 크게 터진다.',

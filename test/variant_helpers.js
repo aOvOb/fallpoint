@@ -5,7 +5,7 @@ import { getMode } from '../src/modes.js';
 import { beginRun } from '../src/runlogic.js';
 import { ENEMIES } from '../src/data.js';
 import { SIM_DT } from '../src/constants.js';
-import { stepPlayer, stepStrikes } from '../src/player.js';
+import { stepPlayer, stepStrikes, stepPlayerShots } from '../src/player.js';
 import { stepKit } from '../src/kit_core.js';
 
 export const DT = SIM_DT;
@@ -45,9 +45,9 @@ export function put(run, i, o = {}) {
   return e;
 }
 
-// 단계를 n번 돈다(플레이어, 인양사 실행기, 지연 타격). 기본 공격은 끈다
+// 단계를 n번 돈다(플레이어, 인양사 실행기, 파쇄탄, 지연 타격). 기본 공격은 끈다
 export function frames(run, n) {
-  for (let i = 0; i < n; i++) { run.player.fireT = 1e9; stepPlayer(run, DT); stepKit(run, DT); stepStrikes(run, DT); run.fx.count = 0; }
+  for (let i = 0; i < n; i++) { run.player.fireT = 1e9; stepPlayer(run, DT); stepKit(run, DT); stepPlayerShots(run, DT); stepStrikes(run, DT); run.fx.count = 0; }
 }
 
 export const lost = (e) => 100000 - e.hp;

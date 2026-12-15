@@ -891,13 +891,13 @@ function botSkills(run, input, p, st, enemy, ed, lowHp, stay) {
     const bc = run.beacon;
     // 대상이 있고 사거리 안일 때만 쓴다
     if (p.target !== null) {
-      if (p.charges.shatter > 0) input.skillA = true;
+      if (p.charges[p.skills[0]] > 0) input.skillA = true;
       if (p.skills[1] === 'orbital' && p.cd.orbital <= 0) input.skillB = true;
     }
     // 쫓는 빛기둥(세트 4부위)일 때만 스킬 표 규칙을 쓴다. 세트가 없는 하람은 위 옛 규칙 그대로다(SET_SKILL_DESIGN 4.5)
     if (p.skills[1] !== 'orbital' && skillReady(p, p.skills[1]) && botWants(run, p, st, p.skills[1], SKILL_DEFS[p.skills[1]].bot, stay, p.target)) input.skillB = true;
     // 내리꽂기. 비컨 충전 중인지는 아래 목표 정하기와 같은 식으로 미리 본다. 부양구 비행 중에도 조건이 맞으면 쓴다.
-    if (p.cd.dive <= 0 && p.diveDur <= 0 && p.hp >= st.maxHp * DIVE_HP
+    if (p.cd[p.skills[2]] <= 0 && p.diveDur <= 0 && p.hp >= st.maxHp * DIVE_HP
       && diveWanted(run, p, bc.state === BEACON.ARMING || bc.state === BEACON.ACTIVE)) input.skillC = true;
     // 체력이 낮고 적이 가까우면 점멸
     if (lowHp && enemy !== null && ed < DASH_ENEMY_DIST && p.cd.dash <= 0) input.dash = true;
