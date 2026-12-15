@@ -71,11 +71,11 @@
 | `mathx.js` | 순수 | clamp, 각도, 거리, 선분과 원 교차 |
 | `pool.js` | 순수 | 고정 크기 객체 풀 |
 | `state.js` | 순수 | 공유 상태 생성 함수(입력, 원정, 플레이어, 적, 풀 레코드), fx 기록 |
-| `items.js` | 순수 | 장비 생성(기획 9.1), 옵션 굴림, 분해, 강화 비용, 재굴림 비용과 후보, 장비 이름 |
+| `items.js` | 순수 | 장비 생성(기획 9.1), 옵션 굴림, 분해, 강화 비용, 다시 뽑기 비용과 후보, 장비 이름 |
 | `stats.js` | 순수 | 능력치 합산, 레벨 배수, 경험치 식, 피해 굴림, 능력치 비교 |
 | `save.js` | 순수 | 저장 구조, 기본 저장, 검증과 빈 값 채우기, 읽기, 쓰기, 저장소 어댑터 |
 | `modes.js` | 순수 | 원정 방식 객체 `normal`, `infinite`. 깊이별 스테이지, 끝 판정, 깊이 보정, 정예 상한, 가중치, 보스 강화, 입장 조건, 기록과 기록 보상 |
-| `inventory.js` | 순수 | 거점 조작: 장착, 분해, 일괄 분해, 잠금, 강화, 재굴림, 임시 수령함 |
+| `inventory.js` | 순수 | 거점 조작: 장착, 분해, 일괄 분해, 잠금, 강화, 다시 뽑기, 임시 수령함 |
 | `runlogic.js` | 순수 | 위협도, 적 목표 수, 정예 확률, 가방 규칙, 원정 시작, 깊이 완료 정산, 원정 종료 정산, 닫힘 복구 |
 | `terrain.js` | 순수 | 스테이지 높이장(128칸), 단과 경사로와 협곡, 소품, 후보 지점, 높이 조회, 가파른 면 이동 규칙, 소품 충돌, 시야 판정, 생성 검증기 |
 | `nav.js` | 순수 | 길찾기 격자(64칸), 걷는 칸과 방향 간선, 흐름장, 직진 판정 |
@@ -93,14 +93,14 @@
 | `world.js` | 브라우저 | 스테이지 지형 메시, 벽, 소품 InstancedMesh, 안개와 하늘, 거점 배경, 해제 |
 | `view.js` | 브라우저 | 플레이어, 적 5종, 정예 테두리, 보스 2종, 발밑 그림자 |
 | `view_fx.js` | 브라우저 | 탄환, 지연 타격 예고 원, 지대, 드롭 빛기둥, 상자, 비컨, 빛줄기, 입자 |
-| `input.js` | 브라우저 | 터치 조이스틱, 시점 끌기, 터치 단추, 키보드와 마우스, 포인터 잠금 |
+| `input.js` | 브라우저 | 터치 조이스틱, 시점 끌기, 터치 버튼, 키보드와 마우스, 포인터 잠금 |
 | `audio.js` | 브라우저 | WebAudio 효과음 20종, fx 소비 |
 | `dom.js` | 브라우저 | DOM 도우미, CSS 주입, 확인 대화상자, 아래 시트 |
-| `hud.js` | 브라우저 | 원정 HUD, 깊이 표시, 피해 숫자, 방향 표시, 줍기 이름표, 단추 대기시간, 안내 글 |
+| `hud.js` | 브라우저 | 원정 HUD, 깊이 표시, 피해 숫자, 방향 표시, 줍기 이름표, 버튼 대기시간, 안내 글 |
 | `ui_item.js` | 브라우저 | 장비 칸, 장비 상세 시트, 비교, 옵션 문구 |
 | `hub.js` | 브라우저 | 거점 틀(자원 줄, 탭 막대), 출격 탭(방식 전환, 기록 표시), 장비 탭 |
 | `hub_stash.js` | 브라우저 | 보관함 탭(격자, 필터, 정렬, 일괄 분해), 임시 수령함 |
-| `hub_workshop.js` | 브라우저 | 공방 탭(강화, 재굴림) |
+| `hub_workshop.js` | 브라우저 | 공방 탭(강화, 다시 뽑기) |
 | `screens.js` | 브라우저 | 시작 화면, 일시정지, 깊이 결과, 원정 종료, 설정, 복구 안내 |
 | `main.js` | 브라우저 | 부팅, 화면 상태 기계, 프레임 흐름, 저장 시점, 자동 플레이와 진단 훅 |
 
@@ -349,7 +349,7 @@ Save = {
   infinite: { '1': InfRecord, ... },   // 없는 등급은 키 없음. 읽을 때 getInfRecord로 기본값
   pendingRun: null | { mode, tier, depth, timeSec, securedItems: Item[], gold },
   // 추가 필드
-  pendingReroll: null | { id, index, options: [Affix, Affix] },   // 굴렸지만 아직 고르지 않은 재굴림 후보. Affix = { id, value }
+  pendingReroll: null | { id, index, options: [Affix, Affix] },   // 굴렸지만 아직 고르지 않은 다시 뽑기 후보. Affix = { id, value }
   tutorial: { controls: false, chest: false, beacon: false },
   hints: { autoSalvage: false, infiniteUnlocked: false },   // 한 번만 띄우는 안내
 }
@@ -529,7 +529,7 @@ enemy = {
 | `FxRecord` | `type, x, y, z, a, b, c, ref` |
 
 - `Strike.delay`가 0 이하가 되면 터진다. `owner` PLAYER면 적에게 `coef`, ENEMY면 플레이어에게 `dmg`.
-- `Zone`은 선분 `(ax,az)-(bx,bz)` 둘레 `radius` 안을 판정한다. 원형은 두 끝점을 같게. `ZONE_TICK`마다 `dps x ZONE_TICK`. 가득 차면 남은 시간이 가장 짧은 것을 덮어쓴다.
+- `Zone`은 선분 `(ax,az)-(bx,bz)` 주변 `radius` 안을 판정한다. 원형은 두 끝점을 같게. `ZONE_TICK`마다 `dps x ZONE_TICK`. 가득 차면 남은 시간이 가장 짧은 것을 덮어쓴다.
 - `Interactable.category`는 지정 보급함만 `'weapon' | 'armor' | 'trinket'`.
 
 ### 3.9 fx 기록
@@ -691,7 +691,7 @@ findItem(save, id) -> Item | null
 isEquipped(save, id) -> bool
 equippedItems(save) -> { weapon: Item|null, ... }
 equip(save, id) -> { ok, prevId }
-salvage(save, id) -> { ok, yield }                    // 잠금, 장착 중이면 거부. 재굴림 대기 중인 장비면 pendingReroll도 지운다
+salvage(save, id) -> { ok, yield }                    // 잠금, 장착 중이면 거부. 다시 뽑기 대기 중인 장비면 pendingReroll도 지운다
 bulkSalvagePreview(save, rarities) -> { ids, yield }
 bulkSalvage(save, rarities) -> { count, yield }       // 대기 중인 장비가 포함되면 pendingReroll도 지운다
 toggleLock(save, id) -> bool
@@ -775,7 +775,7 @@ validateLayout(layout) -> [사유 문자열]              // 생성기와 시험
 - 몸의 이동은 `moveBody`와 `slideBody`를 플레이어와 적이 함께 쓴다(지형 설계 2.3). 가파른 면 위에 서면 점프가 안 되고 미끄러진다. 걸어서 떨어진 뒤 `COYOTE_TIME` 안에는 점프가 된다.
 - 후보: 시작 4곳, 비컨 6곳, 상자류 40곳(서로 6 m 이상, 원기둥과 겹치지 않음, 걷는 면이고 가파른 칸에서 1.5 m 이상). `fixedBeacon`이면 비컨은 `center`. 모든 시작 지점마다 60 m 이상 떨어진 비컨 후보가 하나 이상 있어야 한다.
 - 변주 번호는 `mode.terrainVariantFor(depth)`가 정한다. 일반 원정은 0, 심층 낙하는 `floor((depth - 1) / 3)`. 지형 시드는 `def.seed + 7919 * variant`.
-- 검증기: 금지 경사 구간 비율, 수직 단 높이(1.9~3.3 m 금지), 걷는 칸 연결, 시작과 비컨과 후보의 걷는 면 여부, 시작 터 평탄, 비컨 조건, 경사로 폭, 절벽 우회 길이(외딴 고원 둘레와 낮은 바닥은 뺀다).
+- 검증기: 금지 경사 구간 비율, 수직 단 높이(1.9~3.3 m 금지), 걷는 칸 연결, 시작과 비컨과 후보의 걷는 면 여부, 시작 터 평탄, 비컨 조건, 경사로 폭, 절벽 우회 길이(외딴 고원 주변과 낮은 바닥은 뺀다).
 
 ### 4.11a `nav.js`
 
@@ -787,7 +787,7 @@ updateFlow(layout, flow, x, z, dt) -> void           // 목표 칸이 바뀌고 
 flowDist(layout, flow, x, z) -> m                    // 걷는 거리. 닿지 못하면 Infinity
 flowDir(layout, flow, x, z, out) -> bool             // 다음 칸 쪽 단위 방향
 straightWalkable(layout, ax, az, bx, bz) -> bool     // 1.25 m 간격으로 12 m까지 오르막 가파른 면이 없는가
-nearestWalkable(layout, x, z, out) -> bool           // 둘레 4칸 안의 가장 가까운 걷는 칸 중심
+nearestWalkable(layout, x, z, out) -> bool           // 주변 4칸 안의 가장 가까운 걷는 칸 중심
 ```
 
 - `navEdges`가 없는 배치(손으로 만든 평면)는 평지로 보고 직진한다.
@@ -1007,7 +1007,7 @@ createInput(root, input, canvas) -> InputCtl
 InputCtl = { buttons: { skillA, skillB, dash, jump, interact, pause }, setEnabled(bool), setLayout(orientation), dispose() }
 ```
 
-- 기획 10.2 표의 크기와 위치, 떠다니는 조이스틱, `pointerId`로 손가락을 따로 추적, 단추는 `pointerdown`에서 기록, `touch-action: none`.
+- 기획 10.2 표의 크기와 위치, 떠다니는 조이스틱, `pointerId`로 손가락을 따로 추적, 버튼은 `pointerdown`에서 기록, `touch-action: none`.
 - 포인터 잠금은 원정 중 캔버스 클릭 때 요청한다.
 
 ### 4.25 `audio.js`
@@ -1080,8 +1080,8 @@ Screens = {
 }
 ```
 
-- 출격 탭(기획 10.4, 13.7): 위에 "원정", "심층 낙하" 전환(`save.selectedMode`). 등급 줄마다 `MODES[id].canEnter(save, tier)`로 잠금. 심층 낙하면 줄에 `getInfRecord`의 "깊이 7, 31:20, 보상 2/5". 잠긴 줄 문구 "이 등급 원정을 완주하면 열림". 출격 단추는 `app.startRun(selectedMode, selectedTier)`.
-- 깊이 결과 화면(기획 10.3): `run.mode.isFinalDepth(run.depth)`면 완주 화면("거점으로" 단추 하나, 누르면 clear 정산). 아니면 "계속"(심층 낙하는 "더 깊이")과 "귀환". `run.mode.showDepth`면 제목 "깊이 d 완료", `run.mode.previewNext(save, run)`과 `threatValue`로 다섯 줄, `run.lastReport.rewards`가 있으면 맨 위에 보상.
+- 출격 탭(기획 10.4, 13.7): 위에 "원정", "심층 낙하" 전환(`save.selectedMode`). 등급 줄마다 `MODES[id].canEnter(save, tier)`로 잠금. 심층 낙하면 줄에 `getInfRecord`의 "깊이 7, 31:20, 보상 2/5". 잠긴 줄 문구 "이 등급 원정을 완주하면 열림". 출격 버튼은 `app.startRun(selectedMode, selectedTier)`.
+- 깊이 결과 화면(기획 10.3): `run.mode.isFinalDepth(run.depth)`면 완주 화면("거점으로" 버튼 하나, 누르면 clear 정산). 아니면 "계속"(심층 낙하는 "더 깊이")과 "귀환". `run.mode.showDepth`면 제목 "깊이 d 완료", `run.mode.previewNext(save, run)`과 `threatValue`로 다섯 줄, `run.lastReport.rewards`가 있으면 맨 위에 보상.
 - 원정 종료 화면: summary의 도달 깊이, 시간, 처치 수, 갱신한 기록, 가져가는 장비 목록.
 
 ### 4.30 `main.js`
@@ -1120,11 +1120,11 @@ if (run.outcome) 화면 전환
 |---|---|
 | `data.test.js` | 옵션 19개와 슬롯 목록이 기획 4.4와 같음, 전설 10개 슬롯, 세트 부위 이름 8개, 적 5종 체력 60/90/400/70/45, 희귀도 배수와 옵션 수와 최대 강화, 유료 상자 비용 합(개수와 비용의 곱의 합), 기록 보상 5줄 |
 | `core.test.js` | 같은 시드 같은 수열, `int` 양끝 포함, `weighted` 비율(10만 번, 오차 1%), 풀 가득이면 null, `createRunState` 풀 길이, `Object.seal` 적용 |
-| `items.test.js` | Q=0 일반 60%, Q=1 일반 42.2%, 최소 희귀도, 세트는 무기와 모듈 안 나옴, 옵션 중복 없음, ilvl 30 A1 값 12~23, 강화 비용 ilvl 30 +9→+10 = 골드 6000 고철 240 별가루 12 핵편 3 잔광 2, ilvl 18 희귀 분해 고철 24 별가루 1, ilvl 10 재굴림 k=2 골드 1440 별가루 4, 보정 장치 3번 실패 뒤 4번째 전설 또는 세트, `qBonus` 1.5가 Q에 더해짐, 어떤 qBonus에서도 ilvl이 `5T-4..5T` |
+| `items.test.js` | Q=0 일반 60%, Q=1 일반 42.2%, 최소 희귀도, 세트는 무기와 모듈 안 나옴, 옵션 중복 없음, ilvl 30 A1 값 12~23, 강화 비용 ilvl 30 +9→+10 = 골드 6000 고철 240 별가루 12 핵편 3 잔광 2, ilvl 18 희귀 분해 고철 24 별가루 1, ilvl 10 다시 뽑기 k=2 골드 1440 별가루 4, 보정 장치 3번 실패 뒤 4번째 전설 또는 세트, `qBonus` 1.5가 Q에 더해짐, 어떤 qBonus에서도 ilvl이 `5T-4..5T` |
 | `stats.test.js` | 시작 장비 레벨 1: 공격력 23, 최대 체력 226, 방어도 8. 방어도 150이면 경감 0.5, 레벨 5 배수 1.32, xpToNext(1)=60, (2)=110, 공격 속도 상한 150 |
 | `save.test.js` | 기본 저장, 쓰기 후 읽기 동일, 깨진 JSON이면 corrupt, `clearedTier`와 `infinite`가 없는 저장에 `unlockedTier-1`과 `{}` 채움, 장비 150개 저장 60 KB 이하, 저장소 예외에도 멈추지 않음 |
 | `modes.test.js` | normal: `stageIndexFor(1..3)` = 0,1,2, `isFinalDepth(3)` 참. infinite: `stageIndexFor(4)`=0, `(6)`=2, `isFinalDepth(100)` 거짓, `depthQBonus` 1~3은 0, 4는 0.25, 9는 1.5, 20은 1.5, `eliteCap` 0.5, 깊이 4부터 가중치가 정거장 표, 오르문 강화(깊이 2, 4, 5 참, 1 거짓). 기록: 깊이 4 완료 시 골드 400T, 잔광 1, claimed [4], 같은 깊이 두 번째는 보상 없음, 깊이 6 장비가 전설 또는 세트이고 ilvl 5T, 가방이 차면 overflow로. `canEnter` 입장 조건 |
-| `inventory.test.js` | 잠금과 장착 장비 분해 거부, 일괄 분해 수와 재료, 강화 재료 부족 거부, 재굴림 칸 고정, 후보에 다른 칸 옵션 없음, `equipFromBag` 뒤 보관함 수 불변 |
+| `inventory.test.js` | 잠금과 장착 장비 분해 거부, 일괄 분해 수와 재료, 강화 재료 부족 거부, 다시 뽑기 칸 고정, 후보에 다른 칸 옵션 없음, `equipFromBag` 뒤 보관함 수 불변 |
 | `runlogic.test.js` | C(3.5분, 깊이 1)=1.28, C(14분, 깊이 3)=2.62, C(27분, 깊이 6)=4.41(기획 13.3 표), N(C=1,T=1)=15, 충전 중 상한 40, 정예 확률 0.02와 상한 인자, 가방 30칸 규칙, 자동 분해, 정산 4종(사망은 현재 깊이 장비와 섬광 소실), 완주 시 해금과 clearedTier, 심층 낙하 종료는 해금과 pity를 바꾸지 않음, `recoverPendingRun`이 기록을 다시 계산하지 않음 |
 | `terrain.test.js` | 같은 정의 같은 높이, 높이 범위, 후보 개수, 상자 후보 간격 6 m, 시작마다 60 m 밖 비컨 후보 존재, 정거장 중심이 우묵함 |
 | `camera.test.js` | pitch 0에서 카메라가 플레이어 뒤 9 m, 위 4 m. pitch 상하한 |
@@ -1250,7 +1250,7 @@ node tools/smoke.mjs [--url 경로] [--seconds 15] [--size 412x915] [--min-frame
 | T03 | coder | `tools/smoke.mjs`, `tools/lint.mjs` | 5.4, 5.5 | | `node tools/smoke.mjs --url /index.html --seconds 3 --min-sim 0 --max-calls 999` 성공, 끝난 뒤 `tasklist \| findstr chrome`에 스모크가 띄운 Chrome 없음, `node tools/lint.mjs` 성공 |
 | T04 | coder | `src/engine.js`, `src/camera.js`, `test/camera.test.js`, `dev/engine.html` | 4.12, 4.21 | 10.1 | `node --test test/camera.test.js`, `node tools/smoke.mjs --url /dev/engine.html --min-sim 0`(돌아가는 상자와 카메라 궤도) |
 | T05 | coder | `src/input.js`, `src/dom.js`, `dev/input.html` | 3.1, 4.24, 4.26 | 10.2 | `node tools/smoke.mjs --url /dev/input.html --min-sim 0` |
-| T06 | coder | `src/audio.js`, `dev/audio.html` | 4.25 | 10.5 | `node tools/smoke.mjs --url /dev/audio.html --min-sim 0`(단추마다 소리) |
+| T06 | coder | `src/audio.js`, `dev/audio.html` | 4.25 | 10.5 | `node tools/smoke.mjs --url /dev/audio.html --min-sim 0`(버튼마다 소리) |
 
 T03과 T04, T05, T06은 smoke 도구가 필요하다. T03보다 먼저 끝나면 T03 완료 뒤 같은 담당이 스모크만 돌린다.
 

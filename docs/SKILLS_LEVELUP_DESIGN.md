@@ -98,7 +98,7 @@
 
 | 항목 | 값 |
 |---|---|
-| id, 이름, 단추 | `dive`, 내리꽂기, 스킬 C |
+| id, 이름, 버튼 | `dive`, 내리꽂기, 스킬 C |
 | 재사용 대기시간 | 9초(A7 적용, 상한 50%) |
 | 낙차 H | `max(지금 높이, 이번 공중 최고점 fallTop) - 착지 지면 높이`, 0~28 m로 자른다 |
 | 계수 | `3.0 + 0.25 x H` |
@@ -155,11 +155,11 @@
 
 `onSkillUse`는 누른 순간 발행한다. 잿더미 4부위 버프가 착지 피해에 먹는다. 새 전설은 이번에 넣지 않는다.
 
-### 2.6 단추와 HUD
+### 2.6 버튼과 HUD
 
-단추는 5개다(스킬 3, 대시, 점프). 반응이 급한 것을 엄지 가까이 둔다. 궤도 낙하는 14초에 한 번 계획해서 쓰므로 바깥으로 보낸다.
+버튼은 5개다(스킬 3, 대시, 점프). 반응이 급한 것을 엄지 가까이 둔다. 궤도 낙하는 14초에 한 번 계획해서 쓰므로 바깥으로 보낸다.
 
-| 단추 | 내용 | 지름 | 위치(오른쪽, 아래 여백 px) | 키 |
+| 버튼 | 내용 | 지름 | 위치(오른쪽, 아래 여백 px) | 키 |
 |---|---|---|---|---|
 | 스킬 A | 파쇄탄 | 76 | 16, 24(그대로) | Q, 마우스 오른쪽 |
 | 스킬 C | 내리꽂기 | 64 | 22, 112(지금 궤도 낙하 자리) | R |
@@ -167,15 +167,15 @@
 | 점프 | 점프 | 56 | 102, 28(그대로) | Space |
 | 스킬 B | 궤도 낙하 | 60 | 162, 120(새 자리) | E |
 
-- 새 자리는 대시 단추와 7 px, 세로 화면 상호작용 단추(아래 190)와 10 px 떨어진다. 가로 화면 상호작용 단추(아래 24~80)와는 겹치지 않는다.
-- 568 x 320 화면(배율 0.85)에서 단추 묶음 왼쪽 끝은 화면 왼쪽에서 379 px이다. 조이스틱 영역(227 px)과 겹치지 않는다.
+- 새 자리는 대시 버튼과 7 px, 세로 화면 상호작용 버튼(아래 190)와 10 px 떨어진다. 가로 화면 상호작용 버튼(아래 24~80)와는 겹치지 않는다.
+- 568 x 320 화면(배율 0.85)에서 버튼 묶음 왼쪽 끝은 화면 왼쪽에서 379 px이다. 조이스틱 영역(227 px)과 겹치지 않는다.
 - 내리꽂기 아이콘: 왼쪽 위에서 오른쪽 아래로 떨어지는 알맹이와 꼬리 두 줄, 닿는 곳에 반원 충격파 두 겹. 색은 호박색 `#FFB347`. 궤도 낙하(청록 수직 기둥)와 모양, 색이 다르다.
-- 예상 낙차가 7 m 이상이면 내리꽂기 단추 테두리가 호박색으로 빛난다(`fp-high`). 판정은 `플레이어 높이 - 대상 발밑 높이`(대상이 없으면 `fallTop - 발밑 지면`)다.
+- 예상 낙차가 7 m 이상이면 내리꽂기 버튼 테두리가 호박색으로 빛난다(`fp-high`). 판정은 `플레이어 높이 - 대상 발밑 높이`(대상이 없으면 `fallTop - 발밑 지면`)다.
 - 조작 안내에 한 줄을 넣는다: "내리꽂기: 조준한 곳으로 뛰어들어 충격파를 낸다. 높은 곳에서 쓸수록 세다."
 
 ### 2.7 봇
 
-- 사용 조건: 대기시간 0, 체력 60% 이상, 대상이 수평 16 m 안. 여기에 "대상이 정예나 보스"이거나 "대상 둘레 4 m 안에 적 3마리 이상"일 때만 쓴다.
+- 사용 조건: 대기시간 0, 체력 60% 이상, 대상이 수평 16 m 안. 여기에 "대상이 정예나 보스"이거나 "대상 주변 4 m 안에 적 3마리 이상"일 때만 쓴다.
 - 비컨 충전 중에는 착지점이 충전 반경 안일 때만 쓴다.
 - 부양구 비행 중 위 조건이 맞으면 쓴다.
 
@@ -191,7 +191,7 @@ export const CHARACTERS = deepFreeze({
     name: '하람', title: '인양사',
     base: { hp: 200, atk: 10, armor: 0, critChance: 0.05, critDamage: 1.5, moveSpeed: 7, regenPct: 0.005 },
     weapons: ['rifle', 'shotgun', 'rail'],     // 쓸 수 있는 무기 종류
-    skills: ['shatter', 'orbital', 'dive'],    // 단추 A, B, C 순서. SKILLS의 id
+    skills: ['shatter', 'orbital', 'dive'],    // 버튼 A, B, C 순서. SKILLS의 id
     dash: 'dash',
     passive: null,                             // 나중에 { id, p }. effects.js의 PASSIVE_HANDLERS[id]가 처리
     cards: null,                               // null이면 LEVEL_CARDS 전체
@@ -210,7 +210,7 @@ export const LEVEL_CARDS = deepFreeze({
 |---|---|---|
 | 스킬 칸 | `input.skillA/B/C` → `CHARACTERS[run.charId].skills[0..2]` → `player.js`의 `SKILL_CAST[id](run)` 표 | 새 스킬 id와 시전 함수 추가 |
 | 대기시간 | `p.cd`, `p.cdMax`의 키를 `SKILLS`의 키로 만든다. `tickTimers`는 스킬 칸 3개를 돈다 | 그대로 |
-| 단추 이름과 아이콘 | `input.js`의 아이콘, 이름 표를 스킬 id 키로 바꾸고 `setKit(skillIds)`로 채운다 | 아이콘 추가 |
+| 버튼 이름과 아이콘 | `input.js`의 아이콘, 이름 표를 스킬 id 키로 바꾸고 `setKit(skillIds)`로 채운다 | 아이콘 추가 |
 | 봇, 효과 | `autopilot.js`와 잿더미 4부위가 스킬 칸을 돈다 | 그대로 |
 | 기본 능력치 | `base`는 표에만 둔다. `computeStats`는 상수를 계속 읽는다. 시험이 두 값이 같은지 본다 | `computeStats`가 `base`를 받는다 |
 | 무기 제한, 패시브, 카드 풀 | 읽지 않는다 | `items.js` 드롭, `buildEffects`, `rollChoice`가 읽는다 |
@@ -257,7 +257,7 @@ export const LEVEL_CARDS = deepFreeze({
 | 완주 시 레벨 | 직전 기준 ±0.5 |
 | 심층 낙하 숙련 평균 깊이 | 직전 기준 ±1.0 |
 | 내리꽂기 | 봇이 판당 10회 이상 사용. 지형에 끼임 0회. 사용 직후 3초 안 사망이 전체 사망의 20% 이하 |
-| 화면 | 568 x 320, 844 x 390 가로 화면에서 단추 5개와 카드 3장이 서로 겹치지 않고 48 px 이상 |
+| 화면 | 568 x 320, 844 x 390 가로 화면에서 버튼 5개와 카드 3장이 서로 겹치지 않고 48 px 이상 |
 | 기존 시험, 린트, 스모크 | 통과. `smoke`가 카드 화면에서 멈추지 않는다 |
 
 "직전 기준"은 수직 10단계가 남기는 측정값이다. 기준을 벗어나면 `SKILLS.dive.coef`, `LEVEL_STAT_STEP`(0.04 → 0.05), 카드 값 순서로 한 번에 하나만 바꾼다. 화면 확인에 쓰는 헤드리스 Chrome은 동시에 5개 이하다.
@@ -271,7 +271,7 @@ export const LEVEL_CARDS = deepFreeze({
 | 1 | 캐릭터와 카드 표, 린트 등록 | `src/kits.js`(새 파일), `tools/lint.mjs`, `test/kits.test.js` | 지금 |
 | 2 | 카드 선택 화면(가짜 상태로 띄우는 확인 페이지 포함). 원정에는 아직 연결하지 않는다 | `src/choice_ui.js`(새 파일), `dev/choice.html`, `tools/lint.mjs` | 지금 |
 | 3 | 내리꽂기 본체, 스킬 칸 구조. 봇은 아직 쓰지 않는다 | `src/data.js`(SKILLS.dive, L10과 잿더미 문구), `src/constants.js`, `src/state.js`, `src/player.js`, `src/runlogic.js`(`cdMax.dive`), `src/effects.js`, 시험 3종 | 수직 8단계 뒤 |
-| 4 | 단추 C, 배치, 아이콘, 대기시간 표시, 높이 강조, 효과와 소리 | `src/input.js`, `src/hud.js`, `src/view_fx.js`, `src/audio.js`, `dev/input.html`, `dev/hud.html` | 수직 8단계 뒤, 3번 뒤 |
+| 4 | 버튼 C, 배치, 아이콘, 대기시간 표시, 높이 강조, 효과와 소리 | `src/input.js`, `src/hud.js`, `src/view_fx.js`, `src/audio.js`, `dev/input.html`, `dev/hud.html` | 수직 8단계 뒤, 3번 뒤 |
 | 5 | 카드 논리: 자동 성장 0.04, 능력치 합산, 받는 피해, 점멸 무적, 선택 굴림과 적용, 시뮬레이션 정지 | `src/constants.js`, `src/state.js`, `src/stats.js`, `src/combat.js`, `src/player.js`, `src/runlogic.js`, `src/sim.js`, `src/ui_item.js`, 시험 4종 | 수직 10단계 측정 뒤 |
 | 6 | 원정에 카드 화면 연결. 사람일 때 `pickPolicy = null`, 선택 뒤 입력 지우기 | `src/main.js` | 5번 뒤 |
 | 7 | 봇의 내리꽂기 사용 | `src/autopilot.js`, `test/sim.test.js` | 수직 10단계 측정 뒤, 3번 뒤 |
@@ -294,4 +294,4 @@ export const LEVEL_CARDS = deepFreeze({
 - `ui_item.js`의 장비 비교가 `computeStats(eq, level, ...)`를 부른다. 결과 화면에서 카드 장수를 넘길 경로가 있는지.
 - `tools/lint.mjs`의 `PURE`, `LAYERS` 목록에 새 모듈을 어느 층으로 넣을지(`kits`는 `data`와 같은 층, `choice_ui`는 `hud`와 같은 층을 제안).
 - 뜬눈(8 m), 오르문(6 m), 에이론(10 m)처럼 떠 있는 대상에게 쓸 때 화면에서 어색하지 않은지. 판정은 발밑 지면 기준이라 맞는다.
-- 세로 화면 사용 비중. 새 궤도 낙하 자리와 상호작용 단추 사이가 10 px뿐이다.
+- 세로 화면 사용 비중. 새 궤도 낙하 자리와 상호작용 버튼 사이가 10 px뿐이다.
