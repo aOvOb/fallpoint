@@ -316,10 +316,10 @@ export function createKitFxView(scene) {
         case FX.FLURRY:
           // 번개 칼춤: 한 번 베기는 직전 자리에서 적까지 굵은 줄기, X자 자국, 베기마다 110도씩 도는 작은 초승달. 마무리는 시전한 자리에서 끝 위치까지 줄기
           if (f.ref < 8) {
-            push(K_BEAM, f.a, f.b, f.c, f.x, f.y, f.z, FLICK_LIFE, hex, 0);
+            push(K_BEAM, f.a, f.b, f.c, f.x, f.y, f.z, FLICK_LIFE, hex, 1);
             push(K_CUT, f.x, f.y, f.z, Math.atan2(f.x - f.a, f.z - f.c) + f.ref * 0.9, 0, 0, CUT_LIFE, hex, 0);
             push(K_FLICK, f.x, f.y, f.z, Math.atan2(f.x - f.a, f.z - f.c), f.ref * FLICK_TURN, 0, FLICK_LIFE, hex, 0);
-          } else push(K_BEAM, f.a, f.b + 1, f.c, f.x, f.y + 1, f.z, FLICK_LIFE, hex, 0);
+          } else push(K_BEAM, f.a, f.b + 1, f.c, f.x, f.y + 1, f.z, FLICK_LIFE, hex, 1);
           break;
         case FX.SIDE_BEAM:
           if (melee && f.ref !== 'arc') {
@@ -414,14 +414,16 @@ export function createKitFxView(scene) {
           nb++;
         }
       } else if (kind === K_BEAM) {
-        // 인양사 색 빛줄기(포대 탄 등): 흰 쪽으로 섞은 가는 심과 폭 3배의 옅은 색 번짐 두 겹(미술 방향 2.3)
+        // 인양사 색 빛줄기(포대 탄 등): 흰 쪽으로 섞은 가는 심과 폭 3배의 옅은 색 번짐 두 겹(미술 방향 2.3).
+        // 모양 1(번개 칼춤 줄기)은 심을 0.12~0.36 m로 굵게 그린다(세트 설계 5.4: 폭 0.35 m 이상의 면)
+        const wide = recs[o + 10] === 1 ? 3 : 1;
         if (nb < BEAM_CAP) {
-          setBeam(mBeam, nb, x, y, z, a, b, c, 0.04 + 0.04 * k);
+          setBeam(mBeam, nb, x, y, z, a, b, c, wide > 1 ? 0.12 + 0.24 * k : 0.04 + 0.04 * k);
           setC(mBeam, nb, k > 0.5 ? 0xFFFFFF : col, k * 1.3);
           nb++;
         }
         if (nb < BEAM_CAP) {
-          setBeam(mBeam, nb, x, y, z, a, b, c, (0.07 + 0.08 * k) * 3);
+          setBeam(mBeam, nb, x, y, z, a, b, c, (0.07 + 0.08 * k) * 3 * (wide > 1 ? 1.6 : 1));
           setC(mBeam, nb, col, k * 0.35);
           nb++;
         }

@@ -26,6 +26,7 @@ let master = null;
 let noiseBuf = null;
 let inited = false;
 let volume = 0.6;
+let flickStep = 0;   // 번개 칼춤의 몇 번째 베기인가(소리 높이)
 
 // 소리 이름마다 최근 시작 시각 4개를 담는다. 가장 오래된 값을 바꿔 쓴다.
 const rings = {};
@@ -251,10 +252,11 @@ const SYNTH = {
   blade_wave(t) {
     noise(t, 0.08, 0.14, 'bandpass', 2500, 5000);
   },
-  // 번개 칼춤 한 번 베기: 지직거리는 짧은 번개 소리
+  // 번개 칼춤 한 번 베기: 지직거리는 짧은 번개 소리. 베기마다 음높이가 한 단(약 9%)씩 오른다(flickStep)
   flick(t) {
-    osc('sawtooth', 2600, 500, t, 0.06, 0.07);
-    noise(t, 0.05, 0.3, 'highpass', 4000, 2500);
+    const k = 1 + 0.09 * flickStep;
+    osc('sawtooth', 2600 * k, 500 * k, t, 0.06, 0.07);
+    noise(t, 0.05, 0.3, 'highpass', 4000 * k, 2500 * k);
   },
   whirl_end(t) {
     noise(t, 0.3, 0.5, 'bandpass', 500, 3500);
@@ -328,7 +330,7 @@ export function consumeFx(run) {
       case FX.DASH: play('dash'); break;
       case FX.GLIDE: play('glide'); break;
       case FX.AIR_JUMP: play('blade_wave'); break;
-      case FX.FLURRY: if (r.ref < 8) { play('flick'); play('cut'); } break;   // 마무리 소리는 같이 오는 FX.SLASH(칼춤 마무리)가 낸다
+      case FX.FLURRY: if (r.ref < 8) { flickStep = r.ref; play('flick'); play('cut'); } break;   // 마무리 소리는 같이 오는 FX.SLASH(칼춤 마무리)가 낸다
       case FX.WICK: play('dive_hit'); break;
       case FX.DIVE: play(r.a < 0.5 ? 'dive' : 'dive_hit'); break;
       case FX.PLAYER_HURT: play('hurt'); break;
