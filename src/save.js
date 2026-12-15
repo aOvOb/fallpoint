@@ -9,6 +9,7 @@ import { ensureClassWeapons, syncWeaponSlot } from './wclass.js';
 export const SAVE_KEY = 'nakhajeom.save.v1';
 
 const AUTO_SALVAGE = ['off', 'common', 'uncommon'];
+const FX_LEVEL_IDS = ['high', 'mid', 'low'];   // 화려함 단계(glow.js FX_LEVELS와 같은 순서)
 const SET_IDS = Object.keys(SETS);
 const UNIQUE_IDS = Object.keys(LEGENDARIES);
 const MODES = ['normal', 'infinite'];
@@ -94,7 +95,7 @@ export function createDefaultSave() {
     ],
     overflow: [],
     pity: 0,
-    settings: { autoSalvage: 'off', lookSensitivity: 1.0, sfxVolume: 0.8, portraitPlay: false, autoLook: true, orientation: 'auto' },
+    settings: { autoSalvage: 'off', lookSensitivity: 1.0, sfxVolume: 0.8, portraitPlay: false, autoLook: true, orientation: 'auto', fxLevel: 'mid' },
     stats: { runs: 0, clears: 0, deaths: 0, bestTier: 1, infiniteRuns: 0 },
     infinite: {},
     pendingRun: null,
@@ -334,6 +335,7 @@ export function validateSave(obj) {
     portraitPlay: bool(st.portraitPlay, false),
     autoLook: bool(st.autoLook, true),
     orientation: st.orientation === 'off' ? 'off' : 'auto',   // 화면 방향: auto는 가로 고정 시도와 강제 가로 표시, off는 건드리지 않는다
+    fxLevel: FX_LEVEL_IDS.indexOf(st.fxLevel) >= 0 ? st.fxLevel : 'mid',   // 화려함(빛 번짐과 픽셀 비율). 그림에만 쓴다
   };
   const ss = isObj(obj.stats) ? obj.stats : {};
   s.stats = {

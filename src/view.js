@@ -8,6 +8,7 @@ import { createFxView } from './view_fx.js';
 import { createKitFxView } from './view_kitfx.js';
 import { createCharView } from './char_view.js';
 import { MELEE_CHARS } from './kits.js';
+import { markGlow } from './glow.js';
 
 // 보스 광선은 5 m 조각 7개(길이 35 m), 광선 2줄. 소환 예고 원은 16조각.
 const BEAM_SEGS = 7;
@@ -377,6 +378,7 @@ export function createRunView(scene) {
     const meshes = [];
     for (let k = 0; k < src.parts.length; k++) {
       const mesh = makeInstanced(src.parts[k].geo, src.parts[k].mat, ENEMY_CAP);
+      if (src.parts[k].mat.isMeshBasicMaterial) markGlow(mesh);   // 눈과 균열 같은 발광 부품은 번진다
       root.add(mesh);
       instanced.push(mesh);
       meshes.push(mesh);
@@ -389,17 +391,18 @@ export function createRunView(scene) {
   shadow.renderOrder = 1;
   const lines = makeInstanced(S.lineGeo, S.lineMat, LINE_CAP);
   lines.renderOrder = 3;
+  markGlow(lines);   // 보스 광선과 예고선
   root.add(outline, shadow, lines);
   instanced.push(outline, shadow, lines);
 
   const bossOrmun = new THREE.Group();
   const ormunRing = makeMesh(S.ormun.ringGeo, S.ormun.ringMat);
   const ormunCasing = makeMesh(S.ormun.casingGeo, S.ormun.casingMat);
-  const ormunCore = makeMesh(S.ormun.coreGeo, S.ormun.coreMat);
+  const ormunCore = markGlow(makeMesh(S.ormun.coreGeo, S.ormun.coreMat));
   bossOrmun.add(ormunRing, ormunCasing, ormunCore);
   const bossEiron = new THREE.Group();
   const eironShell = makeMesh(S.eiron.shellGeo, S.eiron.shellMat);
-  const eironGlow = makeMesh(S.eiron.glowGeo, S.eiron.glowMat);
+  const eironGlow = markGlow(makeMesh(S.eiron.glowGeo, S.eiron.glowMat));
   const eironOrbs = makeMesh(S.eiron.orbGeo, S.eiron.orbMat);
   bossEiron.add(eironShell, eironGlow, eironOrbs);
   bossOrmun.visible = false;

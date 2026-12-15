@@ -7,6 +7,7 @@
 import { FX, DEPLOY, DEPLOY_CAP, ENEMY_CAP, SLASH_STYLE } from './constants.js';
 import { CHARACTERS, MELEE_CHARS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
+import { markGlow } from './glow.js';
 
 const REC = 11;               // 효과 기록 한 칸의 숫자 수: 종류, x, y, z, a, b, c, 나이, 수명, 색, 모양
 const REC_CAP = 96;
@@ -166,6 +167,7 @@ function makeInst(geo, mat, cap, parent) {
   m.frustumCulled = false;
   m.count = 0;
   m.visible = false;
+  if (mat === res.add || mat === res.addPlain) markGlow(m);   // 가산 혼합 이펙트는 번진다(미술 방향 2.1)
   parent.add(m);
   return m;
 }

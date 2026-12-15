@@ -86,6 +86,11 @@ test('validateSave: 화면 방향 설정은 auto와 off만 받고 옛 저장은 
   assert.equal(validateSave({ settings: { orientation: 'off' } }).settings.orientation, 'off');
   assert.equal(validateSave({ settings: { orientation: 'landscape' } }).settings.orientation, 'auto');
   assert.equal(createDefaultSave().settings.orientation, 'auto');
+  assert.equal(createDefaultSave().settings.fxLevel, 'mid');
+  assert.equal(validateSave({}).settings.fxLevel, 'mid');
+  assert.equal(validateSave({ settings: { fxLevel: 'high' } }).settings.fxLevel, 'high');
+  assert.equal(validateSave({ settings: { fxLevel: 'low' } }).settings.fxLevel, 'low');
+  assert.equal(validateSave({ settings: { fxLevel: 'ultra' } }).settings.fxLevel, 'mid');
 });
 
 test('validateSave: 잘못된 장비 제거, 장착 id 정리', () => {

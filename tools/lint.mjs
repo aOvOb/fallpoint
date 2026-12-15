@@ -18,6 +18,7 @@ const PURE = new Set([
 const LAYERS = [
   ['main'],
   ['screens', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'char_view', 'view_kitfx', 'hub_crew', 'world', 'audio', 'input', 'engine', 'choice_ui'],
+  ['glow'],
   ['ui_item'],
   ['account'],
   ['dom', 'icons', 'install', 'item_icons', 'skill_icons', 'card_icons', 'kit_text'],
@@ -155,6 +156,8 @@ function lintFile(name, text, out) {
         if (new RegExp(BACKSLASH + "b" + w + BACKSLASH + "b").test(code[k])) add(k + 1, `순수 모듈에서 ${w} 금지`);
       }
       if (/\bMath\.random\b/.test(code[k])) add(k + 1, '순수 모듈에서 Math.random 금지, rng 사용');
+      // 화려함 설정은 그림에만 쓴다. 저장(save.js) 말고는 시뮬레이션이 읽으면 안 된다(미술 방향 2.10)
+      if (name !== 'save.js' && /\bfxLevel\b/.test(code[k])) add(k + 1, '순수 모듈에서 fxLevel 금지(그림 설정)');
       const m = /\bfrom\s*(["'])([^"']+)\1|\bimport\s*(["'])([^"']+)\3/.exec(plain[k]);
       if (m) {
         const spec = m[2] ?? m[4];

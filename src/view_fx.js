@@ -10,6 +10,7 @@ import { RARITIES, SIDEARMS } from './data.js';
 import { heightAt } from './terrain.js';
 import { aimPreview } from './player.js';
 import { CHARACTERS, MELEE_CHARS } from './kits.js';
+import { markGlow } from './glow.js';
 
 const CHEST_CAP = 24;
 const RING_CAP = 24;
@@ -140,6 +141,7 @@ function makeInst(geo, mat, cap, parent) {
   m.frustumCulled = false;
   m.count = 0;
   m.visible = false;
+  if (mat !== res.shell) markGlow(m);   // 상자 몸체 말고는 모두 빛나는 물체다(번짐 패스, 미술 방향 2.1)
   parent.add(m);
   return m;
 }

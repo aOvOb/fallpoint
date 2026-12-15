@@ -6,6 +6,7 @@
 // bladeAim이 참인 인양사(노을)는 자세 표의 blade(팔 좌표의 칼끝 방향)로 칼을 돌리고, 넓은 면이 뒤(카메라 쪽)를 보게 한다.
 // combo가 있는 인양사는 베기 3타를 타수별 시작과 끝 자세로 휘두른다(drv.comboN이 다음 타수다).
 import { CHAR_PARTS, POSES, GAIT, JOINT_ORDER } from './char_parts.js';
+import { markGlow } from './glow.js';
 
 const NJ = JOINT_ORDER.length;
 const COMBO_N = 11;         // 콤보 자세 한 칸의 숫자 수
@@ -213,7 +214,7 @@ function buildRig(id) {
     const parent = def.joints[name][0];
     (parent ? rig.joint[parent] : rig.group).add(rig.joint[name]);
     if (m.lit[name]) { const mesh = makeMesh(m.lit[name], sh.lit); rig.joint[name].add(mesh); rig.silMeshes.push(mesh); }
-    if (m.glow[name]) { const mesh = makeMesh(m.glow[name], sh.glow); rig.joint[name].add(mesh); rig.silMeshes.push(mesh); }
+    if (m.glow[name]) { const mesh = markGlow(makeMesh(m.glow[name], sh.glow)); rig.joint[name].add(mesh); rig.silMeshes.push(mesh); }
   }
   // 무기: 오른팔 마디에 붙인다(마디 중심 기준 위치와 되돌림 회전)
   const wa = def.weaponAt;
@@ -230,7 +231,7 @@ function buildRig(id) {
     rig.weaponArr.push(w);
     rig.silMeshes.push(w);
     if (m.weaponGlow[type]) {
-      const gm = makeMesh(m.weaponGlow[type], sh.glow);   // 무기의 자식이라 보임과 회전을 따라간다
+      const gm = markGlow(makeMesh(m.weaponGlow[type], sh.glow));   // 무기의 자식이라 보임과 회전을 따라간다. 칼날 선은 번진다
       w.add(gm);
       rig.silMeshes.push(gm);
     }

@@ -680,6 +680,30 @@ export function createScreens(root, app) {
     slider('시점 감도', 0.2, 3, 0.1, () => st.lookSensitivity, (v) => { st.lookSensitivity = v; }, (v) => v.toFixed(1) + '배');
     slider('효과음 크기', 0, 1, 0.05, () => st.sfxVolume, (v) => { st.sfxVolume = v; }, (v) => Math.round(v * 100) + '%');
 
+    colB.appendChild(el('div', 'fps-h2', '화려함'));
+    const fxSeg = el('div', 'fps-seg');
+    const fxBtns = [];
+    const fxChoices = [['높음', 'high'], ['보통', 'mid'], ['낮음', 'low']];
+    const fxHint = el('div', 'fps-hint');
+    const paintFx = () => {
+      for (let i = 0; i < fxBtns.length; i++) fxBtns[i].className = 'fps-btn' + (fxChoices[i][1] === st.fxLevel ? ' fps-on' : '');
+      fxHint.textContent = st.fxLevel === 'low' ? '낮음: 빛 번짐을 끄고 화면을 조금 거칠게 그려 배터리를 아낍니다.'
+        : st.fxLevel === 'high' ? '높음: 빛이 더 넓게 번집니다. 휴대폰이 뜨거워지면 낮추세요.'
+          : '보통: 탄과 스킬의 빛이 번집니다.';
+    };
+    for (let i = 0; i < fxChoices.length; i++) {
+      const b = button(fxChoices[i][0], '', () => {
+        st.fxLevel = fxChoices[i][1];
+        paintFx();
+        if (a.persist) a.persist();
+      });
+      fxBtns.push(b);
+      fxSeg.appendChild(b);
+    }
+    paintFx();
+    colB.appendChild(fxSeg);
+    colB.appendChild(fxHint);
+
     colB.appendChild(el('div', 'fps-h2', '화면 방향'));
     const orientSeg = el('div', 'fps-seg');
     const orientBtns = [];

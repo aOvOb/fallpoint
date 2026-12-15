@@ -1,13 +1,23 @@
 // 렌더러, 카메라, 프레임 루프. 브라우저 모듈. 전역 THREE(r128)를 쓴다. 설계 4.21.
 import { FOV_PORTRAIT, FOV_LANDSCAPE } from './constants.js';
+import { createGlow, FX_LEVELS, GLOW_LAYER } from './glow.js';
 
 const MAX_DPR = 1.5;
+const MAX_DPR_LOW = 1.25;      // 화려함 낮음의 픽셀 비율 상한
 const MAX_DT_REAL = 0.1;
 const NEAR = 0.25;             // 가까운 면 깊이 값. 0.1이면 모바일의 16비트 깊이 버퍼에서 가까운 겹침면이 지글거린다
 
 export function createEngine(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const camera = new THREE.PerspectiveCamera(FOV_PORTRAIT, 1, NEAR, 400);
+  camera.layers.enable(GLOW_LAYER);   // 빛나는 물체(레이어 1)도 주 화면에 그린다
+  // 번짐 패스가 render를 여러 번 부르므로 그리기 수는 프레임마다 직접 초기화한다(info()가 한 프레임 전체를 센다)
+  renderer.info.autoReset = false;
+  const glow = createGlow(renderer);
+  // 화려함 단계: main.js가 설정과 질의로 정한다. 시험 페이지는 질의 fx=만 읽는다
+  const fxParam = new URLSearchParams(location.search).get('fx');
+  let fxLevel = FX_LEVELS.indexOf(fxParam) >= 0 ? fxParam : 'mid';
+  glow.setLevel(fxLevel);
   let scene = new THREE.Scene();
   const resizeFns = [];
   const tmp = new THREE.Vector3();
@@ -30,6 +40,15 @@ export function createEngine(canvas) {
     halfFovH: 0.8,
     halfFovV: 0.52,
     setScene(s) { scene = s; dirty = true; },
+    get fxLevel() { return fxLevel; },
+    // 화려함(high, mid, low)을 바꾼다. 번짐 타깃과 픽셀 비율 상한이 함께 바뀐다.
+    setFxLevel(level) {
+      if (level === fxLevel || FX_LEVELS.indexOf(level) < 0) return;
+      fxLevel = level;
+      glow.setLevel(level);
+      curDpr = 0;
+      engine.resize();
+    },
     // 정지 화면이면 true. 켜는 순간 한 번은 그린다.
     setIdle(v) {
       if (v && !idle) dirty = true;
@@ -52,7 +71,7 @@ export function createEngine(canvas) {
       const host = canvas.parentElement;
       const w = Math.max(1, Math.round(host && host.clientWidth > 0 ? host.clientWidth : window.innerWidth));
       const h = Math.max(1, Math.round(host && host.clientHeight > 0 ? host.clientHeight : window.innerHeight));
-      const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+      const dpr = Math.min(window.devicePixelRatio || 1, fxLevel === 'low' ? MAX_DPR_LOW : MAX_DPR);
       if (w === cssW && h === cssH && dpr === curDpr) return;
       cssW = w;
       cssH = h;
@@ -68,6 +87,7 @@ export function createEngine(canvas) {
       engine.halfFovV = (fov * Math.PI) / 360;
       renderer.setPixelRatio(dpr);
       renderer.setSize(cssW, cssH, false);
+      glow.resize(cssW, cssH);
       dirty = true;
       for (let i = 0; i < resizeFns.length; i++) resizeFns[i]();
     },
@@ -109,7 +129,9 @@ export function createEngine(canvas) {
     if (dt > MAX_DT_REAL) dt = MAX_DT_REAL;
     if (onFrameFn) onFrameFn(dt);
     if (!idle || dirty) {
+      renderer.info.reset();
       renderer.render(scene, camera);
+      glow.render(scene, camera);
       dirty = false;
     }
   }

@@ -5,6 +5,7 @@ import { clamp, lerp } from './mathx.js';
 import { heightAt } from './terrain.js';
 import { partsFor, DOORS, OVERLAYS, KIND_INFO, overlayPlan } from './theme_parts.js';
 import { CHARACTERS } from './kits.js';
+import { markGlow, markOccluder } from './glow.js';
 
 const WALL_BOTTOM = -4;
 const WALL_THICK = 8;
@@ -436,6 +437,8 @@ function addPads(scene, tk, layout) {
     tmpObj.updateMatrix();
     rings.setMatrixAt(i, tmpObj.matrix);
   }
+  markGlow(cols);
+  markGlow(rings);
   const all = [bases, cols, rings];
   for (let i = 0; i < all.length; i++) {
     all[i].frustumCulled = false;
@@ -495,6 +498,7 @@ function addSpires(scene, tk, layout, look) {
   tmpObj.rotation.set(0, 0, 0);
   mesh.frustumCulled = false;
   mesh.instanceMatrix.needsUpdate = true;
+  markOccluder(scene, mesh);   // 첨탑 뒤의 해가 번져 비치지 않게 가린다
   scene.add(mesh);
 }
 
@@ -521,6 +525,7 @@ function addLookouts(scene, tk, layout) {
   }
   mesh.frustumCulled = false;
   mesh.instanceMatrix.needsUpdate = true;
+  markGlow(mesh);
   scene.add(mesh);
 }
 
@@ -669,6 +674,7 @@ function addSky(scene, tk, look, seed) {
   const len = Math.hypot(d[0], d[1], d[2]);
   body.position.set((d[0] / len) * SKY_DIST, (d[1] / len) * SKY_DIST, (d[2] / len) * SKY_DIST);
   body.frustumCulled = false;
+  if (look.body === 'sun' || look.body === 'ember' || look.body === 'veiled') markGlow(body);   // 해만 번진다(달과 행성은 아니다)
   scene.add(body);
   if (look.stars > 0) {
     const s = starsGeo(look.stars, seed + 31, look.body === 'moon' ? 0xe0d8ff : 0xcfe8ff);
@@ -712,6 +718,7 @@ function addDecor(scene, tk, litMat, stageDef, layout, look) {
   if (items.length === 0) return;
   const mesh = tk.mesh(new THREE.Mesh(tk.geo(bakeItems(items, palette)), litMat));
   mesh.frustumCulled = false;
+  markOccluder(scene, mesh);
   scene.add(mesh);
 }
 
@@ -790,6 +797,7 @@ export function createStageScene(stageDef, layout) {
   };
   const terrain = new THREE.Mesh(tk.geo(buildTerrainGeo(stageDef, layout)), terrainMat);
   terrain.frustumCulled = false;
+  markOccluder(scene, terrain);   // 번짐 패스에서 검게 그려 뒤에 숨은 빛을 가린다(미술 방향 2.1)
   scene.add(terrain);
   addGroundScatter(scene, tk, stageDef, layout, look);
 
@@ -812,6 +820,7 @@ export function createStageScene(stageDef, layout) {
     walls.setMatrixAt(i, tmpObj.matrix);
   }
   walls.instanceMatrix.needsUpdate = true;
+  markOccluder(scene, walls);
   scene.add(walls);
   addPads(scene, tk, layout);
   addSpires(scene, tk, layout, look);
@@ -868,6 +877,8 @@ export function createStageScene(stageDef, layout) {
     }
     tmpObj.rotation.order = 'XYZ';
     mesh.instanceMatrix.needsUpdate = true;
+    if (info.glow) markGlow(mesh);   // 수정, 버섯, 쇳물 금 같은 발광 소품
+    else if (def.height >= 2) markOccluder(scene, mesh);   // 키 큰 소품과 구조물만 가린다(낮은 것은 그리기 호출만 늘린다)
     scene.add(mesh);
   }
 
@@ -902,6 +913,7 @@ export function createHubScene(makeCharView) {
     { geo: new THREE.TorusGeometry(12, 0.19, 4, 24), y: 1.03, rx: Math.PI / 2, color: 0xc48f5c },
     { geo: new THREE.CylinderGeometry(5, 7, 0.65, 8), y: 1.2, color: 0x192c47 },
   ], 1.1, 0.7)), flat());
+  markOccluder(scene, floor);
   scene.add(floor);
 
   // 중앙 낙하점: 떠 있는 팔면체와 고리
@@ -911,6 +923,7 @@ export function createHubScene(makeCharView) {
     { geo: new THREE.TorusGeometry(4.6, 0.22, 4, 24, Math.PI * 1.66), rx: 1.3, color: 0xffb347 },
     { geo: new THREE.TorusGeometry(5.3, 0.09, 4, 24, Math.PI * 1.75), rx: 1.17, rz: 0.35, color: 0x7df9ff },
   ], 1, 0.58)), tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true })));
+  markGlow(coreMesh);
   core.add(coreMesh);
   core.position.set(0, 7, 0);
   scene.add(core);
