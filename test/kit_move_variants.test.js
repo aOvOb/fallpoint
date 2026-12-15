@@ -188,6 +188,22 @@ test('활시위: 체공하며 4 m 갈 때마다 깃을 모아(최대 4) 체공�
   assert.equal(p.moveT[6], 0);
 });
 
+test('해시: 이동기 변형의 임시 칸이 다르면 해시가 다르고, 쓰지 않으면 섞이지 않는다', () => {
+  const a = newRun('narae', { unique: 'L13' }, 6);
+  const b = newRun('narae', { unique: 'L13' }, 6);
+  assert.equal(hashRun(a), hashRun(b));
+  a.player.moveT[6] = 2;
+  assert.notEqual(hashRun(a), hashRun(b));
+  b.player.moveT[6] = 2;
+  assert.equal(hashRun(a), hashRun(b));
+  b.player.moveHit[3] = 1;
+  assert.notEqual(hashRun(a), hashRun(b));
+  const c = newRun('haram', {}, 6);
+  const d = newRun('haram', {}, 6);
+  c.player.crossN[0] = 1; c.player.crossT[0] = 5;
+  assert.equal(hashRun(c), hashRun(d), '교차 포격의 단계 안 임시 값은 섞지 않는다');
+});
+
 test('결정성: 같은 입력 두 번의 결과가 같다(이동기, 공중 변형)', () => {
   const once = () => {
     let s = '';

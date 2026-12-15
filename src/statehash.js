@@ -45,6 +45,17 @@ function player(p) {
   // 노을 변형 스킬의 선(되베기 칼빛, 실금 절단선). 선이 없으면 섞지 않아 다른 해시는 그대로다
   const nt = p.noeulT;
   if (nt[0] > 0 || nt[10] > 0 || nt[15] > 0) for (let i = 0; i < nt.length; i++) num(nt[i]);
+  // 이동기와 공중 기술 변형(kit_move.js)의 남은 발사 수, 꼬리매듭 줄, 적마다 맞은 표시. 다음 단계의 결과를 바꾸는 값이다.
+  // 변형을 쓰지 않으면 모두 0이라 섞지 않아 다른 해시는 그대로다. 교차 포격의 crossT, crossN은 한 단계 안에서만 읽어 넣지 않는다
+  const mt = p.moveT;
+  const mh = p.moveHit;
+  let mv = false;
+  for (let i = 0; i < mt.length && !mv; i++) if (mt[i] !== 0) mv = true;
+  for (let i = 0; i < mh.length && !mv; i++) if (mh[i] !== 0) mv = true;
+  if (mv) {
+    for (let i = 0; i < mt.length; i++) num(mt[i]);
+    for (let i = 0; i < mh.length; i++) num(mh[i]);
+  }
 }
 
 // 협동에서만 더 섞는 칸(솔로 해시는 그대로다). 자리 0 밖의 플레이어, 쓰러짐과 자리 비움, 섬광, 상자를 연 자리, 드롭 주인, 단계 번호.
