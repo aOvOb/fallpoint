@@ -75,6 +75,10 @@ ICONS.queen = '<svg ' + ICON_ATTR + '><path d="M12 4l7 8-7 8-7-8z" fill="' + LIM
 ICONS.overheat = '<svg ' + ICON_ATTR + '><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z" fill="none" stroke="' + AMB + '" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6l3.6 6h-2.4v5h-2.4v-5H8.4z" fill="' + AMB + '"/><path d="M7 20h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
 // 삼각 올무(삼각 규칙): 올무 줄의 두 끝 점에 셋째 점을 더한 삼각형
 ICONS.delta = '<svg ' + ICON_ATTR + '><path d="M3 19L12 4l9 15z" fill="none" stroke="' + VIO + '" stroke-width="2.6" stroke-linejoin="round"/><circle cx="3" cy="19" r="2.2" fill="#fff"/><circle cx="21" cy="19" r="2.2" fill="#fff"/><circle cx="12" cy="4" r="2.2" fill="#fff"/></svg>';
+// 깃 항로(깃 규칙): 깃 폭격의 폭탄 셋을 비스듬한 한 줄 항로로 잇는다
+ICONS.route = '<svg ' + ICON_ATTR + '><path d="M2 20L22 4" stroke="' + MINT + '" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 3"/><circle cx="4" cy="19" r="2.4" fill="#fff"/><circle cx="12" cy="12" r="2.8" fill="#fff"/><circle cx="20" cy="5" r="3.4" fill="#fff"/><path d="M16 3.5l4 1.5-1.5 4" fill="none" stroke="' + MINT + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 되쏘기(점 무리 규칙): 지킴 고리 안쪽에 모은 반디 점 셋
+ICONS.volley = '<svg ' + ICON_ATTR + '><circle cx="12" cy="12" r="9.5" fill="none" stroke="' + LIME + '" stroke-width="2" stroke-dasharray="3.2 2.8"/><circle cx="8.5" cy="13.5" r="2" fill="#fff"/><circle cx="13.5" cy="9" r="2.3" fill="' + LIME + '"/><circle cx="15" cy="15" r="1.8" fill="' + LIME + '"/><path d="M17 4l3 3-3 3" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // 아이콘이 없는 스킬(표에 없는 id)은 이름 첫 글자를 큰 글씨로 보인다
 export function skillIcon(id) {
   if (ICONS[id]) return ICONS[id];

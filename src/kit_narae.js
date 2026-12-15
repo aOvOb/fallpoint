@@ -145,23 +145,38 @@ function onWindlane(run, p) {
 
 // 깃 폭격: 3초 동안 0.3초마다 발밑 지면에 폭탄을 떨군다(10발). 공중이면 반경 3 m에 170%, 지상이면 반경 2.2 m에 120%.
 // kitT[0] 남은 시간, kitT[1] 다음 투하까지, kitN[0] 남은 발수. kitN[1]은 회오리가 띄우는 중이면 1(패시브가 갱신).
+// 깃 항로(변형, id 'route')도 같은 시간표를 쓴다. kitT[0]에 남은 시간, kitN[0]에 남은 발수를 두고 passiveNarae가 한 곳씩 기록한다
 function useStrafe(run, mode, u, v) {
+  strafeCast(run, 'strafe');
+}
+
+function useRoute(run, mode, u, v) {
+  strafeCast(run, 'route');
+}
+
+function strafeCast(run, id) {
   const p = run.player;
-  if (!skillReady(p, 'strafe')) return;
-  const D = SKILL_DEFS.strafe;
-  spendSkill(p, 'strafe');
+  if (!skillReady(p, id)) return;
+  const D = SKILL_DEFS[id];
+  spendSkill(p, id);
   p.kitT[0] = D.dur;
   p.kitT[1] = 0;
   p.kitN[0] = Math.round(D.dur / D.period);
-  emitSkill(run, 'strafe', null, D.procCoef, p.x, p.y, p.z);
+  emitSkill(run, id, null, D.procCoef, p.x, p.y, p.z);
 }
 
-// 폭탄 한 발을 발밑 지면에 떨군다
+// 폭탄 한 발을 발밑 지면에 떨군다. 깃 항로는 0.45초 뒤에 터지고 마지막 열 번째는 크게 터진다
 function dropBomb(run) {
   const p = run.player;
-  const D = SKILL_DEFS.strafe;
+  const route = p.skills[2] === 'route';
+  const D = SKILL_DEFS[route ? 'route' : 'strafe'];
   const air = !p.onGround;
-  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, p.x, p.z, air ? D.airRadius : D.groundRadius, 0.3, air ? D.airCoef : D.groundCoef, 0, D.procCoef, 0);
+  const mult = setDmgMult(p, 'strafe');
+  if (route && p.kitN[0] === 1) {
+    spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, p.x, p.z, D.lastRadius, D.delay, D.lastCoef * mult, 0, D.procCoef, 0);
+    return;
+  }
+  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, p.x, p.z, air ? D.airRadius : D.groundRadius, route ? D.delay : 0.3, (air ? D.airCoef : D.groundCoef) * mult, 0, D.procCoef, 0);
 }
 
 // 솟구침: 조이스틱 방향으로 7 m를 0.25초에 움직인다. 지상이면 위로 2.0 m 솟고, 공중이면 떨어지던 속도가 0이 된다(높이를 더하지 않는다).
@@ -193,7 +208,7 @@ function passiveNarae(run, dt) {
     p.kitDmgTaken *= 1 - P.dmgTakenPct / 100;
   }
   if (p.kitT[0] > 0) {
-    const D = SKILL_DEFS.strafe;
+    const D = SKILL_DEFS[p.skills[2] === 'route' ? 'route' : 'strafe'];
     p.kitT[1] -= dt;
     if (p.kitT[1] <= TICK_EPS && p.kitN[0] > 0) {
       dropBomb(run);
@@ -234,6 +249,7 @@ function passiveNarae(run, dt) {
 SKILL_CAST.quill = useQuill; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.twister = useTwister; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.strafe = useStrafe; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.route = useRoute; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.windlane = useWindlane; // alloc-ok: 모듈 로드 때 한 번
 DASH_CAST.gust = useGust; // alloc-ok: 모듈 로드 때 한 번
 PASSIVE_STEP.narae = passiveNarae; // alloc-ok: 모듈 로드 때 한 번

@@ -127,6 +127,13 @@ export const KIT_SKILLS = deepFreeze({
   delta:    { name: '삼각 올무', base: 'wire', cd: 11, aim: 'point', aimRange: 14, life: 8, width: 1.2, period: 1, coef: 1.1, slow: 2, side: 4, procCoef: 0.3,
               desc: '발밑과 드래그한 자리를 두 꼭짓점으로 하고, 그 가운데에서 오른쪽으로 4 m 떨어진 곳을 셋째 꼭짓점으로 삼아 삼각형 줄을 8초 동안 친다. 세 변에서 1.2 m 안의 적은 1초마다 공격력의 110% 피해를 받고 2초 느려진다. 두 변이 겹치는 곳에서도 한 번만 맞는다.',
               bot: { when: 'cluster', r: 5, n: 3, range: 14 } },
+  // 나래, 다온 확장 변형(11.4)
+  route:    { name: '깃 항로', base: 'strafe', cd: 14, aim: 'none', dur: 3, period: 0.3, delay: 0.45, airRadius: 3, airCoef: 1.5, groundRadius: 2.5, groundCoef: 1.0, lastRadius: 4, lastCoef: 2.5, procCoef: 0.3,
+              desc: '3초 동안 0.3초마다 지금 서 있는 자리를 기록해 열 곳을 만든다. 기록한 자리는 0.45초 뒤 폭발한다. 땅 위에서 기록한 자리는 반경 2.5 m에 공격력의 100%, 공중에서 기록한 자리는 반경 3 m에 150%다. 마지막 열 번째 자리는 반경 4 m에 250%로 크게 터진다.',
+              bot: { when: 'air', n: 2, near: 3 } },
+  volley:   { name: '되쏘기', base: 'ward', cd: 16, aim: 'none', dur: 5, clear: 2.5, clearMax: 8, radius: 3, period: 1, coef: 0.7, shotCoef: 1.1, shotRange: 16, shotPer: 2, drain: 0.12, procCoef: 0.3,
+              desc: '5초 동안 몸 둘레 2.5 m 안으로 들어온 적 탄을 8발까지 지우고, 지운 탄 하나마다 반디를 한 마리 모은다. 1초마다 모은 반디를 최대 2마리, 16 m 안의 가까운 적에게 내보내 공격력의 110% 피해를 준다. 끝나면 남은 반디를 모두 내보낸다. 지운 탄이 없으면 1초마다 3 m 안의 적에게 공격력의 70%를 준다.',
+              bot: { when: 'shots', n: 3, r: 6, near: 3 } },
 });
 
 // 인양사 표. ready가 참이어야 해금과 선택이 열린다(설계 6.1 끝). attack이 null이면 WEAPONS 그대로다.

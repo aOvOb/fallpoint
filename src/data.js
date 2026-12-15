@@ -299,6 +299,16 @@ export const SETS = deepFreeze({
            two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'delta' },
            desc2: '올무 줄의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
            desc4: '올무 줄이 삼각 올무로 바뀐다.' },
+  airway: { ex: true, name: '하늘길 비행단', skill: 'strafe',
+           pieces: { head: '하늘길 비행단의 모자', body: '하늘길 비행단의 비행복', legs: '하늘길 비행단의 장화', core: '하늘길 비행단의 나침반' },
+           two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'route' },
+           desc2: '깃 폭격의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
+           desc4: '깃 폭격이 깃 항로로 바뀐다.' },
+  guardian: { ex: true, name: '반디 지킴이', skill: 'ward',
+           pieces: { head: '반디 지킴이의 모자', body: '반디 지킴이의 외투', legs: '반디 지킴이의 각반', core: '반디 지킴이의 호박등' },
+           two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'volley' },
+           desc2: '지킴 고리의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
+           desc4: '지킴 고리가 되쏘기로 바뀐다.' },
 });
 export const SET_SLOTS = deepFreeze(['head', 'body', 'legs', 'core']);
 

@@ -2,7 +2,7 @@
 // 모듈 로드 때 player.js의 SKILL_CAST, DASH_CAST와 kit_core.js의 PASSIVE_STEP에 자기 함수를 넣는다.
 // 반디(SEEKER)와 등지(NEST)와 지킴 고리의 피해(AREA)는 kit_core.js가 갱신하는 놓는 것이다.
 // 전체가 @hot 구역이다(kit_core.js 머리 글과 같은 규칙).
-import { FX, DEPLOY, DEPLOY_MODE, PLAY_HALF } from './constants.js';
+import { KIND, FX, DEPLOY, DEPLOY_MODE, PLAY_HALF } from './constants.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { pushFx } from './state.js';
@@ -10,6 +10,7 @@ import { steepAt, heightAt } from './terrain.js';
 import {
   SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2,
 } from './player.js';
+import { playerHit } from './combat.js';
 import { PASSIVE_STEP, facingOf, placeDeploy, spawnSeeker, collectCircle, setDmgMult } from './kit_core.js';
 
 const FACE = { x: 0, z: 0 };                    // alloc-ok: 바라보는 방향 출력
@@ -153,6 +154,7 @@ function useNest(run, mode, u, v) {
 
 // 지킴 고리: 5초 동안 3 m 안의 적에게 1초마다 120%(따라다니는 범위형), 2.5 m 안으로 들어온 적 탄을 8발까지 지운다.
 // kitT[4] 남은 시간, kitN[2] 지운 탄 수.
+// 되쏘기(변형, id 'volley')는 지킴 고리의 자리에 반디를 모아 내보낸다. 칸 뜻: kitT[4] 남은 시간, kitN[2] 지운 탄 수, kitN[3] 모은 반디 수, kitT[5] 다음 발사까지
 function useWard(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'ward')) return;
@@ -162,11 +164,80 @@ function useWard(run, mode, u, v) {
   d.follow = true;
   d.x = p.x; d.y = p.y; d.z = p.z;
   d.t = D.dur; d.period = D.period; d.tickT = D.period;
-  d.coef = D.coef; d.radius = D.radius; d.procCoef = D.procCoef;
+  d.coef = D.coef * setDmgMult(p, 'ward'); d.radius = D.radius; d.procCoef = D.procCoef;
   p.kitT[4] = D.dur;
   p.kitN[2] = 0;
   pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, D.radius, 1, 0, null);
   emitSkill(run, 'ward', null, D.procCoef, p.x, p.y, p.z);
+}
+
+function useVolley(run, mode, u, v) {
+  const p = run.player;
+  if (!skillReady(p, 'volley')) return;
+  const D = SKILL_DEFS.volley;
+  spendSkill(p, 'volley');
+  p.kitT[4] = D.dur;
+  p.kitT[5] = D.period;
+  p.kitN[2] = 0;
+  p.kitN[3] = 0;
+  pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, D.radius, 1, 0, null);
+  emitSkill(run, 'volley', null, D.procCoef, p.x, p.y, p.z);
+}
+
+// 모은 반디 한 마리를 16 m 안의 가까운 적에게 내보낸다. 적이 없으면 내보내지 않고 거짓을 돌려준다
+function volleyShot(run) {
+  const p = run.player;
+  const D = SKILL_DEFS.volley;
+  const S = SKILL_DEFS.seekers;
+  const sd = spawnSeeker(run, p.x, p.y + S.hoverH, p.z, D.shotCoef * setDmgMult(p, 'volley'), S.radius, S.speed, S.hoverH, S.life, D.shotRange);
+  if (sd === null) return false;
+  p.kitN[3]--;
+  return true;
+}
+
+// 되쏘기 한 단계: 탄 지우기, 1초마다 발사(둘까지), 끝나면 남은 반디를 차례로 발사, 지운 탄이 없으면 1초마다 3 m 70%
+function volleyStep(run, dt) {
+  const p = run.player;
+  const D = SKILL_DEFS.volley;
+  if (p.kitT[4] > 0) {
+    p.kitT[4] = p.kitT[4] > dt ? p.kitT[4] - dt : 0;
+    const shots = run.enemyShots;
+    const r = D.clear + 0.4;
+    for (let i = 0; i < shots.length && p.kitN[2] < D.clearMax; i++) {
+      const s = shots[i];
+      if (!s.active) continue;
+      const dx = s.x - p.x;
+      const dy = s.y - (p.y + 1);
+      const dz = s.z - p.z;
+      if (dx * dx + dy * dy + dz * dz > r * r) continue;
+      s.active = false;
+      p.kitN[2]++;
+      p.kitN[3]++;
+      pushFx(run, FX.KIT_RING, s.x, s.y, s.z, 0.6, 1, 0, null);
+    }
+    p.kitT[5] -= dt;
+    if (p.kitT[5] <= TICK_EPS) {
+      p.kitT[5] += D.period;
+      if (p.kitN[2] === 0) {
+        const n = collectCircle(run, p.x, p.z, D.radius * (1 + p.stats.aoePct / 100), LIST);
+        for (let i = 0; i < n; i++) {
+          const e = LIST[i];
+          LIST[i] = null;
+          if (e.alive) playerHit(run, e, D.coef * setDmgMult(p, 'volley'), KIND.SKILL, D.procCoef, 0);
+        }
+        pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, D.radius, 1, 0, null);
+      } else {
+        for (let k = 0; k < D.shotPer && p.kitN[3] > 0; k++) if (!volleyShot(run)) break;
+      }
+    }
+    if (p.kitT[4] <= 0) p.kitT[5] = 0;
+  } else if (p.kitN[3] > 0) {   // 끝난 뒤 남은 반디를 차례로
+    p.kitT[5] -= dt;
+    if (p.kitT[5] <= TICK_EPS) {
+      p.kitT[5] += D.drain;
+      if (!volleyShot(run)) p.kitN[3] = 0;
+    }
+  }
 }
 
 // 실려 가기: 조이스틱 방향으로 9 m를 0.45초에 움직인다. 0.3초 무적.
@@ -200,7 +271,8 @@ function passiveDaon(run, dt) {
       p.kitT[1] += D.gap;
     }
   }
-  if (p.kitT[4] > 0) {
+  if (p.skills[2] === 'volley') volleyStep(run, dt);
+  else if (p.kitT[4] > 0) {
     const W = SKILL_DEFS.ward;
     p.kitT[4] = p.kitT[4] > dt ? p.kitT[4] - dt : 0;
     const shots = run.enemyShots;
@@ -223,6 +295,7 @@ function passiveDaon(run, dt) {
 SKILL_CAST.seekers = useSeekers; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.nest = useNest; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.ward = useWard; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.volley = useVolley; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.queen = useQueen; // alloc-ok: 모듈 로드 때 한 번
 DASH_CAST.lift = useLift; // alloc-ok: 모듈 로드 때 한 번
 PASSIVE_STEP.daon = passiveDaon; // alloc-ok: 모듈 로드 때 한 번
