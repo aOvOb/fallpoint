@@ -220,6 +220,7 @@ test('전설: 슬롯에 맞는 고유 효과, 무기는 종류가 따라감', ()
     }
   }
   assert.equal(seen.size, 11);   // L11(허공 발판)까지 나온다(NEW_GEAR_DROP)
+  assert.ok(!seen.has('L12') && !seen.has('L13'), '확장 장비는 EXPAND_GEAR_DROP이 꺼져 있으면 나오지 않는다');
 });
 
 test('기본 능력치와 이름과 id', () => {

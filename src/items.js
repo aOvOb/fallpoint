@@ -6,19 +6,20 @@ import {
 import {
   RARITY, RARITY_RANK, RARITIES, SLOTS, SLOT_INFO, WEAPON_TYPES, WEAPONS, AFFIXES, AFFIX_IDS,
   LEGENDARIES, SETS, SET_SLOTS, DROP_SOURCES, SALVAGE, BOOSTS, BOOST_IDS, BOOST_TIERS, GEAR_TOP_MULT,
-  WEAPON_CLASSES, NEW_GEAR_DROP,
+  WEAPON_CLASSES, NEW_GEAR_DROP, EXPAND_GEAR_DROP,
 } from './data.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 import { mpow } from './mathx.js';
 
 // 드롭에서 고르는 전설과 세트. 새 장비(L11, 전용 세트)는 NEW_GEAR_DROP이 켜져야 나온다(SET_SKILL_DESIGN 4.3)
-const LEGENDARY_IDS = Object.keys(LEGENDARIES).filter((id) => NEW_GEAR_DROP || id !== 'L11');
-const SET_IDS = Object.keys(SETS).filter((id) => NEW_GEAR_DROP || !SETS[id].skill);
+const EXPAND_UNIQUES = ['L12', 'L13'];   // 확장 장비(EXPAND_GEAR_DROP)
+const LEGENDARY_IDS = Object.keys(LEGENDARIES).filter((id) => (NEW_GEAR_DROP || id !== 'L11') && (EXPAND_GEAR_DROP || EXPAND_UNIQUES.indexOf(id) < 0));
+const SET_IDS = Object.keys(SETS).filter((id) => (NEW_GEAR_DROP || !SETS[id].skill) && (EXPAND_GEAR_DROP || !SETS[id].ex));
 // 인양사 id -> 세트 희귀도가 뽑혔을 때 고르는 표(SET_SKILL_DESIGN 4.1). 공용 세트를 자기 세트 수만큼, 자기 세트를 공용 세트 수만큼 되풀이해 자기 세트가 늘 절반이다.
 // 자기 세트가 하나면 [storm, ash, 자기, 자기], 셋이면 길이 12다(SF_CYBER_DIRECTION 11장). 새 장비가 꺼져 있으면 공용 세트만이다
 const COMMON_SET_IDS = Object.keys(SETS).filter((id) => !SETS[id].skill);
-function buildSetTable(cid, on) {
-  const own = Object.keys(SETS).filter((id) => SETS[id].skill && CHARACTERS[cid].skills.indexOf(SETS[id].skill) >= 0);
+function buildSetTable(cid, on, ex) {
+  const own = Object.keys(SETS).filter((id) => SETS[id].skill && (ex || !SETS[id].ex) && CHARACTERS[cid].skills.indexOf(SETS[id].skill) >= 0);
   if (!on || own.length === 0) return COMMON_SET_IDS.slice();
   const list = [];
   for (let k = 0; k < own.length; k++) for (let i = 0; i < COMMON_SET_IDS.length; i++) list.push(COMMON_SET_IDS[i]);
@@ -26,14 +27,14 @@ function buildSetTable(cid, on) {
   return list;
 }
 const SET_TABLE = {};
-for (const cid of Object.keys(CHARACTERS)) SET_TABLE[cid] = buildSetTable(cid, NEW_GEAR_DROP);
+for (const cid of Object.keys(CHARACTERS)) SET_TABLE[cid] = buildSetTable(cid, NEW_GEAR_DROP, EXPAND_GEAR_DROP);
 function setTableOf(charId) {
   const t = SET_TABLE[charId];
   return t !== undefined ? t : SET_TABLE[DEFAULT_CHARACTER];
 }
 // 시험용: 새 장비를 켰을 때(on)와 껐을 때의 세트 표
-export function setDropTable(charId, on) {
-  return buildSetTable(CHARACTERS[charId] ? charId : DEFAULT_CHARACTER, on);
+export function setDropTable(charId, on, ex = EXPAND_GEAR_DROP) {
+  return buildSetTable(CHARACTERS[charId] ? charId : DEFAULT_CHARACTER, on, ex);
 }
 
 // 낙하 등급 T에서 오는 기본 Q(기획 9.2)

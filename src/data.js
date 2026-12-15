@@ -117,10 +117,22 @@ export const LEGENDARIES = deepFreeze({ // name, slot, weaponType(무기 외 nul
   L11: { name: '허공 발판', slot: 'module', weaponType: null, axis: '기동',
          desc: '공중에서 점프를 누르면 한 번 더 뛴다. 그 뒤에 점프를 다시 누르면 활공한다.',
          p: { airJumps: 1 } },
-}); // L12는 넣지 않는다
+  // 기동 변형 모듈(SF_CYBER_DIRECTION 11.5). 이동기(L12)나 공중 기술(L13)이 그 인양사의 변형 스킬로 바뀐다. 이동 거리, 높이, 무적 시간, 대기시간은 그대로다.
+  // 인양사 표의 dashVariant, airVariant가 변형 스킬 id다. 화면 문구는 인양사에 따라 ui_item.js가 고른다
+  L12: { name: '꼬리빛 추진기', slot: 'module', weaponType: null, axis: '기동',
+         desc: '이동기를 쓰면 지나온 자리에 공격이 남는다. 이동 거리와 무적 시간은 그대로다.',
+         p: { dashVariant: true } },
+  L13: { name: '잔광 날개', slot: 'module', weaponType: null, axis: '기동',
+         desc: '공중 기술을 쓰면 그 자리에 공격이 남는다. 높이와 지속 시간은 그대로다.',
+         p: { airVariant: true } },
+});
+
 
 // 새 장비(전용 세트 6개와 L11)가 떨어지는가(SET_SKILL_DESIGN 4.3). 옛 판이 모르는 장비를 버리지 않도록 첫 배포는 거짓으로 냈고, 두 번째 배포(2026-12-15)에서 켰다
 export const NEW_GEAR_DROP = true;
+// 확장 장비(SF_CYBER_DIRECTION 11장: 인양사마다 전용 세트 2개 더, 모듈 전설 L12, L13)가 떨어지는가. 옛 판이 모르는 장비를 버리지 않도록 첫 배포는 거짓이고,
+// 며칠 뒤 둘째 배포에서 켠다(11.8의 E12). 켜면 전용 세트가 3개가 되어 세트 표 길이가 12가 된다
+export const EXPAND_GEAR_DROP = false;
 
 // 원정 중 쌓이는 아이템(무기 스킬 설계 1, 2장). 쌓임은 종류별 정수 n이다.
 // 단계 쌓임: n이 STACK_STEPS의 각 값 이상이면 한 칸씩 오른다(대상 수, 반경, 경직, 튐 수).

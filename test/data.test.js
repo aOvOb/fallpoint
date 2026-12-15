@@ -32,10 +32,10 @@ test('옵션 19개와 슬롯 목록이 기획 4.4와 같다', () => {
   assert.deepEqual(D.SLOTS, ['weapon', 'head', 'body', 'legs', 'core', 'module']);
 });
 
-test('전설 11개의 슬롯과 무기 종류', () => {
+test('전설 13개의 슬롯과 무기 종류', () => {
   const ids = Object.keys(D.LEGENDARIES);
-  assert.equal(ids.length, 11);
-  const slots = ['weapon', 'weapon', 'weapon', 'head', 'head', 'body', 'body', 'legs', 'core', 'module', 'module'];
+  assert.equal(ids.length, 13);
+  const slots = ['weapon', 'weapon', 'weapon', 'head', 'head', 'body', 'body', 'legs', 'core', 'module', 'module', 'module', 'module'];
   ids.forEach((id, i) => assert.equal(D.LEGENDARIES[id].slot, slots[i], id));
   assert.deepEqual(['L1', 'L2', 'L3'].map((id) => D.LEGENDARIES[id].weaponType), ['rifle', 'shotgun', 'rail']);
   for (const id of ids.slice(3)) assert.equal(D.LEGENDARIES[id].weaponType, null, id);
@@ -254,4 +254,7 @@ test('전용 세트: skill과 variant가 스킬 표에 있고, 대상 스킬을 
   assert.equal(D.NEW_GEAR_DROP, true, '두 번째 배포에서 드롭을 켰다');
   assert.equal(D.LEGENDARIES.L11.slot, 'module');
   assert.equal(D.LEGENDARIES.L11.p.airJumps, 1);
+  assert.equal(D.LEGENDARIES.L12.slot, 'module');
+  assert.equal(D.LEGENDARIES.L13.slot, 'module');
+  assert.equal(D.EXPAND_GEAR_DROP, false, '확장 장비 드롭은 둘째 배포 전까지 꺼 둔다');
 });
