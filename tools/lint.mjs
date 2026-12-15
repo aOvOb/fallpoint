@@ -11,7 +11,7 @@ const PURE = new Set([
   'constants', 'data', 'rng', 'mathx', 'pool', 'state', 'items', 'stats', 'save', 'modes',
   'inventory', 'runlogic', 'nav', 'terrain', 'camera', 'combat', 'effects', 'player', 'enemies',
   'spawner', 'bosses', 'stage', 'sim', 'autopilot', 'kits', 'sidearm', 'theme_parts', 'skilldefs', 'unlocks', 'wclass', 'char_parts',
-  'kit_core', 'kit_noeul', 'kit_garam', 'kit_narae', 'kit_yeoul', 'kit_daon', 'dmath', 'statehash',
+  'kit_core', 'kit_noeul', 'kit_garam', 'kit_narae', 'kit_yeoul', 'kit_daon', 'dmath', 'statehash', 'coop', 'netcode', 'lockstep', 'mproto',
 ].map((n) => n + '.js'));
 
 // 설계 1.3의 의존 방향 표. 위 줄은 아래 줄만 import한다. 같은 줄끼리와 위 줄 import는 위반이다.
@@ -23,6 +23,7 @@ const LAYERS = [
   ['account'],
   ['dom', 'icons', 'install', 'item_icons', 'skill_icons', 'card_icons', 'kit_text'],
   ['viewport'],
+  ['lockstep'],
   ['sim', 'autopilot', 'statehash'],
   ['stage'],
   ['bosses'],
@@ -33,6 +34,7 @@ const LAYERS = [
   ['player', 'enemies'],
   ['sidearm'],
   ['combat'],
+  ['coop'],
   ['runlogic', 'inventory'],
   ['modes', 'camera'],
   ['theme_parts'],
@@ -44,7 +46,8 @@ const LAYERS = [
   ['wclass'],
   ['items'],
   ['state'],
-  ['rng', 'mathx', 'pool', 'skilldefs'],
+  ['mproto'],
+  ['rng', 'mathx', 'pool', 'skilldefs', 'netcode'],
   ['dmath'],
   ['constants', 'data', 'kits', 'char_parts'],
 ];

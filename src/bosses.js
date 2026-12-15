@@ -12,13 +12,14 @@
 //   beams      광선. angle은 xz 평면 Math.atan2(dz, dx), speed는 초당 라디안
 import { PHASE, FX, OWNER, STRIKE, PLAY_HALF, BEAM_HEIGHT_TOL, BOSS_DMG_MULT } from './constants.js';
 import { BOSSES, ENEMY_TYPES, ELITE_TYPES } from './data.js';
-import { pushFx } from './state.js';
+import { pushFx, usePlayer } from './state.js';
 import { acquire } from './pool.js';
 import { angleDiff, matan2, mcos, msin } from './mathx.js';
 import { heightAt, resolveCollision } from './terrain.js';
 import { nearestWalkable } from './nav.js';
 import { enemyHpScale, enemyDmgScale } from './runlogic.js';
 import { damagePlayer, spawnStrike } from './combat.js';
+import { bossHpMult, dmgMult, initTarget, nearestStanding, allDown } from './coop.js';
 import { forceSpawn } from './enemies.js';
 
 const TWO_PI = Math.PI * 2;
@@ -97,9 +98,10 @@ export function spawnBoss(run, key, x, z) {
   e.height = 0;
   e.scale = 1;
   e.maxHp = run.debug.fastClear ? hpMax * FAST_CLEAR_HP : hpMax;
-  e.hp = e.maxHp;
   e.shield = 0; e.shieldMax = 0; e.shieldRegenT = 0;
   e.dmg = enemyDmgScale(run.tier, fixedC) * BOSS_DMG_MULT;
+  if (run.players.length > 1) { e.maxHp *= bossHpMult(run); e.dmg *= dmgMult(run); initTarget(run, e); }   // 인원수 배율(멀티플레이 설계 3.1)
+  e.hp = e.maxHp;
   e.speed = def.speed;
   e.ai = 0; e.aiT = 0; e.attackT = 0; e.burstLeft = 0;
   e.tele = 0; e.teleKind = 0;
@@ -187,6 +189,17 @@ function beamHit(run, e, def, b) {
   if (damagePlayer(run, def.beamDmg * e.dmg, e, null) > 0) b.hitT = BEAM_REHIT;
 }
 
+// 협동이면 모든 자리를 판정한다(멀티플레이 설계 4.4). 문맥은 표적 자리로 되돌린다.
+function beamHitAll(run, e, def, b) {
+  const ps = run.players;
+  if (ps.length === 1) { beamHit(run, e, def, b); return; }
+  for (let k = 0; k < ps.length; k++) {
+    usePlayer(run, k);
+    beamHit(run, e, def, b);
+  }
+  usePlayer(run, e.tgt);
+}
+
 function stepBeam(run, e, def, dt) {
   e.patternT -= dt;
   if (e.ai === 0) {
@@ -209,7 +222,7 @@ function stepBeam(run, e, def, dt) {
     if (!b.active) continue;
     b.angle += b.speed * dt;
     if (b.hitT > 0) { b.hitT -= dt; continue; }
-    beamHit(run, e, def, b);
+    beamHitAll(run, e, def, b);
   }
   if (e.patternT <= 0) endBeam(e, def);
 }
@@ -393,7 +406,21 @@ function stepMove(run, e, dt) {
 export function stepBoss(run, dt) {
   const e = run.boss;
   if (!e.alive) return;
-  if (run.phase === PHASE.DEAD || run.phase === PHASE.COMPLETE || run.player.hp <= 0) return;
+  if (run.phase === PHASE.DEAD || run.phase === PHASE.COMPLETE) return;
+  if (run.players.length > 1) {
+    if (allDown(run)) return;
+    // 협동: 쉬는 동안 가장 가까운 서 있는 자리를 표적으로 삼는다(패턴을 시작할 때의 표적이 그 패턴의 표적이다)
+    if (e.pattern === P_IDLE) { const s = nearestStanding(run, e.x, e.z); if (s >= 0) e.tgt = s; }
+    usePlayer(run, e.tgt);
+    stepBossBody(run, e, dt);
+    usePlayer(run, 0);
+    return;
+  }
+  if (run.player.hp <= 0) return;
+  stepBossBody(run, e, dt);
+}
+
+function stepBossBody(run, e, dt) {
   const def = BOSSES[e.type];
   e.stunT = 0;
   e.slowT = 0;

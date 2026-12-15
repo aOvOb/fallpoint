@@ -15,6 +15,9 @@
 //   node tools/balance.mjs --set flash:4     전용 세트를 머리, 몸통, 다리, 코어 순서로 n부위(기본 4) 낀다. 낀 장비에 세트만 붙이고, 빈 칸이면 ilvl 1 세트 장비를 만든다
 //   node tools/balance.mjs --unique L11      모듈 칸에 전설 장비를 낀다(허공 발판 등). 결과 화면 자동 장착은 이 칸들을 바꾸지 않는다
 //   node tools/balance.mjs --know all         봇이 상자를 처음부터 다 안다(옛 방식). 기본 seen은 본 상자만 안다(설계 3.5)
+//   node tools/balance.mjs --players 1,2,4    협동 인원수(멀티플레이 설계 4.7). 1은 지금의 솔로 측정 그대로다. 2 이상은 자리마다 봇 하나로
+//                                             일반 원정을 돌려 인원수별 완주율, 깊이당 시간, 쓰러짐, 되살리기, 한 사람당 강화 아이템과 섬광을 표로 낸다.
+//                                             인양사는 --char가 있으면 모두 그 인양사, 없으면 하람, 노을, 가람, 다온 순서로 자리에 앉힌다. 시작 장비, 기본 조작이다
 //
 // 조작 모사 단계. src/autopilot.js가 사람에 가깝게 움직이므로(거리 두기, 뜬눈과 침꾼 우선 조준, 상자를 다 열고 비컨,
 // 예고 공격 피하기) 기본 단계는 봇 자체 동작만으로 잰다. src는 고치지 않는다.
@@ -63,6 +66,7 @@ const SET_ARG = argOf('--set', '');
 const SET_ID = SET_ARG ? SET_ARG.split(':')[0] : '';
 const SET_N = SET_ARG && SET_ARG.indexOf(':') >= 0 ? parseInt(SET_ARG.split(':')[1], 10) : 4;
 const UNIQUE_ID = argOf('--unique', '');
+const PLAYERS = argOf('--players', '1').split(',').map((x) => parseInt(x, 10)).filter((n) => n >= 1 && n <= 4);
 const LOCKED_SLOTS = new Set();   // --set, --unique로 낀 칸(자동 장착이 바꾸지 않는다)
 const SRC_URL = pathToFileURL(SRC_DIR).href + '/';
 const load = (name) => import(SRC_URL + name);
@@ -915,7 +919,9 @@ console.log(`# 밸런스 실측 결과\n`);
 console.log(`src: ${SRC_DIR}`);
 console.log(`시드 수 ${SEEDS}, 등급 ${TIER_LIST.join(', ')}, 조작 모사 ${DODGES.map((d) => `${d.name}(예고 ${d.tele}, 근접 ${d.melee})`).join(', ')}, 깊이 시간 상한 ${DEPTH_TIME_CAP}초, 카드 정책 ${PICK}, 상자 지식 ${KNOW}\n`);
 
-if (!ONLY || ONLY === 'normal') {
+const SOLO = PLAYERS.includes(1);
+
+if (SOLO && (!ONLY || ONLY === 'normal')) {
   const configs = [];
   for (const tier of TIER_LIST) {
     const gears = GEARS ? GEARS.split(',') : (tier === 1 ? ['start', 'fit'] : ['start', 'entry', 'plus', 'fit']);
@@ -934,7 +940,7 @@ if (!ONLY || ONLY === 'normal') {
   if (BOSS_DIAG) printBossDiag(configs, '1.10');
 }
 
-if (!ONLY || ONLY === 'god') {
+if (SOLO && (!ONLY || ONLY === 'god')) {
   const configs = [];
   for (const tier of TIER_LIST) {
     for (const gear of tier === 1 ? ['start', 'fit'] : ['fit']) {
@@ -951,7 +957,7 @@ if (!ONLY || ONLY === 'god') {
   printBoosts(configs, '2.3');
 }
 
-if (!ONLY || ONLY === 'inf') {
+if (SOLO && (!ONLY || ONLY === 'inf')) {
   const configs = [];
   for (const dodge of DODGES) {
     const c = { tier: 1, gear: 'fit', dodge, runs: playMany('infinite', 1, { gear: 'fit', dodge, maxDepth: INF_DEPTH_CAP }) };
@@ -963,5 +969,82 @@ if (!ONLY || ONLY === 'inf') {
   printDive(configs, '3.3');
   printBoosts(configs, '3.4');
 }
+
+// ---------- 협동(멀티플레이 설계 4.7) ----------
+const COOP_CHARS = ['haram', 'noeul', 'garam', 'daon'];
+async function coopSection() {
+  const { newCoopRun } = await load('sim.js');
+  const { syncChests } = await load('coop.js');
+  const { usePlayer } = await load('state.js');
+  const { createBotState } = AP;
+  const { SLOTS } = D;
+  const loadoutOf = (charId) => {
+    const save = createDefaultSave();
+    save.chars.selected = charId;
+    if (save.chars.unlocked.indexOf(charId) < 0) save.chars.unlocked.push(charId);
+    if (WC) WC.settleClassWeapons(save);
+    const equipped = {};
+    for (const slot of SLOTS) { const id = save.equipped[slot]; equipped[slot] = id ? save.stash.find((it) => it.id === id) || null : null; }
+    return { charId, equipped, autoSalvage: 'off', bot: true };
+  };
+  const coopPlay = (n, tier, seed) => {
+    const chars = [];
+    for (let i = 0; i < n; i++) chars.push(CHAR || COOP_CHARS[i % COOP_CHARS.length]);
+    const run = newCoopRun('normal', tier, seed, createInputState(), chars.map(loadoutOf));
+    if (AP.AUTOPILOT_CONFIG) AP.AUTOPILOT_CONFIG.know = KNOW;
+    const bots = chars.map(() => createBotState());
+    const flux = new Array(n).fill(0);
+    const depths = [];
+    for (;;) {
+      let steps = 0;
+      while (run.outcome === null && steps < DEPTH_TIME_CAP * 60) {
+        for (let i = 0; i < n; i++) {
+          usePlayer(run, i);
+          syncChests(run, i);
+          if (!run.player.choice.open) autopilotStep(run, run.player.input, SIM_DT, bots[i]);
+        }
+        usePlayer(run, 0);
+        stepSim(run, SIM_DT);
+        for (let k = 0; k < run.fx.count; k++) { const f = run.fx.list[k]; if (f.type === FX.FLUX) flux[f.c] += f.a; }
+        clearFx(run);
+        run.pendingSettle = false;
+        steps++;
+      }
+      depths.push({ done: run.outcome === 'stageResult', t: steps * SIM_DT });
+      if (run.outcome !== 'stageResult' || run.mode.isFinalDepth(run.depth)) break;
+      run.outcome = null;
+      nextDepth(run);
+    }
+    const ps = run.players;
+    return {
+      cleared: depths.length === 3 && depths[2].done, depths,
+      downs: ps.reduce((a, p) => a + p.downN, 0), revives: ps.reduce((a, p) => a + p.revives, 0),
+      boosts: mean(ps.map((p) => D.BOOST_IDS.reduce((a, id) => a + p.stackN[id], 0))), flux: mean(flux),
+      level: mean(ps.map((p) => p.level)),
+    };
+  };
+  const rows = [];
+  for (const n of PLAYERS) {
+    if (n < 2) continue;
+    for (const tier of TIER_LIST) {
+      const runs = [];
+      const seeds = SEED_LIST !== null ? SEED_LIST : Array.from({ length: SEEDS }, (_, i) => i + 1);
+      for (const s of seeds) runs.push(coopPlay(n, tier, s));
+      const dt = (d) => median(runs.filter((r) => r.depths[d] && r.depths[d].done).map((r) => r.depths[d].t));
+      rows.push([n, tier, pct(mean(runs.map((r) => (r.cleared ? 1 : 0)))), mmss(dt(0)), mmss(dt(1)), mmss(dt(2)),
+        f(mean(runs.map((r) => r.downs)), 1), f(mean(runs.map((r) => r.revives)), 1), f(mean(runs.map((r) => r.boosts)), 1),
+        f(mean(runs.map((r) => r.flux)), 0), f(mean(runs.map((r) => r.level)), 1)]);
+      process.stderr.write(`완료: 협동 ${n}인 등급 ${tier} (${((Date.now() - t0) / 1000).toFixed(0)}초)
+`);
+    }
+  }
+  if (rows.length === 0) return;
+  console.log(`## 협동
+
+자리마다 봇 하나, 시작 장비, 기본 조작. 인양사 ${CHAR || COOP_CHARS.join(', ')}. 시간은 모의 시간 중앙값, 쓰러짐과 되살리기는 판당 팀 합계, 강화 아이템과 섬광은 한 사람 평균이다.
+`);
+  table(['인원', '등급', '완주율', '깊이 1 시간', '깊이 2 시간', '깊이 3 시간', '쓰러짐', '되살리기', '강화 아이템', '섬광 획득', '레벨'], rows);
+}
+if (PLAYERS.some((n) => n > 1)) await coopSection();
 
 console.log(`실행 시간 ${((Date.now() - t0) / 1000).toFixed(0)}초`);

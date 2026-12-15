@@ -7,7 +7,7 @@ import {
   STAGE_CLEAR_GOLD, RUN_CLEAR_GOLD, FX,
 } from './constants.js';
 import { SLOTS, THREAT_LABELS, RARITY_RANK, RARITY, STACK_STEPS, SIDEARMS, SIDEARM_TUNE, BOOSTS, BOOST_IDS, BOOST_CONVERT } from './data.js';
-import { createRunState, pushFx } from './state.js';
+import { createRunState, pushFx, usePlayer } from './state.js';
 import { computeStats, xpToNext, skillCooldown } from './stats.js';
 import { salvageYield, rollClearReward } from './items.js';
 import { CHARACTERS, DEFAULT_CHARACTER, CARD_CATEGORIES, LEVEL_CARDS } from './kits.js';
@@ -272,6 +272,34 @@ export function beginRun(save, mode, tier, seed, input, charId) {
   const run = createRunState({ tier, seed, input, mode, charId: cid });
   copyEquipped(save, run);
   run.autoSalvage = save.settings.autoSalvage;
+  initPlayer(run);
+  // 원정 시작 때 빈 pendingRun을 쓴다. 이후 주운 장비가 늘 이 칸에 복사되어 창을 닫아도 남는다(설계 1.6).
+  writePendingRun(save, run, false, 0);
+  return run;
+}
+
+// 협동 원정 시작(멀티플레이 설계 2.2, 4.2). loadouts[i]는 자리 i의 { charId, equipped(슬롯별 Item 또는 null), autoSalvage, bot }이다.
+// 저장을 읽지 않는다. 모든 클라이언트가 같은 loadouts로 같은 run을 만든다. bot이 참인 자리는 카드를 균형 정책으로 바로 고른다.
+// pendingRun은 부른 쪽(main)이 자기 자리 문맥에서 쓴다.
+export function beginCoopRun(mode, tier, seed, input, loadouts) {
+  const n = loadouts.length;
+  const charIds = [];
+  for (let i = 0; i < n; i++) charIds.push(CHARACTERS[loadouts[i].charId] ? loadouts[i].charId : DEFAULT_CHARACTER);
+  const run = createRunState({ tier, seed, input, mode, charId: charIds[0], playerCount: n, charIds });
+  for (let i = 0; i < n; i++) {
+    usePlayer(run, i);
+    const L = loadouts[i];
+    for (let k = 0; k < SLOTS.length; k++) run.equipped[SLOTS[k]] = (L.equipped && L.equipped[SLOTS[k]]) || null;
+    run.autoSalvage = L.autoSalvage || 'off';
+    run.pickPolicy = L.bot ? 'balanced' : null;
+    initPlayer(run);
+  }
+  usePlayer(run, 0);
+  return run;
+}
+
+// 문맥 플레이어를 레벨 1, 가득 찬 체력, 가득 찬 충전으로 만들고 장착 무기의 보조 무장 쌓임 1을 준다.
+function initPlayer(run) {
   const p = run.player;
   p.level = 1;
   p.xp = 0;
@@ -286,9 +314,6 @@ export function beginRun(save, mode, tier, seed, input, charId) {
     const wid = w.weaponType || 'rifle';
     if (p.stackN[wid] !== undefined) { p.stackN[wid] = 1; startSidearm(p, wid); run.startSidearm = wid; }
   }
-  // 원정 시작 때 빈 pendingRun을 쓴다. 이후 주운 장비가 늘 이 칸에 복사되어 창을 닫아도 남는다(설계 1.6).
-  writePendingRun(save, run, false, 0);
-  return run;
 }
 
 function autoSalvageMax(setting) {

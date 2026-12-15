@@ -1,6 +1,7 @@
 // 다인 상태 구조(멀티플레이 설계 4.1, 5장 1단계). 자리 칸의 전달 접근자, usePlayer, 주인 자리 필드, 풀 크기.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createRunState, createInputState, usePlayer, SEAT_FIELDS, cardSeed } from '../src/state.js';
 import { PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DEPLOY_CAP, DROP_CAP } from '../src/constants.js';
 import { setDetMath, detMath, msin, mcos, matan2, mpow, mhypot } from '../src/mathx.js';
@@ -69,4 +70,15 @@ test('mathx: 전환 값에 따라 Math와 dmath를 고른다(node에서는 비�
   } finally {
     setDetMath(false);
   }
+});
+
+// 속성이 많은 객체가 V8의 느린 딕셔너리 모드로 바뀌면 솔로 실행 시간이 크게 는다(state.createPlayer 주석).
+test('players: 플레이어와 run 객체가 빠른 속성 모드다', () => {
+  const url = new URL('../src/state.js', import.meta.url).href;
+  const code = `import(${JSON.stringify(url)}).then((st) => {
+    const run = st.createRunState({ tier: 1, seed: 1, input: st.createInputState(), mode: null, playerCount: 2 });
+    console.log(JSON.stringify([%HasFastProperties(st.createPlayer()), %HasFastProperties(run), %HasFastProperties(run.players[1])]));
+  });`;
+  const out = execFileSync(process.execPath, ['--allow-natives-syntax', '--input-type=module', '-e', code], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(out.trim()), [true, true, true]);
 });

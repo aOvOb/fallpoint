@@ -11,6 +11,7 @@ import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padFlightFrom
 import { straightWalkable, flowDir, flowDist, nearestWalkable } from './nav.js';
 import { enemyHpScale, enemyDmgScale } from './runlogic.js';
 import { damagePlayer, lineOfSight } from './combat.js';
+import { hpMult, dmgMult, initTarget, retarget } from './coop.js';
 import { matan2 } from './mathx.js';
 
 // 플레이어 몸 중심 높이(발 기준). 탄과 조준이 이 높이를 향한다.
@@ -72,8 +73,9 @@ function initEnemy(run, e, type, x, z, variant) {
   const elite = variant !== null && variant !== undefined;
   const ed = elite ? ELITES[variant] : null;
   const scale = elite ? ELITE_SCALE : 1;
-  const hpScale = enemyHpScale(run.tier, run.threat) * (elite ? ed.hpMult : 1);
-  const dmgScale = enemyDmgScale(run.tier, run.threat) * (elite ? ed.dmgMult : 1);
+  let hpScale = enemyHpScale(run.tier, run.threat) * (elite ? ed.hpMult : 1);
+  let dmgScale = enemyDmgScale(run.tier, run.threat) * (elite ? ed.dmgMult : 1);
+  if (run.players.length > 1) { hpScale *= hpMult(run); dmgScale *= dmgMult(run); }   // 인원수 배율(멀티플레이 설계 3.1). 생성 순간의 n
   e.alive = true;
   e.serial++;
   e.type = type;
@@ -116,6 +118,7 @@ function initEnemy(run, e, type, x, z, variant) {
     b.active = false; b.warn = false; b.angle = 0; b.speed = 0; b.hitT = 0;
   }
   e.orbAngle = 0;
+  if (run.players.length > 1) initTarget(run, e);
   run.aliveCount++;
   if (elite && variant === 'shield' && run.shieldEliteCount < ENEMY_CAP) {
     run.shieldElites[run.shieldEliteCount++] = e;
@@ -509,7 +512,20 @@ function stepSeed(run, e, def, dt, d, ux, uz) {
   const dx = p.x - e.x;
   const dz = p.z - e.z;
   pushFx(run, FX.EXPLODE, e.x, e.y, e.z, def.blast, 1, 0, null);
-  if (dx * dx + dz * dz <= r * r) damagePlayer(run, e.dmg, e, e.variant);
+  if (run.players.length > 1) {
+    // 협동: 폭발 반경 안의 모든 자리가 맞는다. 문맥은 표적 자리로 되돌린다
+    const ps = run.players;
+    const me = p.seat;
+    for (let k = 0; k < ps.length; k++) {
+      const q = ps[k];
+      const qx = q.x - e.x;
+      const qz = q.z - e.z;
+      if (qx * qx + qz * qz > r * r) continue;
+      usePlayer(run, k);
+      damagePlayer(run, e.dmg, e, e.variant);
+    }
+    usePlayer(run, me);
+  } else if (dx * dx + dz * dz <= r * r) damagePlayer(run, e.dmg, e, e.variant);
   removeEnemy(run, e);
 }
 
@@ -663,7 +679,7 @@ export function stepEnemies(run, dt) {
   for (let i = 0; i < ENEMY_CAP; i++) {
     const e = enemies[i];
     if (!e.alive) continue;
-    if (multi) usePlayer(run, e.tgt);   // 적 코드의 run.player는 "내 표적"이다(멀티플레이 설계 4.1)
+    if (multi) { retarget(run, e); usePlayer(run, e.tgt); }   // 적 코드의 run.player는 "내 표적"이다(멀티플레이 설계 4.1, 4.4)
     stepOne(run, e, dt);
   }
   if (multi) usePlayer(run, 0);

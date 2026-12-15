@@ -38,6 +38,9 @@ const DROP_DETOUR = 14;           // 이 안의 드롭은 주우러 간다
 const DROP_WALK_MAX = 36;         // 드롭까지 걷는 길이 이보다 길거나 없으면(절벽 위, 탑 꼭대기) 줍기를 포기한다(m)
 const DROP_KEEP = 4;              // 고른 드롭은 DROP_DETOUR보다 이만큼 더 멀어져도 계속 쫓는다(경계에서 상자와 번갈아 고르다 제자리에 서는 것을 막는다)
 const SKIP_MAX = 8;               // 포기한 드롭을 기억하는 수
+const REVIVE_SEEK = 25;           // 협동: 이 거리 안의 쓰러진 동료를 되살리러 간다(m)
+const REVIVE_SAFE_R = 8;          // 그 동료 주변 이 반경의 적 수를 본다
+const REVIVE_SAFE_N = 3;          // 이 수 이하일 때만 간다
 const ARRIVE = 1.5;               // 목표 지점에 닿았다고 보는 거리
 const STAY_FRAC = 0.7;            // 충전 중 비컨 반경의 이 비율 안쪽에서만 움직인다
 const LOOK_PX_RAD = 0.005;        // camera.js의 픽셀당 라디안과 같은 값(시점 맞춤 속도에만 영향)
@@ -95,18 +98,21 @@ const TURN_SIN = [0.565, -0.565, 0.932, -0.932];
 const WALL_MIN_SLIDE = 0.2;       // 벽을 빼고 남은 이동이 이 크기보다 작으면 등고선 방향으로 간다(제곱 아님)
 
 // 단계 사이에 이어지는 값. run이 바뀌었거나 깊이가 새로 시작되면 초기화한다.
-const S = { zone: -1, zoneT: 0, zonePass: 0, run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, kite: false, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null, still: 0, hopT: 0 };
+function newBotS() {
+  return { zone: -1, zoneT: 0, zonePass: 0, run: null, depth: 0, stageTime: 0, chkT: 0, chkX: 0, chkZ: 0, detourT: 0, detourSign: 1, stuckCount: 0, kite: false, wantBeacon: false, flowX: NaN, flowZ: NaN, goalX: NaN, goalZ: NaN, skipN: 0, lock: null, still: 0, hopT: 0 };
+}
+const S = newBotS();
 // 측정 도구가 --know로 바꾼다. 'seen'은 본 상자만 안다(새 기본), 'all'은 모든 상자를 처음부터 안다(옛 방식).
 export const AUTOPILOT_CONFIG = { know: 'seen' };
 const ZONE_MAX = 81;
-const ZV = new Uint8Array(ZONE_MAX);             // 구역별 간 여부
-const ZX = new Float64Array(ZONE_MAX);           // 구역 중심(걷는 칸으로 맞춘 값)
+const ZV = new Uint8Array(ZONE_MAX);           // 구역별 간 여부
+const ZX = new Float64Array(ZONE_MAX);         // 구역 중심(걷는 칸으로 맞춘 값)
 const ZZ = new Float64Array(ZONE_MAX);
 const ZW = { x: 0, z: 0 };
 let unknownLeft = 0;                             // 아직 모르는 닫힌 상자 수(nearestChest가 센다)
 const SKIP = new Array(SKIP_MAX).fill(null); // 포기한 드롭 객체(풀 재사용에 대비해 포기 때의 age를 함께 둔다)
 const SKIP_AGE = new Float64Array(SKIP_MAX);
-export const AUTOPILOT_STATE = S; // 측정 도구가 끼임 위치의 목표를 찍을 때 읽는다
+export const AUTOPILOT_STATE = S; // 측정 도구가 끼임 위치의 목표를 찍을 때 읽는다(솔로 봇의 상태)
 
 const V = { x: 0, z: 0 };         // 이동 방향 결과(세계 좌표)
 const K = { ax: 0, az: 0, w: 0, close: 0, look: null };  // scanThreats 결과
@@ -256,7 +262,7 @@ function nearestDrop(run, p) {
   const drops = run.drops;
   for (let i = 0; i < drops.length; i++) {
     const d = drops[i];
-    if (!d.active || isSkipped(d)) continue;
+    if (!d.active || d.seat !== p.seat || isSkipped(d)) continue;   // 협동: 자기 드롭만 줍는다
     if (run.layout !== null && run.layout.fields !== undefined && fieldAt(run.layout, d.x, d.z) === FIELD.lava) continue; // 쇳물 위 드롭은 쫓지 않는다
     const dx = d.x - p.x;
     const dz = d.z - p.z;
@@ -913,7 +919,41 @@ function botSkills(run, input, p, st, enemy, ed, lowHp, stay) {
   }
 }
 
-export function autopilotStep(run, input, dt) {
+// 봇 상태 한 벌(멀티플레이 설계 4.7). 협동에서는 자리마다 하나씩 만들어 autopilotStep에 넘긴다.
+export function createBotState() {
+  return { S: newBotS(), ZV: new Uint8Array(ZONE_MAX), ZX: new Float64Array(ZONE_MAX), ZZ: new Float64Array(ZONE_MAX), SKIP: new Array(SKIP_MAX).fill(null), SKIP_AGE: new Float64Array(SKIP_MAX), GF: createFlow() }; // alloc-ok: 봇 상태는 원정을 만들 때 한 번
+}
+// 모듈 상태(S, ZV, ...)는 const로 두고, 봇이 바뀔 때 내용을 바꿔 넣는다(솔로 경로의 속도를 지킨다).
+const SOLO_BOT = createBotState();
+let curBot = SOLO_BOT;
+function swapFlow(a, b) {
+  let t = a.dist; a.dist = b.dist; b.dist = t;
+  t = a.queue; a.queue = b.queue; b.queue = t;
+  t = a.inq; a.inq = b.inq; b.inq = t;
+  t = a.cell; a.cell = b.cell; b.cell = t;
+  t = a.t; a.t = b.t; b.t = t;
+  t = a.edges; a.edges = b.edges; b.edges = t;
+}
+function loadBot(b) {
+  const o = curBot;
+  Object.assign(o.S, S); Object.assign(S, b.S);
+  o.ZV.set(ZV); ZV.set(b.ZV);
+  o.ZX.set(ZX); ZX.set(b.ZX);
+  o.ZZ.set(ZZ); ZZ.set(b.ZZ);
+  for (let i = 0; i < SKIP_MAX; i++) { o.SKIP[i] = SKIP[i]; SKIP[i] = b.SKIP[i]; }
+  o.SKIP_AGE.set(SKIP_AGE); SKIP_AGE.set(b.SKIP_AGE);
+  swapFlow(o.GF, GF); swapFlow(GF, b.GF);
+  curBot = b;
+}
+
+// 문맥 플레이어(run.player)를 조종한다. bot을 주면 그 봇 상태를 쓰고, 주지 않으면 솔로 봇 상태를 쓴다.
+export function autopilotStep(run, input, dt, bot) {
+  const b = bot === undefined ? SOLO_BOT : bot;
+  if (b !== curBot) loadBot(b);
+  autopilotBody(run, input, dt);
+}
+
+function autopilotBody(run, input, dt) {
   input.enabled = false;
   input.moveX = 0;
   input.moveY = 0;
@@ -987,6 +1027,25 @@ export function autopilotStep(run, input, dt) {
       } else if (unknownLeft > 0 && exploreGoal(run, p, dt)) {
         hasGoal = true; goalX = ZW.x; goalZ = ZW.z; interactable = false;
       }
+    }
+  }
+
+  // 협동: 쓰러진 동료가 25 m 안이고 그 주변 8 m에 적이 3마리 이하면 가서 되살린다(멀티플레이 설계 4.7). 비컨 충전 중에도 간다
+  if (run.players.length > 1 && phase !== PHASE.COMPLETE) {
+    const ps = run.players;
+    let best = -1;
+    let bestD = REVIVE_SEEK * REVIVE_SEEK;
+    for (let i = 0; i < ps.length; i++) {
+      const q = ps[i];
+      if (q === p || !q.down || q.left) continue;
+      const dx = q.x - p.x;
+      const dz = q.z - p.z;
+      const d = dx * dx + dz * dz;
+      if (d < bestD && countAroundPoint(run, q.x, q.z, REVIVE_SAFE_R) <= REVIVE_SAFE_N) { bestD = d; best = i; }
+    }
+    if (best >= 0) {
+      hasGoal = true; goalX = ps[best].x; goalZ = ps[best].z;
+      interactable = false; goalDrop = null; stay = false;
     }
   }
 

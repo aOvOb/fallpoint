@@ -44,6 +44,25 @@ function player(p) {
   num(p.target !== null ? p.target.index : -1);
 }
 
+// 협동에서만 더 섞는 칸(솔로 해시는 그대로다). 자리 0 밖의 플레이어, 쓰러짐과 자리 비움, 섬광, 상자를 연 자리, 드롭 주인, 단계 번호.
+// 섬광은 시뮬레이션이 읽는 값(상자 비용 판단)이라 넣는다. 정산이 바꾸는 칸은 넣지 않는다.
+function coop(run) {
+  const ps = run.players;
+  num(run.tick); num(run.coopN); num(run.resultT); num(run.pickT);
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i];
+    if (i > 0) player(p);
+    num(p.flux); num(p.down ? 1 : 0); num(p.downN); num(p.reviveT); num(p.away ? 1 : 0); num(p.left ? 1 : 0);
+    num(p.pendingPicks); num(p.choice.open ? 1 : 0);
+  }
+  const it = run.interactables;
+  for (let i = 0; i < it.length; i++) if (it[i].active) { num(i); num(it[i].usedMask); }
+  const d = run.drops;
+  for (let i = 0; i < d.length; i++) if (d[i].active) { num(i); num(d[i].seat); }
+  const en = run.enemies;
+  for (let i = 0; i < en.length; i++) if (en[i].alive) num(en[i].tgt);
+}
+
 // 32비트 부호 없는 정수를 돌려준다.
 export function hashRun(run) {
   h = FNV_OFFSET;
@@ -64,5 +83,6 @@ export function hashRun(run) {
   }
   const b = run.beacon;
   num(b.state); num(b.charge); num(b.bossSpawned ? 1 : 0); num(b.bossDead ? 1 : 0);
+  if (run.players.length > 1) coop(run);
   return h >>> 0;
 }

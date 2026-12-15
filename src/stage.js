@@ -9,13 +9,14 @@ import {
 import { STAGES, CHESTS, CHEST_KINDS, ENEMY_TYPES, ELITE_TYPES, BOOST_DROP, GEAR_DROP } from './data.js';
 import { dist2XZ, matan2, mcos, mhypot, msin, detMath } from './mathx.js';
 import { arrangementOf, ARRANGE_COUNT } from './rng.js';
-import { pushFx, resetStagePools } from './state.js';
+import { pushFx, resetStagePools, usePlayer } from './state.js';
 import { acquire } from './pool.js';
 import { buildStageLayout, heightAt, resolveCollision, steepAt } from './terrain.js';
 import { addToBag } from './runlogic.js';
 import { dropLoot, dropBoost, rollScanner, healPlayer } from './combat.js';
 import { nearestWalkable, resetFlow, updateFlow } from './nav.js';
 import { forceSpawn, fadeAllEnemies } from './enemies.js';
+import { recount, countMult, beaconRate, reviveAllOnComplete, stepDowns, allDown, standing, syncChests, RESULT_COUNTDOWN } from './coop.js';
 import { spawnBoss } from './bosses.js';
 
 const TWO_PI = Math.PI * 2;
@@ -157,6 +158,7 @@ function placeChest(run, kind, spot, category) {
   it.cost = CHESTS[kind].cost;
   it.category = category;
   it.used = false;
+  it.usedMask = 0;
   it.sealAlive = 0;
   it.claimed = false;
   it.known = false;   // 봇의 본 상자만 알기(autopilot.js)가 쓴다. 풀을 다시 쓰므로 여기서 지운다
@@ -269,6 +271,7 @@ export function startStage(run, n) {
   bc.fadeT = 0;
 
   // 플레이어는 체력과 스킬 쿨다운을 유지하고 위치와 상태 이상만 되돌린다
+  if (run.players.length > 1) { startSeats(run, layout, start); placeChests(run, layout); return; }
   const p = run.player;
   p.x = start.x; p.z = start.z;
   p.y = heightAt(layout, start.x, start.z);
@@ -314,6 +317,69 @@ export function startStage(run, n) {
   run.player.input.interact = false;
 }
 
+// 시작 지점에서 처음 볼 방향(탑 중 올려본각이 가장 큰 것, 없으면 지도 중심). 카메라 정면은 (-sin yaw, -cos yaw)
+function startYaw(layout, start, py) {
+  let lookX = layout.center.x;
+  let lookZ = layout.center.z;
+  const towers = layout.towers;
+  if (towers !== undefined && towers.length > 0) {
+    let best = -Infinity;
+    for (let i = 0; i < towers.length; i++) {
+      const t = towers[i];
+      const slope = (t.top - py - 2) / Math.max(1, mhypot(t.x - start.x, t.z - start.z) - t.r);
+      if (slope > best) { best = slope; lookX = t.x; lookZ = t.z; }
+    }
+  }
+  return matan2(start.x - lookX, start.z - lookZ);
+}
+
+// 협동 스테이지 시작(멀티플레이 설계 3.1, 4.4). 자리 0은 시작 지점, 나머지는 2.5 m 고리 위 걷는 칸에 벌려 세운다. 난수를 쓰지 않는다.
+const SEAT_SPREAD = 2.5;
+function startSeats(run, layout, start) {
+  const ps = run.players;
+  run.padCd.fill(0);
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i];
+    let x = start.x;
+    let z = start.z;
+    if (i > 0) {
+      const a = (i - 1) * TWO_PI / 3;
+      resolveCollision(layout, start.x + mcos(a) * SEAT_SPREAD, start.z + msin(a) * SEAT_SPREAD, 0.5, OUT);
+      if (nearestWalkable(layout, OUT.x, OUT.z, WALK) && Math.abs(heightAt(layout, WALK.x, WALK.z) - heightAt(layout, start.x, start.z)) < 2) { x = WALK.x; z = WALK.z; }
+    }
+    p.x = x; p.z = z;
+    p.y = heightAt(layout, x, z);
+    p.vx = 0; p.vy = 0; p.vz = 0;
+    p.onGround = true;
+    p.dashT = 0; p.dashUpT = 0; p.glideT = 0; p.riding = false; p.airBaseY = p.y;
+    p.wickLeft = p.stackN.wick;
+    p.coyoteT = 0; p.sliding = false;
+    p.flightT = 0; p.flightDur = 0; p.flightPad = -1; p.padIdx = -1; p.fallTop = p.y;
+    p.burnT = 0; p.burnDps = 0;
+    p.slowT = 0; p.slowPct = 0;
+    p.target = null;
+    resetFlow(p.nav);
+    updateFlow(layout, p.nav, p.x, p.z, 0);
+    const yaw = startYaw(layout, { x, z }, p.y);
+    p.yaw = yaw;
+    p.camera.yaw = yaw;
+    const pr = p.prompt;
+    pr.active = false; pr.label = ''; pr.cost = 0; pr.affordable = true; pr.target = null;
+    p.input.interact = false;
+    p.cmd = 0;
+  }
+  recount(run);
+  run.spawn.timer = SPAWN_TICK / countMult(run);
+  run.spawnSeat = 0;
+  run.resultT = -1;
+  run.phase = PHASE.EXPLORE;
+  run.outcome = null;
+  run.stageTime = 0;
+  run.stageKills = 0;
+  run.pendingSettle = false;
+  run.deadT = 0;
+}
+
 // 보스 위치. 비컨이 고정인 스테이지는 비컨 자리(분화구 중앙), 아니면 비컨에서 BOSS_SPAWN_DIST 떨어진 곳.
 function spawnBossAtBeacon(run) {
   const bc = run.beacon;
@@ -346,6 +412,10 @@ function spawnBossAtBeacon(run) {
 function completeStage(run) {
   const bc = run.beacon;
   const p = run.player;
+  if (run.players.length > 1) {
+    reviveAllOnComplete(run);
+    for (let i = 0; i < run.players.length; i++) { run.players[i].burnT = 0; run.players[i].burnDps = 0; }
+  }
   bc.state = BEACON.DONE;
   bc.fadeT = COMPLETE_FADE_TIME;
   run.phase = PHASE.COMPLETE;
@@ -369,7 +439,11 @@ function stepBeacon(run, dt) {
     }
   } else if (st === BEACON.ACTIVE) {
     const p = run.player;
-    if (dist2XZ(p.x, p.z, bc.x, bc.z) <= bc.radius * bc.radius) {
+    if (run.players.length > 1) {
+      // 협동: 기본 속도 x (0.5 + 0.5 x 반경 안 인원 / 서 있는 인원)(멀티플레이 설계 3.6)
+      bc.charge += dt * beaconRate(run, bc) / (run.debug.fastClear ? FAST_CHARGE_TIME : BEACON_CHARGE_TIME);
+      if (bc.charge > 1) bc.charge = 1;
+    } else if (dist2XZ(p.x, p.z, bc.x, bc.z) <= bc.radius * bc.radius) {
       bc.charge += dt / (run.debug.fastClear ? FAST_CHARGE_TIME : BEACON_CHARGE_TIME);
       if (bc.charge > 1) bc.charge = 1;
     }
@@ -488,6 +562,7 @@ function openChest(run, it) {
   }
   run.player.flux -= it.cost;
   it.used = true;
+  it.usedMask |= it.kind === 'sealed' ? 0xF : 1 << run.player.seat;   // 협동: 상자는 사람마다 한 번씩 연다. 봉인함은 한 번 열면 모두에게 열린다
   pushFx(run, FX.CHEST_OPEN, it.x, it.y, it.z, 0, 0, 0, null);
   const kind = it.kind;
   const rng = run.rng;
@@ -526,7 +601,8 @@ function handleInteract(run) {
       bc.t = 0;
       pushFx(run, FX.BEACON_ON, bc.x, bc.y, bc.z, 0, 0, 0, null);
     } else if (bc.state === BEACON.DONE) {
-      run.outcome = 'stageResult';
+      if (run.players.length === 1) run.outcome = 'stageResult';
+      else if (run.resultT < 0) run.resultT = RESULT_COUNTDOWN;   // 협동: 모두의 화면에 10초를 센 뒤 결과 화면으로 간다
     }
     return true;
   }
@@ -590,6 +666,7 @@ function stepLookout(run) {
 // 한 프레임. 순서: 사망, 비컨, 봉인함 보상, prompt와 상호작용, 드롭 줍기.
 export function stepStage(run, dt) {
   if (run.outcome !== null) return;
+  if (run.players.length > 1) { stepStageCoop(run, dt); return; }
   const p = run.player;
   const pr = run.prompt;
   if (run.phase === PHASE.DEAD) {
@@ -617,4 +694,111 @@ export function stepStage(run, dt) {
     updatePrompt(run);
   }
   pickupDrops(run, dt);
+}
+
+// ---- 협동(멀티플레이 설계 3.2, 3.5, 3.6) ----
+
+// 봉인함 정예를 모두 잡았으면 참가자마다 보상을 준다(드롭 주인은 각 자리).
+function stepSealsCoop(run) {
+  const list = run.interactables;
+  const ps = run.players;
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    if (!it.active || it.kind !== 'sealed' || it.usedMask === 0 || it.claimed || it.sealAlive > 0) continue;
+    it.claimed = true;
+    for (let k = 0; k < ps.length; k++) {
+      if (ps[k].left || ps[k].away) continue;
+      usePlayer(run, k);
+      dropBoost(run, 'sealed', it.x, it.z, BOOST_DROP.sealed.count, 'high', null);
+      dropLoot(run, 'sealed', it.x, it.z, GEAR_DROP.sealed.count);
+      rollScanner(run, 'sealed', it.x, it.z);
+    }
+  }
+}
+
+// 자기 드롭만 줍는다(주인 자리만)
+function pickupOwn(run, p) {
+  const drops = run.drops;
+  const r2 = PICKUP_RADIUS * PICKUP_RADIUS;
+  for (let i = 0; i < drops.length; i++) {
+    const d = drops[i];
+    if (!d.active || d.seat !== p.seat) continue;
+    if (dist2XZ(p.x, p.z, d.x, d.z) > r2) continue;
+    const item = d.item;
+    d.active = false;
+    d.item = null;
+    pushFx(run, FX.ITEM_PICKUP, d.x, d.y, d.z, item.rarity, 0, p.seat, item);
+    addToBag(run, item);
+  }
+}
+
+// 결과 화면으로 넘어갈 때 바닥에 남은 드롭을 주인 가방에 넣는다(멀티플레이 설계 3.3). 강화 아이템의 쌓임은 시뮬레이션 상태라
+// 정산(secureStage)이 아니라 여기서 모든 클라이언트가 같은 단계에 처리한다. 끝나면 문맥은 자리 0이다.
+function collectDrops(run) {
+  const drops = run.drops;
+  for (let i = 0; i < drops.length; i++) {
+    const d = drops[i];
+    if (!d.active) continue;
+    const item = d.item;
+    d.active = false;
+    d.item = null;
+    if (item === null || run.players[d.seat].left) continue;
+    usePlayer(run, d.seat);
+    addToBag(run, item);
+  }
+  usePlayer(run, 0);
+}
+
+function promptsOff(run) {
+  const ps = run.players;
+  for (let i = 0; i < ps.length; i++) {
+    const pr = ps[i].prompt;
+    pr.active = false;
+    pr.target = null;
+    ps[i].input.interact = false;
+  }
+}
+
+// 협동 한 단계. 순서: 사망, 쓰러짐과 되살리기, 전원 쓰러짐, 결과 세기, 비컨, 자리마다(전망대, 갇힘, 안내와 상호작용, 줍기), 봉인함 보상.
+// 끝나면 문맥은 자리 0이다.
+function stepStageCoop(run, dt) {
+  if (run.phase === PHASE.DEAD) {
+    promptsOff(run);
+    run.deadT += dt;
+    if (run.deadT >= DEATH_DELAY) run.outcome = 'dead';
+    return;
+  }
+  stepDowns(run, dt);
+  if (allDown(run)) {
+    run.phase = PHASE.DEAD;
+    run.deadT = 0;
+    promptsOff(run);
+    return;
+  }
+  if (run.resultT >= 0) {
+    run.resultT -= dt;
+    if (run.resultT <= 0) { run.resultT = 0; collectDrops(run); run.outcome = 'stageResult'; return; }
+  }
+  stepBeacon(run, dt);
+  const drops = run.drops;
+  for (let i = 0; i < drops.length; i++) if (drops[i].active) drops[i].age += dt;
+  const ps = run.players;
+  for (let i = 0; i < ps.length; i++) {
+    usePlayer(run, i);
+    const p = run.player;
+    syncChests(run, i);
+    if (!standing(p)) {
+      p.prompt.active = false;
+      p.prompt.target = null;
+      p.input.interact = false;
+      continue;
+    }
+    stepLookout(run);
+    stepTrap(run, dt);
+    updatePrompt(run);
+    if (handleInteract(run)) updatePrompt(run);
+    pickupOwn(run, p);
+  }
+  stepSealsCoop(run);
+  usePlayer(run, 0);
 }

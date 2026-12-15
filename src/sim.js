@@ -4,8 +4,11 @@ import { PHASE } from './constants.js';
 import { usePlayer } from './state.js';
 import { getMode } from './modes.js';
 import {
-  beginRun, refreshRun as refreshRunSaved, refreshPlayerStats, threatValue, rollChoice, applyPick, policyPick,
+  beginRun, beginCoopRun, refreshRun as refreshRunSaved, refreshPlayerStats, threatValue, rollChoice, applyPick, policyPick,
 } from './runlogic.js';
+import { setDetMath } from './mathx.js';
+import { heightAt } from './terrain.js';
+import { COOP_PICK_TICKS, AWAY_COUNT_T, recount } from './coop.js';
 import { buildEffects } from './effects.js';
 import { stepEnemyStatus } from './combat.js';
 import { stepPlayer, stepPlayerShots, stepStrikes, stepZones } from './player.js';
@@ -24,8 +27,18 @@ import { updateFlow } from './nav.js';
 // 원정 생성. 방식 객체를 받아 beginRun, 효과 처리기 구성, 깊이 1 시작까지 한다.
 // charId를 안 주면 저장에서 고른 인양사(save.chars.selected)를 쓴다.
 export function newRun(save, modeId, tier, seed, input, charId) {
+  setDetMath(false);
   const run = beginRun(save, getMode(modeId), tier, seed, input, charId);
   buildEffects(run.player.stats, run.effects);
+  startStage(run, 1);
+  return run;
+}
+
+// 협동 원정 생성(멀티플레이 설계 4.5, 4.6). 초월 함수는 dmath로 돌린다. loadouts는 runlogic.beginCoopRun을 본다.
+export function newCoopRun(modeId, tier, seed, input, loadouts) {
+  setDetMath(true);
+  const run = beginCoopRun(getMode(modeId), tier, seed, input, loadouts);
+  for (let i = 0; i < run.players.length; i++) buildEffects(run.players[i].stats, run.players[i].effects);
   startStage(run, 1);
   return run;
 }
@@ -48,19 +61,15 @@ export function isRunFinished(run) {
 
 // @hot
 // outcome이 있으면 아무것도 안 한다. 죽은 뒤에는 stepStage만 돌려 사망 연출 시간을 센다.
-// 순서: 시간 갱신, 자리마다(stepPlayer, stepKit, 흐름장), stepPlayerShots, stepSpawner, stepEnemies, stepBoss, stepEnemyShots,
-//       stepStrikes, stepZones, stepEnemyStatus, stepStage. (설계 4.20과 메모의 합의 순서. 자리 반복은 멀티플레이 설계 4.1)
-// 끝나면 문맥은 자리 0이다.
+// 순서: 시간 갱신, stepPlayer, stepKit, stepPlayerShots, stepSpawner, stepEnemies, stepBoss, stepEnemyShots,
+//       stepStrikes, stepZones, stepEnemyStatus, stepStage. (설계 4.20과 메모의 합의 순서)
+// 협동(자리 2개 이상)은 stepCoop이 맡는다. 끝나면 문맥은 자리 0이다.
 export function stepSim(run, dt) {
   if (run.outcome !== null) return;
-  const players = run.players;
-  const n = players.length;
-  for (let i = 0; i < n; i++) {
-    const q = players[i];
-    if (q.effectsDirty) {   // 주운 전설이나 세트 부위가 있으면 효과 처리기를 다시 만든다(runlogic은 effects를 import하지 못한다)
-      buildEffects(q.stats, q.effects);
-      q.effectsDirty = false;
-    }
+  if (run.players.length > 1) { stepCoop(run, dt); return; }
+  if (run.effectsDirty) {   // 주운 전설이나 세트 부위가 있으면 효과 처리기를 다시 만든다(runlogic은 effects를 import하지 못한다)
+    buildEffects(run.player.stats, run.effects);
+    run.effectsDirty = false;
   }
   if (run.choice.open) return;   // 카드 선택 중에는 시뮬레이션이 멈춘다(시간도 흐르지 않는다)
   if (run.phase === PHASE.DEAD) {
@@ -90,11 +99,107 @@ export function stepSim(run, dt) {
   if (run.phase !== PHASE.COMPLETE) run.threatTime += dt;
   run.threat = threatValue(run.threatTime, run.depth);
 
+  stepPlayer(run, dt);
+  stepKit(run, dt);
+  if (run.layout !== null) updateFlow(run.layout, run.nav, run.player.x, run.player.z, dt);
+  stepPlayerShots(run, dt);
+  stepSpawner(run, dt);
+  stepEnemies(run, dt);
+  stepBoss(run, dt);
+  stepEnemyShots(run, dt);
+  stepStrikes(run, dt);
+  stepZones(run, dt);
+  stepEnemyStatus(run, dt);
+  stepStage(run, dt);
+}
+
+// 협동 카드(멀티플레이 설계 3.4). 경험치를 함께 받으므로 모두 같은 단계에 레벨이 오른다. 오른 자리마다 자기 카드를 열고
+// 시뮬레이션은 모두 고를 때까지 멈춘다. 사람은 명령(p.cmd 1~3)으로 고르고, 봇과 떠난 자리는 바로 고른다.
+// 제한 시간(COOP_PICK_TICKS 단계)이 지나면 남은 사람은 균형 정책으로 고른다. 아직 열린 카드가 있으면 참(이번 단계는 멈춘다).
+function coopCards(run) {
+  const ps = run.players;
+  let open = false;
+  for (let i = 0; i < ps.length; i++) if (ps[i].choice.open) open = true;
+  if (!open) {
+    for (let i = 0; i < ps.length; i++) {
+      const q = ps[i];
+      if (q.pendingPicks <= 0) continue;
+      usePlayer(run, i);
+      if (rollChoice(run) > 0) {
+        q.choice.open = true;
+        q.choice.level = q.level - q.pendingPicks + 1;
+        open = true;
+      } else q.pendingPicks = 0;
+    }
+    usePlayer(run, 0);
+    if (!open) return false;
+    run.pickT = 0;
+  } else run.pickT++;
+  let still = false;
+  for (let i = 0; i < ps.length; i++) {
+    const q = ps[i];
+    const cmd = q.cmd;
+    q.cmd = 0;
+    if (!q.choice.open) continue;
+    usePlayer(run, i);
+    let slot = -1;
+    if (run.pickPolicy !== null || q.left || run.pickT >= COOP_PICK_TICKS) slot = policyPick(run);
+    else if (cmd >= 1 && cmd <= 3) slot = cmd - 1;
+    if (slot >= 0 && applyPick(run, slot) && q.pendingPicks > 0) {
+      // 한 번에 여러 레벨이 올랐으면 다음 카드를 바로 연다(제한 시간은 그대로 센다)
+      if (rollChoice(run) > 0) { q.choice.open = true; q.choice.level = q.level - q.pendingPicks + 1; }
+      else q.pendingPicks = 0;
+    }
+    if (q.choice.open) still = true;
+  }
+  usePlayer(run, 0);
+  return still;
+}
+
+// 협동 한 단계(멀티플레이 설계 4.1). 자리 순서로 stepPlayer, stepKit, 흐름장을 돌고 나머지는 솔로와 같은 순서다.
+// 쓰러진 자리와 자리 비움은 움직이지 않는다. 자리 비움은 무적이다(3.8).
+function stepCoop(run, dt) {
+  const ps = run.players;
+  const n = ps.length;
+  for (let i = 0; i < n; i++) {
+    const q = ps[i];
+    if (q.effectsDirty) {
+      buildEffects(q.stats, q.effects);
+      q.effectsDirty = false;
+    }
+  }
+  run.tick++;
+  if (coopCards(run)) return;
+  if (run.phase === PHASE.DEAD) {
+    stepStage(run, dt);
+    usePlayer(run, 0);
+    return;
+  }
+  run.runTime += dt;
+  run.stageTime += dt;
+  if (run.phase !== PHASE.COMPLETE) run.threatTime += dt;
+  run.threat = threatValue(run.threatTime, run.depth);
+
   for (let i = 0; i < n; i++) {
     usePlayer(run, i);
-    stepPlayer(run, dt);
+    const q = run.player;
+    if (q.left) continue;
+    if (q.away) {
+      const before = q.awayT;
+      q.awayT += dt;
+      if (before <= AWAY_COUNT_T && q.awayT > AWAY_COUNT_T) recount(run);   // 자리 비움 30초가 넘으면 적 강화 인원수에서 뺀다
+      if (q.invulnT < 0.2) q.invulnT = 0.2;
+      q.input.interact = false;
+    } else if (q.hp > 0) {
+      stepPlayer(run, dt);
+    } else if (run.layout !== null) {
+      // 쓰러짐: 그 자리 지면에 눕는다
+      q.vx = 0; q.vy = 0; q.vz = 0;
+      q.y = heightAt(run.layout, q.x, q.z);
+      q.onGround = true;
+    }
     stepKit(run, dt);
-    if (run.layout !== null) updateFlow(run.layout, run.nav, run.player.x, run.player.z, dt);
+    if (run.layout !== null) updateFlow(run.layout, run.nav, q.x, q.z, dt);
   }
   usePlayer(run, 0);
   stepPlayerShots(run, dt);

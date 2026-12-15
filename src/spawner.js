@@ -5,11 +5,12 @@ import {
   PLAY_HALF, PHASE, FX, NAV_SPAWN_MAX, NAV_LEASH, EYE_CAP_BOSS,
 } from './constants.js';
 import { ENEMIES, ENEMY_TYPES, ELITE_TYPES } from './data.js';
-import { pushFx } from './state.js';
+import { pushFx, usePlayer } from './state.js';
 import { heightAt, resolveCollision } from './terrain.js';
 import { flowDist, nearestWalkable } from './nav.js';
 import { targetEnemyCount, eliteChance } from './runlogic.js';
 import { spawnEnemy } from './enemies.js';
+import { COOP_HALF_FOV_H, countMult, nearestStanding, standing } from './coop.js';
 import { mcos, msin } from './mathx.js';
 
 const PACK_SPREAD = 2.5;
@@ -57,7 +58,7 @@ export function findSpawnPoint(run, out) {
   const rng = run.rng;
   const fx = -msin(cam.yaw);
   const fz = -mcos(cam.yaw);
-  const cosLimit = mcos(cam.halfFovH + FOV_PAD);
+  const cosLimit = mcos((run.players.length > 1 ? COOP_HALF_FOV_H : cam.halfFovH) + FOV_PAD);   // 협동은 고정 시야각(멀티플레이 설계 4.3)
   const lim = PLAY_HALF - 1;
   let tx = p.x;
   let tz = p.z;
@@ -136,13 +137,21 @@ function spawnPack(run, cx, cz) {
 
 // 플레이어에게서 LEASH_DIST를 넘은 적을 새 위치로 옮긴다. 체력과 상태 이상은 유지하고 행동만 처음으로 돌린다.
 // 봉인함을 지키는 적과 사라지는 중인 적은 옮기지 않는다.
+// 협동이면 적마다 가장 가까운 서 있는 자리를 기준으로 본다(그 자리 문맥으로 바꾼다). 끝나면 문맥은 자리 0이다.
 function releashEnemies(run) {
-  const p = run.player;
+  const multi = run.players.length > 1;
+  let p = run.player;
   const enemies = run.enemies;
   const limit = LEASH_DIST * LEASH_DIST;
   for (let i = 0; i < ENEMY_CAP; i++) {
     const e = enemies[i];
     if (!e.alive || e.despawnT > 0 || e.sealRef !== null) continue;
+    if (multi) {
+      const s = nearestStanding(run, e.x, e.z);
+      if (s < 0) continue;
+      usePlayer(run, s);
+      p = run.player;
+    }
     const dx = e.x - p.x;
     const dz = e.z - p.z;
     // 직선 LEASH_DIST, 걷는 길이 NAV_LEASH를 넘었거나 끼임 처리로도 못 풀린 적(stuckN 2 이상)을 옮긴다
@@ -161,18 +170,46 @@ function releashEnemies(run) {
     e.tele = 0; e.teleKind = 0;
     pushFx(run, FX.SPAWN, e.x, e.y, e.z, 0, 0, 0, null);
   }
+  if (multi) usePlayer(run, 0);
+}
+
+// 협동: 다음 무리의 기준 자리. 서 있는 자리를 차례로 돈다. 없으면 -1.
+function nextSpawnSeat(run) {
+  const ps = run.players;
+  for (let k = 0; k < ps.length; k++) {
+    const s = (run.spawnSeat + k) % ps.length;
+    if (standing(ps[s])) { run.spawnSeat = (s + 1) % ps.length; return s; }
+  }
+  return -1;
 }
 
 // SPAWN_TICK마다 이탈한 적을 옮기고, 살아 있는 적이 목표 수보다 적으면 무리 하나를 만든다.
 // 목표 수는 비컨 충전 중에 늘어난다. spawnWeights가 비어 있으면 만들지 않는다.
+// 협동은 생성 주기를 적 수 배율로 나누고 목표 수에 곱한다(상한 ENEMY_CAP). 무리마다 기준 자리를 차례로 바꾼다(멀티플레이 설계 3.1).
 export function stepSpawner(run, dt) {
   if (run.phase !== PHASE.EXPLORE && run.phase !== PHASE.CHARGING) return;
   run.spawn.timer -= dt;
   if (run.spawn.timer > 0) return;
+  if (run.players.length > 1) { stepSpawnerCoop(run); return; }
   run.spawn.timer = SPAWN_TICK;
   releashEnemies(run);
   const target = targetEnemyCount(run.threat, run.tier, run.phase === PHASE.CHARGING);
   if (run.aliveCount >= target || run.spawnWeights === null) return;
   findSpawnPoint(run, POINT);
   spawnPack(run, POINT.x, POINT.z);
+}
+
+function stepSpawnerCoop(run) {
+  const k = countMult(run);
+  run.spawn.timer = SPAWN_TICK / k;
+  releashEnemies(run);
+  let target = targetEnemyCount(run.threat, run.tier, run.phase === PHASE.CHARGING) * k;
+  if (target > ENEMY_CAP) target = ENEMY_CAP;
+  if (run.aliveCount >= target || run.spawnWeights === null) return;
+  const s = nextSpawnSeat(run);
+  if (s < 0) return;
+  usePlayer(run, s);
+  findSpawnPoint(run, POINT);
+  spawnPack(run, POINT.x, POINT.z);
+  usePlayer(run, 0);
 }

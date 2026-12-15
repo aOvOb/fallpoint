@@ -13,6 +13,7 @@ import { rollDrop, rollBoost } from './items.js';
 import { rollHit } from './stats.js';
 import { CHARACTERS } from './kits.js';
 import { grantXp, addToBag } from './runlogic.js';
+import { rewardR } from './coop.js';
 
 export const NO_EVENTS = 1;
 export const NO_HIT_FX = 2;   // 적중 입자(FX.HIT, FX.CRIT)를 내지 않는다. 보조 무장이 자기 입자(FX.SIDE_HIT)를 낸다.
@@ -278,31 +279,8 @@ export function killEnemy(run, enemy, chainDepth) {
   run.totalKills++;
 
   const def = isBoss ? BOSSES[enemy.type] : ENEMIES[enemy.type];
-  let xp = def.xp;
-  let flux = isBoss ? BOSS_FLUX : def.flux;
-  if (isElite) { xp *= ELITE_XP_MULT; flux *= ELITE_FLUX_MULT; }
-  grantXp(run, xp);
-  flux = Math.round(flux * (1 + st.fluxPct / 100));
-  if (flux > 0) {
-    run.player.flux += flux;
-    pushFx(run, FX.FLUX, ex, ey, ez, flux, 0, 0, null);
-  }
-
-  if (isBoss) {
-    run.beacon.bossDead = true;
-    run.tally.bossKills++;   // 인양사 해금 조건(보스 처치 수). 죽은 판에서도 정산된다
-    const count = run.mode ? run.mode.bossDrops(enemy.type) : def.drops;
-    dropBoost(run, 'boss', ex, ez, count, 'high', null);
-    dropLoot(run, 'boss', ex, ez, def.gear);
-    if (!run.mode || run.mode.bossRelic(run)) rollScanner(run, 'boss', ex, ez);
-  } else if (isElite) {
-    if (run.rng.chance(GEAR_DROP.elite.chance)) dropLoot(run, 'elite', ex, ez, 1);
-    if (run.relicRng.chance(BOOST_DROP.elite.chance)) dropBoost(run, 'elite', ex, ez, 1, 'plain', null);
-    rollScanner(run, 'elite', ex, ez);
-  } else {
-    if (run.rng.chance(GEAR_DROP.enemy.chance)) dropLoot(run, 'enemy', ex, ez, 1);
-    if (run.relicRng.chance(BOOST_DROP.enemy.chance)) dropBoost(run, 'enemy', ex, ez, 1, 'plain', null);
-  }
+  if (run.players.length > 1) coopKillRewards(run, enemy, def, isBoss, isElite, ex, ey, ez);
+  else soloKillRewards(run, enemy, def, st, isBoss, isElite, ex, ey, ez);
 
   if (enemy.sealRef !== null) {
     if (enemy.sealRef.sealAlive > 0) enemy.sealRef.sealAlive--;
@@ -330,6 +308,77 @@ export function killEnemy(run, enemy, chainDepth) {
   emit(run, 'onKill', ev);
 
   pushFx(run, FX.ENEMY_DIE, ex, ey, ez, enemy.radius, 0, 0, enemy.type);
+}
+
+// 솔로 처치 보상: 경험치, 섬광, 드롭 굴림
+function soloKillRewards(run, enemy, def, st, isBoss, isElite, ex, ey, ez) {
+  let xp = def.xp;
+  let flux = isBoss ? BOSS_FLUX : def.flux;
+  if (isElite) { xp *= ELITE_XP_MULT; flux *= ELITE_FLUX_MULT; }
+  grantXp(run, xp);
+  flux = Math.round(flux * (1 + st.fluxPct / 100));
+  if (flux > 0) {
+    run.player.flux += flux;
+    pushFx(run, FX.FLUX, ex, ey, ez, flux, 0, 0, null);
+  }
+
+  if (isBoss) {
+    run.beacon.bossDead = true;
+    run.tally.bossKills++;   // 인양사 해금 조건(보스 처치 수). 죽은 판에서도 정산된다
+    const count = run.mode ? run.mode.bossDrops(enemy.type) : def.drops;
+    dropBoost(run, 'boss', ex, ez, count, 'high', null);
+    dropLoot(run, 'boss', ex, ez, def.gear);
+    if (!run.mode || run.mode.bossRelic(run)) rollScanner(run, 'boss', ex, ez);
+  } else if (isElite) {
+    if (run.rng.chance(GEAR_DROP.elite.chance)) dropLoot(run, 'elite', ex, ez, 1);
+    if (run.relicRng.chance(BOOST_DROP.elite.chance)) dropBoost(run, 'elite', ex, ez, 1, 'plain', null);
+    rollScanner(run, 'elite', ex, ez);
+  } else {
+    if (run.rng.chance(GEAR_DROP.enemy.chance)) dropLoot(run, 'enemy', ex, ez, 1);
+    if (run.relicRng.chance(BOOST_DROP.enemy.chance)) dropBoost(run, 'enemy', ex, ez, 1, 'plain', null);
+  }
+}
+
+// 협동 처치 보상(멀티플레이 설계 3.2). 경험치는 모든 자리가 적 경험치 x R을 받는다(쓰러진 사람도).
+// 섬광은 모든 자리가 적 섬광 x R x 자기 섬광 획득 보정을 받는다. 드롭은 자리 순서대로 드롭 확률 x R을 굴리고 주인은 그 자리다.
+// 보스는 R을 곱하지 않고 자리마다 전부 준다. 자리 비움은 섬광과 드롭 굴림을 받지 않는다. 끝나면 문맥은 처치한 자리다.
+function coopKillRewards(run, enemy, def, isBoss, isElite, ex, ey, ez) {
+  const killer = run.player.seat;
+  const R = isBoss ? 1 : rewardR(run);
+  let xp = def.xp;
+  let flux0 = isBoss ? BOSS_FLUX : def.flux;
+  if (isElite) { xp *= ELITE_XP_MULT; flux0 *= ELITE_FLUX_MULT; }
+  if (isBoss) {
+    run.beacon.bossDead = true;
+    run.tally.bossKills++;
+  }
+  const ps = run.players;
+  for (let i = 0; i < ps.length; i++) {
+    const q = ps[i];
+    if (q.left) continue;
+    usePlayer(run, i);
+    grantXp(run, xp * R);
+    if (q.away) continue;
+    const flux = Math.round(flux0 * R * (1 + q.stats.fluxPct / 100));
+    if (flux > 0) {
+      q.flux += flux;
+      pushFx(run, FX.FLUX, ex, ey, ez, flux, 0, i, null);
+    }
+    if (isBoss) {
+      const count = run.mode ? run.mode.bossDrops(enemy.type) : def.drops;
+      dropBoost(run, 'boss', ex, ez, count, 'high', null);
+      dropLoot(run, 'boss', ex, ez, def.gear);
+      if (!run.mode || run.mode.bossRelic(run)) rollScanner(run, 'boss', ex, ez);
+    } else if (isElite) {
+      if (run.rng.chance(GEAR_DROP.elite.chance * R)) dropLoot(run, 'elite', ex, ez, 1);
+      if (run.relicRng.chance(BOOST_DROP.elite.chance * R)) dropBoost(run, 'elite', ex, ez, 1, 'plain', null);
+      rollScanner(run, 'elite', ex, ez, R);
+    } else {
+      if (run.rng.chance(GEAR_DROP.enemy.chance * R)) dropLoot(run, 'enemy', ex, ez, 1);
+      if (run.relicRng.chance(BOOST_DROP.enemy.chance * R)) dropBoost(run, 'enemy', ex, ez, 1, 'plain', null);
+    }
+  }
+  usePlayer(run, killer);
 }
 
 // 불사 심지: 체력이 0 이하로 떨어졌고 이번 스테이지에 쓸 횟수가 남았으면 체력 1로 버티고
@@ -407,8 +456,9 @@ export function spawnDrop(run, item, x, z) {
 }
 
 // 탐사 신호기 굴림(무기 스킬 설계 3.3). 장비 드롭과 따로, 전용 난수로 굴려 전투 난수 순서를 바꾸지 않는다.
-export function rollScanner(run, source, x, z) {
-  if (run.relicRng.chance(SCANNER_DROP[source])) spawnDrop(run, BOOSTS.scanner.item, x, z);
+// mult는 협동 보상 계수 R이다(주지 않으면 1).
+export function rollScanner(run, source, x, z, mult) {
+  if (run.relicRng.chance(mult === undefined ? SCANNER_DROP[source] : SCANNER_DROP[source] * mult)) spawnDrop(run, BOOSTS.scanner.item, x, z);
 }
 
 // 강화 아이템이 이 인양사에게 쓸모 있는가(WEAPON_CLASS_DESIGN 2.4). 조건 칸이 없으면 참이다.

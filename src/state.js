@@ -81,8 +81,10 @@ function createCardCounts() {
   return o;
 }
 
+// 객체 리터럴의 속성이 128개 이상이면 V8이 느린 딕셔너리 모드로 만든다(솔로 실행 시간이 약 20% 늘었다).
+// 리터럴은 127개 이하로 두고, 새 칸은 아래처럼 리터럴 뒤에 대입으로 더한다. test/players.test.js가 확인한다.
 export function createPlayer() {
-  return {
+  const p = {
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, onGround: true,
     hp: 0, stats: createEmptyStats(),
     level: 1, xp: 0, xpNext: XP_BASE,
@@ -147,6 +149,11 @@ export function createPlayer() {
     nav: createFlowState(),             // 이 자리를 향하는 흐름장(적은 자기 표적의 흐름장을 따른다)
     trapT: 0, trapX: 0, trapZ: 0,       // 가파른 면에 갇힌 시간과 그때 기준 위치(stage.stepTrap)
   };
+  // ---- 협동(멀티플레이 설계 3.5, 3.8). 솔로에서는 바뀌지 않는다 ----
+  p.down = false; p.downN = 0; p.reviveT = 0; p.reviveNeed = 0; p.revives = 0;   // 쓰러짐, 쓰러진 횟수, 되살리기 게이지(초), 필요한 시간, 되살아난 횟수
+  p.away = false; p.awayT = 0; p.left = false;   // 자리 비움, 자리 비움이 이어진 시간(초), 방을 떠남
+  p.cmd = 0;                                      // 이번 단계에 받은 명령(협동 카드 고르기 등). 0이면 없음
+  return p;
 }
 
 export function createCameraState() {
@@ -216,7 +223,7 @@ function createDrop() {
 }
 
 function createInteractable() {
-  return { active: false, kind: '', x: 0, y: 0, z: 0, cost: 0, category: null, used: false, claimed: false, sealAlive: 0, label: '', known: false };
+  return { active: false, kind: '', x: 0, y: 0, z: 0, cost: 0, category: null, used: false, usedMask: 0, claimed: false, sealAlive: 0, label: '', known: false };
 }
 
 function createFxRecord() {
@@ -277,6 +284,11 @@ export function createRunState({ tier, seed, input, mode, charId, playerCount, c
     tier, seed, rng: createRng(seed), mode: mode || null,
     players, playerCount: n,
     me: 0,                              // 내 자리(그리기용). 순수 모듈은 읽지 않는다
+    tick: 0,                            // 협동 단계 번호(표적 다시 보기 시점, 카드 제한 시간). 솔로는 세지 않는다
+    coopN: n,                           // 적 강화 인원수(멀티플레이 설계 3.1). coop.recount가 다시 센다
+    spawnSeat: 0,                       // 다음 무리의 기준 자리(차례로 돈다)
+    pickT: 0,                           // 협동 카드 화면이 열린 뒤 지난 단계 수
+    resultT: -1,                        // 협동: 완료 뒤 결과 화면까지 남은 시간(초). -1이면 세지 않는다
     debug: { god: false, fastClear: false },
     depth: 1,
     stageIndex: 0, arrange: 0,
