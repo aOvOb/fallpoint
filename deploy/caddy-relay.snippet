@@ -1,0 +1,9 @@
+	# 낙하점 협동 중계 서버(멀티플레이 설계 1.8). fallpoint 사이트 블록 안, /api/* 블록 앞에 넣는다.
+	# reverse_proxy는 WebSocket 업그레이드를 따로 설정하지 않아도 넘긴다.
+	# stream_close_delay는 Caddy가 설정을 다시 읽을 때 열린 연결을 바로 끊지 않게 한다(Caddy 2.7 이상). 오래된 판이면 그 줄을 뺀다.
+	handle /mp/* {
+		reverse_proxy fallpoint-relay:8081 {
+			header_up X-Real-IP {remote_host}
+			stream_close_delay 5m
+		}
+	}
