@@ -1109,11 +1109,18 @@ function coopFrame(dt) {
   if (lootDirty && performance.now() - lootSavedAt >= LOOT_SAVE_MS) persistLoot();
   // 그리기: 내 자리 문맥, 화면 카메라
   me.camera = coopCam;
+  // 내 위치를 마지막 두 단계 사이로 보간해 그린다(설명은 coop_client의 interpAlpha). 그린 뒤 시뮬레이션 값으로 되돌린다.
+  const al = coop.interpAlpha();
+  const ex = me.x;
+  const ey = me.y;
+  const ez = me.z;
+  if (al >= 0) { me.x = coop.prevX + (ex - coop.prevX) * al; me.y = coop.prevY + (ey - coop.prevY) * al; me.z = coop.prevZ + (ez - coop.prevZ) * al; }
   cameraPose(coopCam, run.layout, me.x, me.y, me.z, coopCam.pose, dt);
   engine.applyCameraPose(coopCam.pose);
   view.sync(run, dt);
   view.consumeFx(run);
   diagMove(me, dt);
+  me.x = ex; me.y = ey; me.z = ez;
   const w2 = performance.now();
   hud.update(run, save);
   hud.consumeFx(run);
@@ -1135,7 +1142,10 @@ function watchFx(now) {
   const dtSec = fxLastT < 0 ? 0 : (now - fxLastT) / 1000;
   fxLastT = now;
   const st = save.settings;
-  const on = state === S.RUN && run !== null && !run.choice.open && !autoplay && paramFx === null
+  // 솔로는 카드 화면이 아닐 때, 함께하기는 원정이 돌아가는 중(결과 화면과 다시 돌리기 제외)에 잰다
+  const playing = (state === S.RUN && run !== null && !run.choice.open)
+    || (state === S.COOP && run !== null && coop !== null && coop.state === 'run' && !coop.replaying && !coopResultOpen);
+  const on = playing && !autoplay && paramFx === null
     && !st.fxChosen && st.fxLevel !== 'low' && !document.hidden;
   if (!on) { fxWatch.pause(); return; }
   if (!fxWatch.step(dtSec)) return;

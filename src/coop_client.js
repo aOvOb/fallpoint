@@ -6,7 +6,7 @@ import { CHARACTERS } from './kits.js';
 import { weaponSlots, charClassOf } from './wclass.js';
 import { newCoopRun } from './sim.js';
 import { createFrame, mergeFrame, clearButtons, encodeInput, encodeHash, decodeTurn } from './netcode.js';
-import { createLockstep, receiveTurn, stepsThisFrame, runStep, runTurn, TURN_MS } from './lockstep.js';
+import { createLockstep, receiveTurn, stepsThisFrame, runStep, runTurn, TURN_MS, STEP_MS } from './lockstep.js';
 import { ERR, CLOSED } from './mproto.js';
 import { createNet } from './net.js';
 
@@ -30,6 +30,7 @@ export function loadoutFromSave(save, bot, charId) {
 // - 어긋남(resync)을 받으면 턴 기록을 다시 달라고 하고 원정을 처음부터 다시 돌린다.
 // - 다시 돌리는 동안에는 프레임마다 시간 예산(REPLAY_BUDGET_MS)만큼만 돌려 화면이 멈추지 않게 하고, 내 저장에는 쓰지 않는다.
 const REPLAY_BUDGET_MS = 24;
+const INTERP_JUMP2 = 9;   // 한 단계에 3 m 넘게 움직이면(새 스테이지, 순간 이동) 보간하지 않는다
 const RECONNECT_MS = 2000;
 const RECONNECT_FOR_MS = 5 * 60 * 1000;
 
@@ -51,6 +52,22 @@ export function createCoopSession(opts) {
     resyncs: 0,
     hashMute: false,
     reconnects: 0,
+    // 화면 보간용: 내 자리가 마지막 단계 직전에 있던 위치. 시뮬레이션은 읽지 않는다.
+    prevX: 0, prevY: 0, prevZ: 0, prevOk: false,
+    // 화면이 그릴 때 내 위치를 prev와 지금 사이 어디에 둘지(0~1). 보간하지 않을 때는 -1.
+    // 시뮬레이션은 1/60초 단계로만 움직이는데 프레임은 그 박자와 어긋나서, 그대로 그리면 한 프레임은 두 단계만큼, 다음은 0단계만큼 움직여 보인다.
+    // 한 단계 늦은 위치를 쌓인 시간(ls.acc)만큼 지난 것으로 그리면 프레임 시간이 흔들려도 움직임이 고르다.
+    interpAlpha() {
+      if (!sess.prevOk || sess.ls === null || sess.run === null) return -1;
+      const p = sess.run.players[sess.me];
+      const dx = p.x - sess.prevX;
+      const dy = p.y - sess.prevY;
+      const dz = p.z - sess.prevZ;
+      if (dx * dx + dy * dy + dz * dz > INTERP_JUMP2) return -1;
+      if (!sess.ls.started) return 1;   // 버퍼가 비어 멈춘 동안은 지금 위치에 선다(뒤로 물러나 보이지 않게)
+      const a = sess.ls.acc / STEP_MS;
+      return a < 0 ? 0 : a > 1 ? 1 : a;
+    },
     get replaying() { return sess.ls !== null && sess.ls.next < sess.replayTarget; },
     create() { sess.wantCreate = true; sess.net.connect(); },
     join(code, token) { sess.code = code; sess.token = token || ''; sess.wantJoin = { code, token: token || '' }; sess.net.connect(); },
@@ -83,7 +100,10 @@ export function createCoopSession(opts) {
         }
       }
       const k = stepsThisFrame(ls, dtMs);
-      for (let i = 0; i < k; i++) runStep(ls);
+      for (let i = 0; i < k; i++) {
+        if (i === k - 1) { const p = sess.run.players[sess.me]; sess.prevX = p.x; sess.prevY = p.y; sess.prevZ = p.z; sess.prevOk = true; }
+        runStep(ls);
+      }
       for (let i = 0; i < ls.hashes.length; i += 2) {
         if (!sess.hashMute) sess.net.bin(encodeHash(ls.hashes[i], ls.hashes[i + 1]));
         sess.hashLog.set(ls.hashes[i], ls.hashes[i + 1]);
@@ -135,6 +155,7 @@ export function createCoopSession(opts) {
     sess.hashMute = false;
     if (replay > 0) sess.hashLog = new Map();   // 해시 기록은 지금 run의 것만 둔다(다시 돌린 앞부분은 보내지 않는다)
     sess.state = 'run';
+    sess.prevOk = false;
     if (replay > 0) sess.away(true);
     else if (opts.onBegin) opts.onBegin(sess);
   }
