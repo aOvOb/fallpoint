@@ -9,7 +9,8 @@ import { createAccount } from './account.js';
 import { MODES } from './modes.js';
 import { canSortie, equipFromBag } from './inventory.js';
 import { settleDepthComplete, secureStage, settleRunEnd, recoverPendingRun, flushLoot, applyPick, grantXp, syncPendingRun } from './runlogic.js';
-import { CHARACTERS, MELEE_CHARS } from './kits.js';
+import { CHARACTERS, CHARACTER_ORDER, MELEE_CHARS } from './kits.js';
+import { isUnlocked } from './unlocks.js';
 import { setViewChar } from './ui_item.js';
 import { cameraPose, applyLook } from './camera.js';
 import { newRun, nextDepth, stepSim, refreshRun } from './sim.js';
@@ -110,7 +111,7 @@ window.__fp = {
       hp: p ? Math.round(p.hp) : 0, level: p ? p.level : 0, picks: p ? p.pickCount : 0, choiceOpen: run ? run.choice.open : false,
       state: STATE_NAMES[state], webgl, errors: errors.slice(),
       mp: coop === null ? null : {
-        state: coop.state, code: coop.code, me: coop.me, turn: coop.ls ? coop.ls.next : 0, ended: coop.ls ? coop.ls.ended : null,
+        state: coop.state, code: coop.code, me: coop.me, chars: coop.run ? coop.run.players.map((p) => p.charId) : [], turn: coop.ls ? coop.ls.next : 0, ended: coop.ls ? coop.ls.ended : null,
         delay: coop.ls ? coop.ls.delay : 0, stalls: coop.ls ? coop.ls.stalls : 0,
         gapAvg: coop.ls && coop.ls.gapCount ? Math.round(coop.ls.gapSum / coop.ls.gapCount * 10) / 10 : 0, gapMax: coop.ls ? Math.round(coop.ls.gapMax) : 0,
         gapLate: coop.ls ? coop.ls.gapLate : 0, catchups: coop.ls ? coop.ls.catchups : 0, behind: coop.ls ? coop.ls.behind : 0, longFrames, resyncs: coop.resyncs || 0,
@@ -749,6 +750,7 @@ function runFrame(dt) {
 let coop = null;
 let coopCam = null;
 let coopBot = null;
+let coopCharId = '';          // 대기실에서 고른 인양사(방에 들어올 때마다 허브에서 고른 인양사로 시작한다)
 let coopPickCmd = 0;
 let coopPickedLevel = -1;    // 이미 골라서 보낸 카드의 레벨. 턴으로 돌아와 다음 카드나 닫힘이 되기 전까지 같은 화면을 다시 띄우지 않는다
 let coopPickedAt = 0;
@@ -787,6 +789,18 @@ function keepNick(nick) {
   if (nick && nick !== save.settings.nick) { save.settings.nick = nick; app.persist(); }
 }
 
+// 대기실에서 고를 수 있는 인양사(열렸고 구현이 끝난 것)와 지금 고른 인양사
+function coopChars() {
+  return CHARACTER_ORDER.filter((id) => isUnlocked(save, id) && CHARACTERS[id].ready);
+}
+
+function coopMyChar() {
+  const list = coopChars();
+  if (list.indexOf(coopCharId) >= 0) return coopCharId;
+  coopCharId = list.indexOf(save.chars.selected) >= 0 ? save.chars.selected : list[0] || save.chars.selected;
+  return coopCharId;
+}
+
 function coopTiers() {
   const out = [];
   for (let t = 1; t <= 6; t++) if (MODES.normal.canEnter(save, t)) out.push(t);
@@ -803,6 +817,7 @@ const buildVerReady = fetch('sw.js', { cache: 'no-store' }).then((r) => r.text()
 
 // 중계 서버에 붙는다. room은 'new'(방 만들기) 또는 방 코드. token을 주면 그 자리로 다시 붙는다(새로 고침 재접속)
 function connectCoop(room, token) {
+  coopCharId = '';
   state = S.COOP;
   hub.hide();
   screens.hideAll();
@@ -817,7 +832,7 @@ function connectCoop(room, token) {
       window.__fp.room = r.code;
       if (r.state !== 'lobby') return;
       const me = r.seats[r.me];
-      if (me && !me.char) coop.setLoadout(loadoutFromSave(save, autoplay));
+      if (me && !me.char) coop.setLoadout(loadoutFromSave(save, autoplay, coopMyChar()));
       if (mpAutoUi) {
         if (r.me !== r.host && me && me.char && !me.ready) coop.ready(true);
         if (r.me === r.host && mpAutoN > 0 && r.seats.length >= mpAutoN && r.seats.every((x, i) => x.char && (i === r.host || x.ready))) coop.start();
@@ -825,6 +840,9 @@ function connectCoop(room, token) {
       }
       lobby.showRoom(r, {
         tiers: coopTiers(),
+        chars: coopChars().map((id) => ({ id })),
+        myChar: coopMyChar(),
+        onChar: (id) => { coopCharId = id; coop.setLoadout(loadoutFromSave(save, autoplay, id)); },
         onTier: (t) => coop.config(t),
         onReady: (on) => coop.ready(on),
         onStart: () => coop.start(),

@@ -2,6 +2,8 @@
 // 화면(DOM, three.js)은 모른다. main이 frame()을 부르고 run을 그린다.
 import { createInputState, clearFx } from './state.js';
 import { SLOTS } from './data.js';
+import { CHARACTERS } from './kits.js';
+import { weaponSlots, charClassOf } from './wclass.js';
 import { newCoopRun } from './sim.js';
 import { createFrame, mergeFrame, clearButtons, encodeInput, encodeHash, decodeTurn } from './netcode.js';
 import { createLockstep, receiveTurn, stepsThisFrame, runStep, runTurn, TURN_MS } from './lockstep.js';
@@ -9,13 +11,15 @@ import { ERR, CLOSED } from './mproto.js';
 import { createNet } from './net.js';
 
 // 저장에서 출격 장비를 꺼낸다(멀티플레이 설계 2.2). 장착한 장비 객체를 그대로 싣는다.
-export function loadoutFromSave(save, bot) {
+// charId는 대기실에서 고른 인양사다(없으면 허브에서 고른 인양사). 무기는 그 인양사 계열에 낀 것을 싣는다.
+export function loadoutFromSave(save, bot, charId) {
+  const cid = charId && CHARACTERS[charId] ? charId : save.chars.selected;
   const equipped = {};
   for (const slot of SLOTS) {
-    const id = save.equipped[slot];
+    const id = slot === 'weapon' && cid !== save.chars.selected ? weaponSlots(save)[charClassOf(cid)] : save.equipped[slot];
     equipped[slot] = id ? save.stash.find((it) => it.id === id) || null : null;
   }
-  return { charId: save.chars.selected, equipped, autoSalvage: save.settings.autoSalvage || 'off', bot: !!bot };
+  return { charId: cid, equipped, autoSalvage: save.settings.autoSalvage || 'off', bot: !!bot };
 }
 
 // opts: { url, ver, nick, save, scratchSave, bot, onRoom(room), onBegin(sess), onError(text, code), onClosed(text, why),
