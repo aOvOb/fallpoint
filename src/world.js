@@ -418,7 +418,21 @@ function addPads(scene, tk, layout) {
   const colMat = tk.mat(new THREE.MeshBasicMaterial({
     vertexColors: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false,
   }));
-  const cols = tk.mesh(new THREE.InstancedMesh(colGeo, colMat, pads.length));
+  // 카메라에 가까운 기둥은 화면 한쪽을 크게 덮으므로 어둡게 한다. 시점 깊이 2 m 이하는 0.12배, 12 m 이상은 그대로.
+  // 번짐 패스도 같은 재질로 다시 그리므로 번짐도 함께 줄어든다.
+  colMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        varying float vPadDepth;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vPadDepth = -mvPosition.z;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying float vPadDepth;`)
+      .replace('#include <tonemapping_fragment>', `gl_FragColor.rgb *= mix(0.12, 1.0, smoothstep(2.0, 12.0, vPadDepth));
+        #include <tonemapping_fragment>`);
+  };
+  const cols =tk.mesh(new THREE.InstancedMesh(colGeo, colMat, pads.length));
   const ringGeo = tk.geo(bake([
     { geo: new THREE.RingGeometry(1.6, 2.4, 28), rx: -Math.PI / 2, color: 0x9dff8a },
     { geo: new THREE.RingGeometry(0.2, 0.55, 12), rx: -Math.PI / 2, color: 0x9dff8a },
