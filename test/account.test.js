@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDefaultSave } from '../src/save.js';
-import { ACCOUNT_KEY, BACKUP_KEY, createAccount, decideSync, isPristine, mergeChars, progressOf } from '../src/account.js';
+import { ACCOUNT_KEY, BACKUP_KEY, SAVE_GEN, createAccount, decideSync, isPristine, mergeChars, progressOf, saveGenOf } from '../src/account.js';
 
 function memStorage() {
   const m = new Map();
@@ -274,4 +274,43 @@ test('mergeChars: 해금과 본 연출은 합집합, 세는 값은 큰 쪽, 고�
   const again = JSON.stringify(win.chars);
   mergeChars(win, lose);
   assert.equal(JSON.stringify(win.chars), again);
+});
+
+test('저장 세대: 서버 저장이 이 앱보다 새 세대면 받지도 올리지도 않는다(stale)', () => {
+  const newer = (s) => ({ version: 4, updatedAt: 5, save: { ...s, gen: SAVE_GEN + 1 } });
+  const m = { baseVersion: 3, localUpdatedAt: 9, dirty: true };
+  assert.deepEqual(decideSync(newer(played(1, 1)), m, played(2, 2)), { action: 'stale', base: 4, backup: null });
+  assert.equal(decideSync(newer(played(1, 1)), { baseVersion: 0, localUpdatedAt: 0, dirty: false }, createDefaultSave()).action, 'stale');
+  // 같은 세대, 세대가 없는 옛 저장은 전과 같다
+  assert.equal(decideSync({ version: 4, updatedAt: 5, save: { ...played(1, 1), gen: SAVE_GEN } }, m, played(2, 2)).action, 'upload');
+  assert.equal(decideSync({ version: 4, updatedAt: 5, save: played(1, 1) }, m, played(2, 2)).action, 'upload');
+  // 앱 세대를 올리면 그 저장을 받아들인다
+  assert.equal(decideSync(newer(played(1, 1)), m, played(2, 2), SAVE_GEN + 1).action, 'upload');
+  assert.equal(saveGenOf({ gen: 2 }), 2);
+  assert.equal(saveGenOf({ gen: 'x' }), 0);
+  assert.equal(saveGenOf(null), 0);
+});
+
+test('저장 세대: 올린 저장에는 gen이 붙고, 더 새 세대 서버 저장은 덮어쓰지 않고 새로 고침을 안내한다', async () => {
+  const srv = fakeServer();
+  const save = played(2, 4);
+  const { acc } = make(srv, save);
+  await acc.init();
+  assert.equal(srv.saved.gen, SAVE_GEN);
+  assert.equal(save.gen, undefined);   // 기기 저장 자체에는 붙이지 않는다
+
+  const srv2 = fakeServer({ saved: { ...played(1, 0), gen: SAVE_GEN + 1 }, version: 3, updatedAt: 50 });
+  const save2 = played(3, 9);
+  const { acc: acc2, storage, log } = make(srv2, save2);
+  await acc2.init();
+  assert.equal(acc2.stale, true);
+  assert.match(acc2.takeNotice(), /새로 고침/);
+  assert.equal(srv2.calls.filter((c) => c.startsWith('PUT')).length, 0);
+  assert.equal(srv2.saved.gen, SAVE_GEN + 1);
+  assert.equal(log.applied, 0);
+  assert.equal(save2.unlockedTier, 3);
+  assert.equal(storage.getItem(BACKUP_KEY), null);
+  // 저장이 바뀌어 다시 맞춰도 올리지 않는다
+  await acc2.sync();
+  assert.equal(srv2.calls.filter((c) => c.startsWith('PUT')).length, 0);
 });

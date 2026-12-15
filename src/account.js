@@ -11,6 +11,9 @@ export const UPLOAD_DEBOUNCE_MS = 5000;
 export const UPLOAD_MAX_WAIT_MS = 30000;
 const REQUEST_TIMEOUT_MS = 8000;
 const MAX_SYNC_ROUNDS = 3;
+// 저장 세대. 이 앱이 올린 저장을 옛 앱이 읽으면 잃는 것이 생길 때(새 장비 id 등) 1 올린다.
+// 올릴 때 저장 사본에 gen으로 붙인다. 서버 저장의 gen이 이 값보다 크면 덮어쓰지 않고 새로 고침을 안내한다
+export const SAVE_GEN = 1;
 
 function isObj(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -55,16 +58,24 @@ export function isPristine(save) {
   return JSON.stringify(save) === JSON.stringify(createDefaultSave());
 }
 
+// 저장에 붙은 세대(없으면 0, SAVE_GEN 전의 앱이 올린 저장)
+export function saveGenOf(raw) {
+  return isObj(raw) && Number.isInteger(raw.gen) && raw.gen > 0 ? raw.gen : 0;
+}
+
 // 동기화 결정. 순수 함수다.
 //   server: null 또는 { version, updatedAt, save }
 //   meta: { baseVersion, localUpdatedAt, dirty }  (이 계정과 마지막으로 맞춘 기록. 처음이면 baseVersion 0)
 //   local: 이 기기의 저장
-// 돌려주는 값: { action: 'none' | 'upload' | 'download', base, backup }
+//   gen: 이 앱의 저장 세대(기본 SAVE_GEN)
+// 돌려주는 값: { action: 'none' | 'upload' | 'download' | 'stale', base, backup }
 //   base: 올릴 때 보낼 baseVersion, backup: 지는 쪽을 백업 키에 남길지('local' | 'server' | null)
-export function decideSync(server, meta, local) {
+//   stale: 서버 저장이 이 앱보다 새 세대다. 받지도 올리지도 않는다(새로 고침 안내)
+export function decideSync(server, meta, local, gen) {
   if (!server) {
     return { action: isPristine(local) ? 'none' : 'upload', base: 0, backup: null };
   }
+  if (saveGenOf(server.save) > (gen === undefined ? SAVE_GEN : gen)) return { action: 'stale', base: server.version, backup: null };
   const firstMeeting = !(meta.baseVersion > 0) || server.version < meta.baseVersion;
   if (firstMeeting) {
     if (isPristine(local)) return { action: 'download', base: server.version, backup: null };
@@ -126,6 +137,7 @@ function makeRequest(fetchFn) {
 const NOTICES = {
   unavailable: '로그인 기능을 준비 중입니다. 지금은 이 기기에만 저장합니다.',
   default: '로그인하지 못했습니다. 다시 시도해 주세요.',
+  stale: '다른 기기에서 더 새 판으로 저장했습니다. 새로 고침해서 새 판을 받아 주세요. 그때까지 이 기기의 진행은 서버에 올리지 않습니다.',
 };
 
 // opts: { save, storage, isBusy(), onChange(), onApplied(), fetchFn, now(), location }
@@ -149,6 +161,7 @@ export function createAccount(opts) {
     loginReady: true, // 서버가 구글 로그인을 열었는가(health의 login)
     notice: '',
     syncing: false,
+    stale: false,     // 서버 저장이 이 앱보다 새 세대라 동기화를 멈췄다(새로 고침 안내)
   };
   let pendingDownload = null;
   let pendingTimer = 0;
@@ -344,6 +357,10 @@ export function createAccount(opts) {
         if (g.ok && g.data && isObj(g.data.save)) server = g.data;
         else if (g.status !== 404) return;
         const d = decideSync(server, meta, save);
+        if (d.action === 'stale') {
+          if (!A.stale) { A.stale = true; A.notice = NOTICES.stale; }
+          return;
+        }
         if (d.action === 'none') {
           if (server && meta.baseVersion !== server.version) { meta.baseVersion = server.version; saveMeta(); }
           return;
@@ -358,7 +375,7 @@ export function createAccount(opts) {
         if (server) { mergeChars(save, validateSave(server.save)); applyUnlocks(save); settleClassWeapons(save); writeSave(storage, save); }
         const mark = seq;
         const at = meta.localUpdatedAt || now();
-        const p = await request('PUT', 'me/save', { baseVersion: d.base, updatedAt: at, save });
+        const p = await request('PUT', 'me/save', { baseVersion: d.base, updatedAt: at, save: { ...save, gen: SAVE_GEN } });
         if (p.ok && p.data) {
           meta.baseVersion = p.data.version;
           meta.dirty = seq !== mark;       // 올리는 동안 또 바뀌었으면 아직 올릴 것이 있다

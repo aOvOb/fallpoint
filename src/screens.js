@@ -777,7 +777,7 @@ export function createScreens(root, app) {
         box.hidden = !acct.visible();
         clear(btns);
         if (acct.status === 'online') {
-          info.textContent = '로그인했습니다. 저장 데이터가 서버와 자동으로 맞춰집니다.';
+          info.textContent = acct.stale ? '다른 기기에서 더 새 판으로 저장했습니다. 새로 고침해서 새 판을 받아 주세요.' : '로그인했습니다. 저장 데이터가 서버와 자동으로 맞춰집니다.';
           btns.appendChild(button('로그아웃', 'fps-wide', async () => {
             const r = await acct.logout();
             if (!r.ok) showNotice(r.error);
