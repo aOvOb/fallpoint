@@ -1,7 +1,8 @@
 // 원정 효과 그리기: 탄환, 지연 타격 예고 원, 지대, 드롭 빛기둥, 상자, 비컨, 빛줄기, 입자. 설계 4.23.
 // 브라우저 모듈. 전역 THREE(r128)를 쓴다. 모든 풀은 InstancedMesh로, 행렬과 색은 배열에 직접 쓴다.
-// 그리기 호출 목표 17 이하: 조준 표시, 적 탄환, 아군 탄환, 예고 고리, 지대 원, 지대 띠, 드롭 기둥, 드롭 보석,
-// 상자 몸체, 상자 띠, 비컨 기둥, 비컨 고리, 충격 고리, 섬광, 입자, 빛줄기.
+// 그리기 호출 목표 18 이하: 조준 표시, 적 탄환, 아군 탄환, 예고 고리, 지대 원, 지대 띠, 드롭 기둥, 드롭 보석,
+// 상자 몸체, 상자 띠, 비컨 기둥, 비컨 고리, 충격 고리, 섬광, 입자, 빛줄기, 빛 웅덩이.
+// 빛은 "흰 심 + 색 번짐" 두 겹으로 그린다(미술 방향 2.3). 섬광은 카메라를 보는 부드러운 판이다(정점 셰이더가 돌린다).
 import {
   ENEMY_SHOT_CAP, PLAYER_SHOT_CAP, STRIKE_CAP, ZONE_CAP, DROP_CAP, PARTICLE_CAP, BEAM_CAP,
   BEAM_VIS_TIME, FX, OWNER, STRIKE, ZONE, BEACON, MUZZLE_RIGHT, MUZZLE_FWD, MUZZLE_Y,
@@ -15,6 +16,10 @@ import { markGlow } from './glow.js';
 const CHEST_CAP = 24;
 const RING_CAP = 24;
 const FLASH_CAP = 16;
+const FLASH_INST = FLASH_CAP * 3;   // 섬광 하나에 판 최대 3장(번짐, 흰 심, 치명타는 십자 빛줄기 대신 심 자리에 2장)
+const POOL_CAP = 48;               // 빛 웅덩이 칸 수(미술 방향 3장 4번)
+const BLAST_CAP = 8;               // 폭발 웅덩이 기록 수
+const BLAST_POOL_TIME = 0.25;
 const CHEST_BLINK_PERIOD = 2;   // 닫힌 상자 깜빡임 주기(초)
 const CHEST_BLINK_ON = 0.15;    // 주기 중 켜져 있는 비율
 const TRAIL_LIMIT = 130;     // 입자가 이 수를 넘으면 탄 꼬리를 더 만들지 않는다
@@ -115,6 +120,31 @@ function buildResources() {
   pillar.setAttribute('color', new THREE.BufferAttribute(pillarTint, 3));
   const gem = new THREE.OctahedronGeometry(1, 0);
   const aim = mergeFlat(flat(new THREE.CircleGeometry(1, 32)), flat(new THREE.RingGeometry(0.92, 1, 32)));
+  const glowTex = makeGlowTexture();
+  const quad = new THREE.PlaneGeometry(2, 2);   // 섬광 판(정점 셰이더가 카메라 쪽으로 돌린다)
+  const pool = flat(new THREE.CircleGeometry(1, 20));
+  // 섬광: 방사형 그라데이션 판. 인스턴스 행렬의 위치와 x, y 크기만 쓰고 판은 늘 화면을 본다
+  const spark = new THREE.MeshBasicMaterial({
+    map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  });
+  spark.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+      vec4 mvPosition = vec4(0.0, 0.0, 0.0, 1.0);
+      #ifdef USE_INSTANCING
+        mvPosition = instanceMatrix * mvPosition;
+        mvPosition = modelViewMatrix * mvPosition;
+        mvPosition.xy += position.xy * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+      #else
+        mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+      #endif
+      gl_Position = projectionMatrix * mvPosition;
+    `);
+  };
+  // 빛 웅덩이: 바닥에 눕힌 원판에 같은 그라데이션을 입혀 더한다
+  const poolMat = new THREE.MeshBasicMaterial({
+    map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
   const solid = new THREE.MeshBasicMaterial({});
   const glow = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   const ground = new THREE.MeshBasicMaterial({
@@ -129,7 +159,26 @@ function buildResources() {
     depthWrite: false, side: THREE.DoubleSide, fog: false,
   });
   const shell = new THREE.MeshLambertMaterial({ flatShading: true });
-  return { sphere, box, caseGeo, ring, beaconRing, disc, pillar, gem, aim, solid, glow, ground, beaconGround, beam, shell };
+  return { sphere, box, caseGeo, ring, beaconRing, disc, pillar, gem, aim, quad, pool, glowTex, solid, glow, ground, beaconGround, beam, shell, spark, poolMat };
+}
+
+// 64x64 방사형 그라데이션(가운데 흰색, 가장자리 투명). 섬광 판과 빛 웅덩이가 함께 쓴다.
+function makeGlowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.18, 'rgba(255,255,255,0.85)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.32)');
+  g.addColorStop(0.75, 'rgba(255,255,255,0.08)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  return tex;
 }
 
 function makeInst(geo, mat, cap, parent) {
@@ -183,6 +232,14 @@ function setC(m, i, hex, k) {
   a[o + 2] = (hex & 255) * k / 255;
 }
 
+// hex 색을 흰색 쪽으로 f(0~1)만큼 섞은 색
+function toWhite(hex, f) {
+  const r = (hex >> 16) & 255;
+  const g = (hex >> 8) & 255;
+  const b = hex & 255;
+  return (Math.round(r + (255 - r) * f) << 16) | (Math.round(g + (255 - g) * f) << 8) | Math.round(b + (255 - b) * f);
+}
+
 function finish(m, n) {
   m.count = n;
   m.visible = n > 0;
@@ -228,7 +285,7 @@ export function createFxView(scene) {
   const mStrike = makeInst(R.ring, R.ground, STRIKE_CAP * 2, root);
   const mZoneDisc = makeInst(R.disc, R.ground, ZONE_CAP * 2, root);
   const mZoneBar = makeInst(R.box, R.ground, ZONE_CAP, root);
-  const mPillar = makeInst(R.pillar, R.beam, DROP_CAP, root);
+  const mPillar = makeInst(R.pillar, R.beam, DROP_CAP * 2, root);   // 드롭마다 심과 번짐 두 칸
   const mGem = makeInst(R.gem, R.solid, DROP_CAP + 1, root);
   const mCube = makeInst(R.box, R.solid, DROP_CAP, root);          // 강화 아이템: 낮게 뜬 작은 정육면체
   const mDropRing = makeInst(R.ring, R.ground, DROP_CAP, root);    // 강화 아이템: 바닥 고리
@@ -237,12 +294,13 @@ export function createFxView(scene) {
   const mBeacon = makeInst(R.pillar, R.beam, 2, root);
   const mBeaconRing = makeInst(R.beaconRing, R.beaconGround, 1, root);
   const mShock = makeInst(R.ring, R.ground, RING_CAP, root);
-  const mFlash = makeInst(R.sphere, R.glow, FLASH_CAP + CHEST_CAP, root);   // 뒤쪽 칸은 닫힌 상자 깜빡임(상자당 1개)
+  const mFlash = makeInst(R.quad, R.spark, FLASH_INST + CHEST_CAP, root);   // 뒤쪽 칸은 닫힌 상자 깜빡임(상자당 1개)
+  const mPool = makeInst(R.pool, R.poolMat, POOL_CAP, root);   // 빛 웅덩이(빛나는 것 밑의 바닥 빛)
   const mPart = makeInst(R.box, R.glow, PARTICLE_CAP + WEATHER_MAX, root);
   const mAim = makeInst(R.aim, R.ground, 3, root);   // 끌어서 시전 조준 표시: 목표 원판과 고리, 발밑에서 이어지는 띠, 내리꽂기의 드래그한 곳 표시
 
   // 입체 탄도를 한 번에 그리고 조각의 방향 계산용 객체를 공유한다.
-  const lines = makeInst(R.box, R.glow, BEAM_CAP * 3, root);
+  const lines = makeInst(R.box, R.glow, BEAM_CAP * 4, root);   // 빛줄기 하나에 조각 최대 4개(관통 섬광 3, 기본 사격은 심과 번짐)
   const segment = new THREE.Object3D();
   const direction = new THREE.Vector3();
 
@@ -281,7 +339,12 @@ export function createFxView(scene) {
   const fLife = new Float32Array(FLASH_CAP);
   const fMax = new Float32Array(FLASH_CAP);
   const fHex = new Int32Array(FLASH_CAP);
+  const fCross = new Uint8Array(FLASH_CAP);   // 1이면 십자 빛줄기를 더한다(치명타)
   let fN = 0;
+
+  // 폭발 웅덩이 기록: x z 반경 남은시간 색
+  const blast = new Float32Array(BLAST_CAP * 5);
+  let blastAt = 0;
 
   // 빛줄기 칸: x0 y0 z0 x1 y1 z1 life kind
   const bm = new Float32Array(BEAM_CAP * 8);
@@ -289,6 +352,8 @@ export function createFxView(scene) {
 
   let t = 0;
   let trailT = 0;
+  let flashN = 0;   // 이번 프레임 섬광 판 수(상자 깜빡임이 그 뒤 칸을 쓴다)
+  let poolN = 0;
   const AP = { slot: 0, x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, radius: 0, differs: false, kind: 'point', dirX: 0, dirZ: 0, width: 0 };
 
   // @hot
@@ -323,7 +388,13 @@ export function createFxView(scene) {
     if (fN >= FLASH_CAP) return;
     const i = fN++;
     fX[i] = x; fY[i] = y; fZ[i] = z; fR0[i] = r0; fR1[i] = r1;
-    fLife[i] = life; fMax[i] = life; fHex[i] = hex;
+    fLife[i] = life; fMax[i] = life; fHex[i] = hex; fCross[i] = 0;
+  }
+
+  function addBlast(x, z, r, hex) {
+    const o = blastAt * 5;
+    blast[o] = x; blast[o + 1] = z; blast[o + 2] = r; blast[o + 3] = BLAST_POOL_TIME; blast[o + 4] = hex;
+    blastAt = (blastAt + 1) % BLAST_CAP;
   }
 
   function addBeam(x0, y0, z0, x1, y1, z1, kind) {
@@ -391,9 +462,11 @@ export function createFxView(scene) {
         putSeg(segs++, x0, y0 + 0.1, z0, x1, y1 + 0.1, z1, SIDE_HEX.rail, f * 0.25, f * 0.8, 2);
         putSeg(segs++, x0, y0 - 0.1, z0, x1, y1 - 0.1, z1, SIDE_HEX.rail, f * 0.25, f * 0.8, 2);
       } else {
+        // 기본 사격: 흰 쪽으로 40% 섞은 심과 폭 3배, 밝기 0.3의 번짐 조각
         const f = bm[o + 6] / BEAM_VIS_TIME;
         const hex = kind === 2 ? 0xc2fcff : CYAN;
-        putSeg(segs++, x0, y0, z0, x1, y1, z1, hex, f * 0.3, f, 1);
+        putSeg(segs++, x0, y0, z0, x1, y1, z1, toWhite(hex, 0.4), f * 0.3, f, 1);
+        putSeg(segs++, x0, y0, z0, x1, y1, z1, hex, f * 0.09, f * 0.3, 3);
         if (kind === 2) {
           putSeg(segs++, x0, y0 + 0.05, z0, x1, y1 + 0.05, z1, CYAN, f * 0.2, f * 0.7, 1);
           putSeg(segs++, x0, y0 - 0.05, z0, x1, y1 - 0.05, z1, CYAN, f * 0.2, f * 0.7, 1);
@@ -426,7 +499,8 @@ export function createFxView(scene) {
       const k = pLife[i] / pMax[i];
       const s = pSize[i] * (0.3 + 0.7 * k);
       setM(mPart, i, pX[i], pY[i], pZ[i], s, s, s, pX[i] * 3);
-      setC(mPart, i, pHex[i], 0.3 + 0.7 * k);
+      // 갓 태어난 입자는 흰 쪽으로 60%까지 섞고 수명에 따라 제 색으로 돌아온다
+      setC(mPart, i, k > 0.7 ? toWhite(pHex[i], (k - 0.7) * 2) : pHex[i], 0.3 + 0.7 * k);
       i++;
     }
     const player = run.player;
@@ -481,25 +555,43 @@ export function createFxView(scene) {
         const q = fN;
         if (i < q) {
           fX[i] = fX[q]; fY[i] = fY[q]; fZ[i] = fZ[q]; fR0[i] = fR0[q]; fR1[i] = fR1[q];
-          fLife[i] = fLife[q]; fMax[i] = fMax[q]; fHex[i] = fHex[q];
+          fLife[i] = fLife[q]; fMax[i] = fMax[q]; fHex[i] = fHex[q]; fCross[i] = fCross[q];
         }
         continue;
       }
-      const p = 1 - fLife[i] / fMax[i];
-      const r = fR0[i] + (fR1[i] - fR0[i]) * p;
-      setM(mFlash, i, fX[i], fY[i], fZ[i], r, r, r, p * 6);
-      setC(mFlash, i, fHex[i], (1 - p) * 0.9);
       i++;
     }
-    finish(mFlash, fN);
+    // 섬광마다 색 번짐 판(넓게, 밝기 0.4)과 흰 심 판(좁게). 치명타는 십자 빛줄기 2장을 더한다
+    let n = 0;
+    for (let j = 0; j < fN; j++) {
+      const p = 1 - fLife[j] / fMax[j];
+      const r = fR0[j] + (fR1[j] - fR0[j]) * p;
+      const k = 1 - p;
+      setM(mFlash, n, fX[j], fY[j], fZ[j], r * 1.6, r * 1.6, 1, 0);
+      setC(mFlash, n, fHex[j], k * 0.55);
+      n++;
+      setM(mFlash, n, fX[j], fY[j], fZ[j], r * 0.7, r * 0.7, 1, 0);
+      setC(mFlash, n, toWhite(fHex[j], 0.4), k);
+      n++;
+      if (fCross[j] === 1) {
+        setM(mFlash, n, fX[j], fY[j], fZ[j], 1.2 * (0.6 + 0.4 * k), 0.08, 1, 0);
+        setC(mFlash, n, toWhite(fHex[j], 0.4), k);
+        n++;
+        setM(mFlash, n, fX[j], fY[j], fZ[j], 0.08, 1.2 * (0.6 + 0.4 * k), 1, 0);
+        setC(mFlash, n, toWhite(fHex[j], 0.4), k);
+        n++;
+      }
+    }
+    flashN = n;
+    finish(mFlash, n);
   }
 
   // 닫힌 상자 위의 작은 노란 깜빡임(무기 스킬 설계 3.2). 2초에 한 번 짧게 번쩍여 표식 없이도 멀리서 눈에 띈다.
   // 상자마다 박자를 어긋나게 해서 한꺼번에 깜빡이지 않는다. 기존 섬광 메시의 뒤쪽 칸을 쓴다.
   function blinkChests(run) {
     const is = run.interactables;
-    let n = fN;
-    for (let i = 0; i < is.length && n < FLASH_CAP + CHEST_CAP; i++) {
+    let n = flashN;
+    for (let i = 0; i < is.length && n < FLASH_INST + CHEST_CAP; i++) {
       const c = is[i];
       if (!c.active || c.used) continue;
       const k = chestKind(c.kind);
@@ -508,8 +600,8 @@ export function createFxView(scene) {
       ph /= CHEST_BLINK_PERIOD;
       if (ph > CHEST_BLINK_ON) continue;
       const a = Math.sin(ph / CHEST_BLINK_ON * Math.PI);
-      const r = 0.25 + 0.2 * a;
-      setM(mFlash, n, c.x, c.y + CHEST_H[k] + 0.7, c.z, r, r, r, 0);
+      const r = (0.25 + 0.2 * a) * 1.6;
+      setM(mFlash, n, c.x, c.y + CHEST_H[k] + 0.7, c.z, r, r, 1, 0);
       setC(mFlash, n, 0xFFD84D, a * 0.85);
       n++;
     }
@@ -632,10 +724,14 @@ export function createFxView(scene) {
       const hex = RARITY_HEX[rar < 0 ? 0 : (rar > 5 ? 5 : rar)];
       const grow = d.age * 3 + 0.2 > 1 ? 1 : d.age * 3 + 0.2;
       const w = 0.32 + 0.06 * Math.sin(t * 5 + i);
+      const pk = 0.5 + 0.15 * Math.sin(t * 3 + i * 2);
       if (d.item && d.item.relic) {
-        // 강화 아이템: 기둥 없이 낮게 뜬 작은 정육면체와 바닥 고리. 흔함이 아니면 2 m 짧은 기둥만 세운다
-        setM(mPillar, n, d.x, d.y, d.z, w * 0.8, rar === 0 ? 0 : BOOST_PILLAR_H * grow, w * 0.8, 0);
-        setC(mPillar, n, hex, 0.5 + 0.15 * Math.sin(t * 3 + i * 2));
+        // 강화 아이템: 기둥 없이 낮게 뜬 작은 정육면체와 바닥 고리. 흔함이 아니면 2 m 짧은 기둥만 세운다(심과 번짐 두 겹)
+        const ph = rar === 0 ? 0 : BOOST_PILLAR_H * grow;
+        setM(mPillar, n * 2, d.x, d.y, d.z, 0.08, ph, 0.08, 0);
+        setC(mPillar, n * 2, toWhite(hex, 0.4), pk * 2);
+        setM(mPillar, n * 2 + 1, d.x, d.y, d.z, w * 1.8, ph, w * 1.8, 0);
+        setC(mPillar, n * 2 + 1, hex, pk * 0.4);
         setM(mGem, n, d.x, -100, d.z, 0, 0, 0, 0);
         const cs = 0.3;
         setM(mCube, n, d.x, d.y + 0.55 + 0.1 * Math.sin(t * 3 + i), d.z, cs, cs, cs, t * 1.8 + i);
@@ -644,8 +740,11 @@ export function createFxView(scene) {
         setM(mDropRing, n, d.x, d.y + 0.12, d.z, rr, 1, rr, 0);
         setC(mDropRing, n, hex, 0.7);
       } else {
-        setM(mPillar, n, d.x, d.y, d.z, w, PILLAR_H * grow, w, 0);
-        setC(mPillar, n, hex, 0.5 + 0.15 * Math.sin(t * 3 + i * 2));
+        // 장비 기둥: 가는 흰 심(굵기 0.10)과 넓은 색 번짐(굵기 0.70) 두 겹
+        setM(mPillar, n * 2, d.x, d.y, d.z, 0.10, PILLAR_H * grow, 0.10, 0);
+        setC(mPillar, n * 2, toWhite(hex, 0.4), pk * 2);
+        setM(mPillar, n * 2 + 1, d.x, d.y, d.z, w * 2.2, PILLAR_H * grow, w * 2.2, 0);
+        setC(mPillar, n * 2 + 1, hex, pk * 0.4);
         const g = 0.34 + (rar >= 3 ? 0.1 : 0);
         setM(mGem, n, d.x, d.y + 1.1 + 0.18 * Math.sin(t * 3 + i), d.z, g, g * 1.4, g, t * 2.2 + i);
         setC(mGem, n, hex, 1);
@@ -657,7 +756,7 @@ export function createFxView(scene) {
         emit(d.x + (Math.random() - 0.5) * 0.8, d.y + 0.2, d.z + (Math.random() - 0.5) * 0.8, 0, 2.2, 0, 0.9, 0.12, hex, 0);
       }
     }
-    finish(mPillar, n);
+    finish(mPillar, n * 2);
     finish(mCube, n);
     finish(mDropRing, n);
     return n;
@@ -714,10 +813,10 @@ export function createFxView(scene) {
       k = 0.9;
       wide = 2.0;
     }
-    setM(mBeacon, 0, bc.x, bc.y, bc.z, 0.5, BEACON_H, 0.5, t);
-    setC(mBeacon, 0, GREEN, k);
+    setM(mBeacon, 0, bc.x, bc.y, bc.z, 0.3, BEACON_H, 0.3, t);
+    setC(mBeacon, 0, toWhite(GREEN, 0.4), k * 1.3);
     setM(mBeacon, 1, bc.x, bc.y, bc.z, wide, BEACON_H, wide, 0);
-    setC(mBeacon, 1, GREEN, k * 0.22);
+    setC(mBeacon, 1, GREEN, k * 0.15);
     finish(mBeacon, 2);
     // 반경 고리: 충전 중에만. 플레이어가 안에 있으면 밝다.
     if (st === BEACON.ARMING || st === BEACON.ACTIVE) {
@@ -733,6 +832,56 @@ export function createFxView(scene) {
     // 보석 인스턴스의 마지막 칸은 비컨 핵이다. 드롭 수 다음 칸에 붙이지 않고 고정 칸을 쓴다.
     setM(mGem, DROP_CAP, bc.x, bc.y + 2.6 + 0.3 * Math.sin(t * 2), bc.z, 0.9, 1.3, 0.9, t * 1.5);
     setC(mGem, DROP_CAP, GREEN, 1);
+  }
+
+  // 빛 웅덩이 한 칸. 높이는 지면 + 0.1 m
+  function putPool(run, x, z, r, hex, k) {
+    if (poolN >= POOL_CAP) return;
+    const lay = run.layout;
+    setM(mPool, poolN, x, (lay ? heightAt(lay, x, z) : 0) + 0.1, z, r, 1, r, 0);
+    setC(mPool, poolN, hex, k);
+    poolN++;
+  }
+
+  // 빛나는 것 밑의 바닥 빛(미술 방향 3장 4번). 칸이 모자라면 아래 순서의 것부터 빠진다:
+  // 드롭, 닫힌 상자, 비컨, 아군 탄, 적 탄, 폭발
+  function syncPools(run) {
+    poolN = 0;
+    const ds = run.drops;
+    for (let i = 0; i < ds.length; i++) {
+      const d = ds[i];
+      if (!d.active) continue;
+      const rar = d.item && d.item.rarity !== undefined ? d.item.rarity : 0;
+      const hex = RARITY_HEX[rar < 0 ? 0 : (rar > 5 ? 5 : rar)];
+      putPool(run, d.x, d.z, rar >= 3 ? 2.4 : 1.6, hex, rar >= 3 ? 0.4 : 0.3);
+    }
+    const is = run.interactables;
+    for (let i = 0; i < is.length; i++) {
+      const c = is[i];
+      if (!c.active || c.used) continue;
+      const k = chestKind(c.kind);
+      putPool(run, c.x, c.z, 1.8, CHEST_BAND[k], 0.3);
+    }
+    const bc = run.beacon;
+    putPool(run, bc.x, bc.z, 6, GREEN, 0.35);
+    const ps = run.playerShots;
+    for (let i = 0; i < ps.length; i++) {
+      const sh = ps[i];
+      if (sh.active) putPool(run, sh.x, sh.z, 1.2, CYAN, 0.25);
+    }
+    const es = run.enemyShots;
+    for (let i = 0; i < es.length; i++) {
+      const sh = es[i];
+      if (!sh.active) continue;
+      const v = sh.variant | 0;
+      putPool(run, sh.x, sh.z, 1.0, SHOT_HEX[v < 0 ? 0 : (v > 3 ? 3 : v)], 0.3);
+    }
+    for (let i = 0; i < BLAST_CAP; i++) {
+      const o = i * 5;
+      if (blast[o + 3] <= 0) continue;
+      putPool(run, blast[o], blast[o + 1], blast[o + 2], blast[o + 4], 0.6 * blast[o + 3] / BLAST_POOL_TIME);
+    }
+    finish(mPool, poolN);
   }
 
   // 끌어서 시전 조준 표시(무기 스킬 설계 5.4). 실제 시전과 같은 함수(aimPoint2, diveLanding)로 그린다.
@@ -783,6 +932,8 @@ export function createFxView(scene) {
     stepFlashes(dt);
     blinkChests(run);
     stepParticles(run, dt);
+    for (let i = 0; i < BLAST_CAP; i++) blast[i * 5 + 3] -= dt;
+    syncPools(run);
   }
 
   // 총구 세계 좌표(view.js의 총 위치와 크기 1.21배에 맞춘 값). 결과는 MZX, MZY, MZZ.
@@ -855,21 +1006,23 @@ export function createFxView(scene) {
           burst(MZX, MZY, MZZ, 3, 3, 0, 0.15, 0.08, FLASH, 0);
           break;
         case FX.HIT:
-          addFlash(x, y, z, 0.15, 0.45, 0.07, FLASH);
+          addFlash(x, y, z, 0.3, 0.9, 0.09, FLASH);
           burst(x, y, z, 6, 5, 1, 0.3, 0.1, FLASH, 9);
           break;
         case FX.CRIT:
-          addFlash(x, y, z, 0.3, 1.0, 0.12, WHITE);
+          addFlash(x, y, z, 0.5, 1.6, 0.12, WHITE);
+          if (fN > 0 && fX[fN - 1] === x && fZ[fN - 1] === z) fCross[fN - 1] = 1;   // 치명타 십자 빛줄기
           addRing(x, y - 0.2, z, 0.2, 1.6, 0.22, ORANGE);
           burst(x, y, z, 12, 7, 2, 0.4, 0.14, ORANGE, 9);
           break;
         case FX.EXPLODE:
           addFlash(x, y, z, f.a * 0.2, f.a * 0.8, 0.22, f.b > 0.5 ? RED : FLASH);
+          addBlast(x, z, f.a * 1.2, f.b > 0.5 ? RED : FLASH);
           addRing(x, y - 0.5, z, f.a * 0.3, f.a, 0.32, f.b > 0.5 ? RED : CYAN);
           burst(x, y, z, 14, f.a * 2.2, 2, 0.55, 0.18, f.b > 0.5 ? ORANGE : CYAN, 7);
           break;
         case FX.ENEMY_DIE:
-          addFlash(x, y + 0.6, z, 0.3, f.a * 0.7 + 0.3, 0.2, WHITE);
+          addFlash(x, y + 0.6, z, 0.3, (f.a * 0.7 + 0.3) * 1.5, 0.2, WHITE);
           addRing(x, y, z, 0.3, 1.2 + f.a, 0.3, FLASH);
           burst(x, y + 0.6, z, 14, 5 + f.a, 3, 0.6, 0.16, 0xFFB347, 10);
           break;
@@ -1002,12 +1155,12 @@ export function createFxView(scene) {
     if (parentScene) parentScene.remove(root);
     parentScene = null;
     const all = [mEnemyShot, mPlayerShot, mStrike, mZoneDisc, mZoneBar, mPillar, mGem, mCube, mDropRing, mChest, mBand,
-      mBeacon, mBeaconRing, mShock, mFlash, mPart, mAim, lines];
+      mBeacon, mBeaconRing, mShock, mFlash, mPool, mPart, mAim, lines];
     for (let i = 0; i < all.length; i++) disposeMesh(all[i]);
     if (res) {
-      const g = ['sphere', 'box', 'caseGeo', 'ring', 'beaconRing', 'disc', 'pillar', 'gem', 'aim'];
+      const g = ['sphere', 'box', 'caseGeo', 'ring', 'beaconRing', 'disc', 'pillar', 'gem', 'aim', 'quad', 'pool', 'glowTex'];
       for (let i = 0; i < g.length; i++) res[g[i]].dispose();
-      const m = ['solid', 'glow', 'ground', 'beaconGround', 'beam', 'shell'];
+      const m = ['solid', 'glow', 'ground', 'beaconGround', 'beam', 'shell', 'spark', 'poolMat'];
       for (let i = 0; i < m.length; i++) res[m[i]].dispose();
       res = null;
     }
@@ -1016,7 +1169,7 @@ export function createFxView(scene) {
   // 시험 페이지용 현황. 다른 모듈은 쓰지 않는다.
   function stats() {
     return {
-      particles: pN, rings: rN, flashes: fN, beams: bN,
+      particles: pN, rings: rN, flashes: fN, beams: bN, pools: poolN,
       enemyShots: mEnemyShot.count, playerShots: mPlayerShot.count, strikes: mStrike.count,
       zoneDiscs: mZoneDisc.count, pillars: mPillar.count, chests: mChest.count, aim: mAim.count,
     };

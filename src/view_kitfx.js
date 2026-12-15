@@ -400,9 +400,15 @@ export function createKitFxView(scene) {
           nb++;
         }
       } else if (kind === K_BEAM) {
+        // 인양사 색 빛줄기(포대 탄 등): 흰 쪽으로 섞은 가는 심과 폭 3배의 옅은 색 번짐 두 겹(미술 방향 2.3)
         if (nb < BEAM_CAP) {
-          setBeam(mBeam, nb, x, y, z, a, b, c, 0.07 + 0.08 * k);
-          setC(mBeam, nb, col, k * 1.1);
+          setBeam(mBeam, nb, x, y, z, a, b, c, 0.04 + 0.04 * k);
+          setC(mBeam, nb, k > 0.5 ? 0xFFFFFF : col, k * 1.3);
+          nb++;
+        }
+        if (nb < BEAM_CAP) {
+          setBeam(mBeam, nb, x, y, z, a, b, c, (0.07 + 0.08 * k) * 3);
+          setC(mBeam, nb, col, k * 0.35);
           nb++;
         }
       } else if (kind === K_RING) {
