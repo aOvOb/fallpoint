@@ -332,6 +332,7 @@ export function wickSave(run) {
 // source가 객체(적)이면 ev.target에 넣는다. variant는 정예 변형 이름이고 그 밖의 값은 무시한다.
 export function damagePlayer(run, amount, source, variant) {
   const p = run.player;
+  if (p.invulnT > 0 && p.hp > 0 && !run.debug.god) { p.blockN++; return 0; }   // 무적으로 막은 공격 수(노을의 칼춤 마무리가 읽는다)
   if (p.invulnT > 0 || run.debug.god || p.hp <= 0) return 0;
   const dmg = amount * (1 - p.stats.dr) * (1 - p.stats.dmgTakenPct / 100) * p.kitDmgTaken;   // 방어도 경감 뒤에 카드 경감, 인양사 패시브 배수를 곱한다
   p.hp -= dmg;

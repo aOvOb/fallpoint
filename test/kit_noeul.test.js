@@ -8,7 +8,7 @@ import { ENEMIES } from '../src/data.js';
 import { SIM_DT } from '../src/constants.js';
 import { stepPlayer, SKILL_CAST, DASH_CAST } from '../src/player.js';
 import { stepKit } from '../src/kit_core.js';
-import { dropBoost } from '../src/combat.js';
+import { dropBoost, damagePlayer } from '../src/combat.js';
 import { BOOSTS } from '../src/data.js';
 import '../src/kit_noeul.js';
 
@@ -139,30 +139,39 @@ test('표식 터뜨리기: L4가 있으면 B칸 피해가 40% 오른다', () => 
   assert.ok(Math.abs((1000 - a.hp) - 52 * 1.4) < 1e-6);
 });
 
-test('칼춤: 1.6초 동안 0.2초마다 90%씩 모두 8번, 받는 피해 40% 감소, 끝나면 풀린다', () => {
+test('칼춤: 1.2초 동안 무적으로 0.2초마다 90%씩 5번, 끝에 반경 5 m를 300%로 베고 표식을 붙인다', () => {
   const run = newRun();
   const p = run.player;
   const e = put(run, 0, { x: 2, z: 0 });
+  const outer = put(run, 1, { x: 5.2, z: 0 });   // 베기 4 m(적 반지름 더함) 밖, 마무리 5 m 안
   run.input.skillC = true;
   frames(run, 1);
-  assert.ok(p.kitT[0] > 1.5);
-  frames(run, Math.round(1.7 / DT));
-  assert.ok(Math.abs((1000 - e.hp) - 10 * 0.9 * 8) < 1e-6, `피해 ${1000 - e.hp}`);
+  assert.ok(p.kitT[0] > 1.1);
+  assert.ok(p.invulnT > 1.1, '지속 시간만큼 무적');
+  frames(run, Math.round(1.0 / DT));
+  assert.ok(Math.abs((1000 - e.hp) - 10 * 0.9 * 5) < 1e-6, `베기 피해 ${1000 - e.hp}`);
+  assert.equal(outer.hp, 1000);
+  frames(run, Math.round(0.3 / DT));
+  assert.ok(Math.abs((1000 - e.hp) - 10 * (0.9 * 5 + 3.0)) < 1e-6, `합 ${1000 - e.hp}`);
+  assert.ok(Math.abs((1000 - outer.hp) - 30) < 1e-6);
+  assert.ok(e.markT > 4.5 && outer.markT > 4.5);
   assert.equal(p.kitT[0], 0);
-  frames(run, 1);
-  assert.equal(p.kitDmgTaken, 0.8, '맞붙기만 남는다');
-  put(run, 1, { x: 40, z: 0 });
-  run.input.skillC = false;
 });
 
-test('칼춤 중에는 받는 피해가 맞붙기와 겹쳐 줄어든다', () => {
+test('칼춤: 무적이라 피해를 받지 않고, 막은 공격 하나마다 마무리 피해가 20% 오른다(최대 60%)', () => {
   const run = newRun();
   const p = run.player;
-  put(run, 0, { x: 2, z: 0, hp: 1e9 });
-  p.cd.whirl = 0;
+  const e = put(run, 0, { x: 2, z: 0, hp: 1e6 });
   run.input.skillC = true;
+  frames(run, 1);
+  const hp0 = p.hp;
+  for (let i = 0; i < 5; i++) damagePlayer(run, 50, null, null);
+  p.invulnT = 0.01;   // 불사 심지 등이 무적을 짧게 덮어써도
   frames(run, 2);
-  assert.ok(Math.abs(p.kitDmgTaken - 0.8 * 0.6) < 1e-9, `${p.kitDmgTaken}`);
+  assert.ok(p.invulnT > 1, `무적 유지 ${p.invulnT}`);
+  assert.equal(p.hp, hp0);
+  frames(run, Math.round(1.3 / DT));
+  assert.ok(Math.abs((1e6 - e.hp) - 10 * (0.9 * 5 + 3.0 * 1.6)) < 1e-6, `합 ${1e6 - e.hp}`);
 });
 
 test('대기시간: 가르기는 충전 1이고 5초, 표식 터뜨리기는 10초, 칼춤은 12초다', () => {
