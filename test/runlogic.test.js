@@ -700,9 +700,9 @@ test('쌓임: 장비를 주워도 쌓임이 오르지 않고 가방에 들어간
   assert.equal(JSON.stringify(run.player.stackN), snap);
 });
 
-test('쌓임: 강화 아이템 20종 모두 쌓임 칸이 있고 stackN 키가 20개다', () => {
+test('쌓임: 강화 아이템 21종 모두 쌓임 칸이 있고 stackN 키가 21개다', () => {
   const { run } = newRun();
-  assert.equal(Object.keys(run.player.stackN).length, 20);
+  assert.equal(Object.keys(run.player.stackN).length, 21);
   for (const id of Object.keys(BOOSTS)) {
     const before = run.player.stackN[id];
     addToBag(run, boostItem(id));

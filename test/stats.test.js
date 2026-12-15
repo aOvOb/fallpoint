@@ -378,9 +378,9 @@ test('쌓임: 장착 세트 부위 수는 서로 다른 부위만 센다', () =>
 import { boostEffectText } from '../src/stats.js';
 import { BOOST_ORDER } from '../src/data.js';
 
-test('boostEffectText: 20종 모두 비어 있지 않은 설명을 돌려주고 값이 개수를 따른다', () => {
+test('boostEffectText: 21종 모두 비어 있지 않은 설명을 돌려주고 값이 개수를 따른다', () => {
   assert.deepEqual([...BOOST_ORDER].sort(), [...BOOST_IDS].sort());
-  assert.equal(BOOST_ORDER.length, 20);
+  assert.equal(BOOST_ORDER.length, 21);
   for (const id of BOOST_ORDER) {
     const t = boostEffectText(id, 3);
     assert.ok(t.length > 0 && !t.includes('NaN') && !t.includes('undefined'), id + ': ' + t);
@@ -415,4 +415,12 @@ test('boostEffectText: 개수 1, 2, 6에서 문장이 끊기지 않는다', () =
       for (const w of ['보조 무장', '경직', '쌓임', '계수', '주기']) assert.ok(!t.includes(w), '내부 용어 ' + w + ': ' + at);
     }
   }
+});
+
+test('쌓임: leech 흡혈은 1개 1.8%, 5개 8.3%, 100개여도 12%', () => {
+  near(withN({ leech: 1 }).leechPct, 100 * 0.018 / 1.018);
+  near(withN({ leech: 5 }).leechPct, 100 * 0.09 / 1.09);
+  assert.equal(withN({ leech: 100 }).leechPct, 12);
+  assert.equal(withN({}).leechPct, 0);
+  assert.ok(boostEffectText('leech', 5).includes('8.3%'));
 });

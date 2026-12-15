@@ -133,7 +133,7 @@ export function computeStats(equipped, level, out, cards, stacks, ch) {
 
   // 강화 아이템 효과(무기 스킬 설계 1.2, 1.3). 받는 피해 감소는 체감 식이라 카드 값과 곱으로 합친다.
   let kCritPct = 0, kMove = 0, kAtkLv = 0, kHpLv = 0, kFlux = 0, kTaken = 1;
-  let kAtkSpd = 0, kRegen = 0, kCrit = 0, kSkill = 0, kCdr = 0;
+  let kLeech = 0, kAtkSpd = 0, kRegen = 0, kCrit = 0, kSkill = 0, kCdr = 0;
   if (sn) {
     kCritPct = BOOSTS.head.per * sn.head;
     kMove = BOOSTS.legs.per * sn.legs;
@@ -142,6 +142,7 @@ export function computeStats(equipped, level, out, cards, stacks, ch) {
     kTaken = 1 / (1 + BOOSTS.body.k * sn.body);
     kAtkSpd = BOOSTS.spring.per * sn.spring;
     kRegen = BOOSTS.sap.per / 100 * sn.sap;
+    kLeech = Math.min(BOOSTS.leech.cap, 100 * (1 - 1 / (1 + BOOSTS.leech.k * sn.leech)));
     kFlux = BOOSTS.magnet.per * sn.magnet;
     if (sn.scanner > 2) kFlux += Math.min(BOOSTS.scanner.fluxMax, BOOSTS.scanner.flux * (sn.scanner - 2));
     kCrit = Math.min(BOOSTS.eye.cap / 100, 1 - Math.pow(1 - BOOSTS.eye.p, sn.eye));
@@ -177,6 +178,7 @@ export function computeStats(equipped, level, out, cards, stacks, ch) {
   s.findPct = Math.min(CAPS.findPct, SUM[I_U2]);
   s.killHeal = SUM[I_A11] + cKillHeal;
   s.regenFlat = SUM[I_D4];
+  s.leechPct = kLeech;
   s.regenPct = bRegen + cRegen + kRegen;
   s.dmgTakenPct = kTaken < 1 ? 100 * (1 - (1 - cTaken / 100) * kTaken) : cTaken;
   s.dashInvulnBonus = cInvuln;
@@ -285,6 +287,7 @@ export function boostEffectText(id, n) {
     case 'spring': return '공격 속도가 ' + num(B.per * n) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 오른다.';
     case 'body': return '받는 피해가 ' + num(diminish(B, n)) + '% 줄어든다. ' + DIMINISH_MORE;
     case 'sap': return '1초마다 최대 체력의 ' + num(B.per * n) + '%만큼 체력이 더 찬다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 찬다.';
+    case 'leech': return '주는 피해의 ' + num(Math.min(B.cap, diminish(B, n))) + '%만큼 체력을 되찾는다. ' + DIMINISH_MORE + ' 자동 공격과 지속 피해는 절반만 치고, 모두 합쳐 ' + B.cap + '%까지다.';
     case 'legs': return '이동 속도가 ' + num(Math.min(CAPS.moveSpdPct, B.per * n)) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 오르고, 이동 속도 증가는 모두 합쳐 ' + CAPS.moveSpdPct + '%까지다.';
     case 'magnet': return '얻는 섬광이 ' + num(B.per * n) + '% 늘어난다. 섬광은 상자를 여는 데 쓴다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 늘어난다.';
     case 'eye': return '치명타 확률이 ' + num(100 * Math.min(B.cap / 100, 1 - Math.pow(1 - B.p, n))) + '% 오른다. ' + DIMINISH_MORE + ' 이 아이템으로는 ' + B.cap + '%까지 오른다.';

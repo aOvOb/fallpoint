@@ -16,6 +16,7 @@ const BOOST_ART = {
   ring: '<path d="M32 7a25 25 0 1 1 0 50 25 25 0 1 1 0-50Zm0 12a13 13 0 1 0 0 26 13 13 0 1 0 0-26Z" fill="#81e6df" fill-rule="evenodd"/><path d="m32 7 9 9-9 10-9-10Z" fill="#e9f2ff"/>',
   coolant: '<circle cx="32" cy="32" r="23" fill="#81e6df"/><path d="M32 17v30M19 24l26 16m0-16L19 40" fill="none" stroke="#101a32" stroke-width="5"/><path d="m41 6 13 2-2 13-5-5Z" fill="#e9f2ff"/><path d="m23 58-13-2 2-13 5 5Z" fill="#e9f2ff"/>',
   fuel: '<rect x="19" y="10" width="26" height="37" rx="9" fill="#e9f2ff"/><path d="M19 22h26v13H19Z" fill="#ffad57"/><path d="m24 44 1 9 7 7 7-7 1-9Z" fill="#ffad57"/><rect x="26" y="5" width="12" height="10" rx="3" fill="#e9f2ff"/>',
+  leech: '<path d="M32 4c9 14 18 22 18 34a18 18 0 0 1-36 0C14 26 23 18 32 4Z" fill="#ff6b81"/><path d="M32 22v26m-7-12 7 12 7-12" fill="none" stroke="#e9f2ff" stroke-width="5"/>',
   loader: '<rect x="10" y="17" width="44" height="35" rx="6" fill="#81e6df"/><path d="m16 22 7-13 7 13v22H16Zm18 0 7-13 7 13v22H34Z" fill="#ffad57"/><path d="M13 37h38" fill="none" stroke="#101a32" stroke-width="4"/>',
   amp: '<path d="M24 7h16v17h13L32 45 11 24h13Z" fill="#ffad57"/><path d="M8 44c-8 11 56 11 48 0" fill="none" stroke="#e9f2ff" stroke-width="5"/><path d="M18 57h28" fill="none" stroke="#ffad57" stroke-width="4"/>',
   wick: '<path d="M32 5c2 11 16 14 15 27-1 9-7 14-15 14-10 0-16-7-16-15 0-7 5-12 10-16 0 6 1 7 3 9Z" fill="#ffad57"/><path d="M32 25c-1 7-7 9-7 14 0 4 3 7 7 7s7-3 7-7c0-5-4-7-7-14Z" fill="#e9f2ff"/><rect x="20" y="45" width="24" height="12" rx="4" fill="#e9f2ff"/>',

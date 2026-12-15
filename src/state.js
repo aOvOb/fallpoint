@@ -35,7 +35,7 @@ export function createEmptyStats() {
     critChance: 0, critDamage: 0,
     atkSpdPct: 0, moveSpdPct: 0, cdrPct: 0, dashCdrPct: 0, skillDmgPct: 0,
     eliteDmgPct: 0, procDmgPct: 0, aoePct: 0, fluxPct: 0, findPct: 0,
-    killHeal: 0, regenFlat: 0, regenPct: 0, condDmgPct: 0,
+    killHeal: 0, regenFlat: 0, regenPct: 0, leechPct: 0, condDmgPct: 0,
     dmgTakenPct: 0, dashInvulnBonus: 0,   // 레벨 업 카드(스킬 설계 1.3)
     weaponType: 'rifle',
     atkDef: WEAPONS.rifle,   // 기본 공격 표 한 줄(인양사의 attack[틀], 없으면 WEAPONS[틀]). computeStats가 채운다
@@ -83,7 +83,7 @@ export function createPlayer() {
     // 원정 중 강화 아이템(무기 스킬 설계 1, 6장). stackN은 쌓임 id별 정수, wickLeft는 불사 심지가 이번 스테이지에 더 막을 수 있는 횟수.
     // sideT는 보조 무장 4종 타이머(SIDEARMS 칸 순서, 0이면 발사 가능), sideDmg는 보조 무장 누적 피해(측정용), glideT는 활공 남은 시간.
     stackN: createStackCounts(),
-    wickLeft: 0,
+    wickLeft: 0, leechT: 0, leechGot: 0,   // 흡혈 송곳: 0.1초 창의 남은 시간과 그 창에서 이미 되찾은 체력
     sideT: new Float32Array(4), sideDmg: 0, glideT: 0,
     dashT: 0, dashDirX: 0, dashDirZ: 0, dashFromX: 0, dashFromZ: 0, invulnT: 0,
     slowT: 0, slowPct: 0, burnT: 0, burnDps: 0, burnTickT: 0, lavaT: 0, lavaTickT: 0, regenAcc: 0,

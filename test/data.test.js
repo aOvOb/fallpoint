@@ -173,12 +173,12 @@ test('탐사 신호기, 활공, 끌기 사거리 값', () => {
   assert.equal(D.SKILLS.dive.reach, 16);
 });
 
-test('강화 아이템 BOOSTS는 20종이고 등급별 수가 맞다', () => {
+test('강화 아이템 BOOSTS는 21종이고 등급별 수가 맞다', () => {
   const ids = Object.keys(D.BOOSTS);
-  assert.equal(ids.length, 20);
+  assert.equal(ids.length, 21);
   assert.deepEqual(D.BOOST_IDS, ids);
   const count = (t) => ids.filter((id) => D.BOOSTS[id].tier === t).length;
-  assert.deepEqual(D.BOOST_TIER_IDS.map(count), [10, 6, 3, 1]);
+  assert.deepEqual(D.BOOST_TIER_IDS.map(count), [10, 7, 3, 1]);
   for (const id of Object.keys(D.SIDEARMS)) assert.ok(D.BOOSTS[id], id);
   for (const id of ids) {
     const b = D.BOOSTS[id];
