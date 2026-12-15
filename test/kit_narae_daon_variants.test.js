@@ -12,6 +12,7 @@ import '../src/kit_daon.js';
 import { newRun, put, frames, lost } from './variant_helpers.js';
 
 const TN = CHARACTERS.narae.tune.dmg;
+
 const TD = CHARACTERS.daon.tune.dmg;
 const S2 = 1.4;   // 4부위는 2부위(피해 +40%)도 켠다
 
@@ -142,4 +143,44 @@ test('결정성: 같은 입력 두 번의 결과가 같다(깃 항로, 되쏘기
     return hashRun(a) + ':' + hashRun(b);
   };
   assert.equal(once(), once());
+});
+
+test('접히는 깃: 좌우 3 m에서 24 m 앞 한 점으로 두 줄, 줄마다 240%, 두 줄에 다 맞으면 480%, 2초 감속', () => {
+  const run = newRun('narae', { set: 'foldwing' });
+  const p = run.player;
+  assert.deepEqual(p.skills, ['fold', 'twister', 'strafe']);
+  p.x = 0; p.z = 0;
+  const join = put(run, 0, { x: 0, z: -24 });
+  const edge = put(run, 1, { x: 3, z: -1 });
+  const mid = put(run, 2, { x: 0, z: -12 });
+  frames(run, 1);   // 인양사 피해 보정은 첫 단계 뒤부터 적용된다
+  run.input.skillA = true;
+  frames(run, 1);
+  const a = 10 * TN * S2;
+  assert.ok(Math.abs(lost(join) - 2 * 2.4 * a) < 1e-6, `만나는 점 ${lost(join)}`);
+  assert.ok(Math.abs(lost(edge) - 2.4 * a) < 1e-6, `한쪽 줄 ${lost(edge)}`);
+  assert.equal(lost(mid), 0, '땅에서는 가운데 직선이 없다');
+  assert.ok(join.slowT > 1.9);
+});
+
+test('접히는 깃: 공중에서 쓰면 가운데 직선 한 줄이 더 나가 120%를 준다', () => {
+  const run = newRun('narae', { set: 'foldwing' });
+  const p = run.player;
+  p.x = 0; p.z = 0; p.y = 5; p.onGround = false; p.vy = 0;
+  const mid = put(run, 0, { x: 0, z: -12 });
+  frames(run, 1);
+  p.y = 5; p.onGround = false; p.vy = 0;   // 공중이면 패시브 높새로 피해 +25%
+  run.input.skillA = true;
+  frames(run, 1);
+  assert.ok(Math.abs(lost(mid) - 1.2 * 10 * (TN + 0.25) * S2) < 1e-6, `${lost(mid)}`);
+});
+
+test('접히는 깃: 2부위만이면 꿰는 깃 그대로(일직선 420%)에 피해만 40% 오른다', () => {
+  const run = newRun('narae', { set: 'foldwing', pieces: 2 });
+  run.player.x = 0; run.player.z = 0;
+  const e = put(run, 0, { x: 0, z: -10 });
+  frames(run, 1);
+  run.input.skillA = true;
+  frames(run, 1);
+  assert.ok(Math.abs(lost(e) - 4.2 * 10 * TN * S2) < 1e-6, `${lost(e)}`);
 });

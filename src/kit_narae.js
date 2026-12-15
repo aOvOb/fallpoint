@@ -55,6 +55,41 @@ function quillLine(run, fx, fz, len, half, coef, procCoef, slowSec) {
   pushFx(run, FX.KIT_BEAM, p.x, p.y + 1, p.z, p.x + fx * len, p.y + 1, p.z + fz * len, null);
 }
 
+// 접히는 깃 한 줄: (x0, z0)에서 (x1, z1)까지 선분 안(반폭 half)의 적을 치고 감속시킨다
+function foldLine(run, x0, z0, x1, z1, half, coef, procCoef, slowSec) {
+  const p = run.player;
+  const n = collectSegment(run, x0, z0, x1, z1, half, LIST);
+  for (let i = 0; i < n; i++) {
+    const e = LIST[i];
+    LIST[i] = null;
+    if (!e.alive) continue;
+    playerHit(run, e, coef, KIND.SKILL, procCoef, 0);
+    slowEnemy(e, slowSec);
+  }
+  pushFx(run, FX.KIT_BEAM, x0, p.y + 1, z0, x1, p.y + 1, z1, null);
+}
+
+// 접히는 깃(변형, id 'fold'): 왼쪽 3 m와 오른쪽 3 m 자리에서 24 m 앞 한 점으로 두 줄이 모인다. 공중이면 가운데 직선 한 줄이 더 나간다.
+function useFold(run, mode, u, v) {
+  const p = run.player;
+  if (!skillReady(p, 'fold')) return;
+  const D = SKILL_DEFS.fold;
+  castDirection(run, 0, mode, u, v);
+  const fx = FACE.x;
+  const fz = FACE.z;
+  const air = !p.onGround;
+  spendSkill(p, 'fold');
+  const m = setDmgMult(p, 'quill');
+  const slow = D.slow * (1 + 0.15 * p.cards.knot);
+  const half = D.width * 0.5 * (1 + p.stats.aoePct / 100);
+  const px = p.x + fx * D.aimRange;
+  const pz = p.z + fz * D.aimRange;
+  foldLine(run, p.x - fz * D.side, p.z + fx * D.side, px, pz, half, D.coef * m, D.procCoef, slow);
+  foldLine(run, p.x + fz * D.side, p.z - fx * D.side, px, pz, half, D.coef * m, D.procCoef, slow);
+  if (air) foldLine(run, p.x, p.z, px, pz, half, D.airCoef * m, D.procCoef, slow);
+  emitSkill(run, 'fold', null, D.procCoef, px, p.y, pz);
+}
+
 // 꿰는 깃: 드래그한 방향 일직선 24 m를 꿰뚫어 420%와 감속 2초. 공중에서 쓰면 +-12도로 두 줄이 더 나간다(각 70%).
 function useQuill(run, mode, u, v) {
   const p = run.player;
@@ -66,12 +101,13 @@ function useQuill(run, mode, u, v) {
   const air = !p.onGround;
   spendSkill(p, 'quill');
   const slow = D.slow * (1 + 0.15 * p.cards.knot);
-  quillLine(run, fx, fz, D.aimRange, D.width * 0.5, D.coef, D.procCoef, slow);
+  const m = setDmgMult(p, 'quill');
+  quillLine(run, fx, fz, D.aimRange, D.width * 0.5, D.coef * m, D.procCoef, slow);
   if (air) {
     const c = mcos(D.spreadDeg * DEG);
     const s = msin(D.spreadDeg * DEG);
-    quillLine(run, fx * c - fz * s, fx * s + fz * c, D.aimRange, D.width * 0.5, D.extraCoef, D.procCoef, slow);
-    quillLine(run, fx * c + fz * s, -fx * s + fz * c, D.aimRange, D.width * 0.5, D.extraCoef, D.procCoef, slow);
+    quillLine(run, fx * c - fz * s, fx * s + fz * c, D.aimRange, D.width * 0.5, D.extraCoef * m, D.procCoef, slow);
+    quillLine(run, fx * c + fz * s, -fx * s + fz * c, D.aimRange, D.width * 0.5, D.extraCoef * m, D.procCoef, slow);
   }
   emitSkill(run, 'quill', null, D.procCoef, p.x + fx * D.aimRange, p.y, p.z + fz * D.aimRange);
 }
@@ -247,6 +283,7 @@ function passiveNarae(run, dt) {
 // @endhot
 
 SKILL_CAST.quill = useQuill; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.fold = useFold; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.twister = useTwister; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.strafe = useStrafe; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.route = useRoute; // alloc-ok: 모듈 로드 때 한 번
