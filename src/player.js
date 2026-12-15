@@ -63,6 +63,7 @@ export function meleeDyOk(run, e) {
 
 function tickTimers(p, dt) {
   if (p.invulnT > 0) p.invulnT = p.invulnT > dt ? p.invulnT - dt : 0;
+  if (p.leechT > 0) p.leechT = p.leechT > dt ? p.leechT - dt : 0;
   if (p.hurtFlashT > 0) p.hurtFlashT = p.hurtFlashT > dt ? p.hurtFlashT - dt : 0;
   if (p.coyoteT > 0) p.coyoteT = p.coyoteT > dt ? p.coyoteT - dt : 0;
   if (p.thornsT > 0) p.thornsT = p.thornsT > dt ? p.thornsT - dt : 0;

@@ -687,3 +687,68 @@ test('불사 심지: 화상 틱으로 터지면 남은 화상과 서리 감속�
   for (let i = 0; i < 60 * 4.5; i++) stepPlayer(run, 1 / 60);
   assert.ok(p.hp > 0, `hp ${p.hp}`);
 });
+
+// ---- 흡혈 송곳 ----
+function leechRun(n) {
+  const run = newRun();
+  const p = run.player;
+  p.stats.leechPct = Math.min(BOOSTS.leech.cap, 100 * (1 - 1 / (1 + BOOSTS.leech.k * n)));
+  p.stats.maxHp = 1000;
+  p.hp = 500;
+  return run;
+}
+
+test('흡혈 송곳: 기본과 스킬 피해는 전부, 지속 피해와 자동 공격(PROC)은 절반만 친다', () => {
+  const run = leechRun(5);
+  const pct = run.player.stats.leechPct / 100;
+  const e = put(run, 0, { x: 3, z: 0, hp: 1e6 });
+  const d1 = playerHit(run, e, 1, KIND.BASIC, 0, 0);
+  near(run.player.hp, 500 + d1 * pct);
+  run.player.leechT = 0; run.player.hp = 500;
+  const d2 = playerHit(run, e, 1, KIND.PROC, 0, 0);
+  near(run.player.hp, 500 + d2 * pct * 0.5);
+});
+
+test('흡혈 송곳: 쌓임 값은 1개 약 1.8%, 5개 약 8.3%, 상한 12%', () => {
+  const f = (n) => 100 * (1 - 1 / (1 + BOOSTS.leech.k * n));
+  assert.ok(f(1) > 1.7 && f(1) < 1.9);
+  assert.ok(f(5) > 8.2 && f(5) < 8.4);
+  assert.ok(f(50) > BOOSTS.leech.cap);
+  assert.equal(leechRun(50).player.stats.leechPct, BOOSTS.leech.cap);
+});
+
+test('흡혈 송곳: 0.1초 구간마다 최대 체력의 1.5%까지만 되찾고 구간이 지나면 다시 받는다', () => {
+  const run = leechRun(50);
+  const p = run.player;
+  const e = put(run, 0, { x: 3, z: 0, hp: 1e9 });
+  p.stats.atk = 1e5;
+  for (let i = 0; i < 20; i++) playerHit(run, e, 1, KIND.BASIC, 0, 0);
+  near(p.hp, 500 + 1000 * BOOSTS.leech.spanCap);
+  p.leechT = 0;   // 0.1초가 지났다
+  playerHit(run, e, 1, KIND.BASIC, 0, 0);
+  near(p.hp, 500 + 2 * 1000 * BOOSTS.leech.spanCap);
+});
+
+test('흡혈 송곳: 적 남은 체력을 넘는 피해는 치지 않고, 같은 입력이면 결과가 같다', () => {
+  const once = () => {
+    const run = leechRun(5);
+    const e = put(run, 0, { x: 3, z: 0, hp: 4 });
+    run.player.stats.atk = 1000;
+    playerHit(run, e, 1, KIND.BASIC, 0, 0);
+    return run.player.hp;
+  };
+  near(once(), 500 + 4 * (leechRun(5).player.stats.leechPct / 100));
+  assert.equal(once(), once());
+});
+
+test('흡혈 송곳: 불사 심지로 버틴 뒤에도 되찾고, 죽은 뒤에는 되찾지 않는다', () => {
+  const run = leechRun(5);
+  const p = run.player;
+  const e = put(run, 0, { x: 3, z: 0, hp: 1e6 });
+  p.hp = 0;
+  playerHit(run, e, 1, KIND.BASIC, 0, 0);
+  assert.equal(p.hp, 0);
+  p.hp = 1; p.invulnT = 2;
+  playerHit(run, e, 1, KIND.BASIC, 0, 0);
+  assert.ok(p.hp > 1);
+});

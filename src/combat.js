@@ -139,6 +139,21 @@ function dealDamage(run, target, dmg, style) {
   return dmg;
 }
 
+// 흡혈 송곳. 주는 피해 x leechPct%를 되찾되 0.1초 구간마다 최대 체력의 1.5%까지만 받는다(범위 공격, 다단 타격 보호).
+// 구간은 처음 되찾을 때 열리고 player.js가 시간을 줄인다. 무적, 불사 심지와 무관하고 죽은 뒤에는 healPlayer가 막는다.
+function leech(run, base) {
+  const p = run.player;
+  const L = BOOSTS.leech;
+  if (p.leechT <= 0) { p.leechT = L.span; p.leechGot = 0; }
+  let amount = base * p.stats.leechPct / 100;
+  const left = p.stats.maxHp * L.spanCap - p.leechGot;
+  if (amount > left) amount = left;
+  if (!(amount > 0)) return;
+  const before = p.hp;
+  healPlayer(run, amount);
+  p.leechGot += p.hp - before;
+}
+
 function setEv(run, target, kind, procCoef, crit, dmg) {
   const ev = run.ev;
   ev.target = target;
@@ -157,7 +172,9 @@ export function playerHit(run, target, coef, kind, procCoef, flags) {
   const cond = (p.ashBuffT > 0 ? SETS.ash.four.dmgPct : 0) + p.kitDmgPct + (p.kitQuarryPct > 0 && (target.stunT > 0 || target.slowT > 0) ? p.kitQuarryPct : 0);   // 여울: 묶였거나 느려진 적에게 보너스
   rollHit(st, run.rng, coef, kind, target.isElite || target.isBoss, cond, extraCrit, HIT);
   const crit = HIT.crit;
+  const room = target.hp + (target.shield > 0 ? target.shield : 0);   // 남은 체력을 넘는 피해는 흡혈에 치지 않는다
   const dmg = dealDamage(run, target, HIT.damage, crit ? DMG_STYLE.CRIT : (kind === KIND.PROC ? DMG_STYLE.PROC : DMG_STYLE.NORMAL));
+  if (st.leechPct > 0) leech(run, (dmg < room ? dmg : room) * (kind === KIND.PROC ? BOOSTS.leech.procMult : 1));
   if (!(flags & NO_HIT_FX)) pushFx(run, crit ? FX.CRIT : FX.HIT, target.x, target.y + target.height * 0.5, target.z, 0, 0, 0, null);
   if (!(flags & NO_EVENTS)) {
     // L3는 치명타가 아닌 기본 공격도 센다. 그래서 기본 공격은 치명타 여부와 관계없이 onCrit을 부른다.
