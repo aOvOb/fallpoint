@@ -51,6 +51,17 @@ test('교차 포격: 큰 적이 가운데에 서면 둘레는 두 번까지만 �
   assert.ok(Math.abs(lost(big) / (S2 * A) - 7.8) < 1e-6, `${lost(big) / (S2 * A)}`);
 });
 
+test('교차 포격: 스테이지 시간이 정확히 표현되지 않는 값이어도 둘레는 두 번까지만 맞는다', () => {
+  const run = newRun('garam', { set: 'crossfire' });
+  run.player.x = 0; run.player.z = 0;
+  run.stageTime = 12.3;   // 32비트 부동소수로 줄이면 달라지는 값
+  const big = put(run, 0, { x: 0, z: -10, radius: 3.5 });
+  run.input.skillC = true;
+  frames(run, 1);
+  frames(run, 120);
+  assert.ok(Math.abs(lost(big) / (S2 * A) - 7.8) < 1e-6, `${lost(big) / (S2 * A)}`);
+});
+
 test('결정성: 같은 입력 두 번의 결과가 같다(교차 포격)', () => {
   const once = () => {
     const r = newRun('garam', { set: 'crossfire' }, 6);
