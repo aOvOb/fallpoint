@@ -259,7 +259,7 @@ export const BOSSES = deepFreeze({
 });
 
 // look은 한 스테이지의 색, 하늘, 안개, 조명을 한 곳에 모은 값이다(world.js가 읽는다. 설계 STAGE_THEME_DESIGN 3.1).
-//   zenith, horizon, skyline: 하늘 천정, 수평선, 능선 색. skylineStyle: 능선 양식(ridge, spikes, steps)
+//   zenith, skyMid, horizon, skyline: 하늘 천정, 중간 띠, 수평선, 능선 색. skylineStyle: 능선 양식(ridge, spikes, steps)
 //   fog: 안개 색과 거리. ground: 바닥 두 색. cliff, low, rim: 절벽, 저지, 가장자리 색. scatter: 바닥 조각 두 색, scatterShape: 조각 모양
 //   seam: 바닥 이음새 간격(칸 수, 0이면 없음). hemi, sun: 반구광과 방향광. fill: 해 반대편 낮은 보조광(색, 세기). shade: 지형 그늘 면에 섞는 색. body: 천체 종류. stars: 별 수. wall: 가장자리 벽
 //   weather: 날씨 입자(kind, count 96 이하, color, size 상자 크기, vel 초당 속도). cliffStyle: 절벽 결(bands, diagonal, panels, ice, columns)
@@ -293,7 +293,7 @@ export const STAGES = deepFreeze([
       seals: [[-4, 52], [-50, -20], [60, 20]],
     },
     look: {
-      zenith: '#233655', horizon: '#D4946C', skyline: '#62617B', skylineStyle: 'ridge',
+      zenith: '#233655', horizon: '#D4946C', skyMid: '#8A5A6E', skyline: '#62617B', skylineStyle: 'ridge',
       fog: { color: '#B88A86', near: 50, far: 170 },
       ground: ['#A17A61', '#5F5354'], cliff: '#49343C', low: '#463F4A', rim: '#D1AA7D',
       scatter: ['#84684E', '#B39263'], scatterShape: 'ash', seam: 0,
@@ -333,7 +333,7 @@ export const STAGES = deepFreeze([
       seals: [[-30, -50], [60, 40]],
     },
     look: {
-      zenith: '#241732', horizon: '#8E6797', skyline: '#4C3C65', skylineStyle: 'spikes',
+      zenith: '#241732', horizon: '#8E6797', skyMid: '#5A3A78', skyline: '#4C3C65', skylineStyle: 'spikes',
       fog: { color: '#8E6797', near: 40, far: 140 },
       ground: ['#518982', '#304C60'], cliff: '#393452', low: '#1D3947', rim: '#88BEB0',
       scatter: ['#527C80', '#77A6A1'], scatterShape: 'shard', seam: 0,
@@ -367,7 +367,7 @@ export const STAGES = deepFreeze([
       seals: [[-62, -30], [30, 64], [62, 30]],
     },
     look: {
-      zenith: '#10192C', horizon: '#577F95', skyline: '#354961', skylineStyle: 'steps',
+      zenith: '#10192C', horizon: '#577F95', skyMid: '#2A4460', skyline: '#354961', skylineStyle: 'steps',
       fog: { color: '#577F95', near: 35, far: 120 },
       ground: ['#62778A', '#354658'], cliff: '#282737', low: '#233240', rim: '#90A2A7',
       scatter: ['#586B78', '#8D8B7A'], scatterShape: 'plate', seam: 8,
@@ -412,7 +412,7 @@ export const STAGES = deepFreeze([
       seals: [[-52, -4], [20, -50], [-20, 60]],
     },
     look: {
-      zenith: '#8FA9C4', horizon: '#E6EEF2', skyline: '#B4C4D2', skylineStyle: 'floes',
+      zenith: '#8FA9C4', horizon: '#E6EEF2', skyMid: '#B9CCDD', skyline: '#B4C4D2', skylineStyle: 'floes',
       fog: { color: '#DDE8EE', near: 45, far: 150 },
       ground: ['#B4C2D0', '#8FB4CC'], cliff: '#5E7A94', low: '#3F6F92', rim: '#EEF4F8',
       cliffStyle: 'ice', scatter: ['#B6C6D6', '#E8F0F6'], scatterShape: 'chip', seam: 0,
@@ -454,7 +454,7 @@ export const STAGES = deepFreeze([
       seals: [[-30, -50], [60, 40]],
     },
     look: {
-      zenith: '#3E86C8', horizon: '#CFE9F2', skyline: '#8FB7C9', skylineStyle: 'mesa',
+      zenith: '#3E86C8', horizon: '#CFE9F2', skyMid: '#7FB6E0', skyline: '#8FB7C9', skylineStyle: 'mesa',
       fog: { color: '#CFE9F2', near: 60, far: 190 },
       ground: ['#86A85A', '#B8B36A'], cliff: '#D8D2C0', low: '#5E7F6A', rim: '#F1ECD8',
       cliffStyle: 'bands', scatter: ['#6F9248', '#B8B36A'], scatterShape: 'ash', seam: 0,
@@ -490,7 +490,7 @@ export const STAGES = deepFreeze([
       seals: [[-62, -30], [30, 64], [62, 30]],
     },
     look: {
-      zenith: '#1A0E12', horizon: '#7A2E1E', skyline: '#2A1A1C', skylineStyle: 'chimney',
+      zenith: '#1A0E12', horizon: '#7A2E1E', skyMid: '#48181A', skyline: '#2A1A1C', skylineStyle: 'chimney',
       fog: { color: '#5A2418', near: 25, far: 115 },
       ground: ['#4A4046', '#2C2428'], cliff: '#1C1719', low: '#2A1C1A', rim: '#8A4A30',
       cliffStyle: 'columns', scatter: ['#2E2629', '#4A3E40'], scatterShape: 'ash', seam: 0,

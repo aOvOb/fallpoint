@@ -479,16 +479,23 @@ function addSpires(scene, tk, layout, look) {
       pos.setX(i, pos.getX(i) + y * 1.6);
     }
   }
-  const base = new THREE.Color(look.horizon);
-  const peak = new THREE.Color(look.horizon).lerp(new THREE.Color(look.ground[0]), 0.35).multiplyScalar(1.35);
-  const col = new Float32Array(pos.count * 3);
+  // 먼 실루엣: 밑동은 능선 색과 수평선 색을 55% 섞고, 꼭대기는 능선 색에 천정 색을 25% 섞는다. 해 쪽 면은 facetLight로 밝힌다(미술 방향 3장 5번)
+  const skyline = new THREE.Color(look.skyline ?? 0x272a49);
+  const base = skyline.clone().lerp(new THREE.Color(look.horizon), 0.55);
+  const peak = skyline.clone().lerp(new THREE.Color(look.zenith), 0.25);
+  const flatG = g.toNonIndexed();
+  g.dispose();
+  const fpos = flatG.attributes.position;
+  const col = new Float32Array(fpos.count * 3);
   const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    c.copy(base).lerp(peak, clamp(pos.getY(i), 0, 1));
+  for (let i = 0; i < fpos.count; i++) {
+    c.copy(base).lerp(peak, clamp(fpos.getY(i), 0, 1));
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
   }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const geo = tk.geo(g);
+  const sl = Math.hypot(look.sun.dir[0], look.sun.dir[1], look.sun.dir[2]);
+  facetLight(fpos.array, col, [look.sun.dir[0] / sl, look.sun.dir[1] / sl, look.sun.dir[2] / sl]);
+  flatG.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const geo = tk.geo(flatG);
   const mat = tk.mat(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
   const mesh = tk.mesh(new THREE.InstancedMesh(geo, mat, spires.length));
   tmpObj.rotation.set(0, 0, 0);
@@ -611,6 +618,8 @@ function addSky(scene, tk, look, seed) {
     uniforms: {
       zenith: { value: new THREE.Color(look.zenith) },
       horizon: { value: new THREE.Color(look.horizon) },
+      skyMid: { value: look.skyMid !== undefined ? new THREE.Color(look.skyMid) : new THREE.Color(look.horizon).lerp(new THREE.Color(look.zenith), 0.5) },
+      sunColor: { value: new THREE.Color(look.sun.color ?? look.horizon) },
       skyline: { value: new THREE.Color(look.skyline ?? 0x272a49) },
       lightDir: { value: new THREE.Vector3(...look.sun.dir).normalize() },
       skylineStyle: { value: SKYLINE_STYLE[look.skylineStyle] },
@@ -627,6 +636,8 @@ function addSky(scene, tk, look, seed) {
     fragmentShader: `
       uniform vec3 zenith;
       uniform vec3 horizon;
+      uniform vec3 skyMid;
+      uniform vec3 sunColor;
       uniform vec3 skyline;
       uniform vec3 lightDir;
       uniform float skylineStyle;
@@ -634,13 +645,16 @@ function addSky(scene, tk, look, seed) {
       varying vec3 ray;
       void main() {
         vec3 d = normalize(ray);
-        vec3 col = mix(horizon, zenith, smoothstep(-0.09, 0.52, d.y));
-        float halo = pow(max(0.0, dot(d, lightDir)), 18.0);
+        // 세 단 하늘: 수평선, 중간 띠, 천정
+        vec3 col = mix(horizon, skyMid, smoothstep(-0.09, 0.2, d.y));
+        col = mix(col, zenith, smoothstep(0.14, 0.62, d.y));
+        float sd = max(0.0, dot(d, lightDir));
         float plane = dot(d, normalize(vec3(0.28, 0.75, 0.6)));
         float ring = abs(plane - 0.36);
         float arc = smoothstep(0.04, 0.28, d.y) * smoothstep(-0.7, -0.25, d.x);
-        col += horizon * (0.36 * halo + (0.56 + deep * 0.24) * arc *
-          (1.0 - smoothstep(0.003, 0.014, ring)));
+        col += horizon * ((0.56 + deep * 0.24) * arc * (1.0 - smoothstep(0.003, 0.014, ring)));
+        // 해 둘레 번짐 두 겹: 좁고 밝은 것과 넓고 옅은 것. 색은 해 색이다
+        col += sunColor * (0.55 * pow(sd, 48.0) + 0.22 * pow(sd, 5.0));
         float ribbon = abs(plane + 0.13 + 0.04 * sin(d.z * 14.0));
         col += vec3(0.35, 0.13, 0.40) * deep * (1.0 - smoothstep(0.015, 0.11, ribbon))
           * smoothstep(0.01, 0.21, d.y);
@@ -668,6 +682,7 @@ function addSky(scene, tk, look, seed) {
       sky.uniforms.deep.value = 1;
       sky.uniforms.zenith.value.setHex(0x221438);
       sky.uniforms.horizon.value.set(look.horizon).lerp(colDeep, DEEP_SKY_MIX);
+      sky.uniforms.skyMid.value.copy(sky.uniforms.horizon.value).lerp(sky.uniforms.zenith.value, 0.5);
       sky.uniforms.skyline.value.setHex(0x47305e);
       scene.fog.color.set(look.horizon).lerp(colDeep, DEEP_FOG_MIX);
     };
