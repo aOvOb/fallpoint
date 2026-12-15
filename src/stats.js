@@ -3,7 +3,7 @@ import {
   BASE_HP, BASE_ATK, BASE_ARMOR, BASE_CRIT_CHANCE, BASE_CRIT_DAMAGE, BASE_REGEN_PCT, BASE_MOVE_SPEED,
   ARMOR_K, DR_CAP, LEVEL_STAT_STEP, XP_BASE, XP_STEP, CAPS, KIND,
 } from './constants.js';
-import { SLOTS, AFFIX_IDS, WEAPONS, SKILLS, SETS, SET_SLOTS, BOOSTS, SIDEARMS, SIDEARM_TUNE, STACK_STEPS } from './data.js';
+import { SLOTS, AFFIX_IDS, WEAPONS, SKILLS, SETS, SET_SLOTS, BOOSTS, SIDEARMS, SIDEARM_TUNE, STACK_STEPS, SIDEARM_VARIANTS, SIDEARM_MELEE } from './data.js';
 import { LEVEL_CARDS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { createEmptyStats } from './state.js';
@@ -269,17 +269,40 @@ function sideTier(n) {
 const DIMINISH_MORE = '더 모을수록 효과가 커지지만 늘어나는 폭은 점점 줄어든다.';
 function diminish(B, n) { return 100 * (1 - 1 / (1 + B.k * n)); }
 // 자동 공격 4종의 단계 변화 문장. 다음 단계가 있으면 그 개수와 바뀌는 값을 쓴다.
-function sideNext(id, t) {
+function sideNext(id, t, blade) {
   const S = SIDEARMS[id];
   if (t >= STACK_STEPS.length) return '';
   const at = STACK_STEPS[t];
-  if (id === 'rifle') return ' ' + at + '개부터 ' + S.targets[t + 1] + '명을 맞힌다.';
-  if (id === 'shotgun') return ' ' + at + '개부터 반경이 ' + S.radius[t + 1] + ' m가 된다.';
+  if (id === 'rifle') return ' ' + at + '개부터 ' + S.targets[t + 1] + '명을 ' + (blade ? '벤다.' : '맞힌다.');
+  if (id === 'shotgun') return ' ' + at + '개부터 반경이 ' + (blade ? SIDEARM_VARIANTS.blade.shotgun.radius[t + 1] : S.radius[t + 1]) + ' m가 된다.';
   if (id === 'rail') return ' ' + at + '개부터 맞은 적이 ' + S.stun[t + 1] + '초 동안 멈춘다.';
-  return ' ' + at + '개부터 ' + S.jumps[t + 1] + '번 튄다.';
+  return ' ' + at + '개부터 ' + S.jumps[t + 1] + (blade ? '번 옮겨 간다.' : '번 튄다.');
 }
-export function boostEffectText(id, n) {
+// 칼 계열(노을)의 보조 무장 판 설명(WEAPON_CLASS_DESIGN 2.2). 수치 계산은 sidearm.js와 같다.
+function bladeSideText(id, n) {
+  const V = SIDEARM_VARIANTS.blade;
+  if (id === 'loader') {
+    return V.rifle.name + ', ' + V.shotgun.name + ', ' + V.rail.name + ', ' + V.arc.name + ' 같은 저절로 나가는 베기가 더 자주 나간다. 나가는 간격이 '
+      + num(diminish(BOOSTS.loader, n)) + '% 짧아진다. ' + DIMINISH_MORE;
+  }
+  const S = SIDEARMS[id];
+  const t = sideTier(n);
+  const k = SIDEARM_TUNE.coefMult * SIDEARM_MELEE.coefMult;
+  const pct = num(S.c1 * k * (1 + SIDEARM_TUNE.perStack * (n - 1)) * 100);
+  const more = '더 모으면 한 개마다 피해가 공격력의 ' + num(S.c1 * k * SIDEARM_TUNE.perStack * 100) + '%씩 늘어난다.' + sideNext(id, t, true);
+  const p = num(S.period);
+  const near = SIDEARM_MELEE.range + ' m 안에 적이 있을 때 ';
+  if (id === 'rifle') return near + p + '초마다 칼 기운이 저절로 나가 둘레 ' + V.rifle.range + ' m 안의 가까운 적 ' + S.targets[t] + '명을 벤다. 한 번에 공격력의 ' + pct + '% 피해를 준다. ' + more;
+  if (id === 'shotgun') return near + p + '초마다 저절로 한 바퀴 돌려 벤다. 반경 ' + V.shotgun.radius[t] + ' m 안의 모든 적에게 공격력의 ' + pct + '% 피해를 준다. ' + more;
+  if (id === 'rail') return near + p + '초마다 칼끝이 가장 가까운 적 쪽으로 저절로 뻗는다. 일직선 ' + V.rail.length + ' m 안의 모든 적에게 공격력의 ' + pct + '% 피해를 준다.'
+    + (S.stun[t] > 0 ? ' 찔린 적은 ' + S.stun[t] + '초 동안 멈춘다(보스 제외).' : '') + ' ' + more;
+  return near + p + '초마다 칼 기운이 저절로 나가 가장 가까운 적을 베고 근처 적에게 ' + S.jumps[t] + '번 더 옮겨 간다. 벤 적마다 공격력의 ' + pct + '% 피해를 준다. ' + more;
+}
+
+// blade가 참이면 칼 계열 인양사(노을)의 보조 무장 판으로 쓴다
+export function boostEffectText(id, n, blade = false) {
   const B = BOOSTS[id];
+  if (blade && (SIDEARMS[id] || id === 'loader')) return bladeSideText(id, n);
   switch (id) {
     case 'core': return '공격력이 ' + num(B.per * n * 100) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per * 100) + '%씩 더 오른다.';
     case 'module': return '최대 체력이 ' + num(B.per * n * 100) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per * 100) + '%씩 더 오른다.';

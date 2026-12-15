@@ -1,5 +1,5 @@
 // 장비 칸, 장비 상세 시트, 옵션 문구. 브라우저 전용 모듈. 설계 4.28, 기획 10.4.
-import { RARITIES, SLOTS, SLOT_INFO, WEAPONS, AFFIXES, LEGENDARIES, SETS, WEAPON_CLASSES } from './data.js';
+import { RARITIES, SLOTS, SLOT_INFO, WEAPONS, AFFIXES, LEGENDARIES, SETS, WEAPON_CLASSES, BOOSTS, SIDEARM_VARIANTS } from './data.js';
 import { baseStatKind, baseStatValue, itemName, weaponTypeName, weaponClassOf } from './items.js';
 import { canEquip, classCharNames } from './wclass.js';
 import { computeStats, compareStats } from './stats.js';
@@ -142,6 +142,14 @@ export function itemSubtitle(item) {
 let viewChar = DEFAULT_CHARACTER;
 export function setViewChar(id) {
   viewChar = CHARACTERS[id] ? id : DEFAULT_CHARACTER;
+}
+
+// 강화 아이템의 이름과 짧은 설명({ name, desc }). 칼 계열 인양사는 보조 무장을 칼 판으로 읽는다(WEAPON_CLASS_DESIGN 2.2).
+// 이름과 설명을 보이는 곳은 모두 이 함수를 거친다. 표 객체를 그대로 돌려주므로 할당하지 않는다.
+export function boostText(id, charId) {
+  const ch = CHARACTERS[charId];
+  const vs = ch ? SIDEARM_VARIANTS[ch.weaponClass] : undefined;
+  return vs !== undefined && vs[id] !== undefined ? vs[id] : BOOSTS[id];
 }
 
 // 받침이 있으면 '은', 없으면 '는'

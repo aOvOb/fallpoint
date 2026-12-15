@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS, MUZZLE_HEIGHT, ENEMY_CAP, COYOTE_TIME, BURN_TICK, ZONE_TICK, KIND, FX, DMG_STYLE, OWNER, STRIKE, ZONE,
   CAMERA_DIST, PAD_CAMERA_DIST, PAD_RADIUS, LAND_DIP_FALL, LAND_DIP_TIME, STEP_H, PLAY_HALF,
 } from './constants.js';
-import { SKILLS, LEGENDARIES, BOOSTS } from './data.js';
+import { SKILLS, LEGENDARIES, BOOSTS, SIDEARM_MELEE } from './data.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS, aimKindOf } from './skilldefs.js';
 import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
@@ -718,7 +718,7 @@ function stepDive(run, dt) {
   }
 }
 
-const SIDE_MELEE_RANGE = 20;      // 근접 인양사의 보조 무장 대상 거리(m)
+const SIDE_MELEE_RANGE = SIDEARM_MELEE.range;   // 근접 인양사의 보조 무장 발동 거리(수평 m, WEAPON_CLASS_DESIGN 2.2)
 const MELEE_SEEK = 7;             // 근접 인양사가 조준 대상을 찾는 거리(m). 사거리보다 멀면 공격 때 내디딘다
 const LUNGE_MAX = 2.5;            // 내딛는 최대 거리(m)
 const LUNGE_TIME = 0.08;          // 내딛는 시간(초)
@@ -848,7 +848,7 @@ export function stepPlayer(run, dt) {
       p.fireT += attackInterval(st, p.hungerStacks * HUNGER_ATK_SPD + p.kitAtkSpdPct);
     }
   }
-  // 근접 인양사는 조준 대상(3 m 안)이 드물어 보조 무장이 놀므로, 20 m 안 가장 가까운 적을 보조 무장의 대상으로 쓴다
+  // 근접 인양사는 조준 대상(3 m 안)이 드물어 보조 무장이 놀므로, 7 m 안 가장 가까운 적을 보조 무장의 대상으로 쓴다. 없으면 타이머는 0에서 기다린다
   stepSidearms(run, dt, melee ? (sidearmReady(p, dt) ? nearestWithin(run, SIDE_MELEE_RANGE) : null) : target);   // 보조 무장(무기 스킬 설계 2장). 기본 사격과 따로 자동으로 나간다
 
   // 스킬 입력. 버튼 칸 순서대로 캐릭터 표의 스킬 id를 찾아 시전 함수를 부른다.

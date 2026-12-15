@@ -23,6 +23,15 @@ const BOOST_ART = {
   scanner: '<path d="M16 21a23 23 0 0 1 32 0M7 13a35 35 0 0 1 50 0" fill="none" stroke="#81e6df" stroke-width="5"/><path d="M32 24 47 56H17Z" fill="#e9f2ff"/><circle cx="32" cy="34" r="7" fill="#81e6df"/><path d="M12 57h40" fill="none" stroke="#81e6df" stroke-width="5"/>',
 };
 
+// 칼 계열(노을)이 보는 보조 무장 그림(WEAPON_CLASS_DESIGN 2.2). 자홍 초승달 칼 기운
+const BLADE_BOOST_ART = {
+  rifle: '<path d="M8 22c10-12 24-14 34-8-12-1-22 3-34 8Z" fill="#ff6ad5"/><path d="M14 40c10-12 24-14 34-8-12-1-22 3-34 8Z" fill="#e9f2ff"/><path d="M20 58c10-12 24-14 34-8-12-1-22 3-34 8Z" fill="#ff6ad5"/>',
+  shotgun: '<path d="M32 6a26 26 0 1 1-26 26c4 10 14 18 26 18a18 18 0 0 0 0-36Z" fill="#ff6ad5"/><circle cx="32" cy="32" r="7" fill="#e9f2ff"/>',
+  rail: '<path d="M4 36 52 30l8 3-8 3Z" fill="#e9f2ff"/><path d="M4 36h40" fill="none" stroke="#ff6ad5" stroke-width="5"/><path d="M8 26c6-4 12-5 18-4-6 2-11 4-18 4Zm0 20c6 4 12 5 18 4-6-2-11-4-18-4Z" fill="#ff6ad5"/>',
+  arc: '<path d="M6 50 22 30l12 14 18-26" fill="none" stroke="#ff6ad5" stroke-width="6"/><circle cx="22" cy="30" r="5" fill="#e9f2ff"/><circle cx="34" cy="44" r="5" fill="#e9f2ff"/><circle cx="52" cy="18" r="5" fill="#e9f2ff"/>',
+  loader: '<path d="M14 44c10-16 28-20 42-12-16-2-28 4-42 12Z" fill="#ff6ad5"/><path d="M8 30c10-14 26-18 38-10-14-2-26 3-38 10Z" fill="#e9f2ff"/><path d="M6 52h14M10 58h14" fill="none" stroke="#e9f2ff" stroke-width="4"/>',
+};
+
 const GEAR_ART = {
   weapon: '<path d="M9 15h42l7 7v12H40l-5 19H22l3-19H9Z" fill="#e9f2ff"/><path d="M9 20h42v9H9Z" fill="#81e6df"/>',
   head: '<path d="M9 45V29a23 23 0 0 1 46 0v16l-10 9H19Z" fill="#e9f2ff"/><path d="M9 28h46v13l-14 5H23L9 41Z" fill="#81e6df"/><path d="M24 34h16" fill="none" stroke="#101a32" stroke-width="4"/>',
@@ -66,7 +75,9 @@ const CLASS_ART = {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const activeArt = new WeakMap();
 
-export function boostIconArt(id) {
+// blade가 참이면 칼 계열 판 그림이 있는 아이템은 그 그림을 쓴다
+export function boostIconArt(id, blade = false) {
+  if (blade && Object.hasOwn(BLADE_BOOST_ART, id)) return BLADE_BOOST_ART[id];
   return Object.hasOwn(BOOST_ART, id) ? BOOST_ART[id] : '';
 }
 
@@ -78,9 +89,15 @@ export function gearIconArt(slot, weaponType, weaponClass) {
   return Object.hasOwn(GEAR_ART, slot) ? GEAR_ART[slot] : GEAR_ART.weapon;
 }
 
+// 바닥 드롭과 줍기 이름표가 칼 판 그림을 쓸지(원정마다 HUD가 정한다)
+let iconBlade = false;
+export function setIconBlade(on) {
+  iconBlade = on === true;
+}
+
 export function itemIconArt(item) {
   if (!item) return '';
-  if (item.relic) return boostIconArt(item.relic);
+  if (item.relic) return boostIconArt(item.relic, iconBlade);
   return item.slot ? gearIconArt(item.slot, item.weaponType, item.weaponClass) : '';
 }
 

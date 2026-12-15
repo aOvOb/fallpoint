@@ -128,6 +128,20 @@ export const SIDEARMS = deepFreeze({
   rail:    { name: '관통 섬광', color: '#8FE8FF', period: 3.0, c1: 0.80, length: 40, stun: [0, 0.3, 0.5] },
   arc:     { name: '연쇄 방전', color: '#B58CFF', period: 2.0, c1: 0.40, radius: 8, jumps: [2, 3, 4] },
 });
+// 무기 계열별 보조 무장 판(WEAPON_CLASS_DESIGN 2.2). 아이템 id, 쌓임, 굴림, 주기, 계수는 같고 이름, 설명, 판정 거리만 바꿔 읽는다.
+// 칼: 잔베기는 노을 둘레 range m 안의 가까운 적, 돌려베기는 노을 자리 반경 radius, 뻗는 찌르기는 길이 length, 옮겨 베기는 튐과 같다.
+// 살, 벌통 줄은 이름만 넣으면 바뀐다(이번에는 넣지 않는다).
+export const SIDEARM_VARIANTS = deepFreeze({
+  blade: {
+    rifle:   { name: '잔베기',     desc: '칼 기운이 저절로 나가 가까운 적 여럿을 벤다.', range: 6 },
+    shotgun: { name: '돌려베기',   desc: '저절로 한 바퀴 돌려 베어 둘레의 적을 모두 벤다.', radius: [4, 4.5, 5] },
+    rail:    { name: '뻗는 찌르기', desc: '칼끝이 저절로 길게 뻗어 일직선의 적을 꿰뚫는다.', length: 12 },
+    arc:     { name: '옮겨 베기',   desc: '칼 기운이 저절로 나가 적에서 적으로 옮겨 가며 벤다.' },
+    loader:  { name: '빠른 손목',   desc: '잔베기 같은 저절로 나가는 베기가 더 자주 나간다.' },
+  },
+});
+// 칼 계열 보조 무장 손잡이. coefMult는 칼 판 계수 배수(측정으로 1.5: 피해 몫이 기준선의 80% 이상), range는 발동 거리(수평 m, 기본 공격 대상 탐색 거리와 같다)
+export const SIDEARM_MELEE = deepFreeze({ coefMult: 1.5, range: 7 });
 // 강화 아이템 20종(무기 스킬 설계 1.2). 원정 안에서만 쌓이고 원정이 끝나면 재료로 바뀐다. 객체 칸 순서가 표 순서다.
 // tier: common, rare, legend, special. cat: atk, def, util. 쌓임 n의 효과는 formula로 읽는다(1.3).
 //   linear: 값 = per x n. diminish: 1 - 1 / (1 + k x n). prob: 1 - (1 - p)^n, 상한 cap. step, count, sidearm: 아이템마다 다른 규칙.

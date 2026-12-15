@@ -246,14 +246,20 @@ test('낙하 증폭기는 내리꽂기가 없는 인양사에게 나오지 않�
   assert.equal(amp, 0);
 });
 
-test('근접 인양사의 보조 무장은 조준 대상이 없어도 20 m 안의 적을 쏜다', () => {
+test('근접 인양사의 보조 무장은 조준 대상이 없어도 7 m 안의 적에게 나가고, 7 m 밖이면 나가지 않는다', () => {
   const run = newRun();
   const p = run.player;
   p.stackN.rifle = 3;
-  put(run, 0, { x: 0, z: -12, hp: 1e6 });
+  put(run, 0, { x: 0, z: -5.5, hp: 1e6 });
   const hp0 = run.enemies[0].hp;
   frames(run, 30);
-  assert.ok(run.enemies[0].hp < hp0, '12 m 밖이라 베기는 닿지 않지만 보조 무장이 쏜다');
+  assert.ok(run.enemies[0].hp < hp0, '5.5 m라 베기는 닿지 않지만 잔베기가 나간다');
+  const far = newRun();
+  far.player.stackN.rifle = 3;
+  put(far, 0, { x: 0, z: -12, hp: 1e6 });
+  frames(far, 60);
+  assert.equal(far.enemies[0].hp, 1e6, '12 m 밖이면 나가지 않는다');
+  assert.equal(far.player.sideT[0], 0, '타이머는 0에서 기다린다');
 });
 
 test('근접 기본 공격: 사거리 밖 7 m 안의 대상에게는 내디뎌 벤다', () => {

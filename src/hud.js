@@ -3,8 +3,9 @@
 import { el, injectCss, fmt, fmtTime } from './dom.js';
 import { vp, toLogicalRect } from './viewport.js';
 import { BAG_SIZE, LEVEL_CAP, DMG_NUMBER_CAP, FX, DMG_STYLE, BEACON, PHASE, FLOOR_H, BEACON_HINT_TIME, BEACON_MARK_NEAR, CHEST_MARK_NEAR, SCANNER_RANGE, INTERACTABLE_COUNT } from './constants.js';
-import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS, SLOT_INFO, SIDEARMS, BOOSTS, BOOST_IDS, BOOST_ORDER } from './data.js';
-import { boostIconArt, createItemIcon, itemIconArt, setItemIconArt } from './item_icons.js';
+import { RARITIES, RARITY, LEGENDARIES, SETS, BOSSES, THREAT_LABELS, SLOT_INFO, BOOSTS, BOOST_IDS, BOOST_ORDER } from './data.js';
+import { boostIconArt, createItemIcon, itemIconArt, setItemIconArt, setIconBlade } from './item_icons.js';
+import { boostText } from './ui_item.js';
 import { itemName } from './items.js';
 import { heightAt } from './terrain.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
@@ -155,8 +156,13 @@ const KIT = CHARACTERS[DEFAULT_CHARACTER].skills;
 const CD_BUTTONS = [['skillA', KIT[0]], ['skillB', KIT[1]], ['dash', 'dash'], ['skillC', KIT[2]], ['jump', 'glide']];
 const DIVE_BTN = 3;             // CD_BUTTONS에서 내리꽂기 버튼 번호(하람의 C칸)
 const CHG_BTNS = [0, 2];        // 충전 수를 보이는 버튼 번호(A칸과 이동기)
+let HUD_CHAR = DEFAULT_CHARACTER;   // 강화 아이템 이름과 그림을 인양사 계열 판으로 읽는 데 쓴다
+let HUD_BLADE = false;
 function setHudChar(id) {
   const ch = CHARACTERS[id];
+  HUD_CHAR = id;
+  HUD_BLADE = ch.weaponClass === 'blade';
+  setIconBlade(HUD_BLADE);
   CD_BUTTONS[0][1] = ch.skills[0];
   CD_BUTTONS[1][1] = ch.skills[1];
   CD_BUTTONS[2][1] = ch.dash;
@@ -166,7 +172,7 @@ function setHudChar(id) {
 
 function itemLabel(item) {
   if (!item) return '장비';
-  if (item.relic) return item.name;   // 특수 아이템(탐사 신호기)
+  if (item.relic) return boostText(item.relic, HUD_CHAR).name;   // 강화 아이템(칼 계열은 보조 무장을 칼 판 이름으로)
   if (item.rarity === RARITY.LEGENDARY && item.uniqueId && LEGENDARIES[item.uniqueId]) return itemName(item);
   if (item.rarity === RARITY.SET && item.setId && SETS[item.setId] && SETS[item.setId].pieces[item.slot]) return itemName(item);
   const r = RARITIES[item.rarity] || RARITIES[0];
@@ -578,7 +584,7 @@ export function createHud(root, inputCtl, engine) {
     if (chipKey[i] !== key) {
       chipKey[i] = key;
       const boost = BOOSTS[key];
-      setItemIconArt(chipIcon[i], boostIconArt(key));
+      setItemIconArt(chipIcon[i], boostIconArt(key, HUD_BLADE));
       chipPlus[i].hidden = key !== '+';
       c.style.setProperty('--c', boost ? boost.color : '#ffffff');
     }
@@ -1105,15 +1111,15 @@ export function createHud(root, inputCtl, engine) {
   }
 
   function stackName(id) {
-    return SIDEARMS[id] ? SIDEARMS[id].name : BOOSTS[id].name;
+    return boostText(id, HUD_CHAR).name;
   }
 
   // 쌓임을 얻은 순간의 글. 줍기 이름표에 "→ 이름 n"을 붙이고, 처음 얻은 보조 무장과 신호기는 가운데 알림을 낸다.
   function onStackGain(id, n, rings, tagIdx, now) {
     const b = BOOSTS[id];
     if (tagIdx >= 0 && b) {   // 이름표는 아이콘과 "과급 코어 ×3"처럼 이름과 새 개수만 쓴다. 색은 강화 아이템 등급 색이다
-      setItemIconArt(tagIcon[tagIdx], boostIconArt(id));
-      tagLabel[tagIdx].textContent = b.name + ' ×' + n;
+      setItemIconArt(tagIcon[tagIdx], boostIconArt(id, HUD_BLADE));
+      tagLabel[tagIdx].textContent = boostText(id, HUD_CHAR).name + ' ×' + n;
       tagEl[tagIdx].style.color = b.color;
       tagEl[tagIdx].style.borderLeftColor = b.color;
     }
@@ -1122,10 +1128,10 @@ export function createHud(root, inputCtl, engine) {
       writeToast(b.name + ': 상자와 비컨 위치가 화면에 표시됩니다', boostIconArt(id), b.color);
     } else if (rings === 3) {
       toastEnd = now + TOAST_MS;
-      writeToast('새 자동 공격: ' + stackName(id), boostIconArt(id), b.color);
+      writeToast('새 자동 공격: ' + stackName(id), boostIconArt(id, HUD_BLADE), b.color);
     } else if (b && b.tier === 'legend') {   // 전설은 이름과 효과를 가운데에 2초 낸다
       toastEnd = now + LEGEND_TOAST_MS;
-      writeToast(b.name + ': ' + b.desc, boostIconArt(id), b.color);
+      writeToast(boostText(id, HUD_CHAR).name + ': ' + boostText(id, HUD_CHAR).desc, boostIconArt(id, HUD_BLADE), b.color);
     }
   }
 

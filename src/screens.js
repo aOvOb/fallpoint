@@ -10,7 +10,7 @@ import { CHARACTERS } from './kits.js';
 import { kitSkillList } from './kit_text.js';
 import { skillIcon, passiveIcon } from './skill_icons.js';
 import { el, clear, injectCss, confirmDialog, fmt, fmtTime } from './dom.js';
-import { renderItemCell, openItemSheet, itemTitle, itemSubtitle } from './ui_item.js';
+import { renderItemCell, openItemSheet, itemTitle, itemSubtitle, boostText } from './ui_item.js';
 import { withIcon } from './icons.js';
 import { boostIconArt, createItemIcon, gearIconArt } from './item_icons.js';
 import { installState, promptInstall, onInstallChange, IOS_GUIDE } from './install.js';
@@ -351,14 +351,15 @@ export function createScreens(root, app) {
       const row = el('div', 'fps-br');
       row.style.borderLeftColor = b.color;
       // 왼쪽은 아이콘, 오른쪽 첫 줄은 이름과 개수 칩, 둘째 줄은 설명. 이름, 개수, 설명이 붙어 읽히지 않게 한다
-      row.appendChild(createItemIcon(boostIconArt(id), 'fps-boost-icon'));
+      const blade = CHARACTERS[run.charId] !== undefined && CHARACTERS[run.charId].weaponClass === 'blade';   // 칼 계열은 보조 무장을 칼 판으로 보인다
+      row.appendChild(createItemIcon(boostIconArt(id, blade), 'fps-boost-icon'));
       const tx = el('div', 'fps-btx');
       const hd = el('div', 'fps-bhd');
       hd.style.color = b.color;
-      hd.appendChild(el('span', 'fps-bn', b.name));
+      hd.appendChild(el('span', 'fps-bn', boostText(id, run.charId).name));
       hd.appendChild(el('span', 'fps-bc', '×' + n));
       tx.appendChild(hd);
-      tx.appendChild(el('div', 'fps-be', boostEffectText(id, n)));
+      tx.appendChild(el('div', 'fps-be', boostEffectText(id, n, blade)));
       row.appendChild(tx);
       bl.appendChild(row);
     }
