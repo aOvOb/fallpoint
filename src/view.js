@@ -415,7 +415,7 @@ export function createRunView(scene) {
     scene, root, models, outline, shadow, lines, instanced, fx,
     bossOrmun, ormunRing, ormunCasing, ormunCore,
     bossEiron, eironShell, eironGlow, eironOrbs,
-    cv, drv: { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, onGround: true, dashT: 0, glideT: 0, diveDur: 0, aiming: false, hurtFlashT: 0, fireShotCount: 0, dead: false, deadT: 0 },
+    cv, drv: { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, onGround: true, dashT: 0, glideT: 0, diveDur: 0, aiming: false, hurtFlashT: 0, fireShotCount: 0, comboN: 0, dead: false, deadT: 0 },
     walk: new Float32Array(ENEMY_CAP + 1),
     // 근접 타격 밀림(그림에서만): 남은 시간, 밀리는 방향, 지난 프레임의 피격 번쩍임 값(새로 맞았는지 본다)
     knockT: new Float32Array(ENEMY_CAP + 1), knockX: new Float32Array(ENEMY_CAP + 1), knockZ: new Float32Array(ENEMY_CAP + 1),
@@ -725,7 +725,7 @@ function drawPlayer(v, run, t, dt) {
   d.vx = p.vx; d.vy = p.vy; d.vz = p.vz;
   d.onGround = p.onGround; d.dashT = p.dashT; d.glideT = p.glideT; d.diveDur = p.diveDur;
   d.aiming = p.target !== null;
-  d.hurtFlashT = p.hurtFlashT; d.fireShotCount = p.fireShotCount;
+  d.hurtFlashT = p.hurtFlashT; d.fireShotCount = p.fireShotCount; d.comboN = p.comboN;
   d.dead = run.phase === PHASE.DEAD; d.deadT = run.deadT;
   const cv = v.cv;
   if (cv.current !== run.charId) cv.setChar(run.charId);

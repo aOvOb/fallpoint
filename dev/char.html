@@ -22,6 +22,7 @@
 //   view=back|front|side|top   카메라 방향(기본 back, 게임과 같은 뒤쪽 위)
 //   zoom=1.0   카메라 거리 배수
 //   still=1   움직임 없이 첫 상태로 고정(스크린숏용)
+//   manual=1  매 프레임 갱신을 멈춘다. window.__dbg.step(초, 단계 수)로 직접 돌린다(휘두르는 중간을 찍을 때)
 import { createEngine } from '../src/engine.js';
 import { createCharView } from '../src/char_view.js';
 import { CHARACTERS } from '../src/kits.js';
@@ -37,6 +38,7 @@ const fixed = params.get('state') || '';
 const view = params.get('view') || 'back';
 const zoom = Number(params.get('zoom')) || 1;
 const still = params.get('still') === '1';
+const manual = params.get('manual') === '1';
 
 const engine = createEngine(document.getElementById('gl'));
 const label = document.getElementById('label');
@@ -102,12 +104,17 @@ engine.start((dt) => {
   if (st.startsWith('cast') && castDone !== st) { castDone = st; cv.onCast(st === 'castA' ? 0 : st === 'castB' ? 1 : 2); }
   if (st.startsWith('cast') && fixed && (t % 1.2) < sdt) cv.onCast(st === 'castA' ? 0 : st === 'castB' ? 1 : 2);
   drv.yaw = view === 'front' ? 0 : 0;
-  cv.update(drv, sdt, t);
+  if (!manual) cv.update(drv, sdt, t);
   engine.applyCameraPose(camFor());
   const info = engine.info();
   label.textContent = charId + ' ' + weapon + ' ' + st + ' ' + view + ' calls ' + info.calls + ' tris ' + info.triangles;
 });
 
+window.__dbg = {
+  cv, drv,
+  step(sec, n) { for (let i = 0; i < n; i++) { t += sec / n; cv.update(drv, sec / n, t); } },
+  swing() { drv.fireShotCount += 1; },
+};
 window.__fp = {
   report() {
     const i = engine.info();

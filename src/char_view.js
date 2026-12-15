@@ -2,9 +2,13 @@
 // 부품 표(char_parts.js)를 마디별 지오메트리로 합치고, 마디 회전과 나부낌 조각 행렬을 매 프레임 숫자로 계산한다.
 // 뼈대와 스키닝은 쓰지 않는다. 마디는 Object3D 부모 자식이다. 지오메트리는 인양사별로 처음 쓸 때 한 번 만든다.
 // 그리기 호출: 몸통, 머리, 팔 2, 다리 2, 무기, 발광(그 마디에 발광 부품이 있을 때), 나부낌 조각 1, 덧붙임 1.
+// weaponGlow가 참인 인양사는 무기의 발광 부품을 따로 발광 메시 1개로 그린다(칼날 선).
+// bladeAim이 참인 인양사(노을)는 자세 표의 blade(팔 좌표의 칼끝 방향)로 칼을 돌리고, 넓은 면이 뒤(카메라 쪽)를 보게 한다.
+// combo가 있는 인양사는 베기 3타를 타수별 시작과 끝 자세로 휘두른다(drv.comboN이 다음 타수다).
 import { CHAR_PARTS, POSES, GAIT, JOINT_ORDER } from './char_parts.js';
 
 const NJ = JOINT_ORDER.length;
+const COMBO_N = 11;         // 콤보 자세 한 칸의 숫자 수
 // 상태 배열 칸 번호
 const S_ROT = 0;            // 마디 회전 3 x NJ
 const S_FIN = 18;
@@ -25,13 +29,19 @@ const S_SWING_N = 33;       // 베기 횟수(왼쪽, 오른쪽 번갈아 휘두�
 const S_SPIN = 34;          // 한 바퀴 도는 남은 시간
 const S_ROLL = 75;          // 구르는 동안 지난 시간(rollSpin이 있는 인양사)
 const S_FLEX = 36;          // 나부낌 마디 각(최대 16칸)
-const S_TMP = 52;           // 목표 자세 작업 칸(3 x NJ + 2)
-const STATE_SIZE = 76;
+const S_TMP = 52;           // 목표 자세 작업 칸(3 x NJ + 2 + 칼 방향 3)
+const S_BLADE = 76;         // 지금 칼끝 방향(팔 좌표) 3칸
+const S_SWING_STYLE = 79;   // 지금 휘두르는 타수(0, 1, 2)
+const STATE_SIZE = 84;
+const NP = NJ * 3 + 5;      // 자세 한 줄의 칸 수: 마디 회전, fin, flame, 칼 방향 x, y, z
 
 const ROLL_PIVOT = 0.9;     // 구르기 회전 중심 높이(모델 단위)
 const CAST_LEN = [0.30, 0.35, 0.40];
 const SWING_LEN = 0.26;     // 베기 휘두르기 전체 시간(앞 0.10초가 휘두르는 구간)
 const SWING_HIT = 0.10;
+const COMBO_LEN = 0.34;     // 3타 콤보 한 번의 시간: 들기 COMBO_UP, 휘두르기 COMBO_HIT까지, 나머지는 돌아오기
+const COMBO_UP = 0.05;
+const COMBO_HIT = 0.14;
 const SPIN_LEN = 0.22;
 const CAST_IN = 0.06;
 const CAST_OUT = 0.14;
@@ -44,12 +54,14 @@ let SH = null;              // 공용 자원(재질, 기본 도형)
 const MODELS = {};          // 인양사 id -> 지오메트리 묶음
 let _o = null;
 let _q = null;
+let _bm = null, _bx = null, _by = null, _bz = null;   // 칼 방향 계산용(aimBlade)
 
 function shared() {
   if (SH !== null) return SH;
   _o = new THREE.Object3D();
   _o.rotation.order = 'YXZ';
   _q = new THREE.Quaternion();
+  _bm = new THREE.Matrix4(); _bx = new THREE.Vector3(); _by = new THREE.Vector3(); _bz = new THREE.Vector3();
   SH = {
     geo: {
       box: new THREE.BoxGeometry(1, 1, 1),
@@ -129,32 +141,48 @@ function buildModel(id) {
     m.lit[name] = mergePieces(lit);
     m.glow[name] = mergePieces(glow);
   }
-  // 무기: 손 위치를 원점으로, 틀마다 지오메트리 하나(발광 부품도 같은 지오메트리에 넣는다)
+  // 무기: 손 위치를 원점으로, 틀마다 지오메트리 하나(weaponGlow가 아니면 발광 부품도 같은 지오메트리에 넣는다)
+  m.weaponGlow = {};
   for (const type of Object.keys(def.weapons)) {
     const ps = [];
+    const gs = [];
     for (let i = 0; i < def.weapons[type].length; i++) {
       const wp = def.weapons[type][i];
-      ps.push(pieceOf({ s: wp.s, p: wp.p, d: wp.d, r: wp.r, c: wp.c }, 0, 0, 0));
+      (def.weaponGlow && wp.glow ? gs : ps).push(pieceOf({ s: wp.s, p: wp.p, d: wp.d, r: wp.r, c: wp.c }, 0, 0, 0));
     }
     m.weapon[type] = mergePieces(ps);
+    m.weaponGlow[type] = mergePieces(gs);
   }
   let n = 0;
   for (let i = 0; i < def.flex.length; i++) n += def.flex[i].segs.length;
   m.nFlex = n;
   m.torsoY = def.joints.torso[2];
-  // 자세 표를 평평한 배열로: 상태마다 3 x NJ + 2(fin, flame). 덮지 않는 칸은 NaN
+  // 자세 표를 평평한 배열로: 상태마다 3 x NJ + 2(fin, flame) + 3(칼 방향). 덮지 않는 칸은 NaN
   m.poses = {};
   for (const st of Object.keys(POSES[id])) {
     const src = POSES[id][st];
-    const a = new Float32Array(NJ * 3 + 2);
+    const a = new Float32Array(NP);
     for (let j = 0; j < NJ; j++) {
       const v = src[JOINT_ORDER[j]];
       for (let k = 0; k < 3; k++) a[j * 3 + k] = v ? v[k] : NaN;
     }
     a[NJ * 3] = src.fin === undefined ? NaN : src.fin;
     a[NJ * 3 + 1] = src.flame === undefined ? NaN : src.flame;
+    for (let k = 0; k < 3; k++) a[NJ * 3 + 2 + k] = src.blade ? src.blade[k] : NaN;
     m.poses[st] = a;
   }
+  // 콤보 표를 평평한 배열로: 타수마다 [시작, 끝] x [몸통 x, y, 오른팔 x, y, z, 왼팔 x, y, z, 칼 x, y, z]
+  const G = GAIT[id];
+  if (G && G.combo) {
+    m.combo = new Float32Array(G.combo.length * 2 * COMBO_N);
+    for (let c = 0; c < G.combo.length; c++) {
+      for (let h = 0; h < 2; h++) {
+        const k = G.combo[c][h === 0 ? 'from' : 'to'];
+        const o = (c * 2 + h) * COMBO_N;
+        m.combo.set([k.torso[0], k.torso[1], k.armR[0], k.armR[1], k.armR[2], k.armL[0], k.armL[1], k.armL[2], k.blade[0], k.blade[1], k.blade[2]], o);
+      }
+    }
+  } else m.combo = null;
   MODELS[id] = m;
   return m;
 }
@@ -196,11 +224,18 @@ function buildRig(id) {
     rig.weaponZ0 = wa[3] - wj[3];
     if (def.weaponYaw) w.rotation.y = def.weaponYaw;
     w.visible = false;
+    if (def.bladeAim) w.rotation.order = 'XYZ';
     rig.joint[wa[0]].add(w);
     rig.weapons[type] = w;
     rig.weaponArr.push(w);
     rig.silMeshes.push(w);
+    if (m.weaponGlow[type]) {
+      const gm = makeMesh(m.weaponGlow[type], sh.glow);   // 무기의 자식이라 보임과 회전을 따라간다
+      w.add(gm);
+      rig.silMeshes.push(gm);
+    }
   }
+  if (def.bladeAim) { rig.state[S_BLADE] = 0; rig.state[S_BLADE + 1] = -1; rig.state[S_BLADE + 2] = 0; }
   // 나부낌 조각 InstancedMesh(상자 하나, 칸마다 색)
   if (m.nFlex > 0) {
     const im = new THREE.InstancedMesh(sh.geo.box, sh.inst, m.nFlex);
@@ -242,12 +277,28 @@ function buildExtras(rig) {
 // ---- 매 프레임 계산. 할당하지 않는다(숫자 배열과 공용 Object3D만 쓴다). ----
 const AIM_JOINTS = new Int8Array([0, 2, 3]);   // 조준 자세가 덮는 마디: 몸통, 왼팔, 오른팔
 
+const CV = new Float32Array(COMBO_N);   // 콤보 자세 보간 결과
+const BL = new Float32Array(6);        // 칼 방향(팔 좌표) 3칸, 넓은 면이 볼 쪽 3칸
+
 // @hot
+// 칼을 BL 방향으로 돌린다. 무기 좌표의 -z가 칼끝, +x가 넓은 면의 법선이다.
+function aimBlade(rig) {
+  _bz.set(-BL[0], -BL[1], -BL[2]);
+  if (_bz.lengthSq() < 1e-6) _bz.set(0, 1, 0);
+  _bz.normalize();
+  _bx.set(BL[3], BL[4], BL[5]);
+  _bx.addScaledVector(_bz, -_bx.dot(_bz));
+  if (_bx.lengthSq() < 1e-4) { _bx.set(1, 0, 0); _bx.addScaledVector(_bz, -_bx.dot(_bz)); }
+  _bx.normalize();
+  _by.crossVectors(_bz, _bx);
+  _bm.makeBasis(_bx, _by, _bz);
+  for (let n = 0; n < rig.weaponArr.length; n++) rig.weaponArr[n].quaternion.setFromRotationMatrix(_bm);
+}
+
 // 목표 자세를 상태 배열의 TMP 칸에 쓴다. 우선순위: 사망, 내리꽂기, 점멸, 활공, 공중, 착지, 달리기, 서 있기.
 function targetPose(rig, drv, mv, aim) {
   const st = rig.state;
   const P = rig.m.poses;
-  const NP = NJ * 3 + 2;
   let base = P.stand;
   if (drv.dead) base = P.dead;
   else if (drv.diveDur > 0) base = P.dive;
@@ -272,6 +323,7 @@ function targetPose(rig, drv, mv, aim) {
         if (v === v) st[S_TMP + j * 3 + k] += v - P.stand[j * 3 + k];
       }
     }
+    for (let i = NJ * 3 + 2; i < NP; i++) { const v = A[i]; if (v === v) st[S_TMP + i] = v; }
   }
   // 스킬 자세: 들어가기 0.06초, 유지, 나오기 0.14초로 섞는다
   const age = st[S_CAST_AGE];
@@ -283,7 +335,8 @@ function targetPose(rig, drv, mv, aim) {
     const slot = st[S_CAST_SLOT];
     const C = slot === 0 ? P.castA : slot === 1 ? P.castB : P.castC;
     if (C) {
-      for (let i = 0; i < NJ * 3; i++) {
+      for (let i = 0; i < NP; i++) {
+        if (i === NJ * 3 || i === NJ * 3 + 1) continue;
         const v = C[i];
         if (v === v) st[S_TMP + i] += (v - st[S_TMP + i]) * w;
       }
@@ -309,7 +362,12 @@ function updateRig(rig, drv, dt, t) {
   if (drv.fireShotCount !== st[S_SHOTS]) {
     st[S_SHOTS] = drv.fireShotCount;
     st[S_RECOIL] = RECOIL_TIME;
-    if (G.swing > 0) {
+    if (m.combo !== null) {
+      // 방금 휘두른 타수: 시뮬레이션의 다음 타수(comboN)에서 하나 앞. 확인 페이지처럼 없으면 스스로 센다
+      st[S_SWING] = COMBO_LEN;
+      st[S_SWING_STYLE] = drv.comboN !== undefined ? (drv.comboN + 2) % 3 : st[S_SWING_N] % 3;
+      st[S_SWING_N] += 1;
+    } else if (G.swing > 0) {
       st[S_SWING] = SWING_LEN;
       st[S_SWING_N] += 1;
       if (st[S_SWING_N] % 3 === 0) st[S_SPIN] = SPIN_LEN;
@@ -341,7 +399,7 @@ function updateRig(rig, drv, dt, t) {
   const rec = st[S_RECOIL] > 0 && !(G.swing > 0) ? -0.18 * (st[S_RECOIL] / RECOIL_TIME) : 0;
   // 베기 휘두르기: 앞 구간에 오른팔을 swingTo까지 돌리고 몸통을 튼다. 뒤 구간에 제자리로 돌아온다. 번갈아 좌우로 튼다.
   let swingK = 0;
-  if (st[S_SWING] > 0) {
+  if (st[S_SWING] > 0 && m.combo === null) {
     const e = SWING_LEN - st[S_SWING];
     if (e < SWING_HIT) { const u = e / SWING_HIT; swingK = u * u * (3 - 2 * u); }
     else { const u = (e - SWING_HIT) / (SWING_LEN - SWING_HIT); swingK = 1 - u * u * (3 - 2 * u); }
@@ -362,6 +420,39 @@ function updateRig(rig, drv, dt, t) {
   if (!m.def.weaponFollow) {
     for (let n = 0; n < rig.weaponArr.length; n++) rig.weaponArr[n].rotation.x = -armRx - st[S_ROT];   // 총은 몸이 숙여도 수평을 지킨다
   }
+  // 칼 방향: 자세 표의 blade를 따라간다
+  if (m.def.bladeAim) {
+    for (let n = 0; n < 3; n++) {
+      const v = st[S_TMP + NJ * 3 + 2 + n];
+      if (v === v) st[S_BLADE + n] += (v - st[S_BLADE + n]) * k;
+    }
+    BL[0] = st[S_BLADE]; BL[1] = st[S_BLADE + 1]; BL[2] = st[S_BLADE + 2];
+    BL[3] = 0; BL[4] = 0; BL[5] = 1;   // 넓은 면이 볼 쪽(팔 좌표의 뒤)
+  }
+  // 3타 콤보: 들기(현재 자세에서 시작 자세로), 휘두르기(시작에서 끝으로), 돌아오기(끝에서 현재 자세로)
+  if (m.combo !== null && st[S_SWING] > 0) {
+    const e = COMBO_LEN - st[S_SWING];
+    let w = 1;
+    let h = 0;
+    if (e < COMBO_UP) { w = e / COMBO_UP; h = 0; }
+    else if (e < COMBO_HIT) { const u = (e - COMBO_UP) / (COMBO_HIT - COMBO_UP); h = u * u * (3 - 2 * u); }
+    else { h = 1; const u = (e - COMBO_HIT) / (COMBO_LEN - COMBO_HIT); w = 1 - u * u * (3 - 2 * u); }
+    const C = m.combo;
+    const o0 = st[S_SWING_STYLE] * 2 * COMBO_N;
+    const o1 = o0 + COMBO_N;
+    for (let n = 0; n < COMBO_N; n++) CV[n] = C[o0 + n] + (C[o1 + n] - C[o0 + n]) * h;
+    const tr = J.torso.rotation;
+    tr.x += (CV[0] - tr.x) * w; tr.y += (CV[1] - tr.y) * w;
+    const ar = J.armR.rotation;
+    ar.x += (CV[2] - ar.x) * w; ar.y += (CV[3] - ar.y) * w; ar.z += (CV[4] - ar.z) * w;
+    const al = J.armL.rotation;
+    al.x += (CV[5] - al.x) * w; al.y += (CV[6] - al.y) * w; al.z += (CV[7] - al.z) * w;
+    if (m.def.bladeAim) {
+      BL[0] += (CV[8] - BL[0]) * w; BL[1] += (CV[9] - BL[1]) * w; BL[2] += (CV[10] - BL[2]) * w;
+      if (st[S_SWING_STYLE] === 2 && w > 0.5) { BL[3] = 1; BL[4] = 0; BL[5] = 0; }   // 내려 베기는 날이 앞을 보게 넓은 면을 옆으로
+    }
+  }
+  if (m.def.bladeAim) aimBlade(rig);
   J.legL.rotation.set(st[S_ROT + 12] + sw * G.legSwing * gaitK, st[S_ROT + 13], st[S_ROT + 14]);
   J.legR.rotation.set(st[S_ROT + 15] - sw * G.legSwing * gaitK, st[S_ROT + 16], st[S_ROT + 17]);
   // 몸 튀기(달리기), 착지 때 납작하게
