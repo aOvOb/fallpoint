@@ -125,6 +125,7 @@ function newSeat(nick, conn, now) {
   return {
     nick, conn, token: randomBytes(16).toString('hex'), ready: false, loadout: null, char: '',
     relay: createRelaySeat(), lastInput: now, hidden: false, goneAt: 0, mismatch: 0,
+    hashFrom: 0,   // 이 턴 번호부터의 해시만 센다(다시 맞추기를 보낸 뒤에는 새 기록을 받을 때까지 세지 않는다)
   };
 }
 
@@ -245,12 +246,12 @@ export function createRelay(opts = {}) {
   }
 
   function onHash(room, seatIdx, turn, h) {
-    if (turn >= room.turnNo) return;
+    if (turn >= room.turnNo || turn < room.seats[seatIdx].hashFrom) return;
     let d = room.hashes.get(turn);
     if (!d) { d = {}; room.hashes.set(turn, d); }
     d[seatIdx] = h;
     const want = [];
-    room.seats.forEach((s, i) => { if (!s.relay.left && !s.relay.away && s.conn) want.push(i); });
+    room.seats.forEach((s, i) => { if (!s.relay.left && !s.relay.away && s.conn && turn >= s.hashFrom) want.push(i); });
     if (!want.every((i) => i in d)) return;
     room.hashes.delete(turn);
     for (const k of room.hashes.keys()) if (k < turn - HASH_EVERY * 10) room.hashes.delete(k);
@@ -263,7 +264,10 @@ export function createRelay(opts = {}) {
         const c = s.conn;
         c.json({ t: 'closed', why: 'desync' });
         leave(room, s, 'desync');
-      } else s.conn.json({ t: 'resync', turn });
+      } else {
+        s.hashFrom = Infinity;
+        s.conn.json({ t: 'resync', turn });
+      }
     }
   }
 
@@ -304,6 +308,7 @@ export function createRelay(opts = {}) {
           old.conn = conn;
           old.goneAt = 0;
           old.lastInput = now();
+          if (r.state === 'run') old.hashFrom = r.turnNo;   // 다시 돌린 앞부분의 해시는 세지 않는다
           conn.room = r; conn.seat = old;
           conn.json({ t: 'joined', code, seat: i, token: old.token, rejoin: true });
           broadcastRoom(r);
@@ -332,7 +337,10 @@ export function createRelay(opts = {}) {
       return;
     }
     if (t === 'away') { s.hidden = !!msg.on; if (!s.hidden) s.lastInput = now(); return; }
-    if (t === 'replay') { if (room.state === 'run' && !room.logFull) sendReplay(room, conn); return; }
+    if (t === 'replay') {
+      if (room.state === 'run' && !room.logFull) { s.hashFrom = room.turnNo; sendReplay(room, conn); }
+      return;
+    }
     if (room.state !== 'lobby') return;
     const isHost = room.seats.indexOf(s) === room.host;
     if (t === 'loadout') {

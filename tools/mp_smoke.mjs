@@ -1,6 +1,6 @@
 // 협동 두 창 시험(멀티플레이 설계 5장 3단계). 정적 서버에 중계 서버를 붙여 띄우고, 헤드리스 Chrome 2개(창마다 따로)로
 // 한 창은 방을 만들고 한 창은 그 방에 들어가 봇으로 일반 원정을 끝까지 한다. 두 창의 턴별 상태 해시가 같은지 본다.
-//   node tools/mp_smoke.mjs [--size 320x180] [--minutes 30] [--headed] [--gpu] [--n 2] [--ui] [--shots 경로접두사] [--extra 질의]
+//   node tools/mp_smoke.mjs [--size 320x180] [--minutes 30] [--headed] [--gpu] [--n 2] [--ui] [--chaos] [--shots 경로접두사] [--extra 질의]
 // Chrome은 이 도구가 띄운 것만 PID로 끈다. 일반 Chrome 창은 건드리지 않는다.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -22,7 +22,8 @@ const gpu = process.argv.includes('--gpu');   // 헤드리스에서도 GPU로 �
 const shots = argOf('--shots', '');
 const extra = argOf('--extra', '');
 const nWin = Math.max(2, Math.min(4, Number(argOf('--n', '2'))));
-const ui = process.argv.includes('--ui');   // 대기실과 결과 화면을 버튼 누르기로 진행한다(화면만으로 되는지 확인). 캐릭터는 봇이 움직인다
+const ui = process.argv.includes('--ui');
+const chaos = process.argv.includes('--chaos');   // 5단계: 둘째 창에서 30초 탭 숨김, 새로 고침, 강제 어긋남을 차례로 하고 복귀를 본다   // 대기실과 결과 화면을 버튼 누르기로 진행한다(화면만으로 되는지 확인). 캐릭터는 봇이 움직인다
 
 const pids = [];
 function killAll() {
@@ -154,6 +155,20 @@ async function main() {
     const report = (w) => w.evalJs('JSON.stringify(window.__fp && window.__fp.report())').then((s) => (s ? JSON.parse(s) : null));
     let last = [];
     let shotN = 0;
+    // --chaos 단계: 0 시작 전, 1 숨김 중, 2 새로 고침 대기, 3 새로 고침 뒤, 4 어긋남 대기, 5 어긋남 뒤, 6 끝
+    let phase = 0;
+    let phaseT = 0;
+    let stopAt = 0;
+    const checks = [];
+    const hashesOf = (w) => w.evalJs('JSON.stringify(window.__fp.mpHashes())').then((x) => JSON.parse(x || '{}'));
+    const compareNow = async (what) => {
+      const ha = await hashesOf(wins[0]);
+      const hb = await hashesOf(wins[1]);
+      let n = 0; let bad = -1;
+      for (const k of Object.keys(hb)) if (k in ha) { n++; if (ha[k] !== hb[k] && bad < 0) bad = Number(k); }
+      checks.push({ what, compared: n, firstMismatch: bad });
+      console.log(`확인 ${what}: 비교 ${n}, 어긋난 턴 ${bad}`);
+    };
     let maxCalls = 0;
     let resultShot = false;
     let endShot = false;
@@ -178,6 +193,19 @@ async function main() {
         }
       }
       if (last.every((r) => r && r.state === 'run_end') && !endShot) { endShot = true; await shot(wins[0], 'end'); }
+      if (chaos && last[0] && last[1] && last[0].mp && last[1].mp) {
+        const ta = last[0].mp.turn;
+        const tb = last[1].mp.turn;
+        const now = Date.now();
+        const caught = Math.abs(ta - tb) < 15 && !last[1].mp.replaying && last[1].state === 'coop';
+        if (phase === 0 && ta > 600 && tb > 600) { await wins[1].evalJs('window.__fp.mpHide(30000)'); phase = 1; phaseT = now; console.log('탭 숨김 30초 시작'); }
+        else if (phase === 1 && now - phaseT > 31000 && caught) { console.log(`숨김 뒤 따라잡음: ${((now - phaseT) / 1000 - 30).toFixed(1)}초`); await compareNow('탭 숨김 30초 뒤'); phase = 2; phaseT = now; }
+        else if (phase === 2 && now - phaseT > 10000) { await wins[1].cdp.send('Page.reload'); phase = 3; phaseT = now; console.log('새로 고침'); }
+        else if (phase === 3 && now - phaseT > 8000 && caught && last[1].mp.rejoined) { console.log(`새로 고침 뒤 복귀: ${((now - phaseT) / 1000).toFixed(1)}초`); phase = 4; phaseT = now; }
+        else if (phase === 4 && now - phaseT > 40000) { await compareNow('새로 고침 뒤'); await wins[1].evalJs('window.__fp.mpCorrupt()'); phase = 5; phaseT = now; console.log('강제 어긋남'); }
+        else if (phase === 5 && now - phaseT > 5000 && caught && last[1].mp.resyncs > 0) { console.log(`어긋남 뒤 복귀: ${((now - phaseT) / 1000).toFixed(1)}초`); phase = 6; phaseT = now; stopAt = now + 40000; }
+        else if (phase === 6 && now > stopAt) { await compareNow('어긋남 다시 맞추기 뒤'); break; }
+      }
       if (last.every((r) => r && (r.state === 'run_end' || (r.mp && r.mp.ended)))) break;
       if (Date.now() > end) break;
     }
@@ -192,7 +220,10 @@ async function main() {
       }
     }
     const errors = wins.map((w) => w.errors);
-    const ok = first < 0 && compared > 0 && errors.every((e) => e.length === 0) && last.every((r) => r && r.state === 'run_end');
+    const ok = chaos
+      ? phase === 6 && checks.length === 3 && checks.every((c) => c.compared > 20 && c.firstMismatch < 0) && errors.every((e) => e.length === 0)
+      : first < 0 && compared > 0 && errors.every((e) => e.length === 0) && last.every((r) => r && r.state === 'run_end');
+    if (chaos) console.log(JSON.stringify({ checks }));
     console.log(JSON.stringify({ ok, maxCalls, compared, firstMismatch: first, minutes: ((Date.now() - t0) / 60000).toFixed(1), reports: last, errors }));
     return ok ? 0 : 1;
   } finally {

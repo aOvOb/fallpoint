@@ -94,6 +94,10 @@ window.__fp = {
   app: null,
   get run() { return run; },   // 진단과 자동 확인용(스크린숏 도구가 적과의 거리를 본다)
   mpHashes() { return coop && coop.hashLog ? Object.fromEntries(coop.hashLog) : null; },   // 협동 시험: 턴별 상태 해시
+  // 협동 시험(5단계): ms 동안 탭을 숨긴 것처럼 프레임을 멈춘다. 끊김 대응 시험 도구가 부른다
+  mpHide(ms) { if (coop) { coop.away(true); coopPausedUntil = performance.now() + ms; } },
+  // 협동 시험(5단계): 내 시뮬레이션 상태를 일부러 어긋나게 한다(체력 1 깎기). 서버가 다시 맞추기를 보내야 한다
+  mpCorrupt() { if (coop && coop.run) coop.run.players[coop.me].hp -= 1; },
   report() {
     const i = engine ? engine.info() : { calls: 0, geometries: 0, textures: 0 };
     const p = run ? run.player : null;
@@ -107,6 +111,7 @@ window.__fp = {
       mp: coop === null ? null : {
         state: coop.state, code: coop.code, me: coop.me, turn: coop.ls ? coop.ls.next : 0, ended: coop.ls ? coop.ls.ended : null,
         delay: coop.ls ? coop.ls.delay : 0, stalls: coop.ls ? coop.ls.stalls : 0, resyncs: coop.resyncs || 0,
+        reconnects: coop.reconnects || 0, replaying: !!coop.replaying, rejoined: !!coop.rejoined,
       },
     };
   },
@@ -193,7 +198,20 @@ if (autoplay) {
 }
 const seedBase = paramSeed !== null ? paramSeed : (Math.random() * 2147483647) | 0;
 // 마지막 깊이를 끝낸 원정(pendingRun.final)은 완주로 정산한다(보상 장비 추첨에 쓰는 rng를 따로 둔다)
-const recovered = (autoplay || slotParam || otherTabActive) ? null : recoverPendingRun(save, createRng(seedBase + 2000), save.pendingRun ? MODES[save.pendingRun.mode] : null);
+// 새로 고침 재접속(멀티플레이 설계 1.5): 원정 중이던 방 코드와 자리 토큰을 탭 저장소(sessionStorage)에 둔다.
+// 남아 있으면 끝나지 않은 원정(pendingRun)을 복구하지 않고 그 방에 다시 붙는다. 다시 붙지 못하면 그때 복구한다.
+const MP_RESUME_KEY = 'fallpoint-mp';
+function readMpResume() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(MP_RESUME_KEY) || 'null');
+    return v && typeof v.code === 'string' && typeof v.token === 'string' ? v : null;
+  } catch { return null; }
+}
+function writeMpResume(v) {
+  try { if (v) sessionStorage.setItem(MP_RESUME_KEY, JSON.stringify(v)); else sessionStorage.removeItem(MP_RESUME_KEY); } catch { /* 탭 저장소를 못 쓰면 재접속만 안 된다 */ }
+}
+const mpResume = otherTabActive ? null : readMpResume();
+const recovered = (autoplay || slotParam || otherTabActive || mpResume) ? null : recoverPendingRun(save, createRng(seedBase + 2000), save.pendingRun ? MODES[save.pendingRun.mode] : null);
 if (recovered) writeSave(storage, save);
 setViewChar(save.chars.selected);   // 장비 문구는 처음부터 고른 인양사를 따른다
 const app = {
@@ -731,6 +749,7 @@ let coopChoice = 0;          // 결과 화면에서 고른 명령(계속, 귀환
 let coopResultOpen = false;
 let coopBagMark = 0;         // 이번 깊이가 시작될 때 내 가방 장비 수(결과 화면에 새로 얻은 장비만 보인다)
 let coopCountedRun = null;
+let coopPausedUntil = 0;
 let lobby = null;
 let teamHud = null;
 const coopFrameBuf = createFrame();
@@ -766,15 +785,23 @@ function coopTiers() {
   return out;
 }
 
-// 중계 서버에 붙는다. room은 'new'(방 만들기) 또는 방 코드
-function connectCoop(room) {
+// 버전 검사(멀티플레이 설계 1.8): 통신 규칙 판과 배포 판 이름(sw.js의 VERSION, 배포 때 바뀐다)이 같아야 같은 방에서 논다.
+// 방에 붙기 전에 판 이름을 다 읽을 때까지 기다린다(먼저 붙으면 판 이름 없이 비교된다).
+let buildVer = 'dev';
+const buildVerReady = fetch('sw.js', { cache: 'no-store' }).then((r) => r.text()).then((t) => {
+  const m = /const VERSION = '([^']+)'/.exec(t);
+  if (m) buildVer = m[1];
+}).catch(() => {});
+
+// 중계 서버에 붙는다. room은 'new'(방 만들기) 또는 방 코드. token을 주면 그 자리로 다시 붙는다(새로 고침 재접속)
+function connectCoop(room, token) {
   state = S.COOP;
   hub.hide();
   screens.hideAll();
   if (!mpAutoUi) lobby.showWait(room === 'new' ? '방을 만드는 중입니다' : '방에 들어가는 중입니다', () => { if (coop) coop.leave(); openCoopEntry(room === 'new' ? '' : room); });
   coop = createCoopSession({
     url: relayUrl(params),
-    ver: PROTO_VER,
+    get ver() { return PROTO_VER + ':' + buildVer; },
     nick: params.get('nick') || save.settings.nick || '',
     save,
     scratchSave: coopScratch,
@@ -797,15 +824,46 @@ function connectCoop(room) {
         onCopy: () => shareInvite(r.code),
       });
     },
+    setupRun(r) { r.debug.god = debugGod; },   // 모든 창이 같은 질의로 열어야 한다(시험용)
     onBegin: coopBegin,
-    onError(text) { if (lobby.open) lobby.error(text); else coopStatus(text); },
+    onJoined(code, tok) { writeMpResume({ code, token: tok }); },
+    onError(text) {
+      if (token) { coopResumeFailed(text); return; }
+      if (lobby.open) lobby.error(text); else coopStatus(text);
+    },
     onClosed(text) {
+      writeMpResume(null);
       if (run !== null && coop && coop.run === run) { coopEnd(coop.ls.ended || 'return'); coopStatus(text); return; }
+      if (token) { coopResumeFailed(text); return; }
       openCoopEntry('', text);
     },
+    onResync() { lobby.showWait('화면이 동료와 어긋나 원정을 다시 맞추는 중입니다'); setControls(false); },
+    onReplay(done, total) { if (lobby.open) lobby.error(Math.floor(done / Math.max(1, total) * 100) + '%'); },
+    onReconnecting() {
+      setControls(false);
+      lobby.showWait('연결이 끊겨 다시 붙는 중입니다', () => { coop.leave(); writeMpResume(null); coopEnd('return'); });
+    },
   });
-  if (room === 'new') coop.create();
-  else coop.join(room);
+  if (token) lobby.showWait('원정에 다시 들어가는 중입니다');
+  const sess = coop;
+  buildVerReady.then(() => {
+    if (coop !== sess) return;
+    if (token) sess.join(room, token);
+    else if (room === 'new') sess.create();
+    else sess.join(room);
+  });
+}
+
+// 새로 고침 뒤 방에 다시 붙지 못했다. 그때 끝나지 않은 원정을 복구해 장비를 보관함으로 옮긴다
+function coopResumeFailed(text) {
+  writeMpResume(null);
+  if (coop) coop.leave();
+  coop = null;
+  lobby.hide();
+  const rec = recoverPendingRun(save, createRng((Math.random() * 2147483647) | 0), save.pendingRun ? MODES[save.pendingRun.mode] : null);
+  if (rec) { app.persist(); toHub(); screens.showRecovered(rec, () => {}); return; }
+  toHub();
+  coopStatus(text);
 }
 
 // 초대 링크를 보낸다. 공유 창이 있으면 그것을, 없으면 복사한다
@@ -824,14 +882,13 @@ function coopBegin(sess) {
   lobby.hide();
   coopResultOpen = false;
   coopChoice = 0;
-  if (sess.replaying === 0 && coopCountedRun !== sess.run) {   // 다시 맞추기로 다시 시작해도 한 번만 센다
+  if (!sess.rejoined && coopCountedRun !== sess.run) {   // 다시 맞추기나 새로 고침으로 다시 만든 원정은 세지 않는다
     coopCountedRun = sess.run;
     save.stats.runs += 1;
     save.stats.coopRuns += 1;
     app.persist();
   }
   run = sess.run;
-  run.debug.god = debugGod;
   coopCam = createCameraState();
   const me = run.players[sess.me];
   coopCam.yaw = me.camera.yaw;
@@ -840,10 +897,16 @@ function coopBegin(sess) {
   usePlayer(run, sess.me);
   inputCtl.setKit(run.player.skills);
   setViewChar(run.charId);
+  if (sess.rejoined) {   // 다시 돌린 원정: 가방을 끝나지 않은 원정 기록에 맞춘다
+    syncPendingRun(save, run);
+    app.persist();
+  }
   usePlayer(run, 0);
+  const old = worldScene;
   worldScene = createStageScene(run.stageDef, run.layout);
   if (view) view.attach(worldScene.scene);
   else view = createRunView(worldScene.scene);
+  if (old) old.dispose();
   warmUpScene(worldScene.scene);
   engine.setScene(worldScene.scene);
   sceneKind = 'world';
@@ -896,6 +959,7 @@ function coopResultClose() {
 }
 
 function coopEnd(how) {
+  writeMpResume(null);
   const r = coop.run;
   usePlayer(r, coop.me);
   const summary = settleRunEnd(save, r, how === 'dead' ? 'death' : how, app.rng);
@@ -918,7 +982,11 @@ function coopNewDepth() {
 }
 
 function coopFrame(dt) {
-  if (coop === null || coop.state !== 'run' || coop.replaying > 0 || run === null || coop.run !== run) return;
+  if (coop === null || coop.run === null) return;
+  if (coop.replaying) { coop.frame(dt * 1000, coopFrameBuf); return; }   // 다시 돌리는 중: 시간 예산만큼 돌리고 그리지 않는다
+  if (performance.now() < coopPausedUntil) return;   // 시험용 탭 숨김 흉내(window.__fp.mpHide)
+  if (coopPausedUntil > 0) { coopPausedUntil = 0; coop.away(false); }
+  if (coop.state !== 'run' || run === null || coop.run !== run) return;
   const meIdx = coop.me;
   const me = run.players[meIdx];
   const simCam = me.camera;
@@ -1090,6 +1158,7 @@ function boot() {
     });
   }
 
+  if (mpResume) { connectCoop(mpResume.code, mpResume.token); return; }
   if (mpRoom) {
     if (mpAutoUi) connectCoop(mpRoom);
     else openCoopEntry(mpRoom === 'new' ? '' : mpRoom);

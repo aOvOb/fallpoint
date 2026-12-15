@@ -1,10 +1,10 @@
 // 협동 세션(멀티플레이 설계 2장, 4.2). 대기실 메시지, 출격, 락스텝 재생, 입력 보내기, 해시 보내기를 맡는다.
 // 화면(DOM, three.js)은 모른다. main이 frame()을 부르고 run을 그린다.
-import { createInputState } from './state.js';
+import { createInputState, clearFx } from './state.js';
 import { SLOTS } from './data.js';
 import { newCoopRun } from './sim.js';
 import { createFrame, mergeFrame, clearButtons, encodeInput, encodeHash, decodeTurn } from './netcode.js';
-import { createLockstep, receiveTurn, turnsThisFrame, runTurn, replayTurns, TURN_MS } from './lockstep.js';
+import { createLockstep, receiveTurn, turnsThisFrame, runTurn, TURN_MS } from './lockstep.js';
 import { ERR, CLOSED } from './mproto.js';
 import { createNet } from './net.js';
 
@@ -18,90 +18,157 @@ export function loadoutFromSave(save, bot) {
   return { charId: save.chars.selected, equipped, autoSalvage: save.settings.autoSalvage || 'off', bot: !!bot };
 }
 
-// opts: { url, ver, nick, save, scratchSave, bot, onRoom(room), onBegin(sess), onError(text, code), onClosed(text, why), onResync() }
+// opts: { url, ver, nick, save, scratchSave, bot, onRoom(room), onBegin(sess), onError(text, code), onClosed(text, why),
+//         onJoined(code, token), onResync(turn), onReplay(done, total), onReconnecting(), setupRun(run) }
+// 끊김 대응(멀티플레이 설계 1.4, 1.5, 5장 5단계):
+// - 원정 중 연결이 끊기면 2초마다 같은 자리 토큰으로 다시 붙는다(최대 5분). 서버는 원정 시작부터의 턴 기록을 다시 보낸다.
+// - 새로 고침 뒤에는 main이 저장해 둔 방 코드와 자리 토큰으로 join(code, token)을 부른다. 처리는 같다.
+// - 어긋남(resync)을 받으면 턴 기록을 다시 달라고 하고 원정을 처음부터 다시 돌린다.
+// - 다시 돌리는 동안에는 프레임마다 시간 예산(REPLAY_BUDGET_MS)만큼만 돌려 화면이 멈추지 않게 하고, 내 저장에는 쓰지 않는다.
+const REPLAY_BUDGET_MS = 24;
+const RECONNECT_MS = 2000;
+const RECONNECT_FOR_MS = 5 * 60 * 1000;
+
 export function createCoopSession(opts) {
   const pend = createFrame();
   let seq = 0;
   let sendAcc = 0;
+  let reconnectUntil = 0;
+  let reconnectTimer = 0;
   const sess = {
-    state: 'connecting',     // connecting, lobby, run, closed
+    state: 'connecting',     // connecting, lobby, run, reconnecting, closed
     code: '', seat: -1, token: '', room: null,
     run: null, ls: null, me: 0, begin: null, nicks: [],
-    replaying: 0,            // 다시 받는 턴 수(0이면 아님)
-    pendingTurns: [],
+    replayTarget: 0,         // 이 턴 번호까지 빨리 돌린다(다시 돌리기). 0이면 아님
+    rejoined: false,         // 지금 run은 다시 돌리기로 만든 것이다
     net: null,
     lastError: '',
     hashLog: new Map(),      // 보낸 해시(턴 -> 해시). 시험 도구가 창끼리 비교한다
     resyncs: 0,
+    hashMute: false,
+    reconnects: 0,
+    get replaying() { return sess.ls !== null && sess.ls.next < sess.replayTarget; },
     create() { sess.wantCreate = true; sess.net.connect(); },
-    join(code, token) { sess.wantJoin = { code, token: token || '' }; sess.net.connect(); },
+    join(code, token) { sess.code = code; sess.token = token || ''; sess.wantJoin = { code, token: token || '' }; sess.net.connect(); },
     send(obj) { return sess.net.json(obj); },
     setLoadout(l) { sess.net.json({ t: 'loadout', data: l }); },
     ready(on) { sess.net.json({ t: 'ready', on: !!on }); },
     start() { sess.net.json({ t: 'start' }); },
     config(tier) { sess.net.json({ t: 'config', tier }); },
     away(on) { sess.net.json({ t: 'away', on: !!on }); },
-    leave() { sess.net.json({ t: 'leave' }); sess.net.close(); sess.state = 'closed'; },
+    leave() {
+      clearTimeout(reconnectTimer);
+      sess.net.json({ t: 'leave' });
+      sess.net.close();
+      sess.state = 'closed';
+    },
     // 이번 프레임의 내 입력(f)을 합쳐 두고, 30Hz로 보낸다. 받은 턴을 재생 규칙대로 돌린다. 돌린 턴 수를 돌려준다.
+    // 다시 돌리는 중이면 입력을 보내지 않고 시간 예산만큼 빨리 돌린다(돌린 턴 수는 0으로 돌려준다).
     frame(dtMs, f) {
-      if (sess.state !== 'run' || sess.ls === null) return 0;
-      mergeFrame(pend, f);
-      sendAcc += dtMs;
-      if (sendAcc >= TURN_MS) {
-        sendAcc %= TURN_MS;
-        sess.net.bin(encodeInput(seq++, pend));
-        clearButtons(pend);
-        pend.cmd = 0;
-      }
+      if (sess.ls === null || (sess.state !== 'run' && sess.state !== 'reconnecting')) return 0;
       const ls = sess.ls;
+      if (sess.replayTarget > 0) { pumpReplay(); return 0; }
+      if (sess.state === 'run') {
+        mergeFrame(pend, f);
+        sendAcc += dtMs;
+        if (sendAcc >= TURN_MS) {
+          sendAcc %= TURN_MS;
+          sess.net.bin(encodeInput(seq++, pend));
+          clearButtons(pend);
+          pend.cmd = 0;
+        }
+      }
       const k = turnsThisFrame(ls, dtMs);
       for (let i = 0; i < k; i++) runTurn(ls);
       for (let i = 0; i < ls.hashes.length; i += 2) {
-        sess.net.bin(encodeHash(ls.hashes[i], ls.hashes[i + 1]));
+        if (!sess.hashMute) sess.net.bin(encodeHash(ls.hashes[i], ls.hashes[i + 1]));
         sess.hashLog.set(ls.hashes[i], ls.hashes[i + 1]);
       }
       ls.hashes.length = 0;
       return k;
     },
   };
+  // 다시 돌리기: 받은 턴을 시간 예산 안에서 차례로 돌린다. 끝나면 내 저장을 다시 붙이고 onBegin을 부른다.
+  function pumpReplay() {
+    const ls = sess.ls;
+    const t0 = performance.now();
+    while (ls.next < sess.replayTarget && ls.turns.has(ls.next)) {
+      runTurn(ls);
+      if ((ls.next & 15) === 0) { clearFx(sess.run); if (performance.now() - t0 > REPLAY_BUDGET_MS) break; }
+    }
+    ls.hashes.length = 0;   // 지난 턴의 해시는 보내지 않는다
+    if (opts.onReplay) opts.onReplay(ls.next, sess.replayTarget);
+    if (ls.next < sess.replayTarget) return;
+    // 다 돌렸다. 그동안 쌓인 내 자리의 정산 값은 이미 저장에 들어간 것이므로 버린다
+    sess.replayTarget = 0;
+    clearFx(sess.run);
+    const me = sess.run.players[sess.me];
+    const loot = me.loot;
+    loot.gold = 0; loot.scrap = 0; loot.dust = 0; loot.shard = 0; loot.glow = 0;
+    me.saveDirty = false;
+    ls.save = opts.save || null;
+    ls.settled = false;
+    ls.started = false;
+    ls.acc = 0;
+    sess.away(false);
+    if (opts.onBegin) opts.onBegin(sess);
+  }
   function beginRun(msg) {
     sess.begin = msg;
     sess.me = msg.me;
     sess.nicks = msg.nicks || [];
     const run = newCoopRun(msg.mode || 'normal', msg.tier || 1, msg.seed, createInputState(), msg.loadouts);
+    if (opts.setupRun) opts.setupRun(run);   // 다시 돌리기 전에 해야 하는 설정(시험용 무적 등)
     sess.run = run;
-    sess.ls = createLockstep(run, msg.me, msg.start || 0, opts.save || null, opts.scratchSave || null);
+    const replay = msg.replay || 0;
+    // 다시 돌리는 동안에는 내 자리도 빈 저장에 정산한다(이미 저장에 들어간 깊이를 두 번 쓰지 않는다)
+    sess.ls = createLockstep(run, msg.me, msg.start || 0, replay > 0 ? null : opts.save || null, opts.scratchSave || null);
     run.me = msg.me;
     seq = 0;
     sendAcc = 0;
-    sess.replaying = msg.replay || 0;
-    sess.pendingTurns = [];
+    sess.replayTarget = replay;
+    sess.rejoined = replay > 0;
+    sess.hashMute = false;
+    if (replay > 0) sess.hashLog = new Map();   // 해시 기록은 지금 run의 것만 둔다(다시 돌린 앞부분은 보내지 않는다)
     sess.state = 'run';
-    if (sess.replaying === 0 && opts.onBegin) opts.onBegin(sess);
+    if (replay > 0) sess.away(true);
+    else if (opts.onBegin) opts.onBegin(sess);
   }
   function onBin(buf) {
     const t = decodeTurn(buf);
     if (t === null || sess.ls === null) return;
-    if (sess.replaying > 0) {
-      // 새로 고침 재접속, 다시 맞추기: 원정 시작부터의 턴을 모두 받은 뒤 한 번에 돌린다
-      sess.pendingTurns.push(t);
-      if (sess.pendingTurns.length >= sess.replaying) {
-        replayTurns(sess.ls, sess.pendingTurns);
-        sess.pendingTurns = [];
-        sess.replaying = 0;
-        if (opts.onBegin) opts.onBegin(sess);
-      }
-      return;
-    }
     receiveTurn(sess.ls, t, performance.now());
   }
   function onJson(m) {
-    if (m.t === 'joined') { sess.code = m.code; sess.seat = m.seat; sess.token = m.token; if (sess.state === 'connecting') sess.state = 'lobby'; }
-    else if (m.t === 'room') { sess.room = m; if (opts.onRoom) opts.onRoom(m); }
+    if (m.t === 'joined') {
+      sess.code = m.code; sess.seat = m.seat; sess.token = m.token;
+      if (sess.state === 'connecting') sess.state = 'lobby';
+      if (opts.onJoined) opts.onJoined(m.code, m.token);
+    } else if (m.t === 'room') { sess.room = m; if (opts.onRoom) opts.onRoom(m); }
     else if (m.t === 'begin') beginRun(m);
-    else if (m.t === 'error') { sess.lastError = ERR[m.code] || m.code; if (opts.onError) opts.onError(sess.lastError, m.code); }
-    else if (m.t === 'resync') { sess.resyncs++; if (opts.onResync) opts.onResync(m.turn); }
-    else if (m.t === 'closed') { sess.state = 'closed'; if (opts.onClosed) opts.onClosed(CLOSED[m.why] || m.why, m.why); }
+    else if (m.t === 'error') {
+      sess.lastError = ERR[m.code] || m.code;
+      if (sess.state === 'reconnecting') { stopReconnect(); closeWith(sess.lastError, m.code); return; }
+      if (opts.onError) opts.onError(sess.lastError, m.code);
+    } else if (m.t === 'resync') {
+      sess.resyncs++;
+      sess.hashMute = true;   // 새 기록으로 다시 돌릴 때까지 해시를 보내지 않는다
+      if (opts.onResync) opts.onResync(m.turn);
+      sess.net.json({ t: 'replay' });
+    } else if (m.t === 'closed') { stopReconnect(); closeWith(CLOSED[m.why] || m.why, m.why); }
+  }
+  function closeWith(text, why) {
+    sess.state = 'closed';
+    sess.net.close();
+    if (opts.onClosed) opts.onClosed(text, why);
+  }
+  function stopReconnect() { clearTimeout(reconnectTimer); reconnectUntil = 0; }
+  function tryReconnect() {
+    if (sess.state !== 'reconnecting') return;
+    if (performance.now() > reconnectUntil) { closeWith('중계 서버에 다시 붙지 못했습니다.', 'net:gone'); return; }
+    sess.reconnects++;
+    sess.wantJoin = { code: sess.code, token: sess.token };
+    sess.net.connect();
   }
   sess.net = createNet(opts.url, {
     onOpen() {
@@ -112,6 +179,16 @@ export function createCoopSession(opts) {
     onBin,
     onClose(code) {
       if (sess.state === 'closed') return;
+      // 원정 중에 끊기면 같은 자리로 다시 붙어 본다
+      if ((sess.state === 'run' || sess.state === 'reconnecting') && sess.token) {
+        if (sess.state === 'run') {
+          sess.state = 'reconnecting';
+          reconnectUntil = performance.now() + RECONNECT_FOR_MS;
+          if (opts.onReconnecting) opts.onReconnecting();
+        }
+        reconnectTimer = setTimeout(tryReconnect, RECONNECT_MS);
+        return;
+      }
       sess.state = 'closed';
       if (opts.onClosed) opts.onClosed('중계 서버와 연결이 끊겼습니다.', 'net:' + code);
     },

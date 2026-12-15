@@ -17,6 +17,7 @@ const LOOK_RAD_PER_PX = 0.005;
 
 // opts: { seed, chars, latency: [ms...] 클라이언트별 편도 지연, jitter, outage: { client, from, to }(ms, 그 사이 양방향 끊김),
 //         reorder(참이면 흔들림으로 순서가 뒤바뀔 수 있다), maxMs(가짜 시간 상한), fps(클라이언트 프레임 수),
+//         rejoinAt({ client, at(ms), corrupt }이면 그때 그 클라이언트가 원정을 처음부터 다시 돌려 합류한다),
 //         probe(참이면 내 입력을 보낸 때부터 그 입력이 든 턴을 돌릴 때까지의 시간을 잰다. 결과의 inLat) }
 export function netCoop(opts) {
   const n = opts.chars.length;
@@ -80,6 +81,24 @@ export function netCoop(opts) {
       if (c.frameAcc < frameMs) continue;
       c.frameAcc -= frameMs;
       if (c.ls.ended !== null) continue;
+      // 새로 고침 재접속, 어긋남 다시 맞추기(5단계): 원정을 처음부터 다시 만들고 중계 서버의 턴 기록을 모두 돌린 뒤 이어서 한다
+      if (opts.rejoinAt && opts.rejoinAt.client === c.i && !c.rejoined && now >= opts.rejoinAt.at) {
+        c.rejoined = true;
+        if (opts.rejoinAt.corrupt) c.run.players[c.i].hp -= 1;   // 어긋남을 일부러 만든다(다시 맞춘 뒤에는 사라져야 한다)
+        const run2 = newCoopRun('normal', 1, opts.seed, createInputState(), loadouts);
+        if (opts.god) run2.debug.god = true;
+        const ls2 = createLockstep(run2, c.i, 0, null, createDefaultSave);
+        for (const t of relay.log) receiveTurn(ls2, t, now);
+        const target = relay.log.length;
+        while (ls2.next < target) { runTurn(ls2); if ((ls2.next & 15) === 0) clearFx(run2); }
+        clearFx(run2);
+        ls2.hashes.length = 0;
+        ls2.started = false;
+        c.run = run2;
+        c.ls = ls2;
+        c.bot = createBotState();
+        c.replayed = target;
+      }
       const run = c.run;
       // 내 봇이 내 입력을 정한다(시뮬레이션 상태는 바꾸지 않는다. 상자 열림 표시는 시뮬레이션이 매 단계 다시 맞춘다)
       usePlayer(run, c.i);
@@ -120,7 +139,7 @@ export function netCoop(opts) {
       if (c.ls.ended !== null) done++;
     }
   }
-  return clients.map((c) => ({ run: c.run, inLat: c.latN ? c.latSum / c.latN : 0, delay: c.ls.delay, hashes: c.hashes, ended: c.ls.ended, depth: c.run.depth, next: c.ls.next, stalls: c.ls.stalls, outcome: c.run.outcome }));
+  return clients.map((c) => ({ replayed: c.replayed || 0, run: c.run, inLat: c.latN ? c.latSum / c.latN : 0, delay: c.ls.delay, hashes: c.hashes, ended: c.ls.ended, depth: c.run.depth, next: c.ls.next, stalls: c.ls.stalls, outcome: c.run.outcome }));
 }
 
 // 두 클라이언트의 해시 기록에서 같은 턴의 값이 다른 첫 턴(없으면 -1)과 비교한 턴 수

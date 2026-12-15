@@ -25,6 +25,15 @@ test('lockstep: 일반 원정 한 판을 끝까지(2인, 지연 80/150 ms) 해�
   setDetMath(false);
 });
 
+test('lockstep: 원정 도중 처음부터 다시 돌려 합류해도(새로 고침, 어긋남 다시 맞추기) 해시가 같다', () => {
+  const r = netCoop({ seed: 5, chars: ['yeoul', 'garam'], latency: [60, 120], jitter: 20, maxMs: 150000, rejoinAt: { client: 1, at: 70000, corrupt: true } });
+  assert.ok(r[1].replayed > 1500, `다시 돌린 턴 ${r[1].replayed}`);
+  const c = compareHashes(r[0].hashes, r[1].hashes);
+  assert.ok(c.n >= 120, `비교한 턴 ${c.n}`);
+  assert.equal(c.first, -1, `어긋난 턴 ${c.first}`);
+  setDetMath(false);
+});
+
 test('lockstep: 버퍼가 2턴 차야 시작하고, 비면 멈추고, 쌓이면 프레임당 4턴까지 따라잡는다', () => {
   const ls = createLockstep({}, 0, 0);
   const t = (no) => { const x = createTurn(1); x.no = no; return x; };

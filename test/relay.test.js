@@ -187,9 +187,21 @@ test('relay: 해시가 다른 자리에 다시 맞추기, 두 번째 어긋남�
   const rs = await cs[2].take('resync');
   assert.equal(rs.turn, 2);
   assert.ok(!cs[0].msgs.some((m) => m.t === 'resync'));
+  // 다시 맞추기를 요청하기 전에 보낸(옛 상태의) 해시는 세지 않는다
   cs[0].ws.send(encodeHash(3, 1));
   cs[1].ws.send(encodeHash(3, 1));
   cs[2].ws.send(encodeHash(3, 2));
+  await new Promise((ok) => setTimeout(ok, 100));
+  assert.ok(!cs[2].msgs.some((m) => m.t === 'closed'));
+  // 턴 기록을 다시 받은 뒤의 해시가 또 다르면 두 번째 어긋남이라 자리를 닫는다
+  cs[2].send({ t: 'replay' });
+  const b = await cs[2].take('begin');
+  assert.ok(b.replay > 5);
+  const t = b.now + 2;
+  await cs[0].until((c) => c.turns.some((x) => x.no > t));
+  cs[0].ws.send(encodeHash(t, 1));
+  cs[1].ws.send(encodeHash(t, 1));
+  cs[2].ws.send(encodeHash(t, 2));
   assert.equal((await cs[2].take('closed')).why, 'desync');
   await cs[0].until((c) => c.msgs.some((m) => m.t === 'room' && m.seats[2] && m.seats[2].left));
   for (const c of cs) c.ws.close();
