@@ -56,31 +56,54 @@ const MODELS = {};          // 인양사 id -> 지오메트리 묶음
 let _o = null;
 let _q = null;
 let _bm = null, _bx = null, _by = null, _bz = null;   // 칼 방향 계산용(aimBlade)
+let _rimTmp = null;
 
 // 테두리 빛(림 라이트): 시선과 거의 직각인 면에 빛 색을 더한다. r128 lights_lambert_vertex의 geometry.normal, geometry.viewDir(시점 공간)을 쓴다.
 // rim은 { color: { value: Color }, k: { value: 세기 } }. 같은 rim을 여러 재질이 나눠 쓰고, 값을 바꾸면 모두 바뀐다(미술 방향 2.7).
+// rim.addColor가 있으면 넓은 테두리 값(1 - 시선과 법선의 내적)에 addColor를 곱해 바탕색과 상관없이 마지막 색에 더한다.
+// vLightFront에 더한 몫은 바탕색이 곱해져서 어두운 인양사(노을)에서는 거의 안 보이기 때문이다.
 export function addRim(mat, rim) {
+  const add = rim.addColor !== undefined;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.rimColor = rim.color;
     shader.uniforms.rimK = rim.k;
+    if (add) shader.uniforms.rimAdd = rim.addColor;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         uniform vec3 rimColor;
-        uniform float rimK;`)
+        uniform float rimK;` + (add ? `
+        uniform vec3 rimAdd;
+        varying vec3 vRimAdd;` : ''))
       .replace('#include <lights_lambert_vertex>', `#include <lights_lambert_vertex>
-        vLightFront += rimColor * pow(1.0 - max(0.0, dot(geometry.normal, geometry.viewDir)), 2.5) * rimK;`);
+        float rimE = 1.0 - max(0.0, dot(geometry.normal, geometry.viewDir));
+        vLightFront += rimColor * pow(rimE, 2.5) * rimK;` + (add ? `
+        vRimAdd = rimAdd * rimE;` : ''));
+    if (add) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+        varying vec3 vRimAdd;`)
+        .replace('#include <tonemapping_fragment>', `gl_FragColor.rgb += vRimAdd;
+        #include <tonemapping_fragment>`);
+    }
   };
   return mat;
 }
-const RIM_CHAR = { color: null, k: null };   // 인양사 테두리 빛(세기 0.55). shared()에서 채운다
+// 인양사 테두리 빛(세기 0.55). shared()에서 채운다. addColor는 setChar, setRim이 RIM_ADD 표로 다시 계산한다
+const RIM_CHAR = { color: null, k: null, addColor: null };
+// 인양사별 더하는 테두리 빛: k는 세기, fx는 해 색에 인양사 색을 섞는 비율. 표에 없으면 0(바탕색이 밝아 기본 테두리로 충분하다)
+const RIM_ADD = {
+  noeul: { k: 0.5, fx: 0.35, color: '#FF6AD5' },
+};
 
 function shared() {
   if (SH !== null) return SH;
   RIM_CHAR.color = { value: new THREE.Color(0xFFE0C0) };
   RIM_CHAR.k = { value: 0.55 };
+  RIM_CHAR.addColor = { value: new THREE.Color(0, 0, 0) };
   _o = new THREE.Object3D();
   _o.rotation.order = 'YXZ';
   _q = new THREE.Quaternion();
+  _rimTmp = new THREE.Color();
   _bm = new THREE.Matrix4(); _bx = new THREE.Vector3(); _by = new THREE.Vector3(); _bz = new THREE.Vector3();
   SH = {
     geo: {
@@ -591,6 +614,7 @@ export function createCharView(parent) {
     }
     cur = rigs[id];
     cur.group.visible = true;
+    paintRimAdd();
     return cur;
   }
 
@@ -629,6 +653,17 @@ export function createCharView(parent) {
   function setRim(color) {
     shared();
     RIM_CHAR.color.value.set(color);
+    paintRimAdd();
+  }
+
+  // 지금 인양사의 더하는 테두리 빛 색: 해 색과 인양사 색을 섞어 세기를 곱한다
+  function paintRimAdd() {
+    const a = cur !== null ? RIM_ADD[cur.id] : undefined;
+    const c = RIM_CHAR.addColor.value;
+    if (a === undefined) { c.setRGB(0, 0, 0); return; }
+    c.copy(RIM_CHAR.color.value);
+    if (a.fx > 0) c.lerp(_rimTmp.set(a.color), a.fx);
+    c.multiplyScalar(a.k);
   }
 
   function setFlash(hf) {
