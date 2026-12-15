@@ -510,7 +510,7 @@ function applyClear(save, mode, tier, findPct, rng, charId) {
   if (mode.hasClearReward) {
     save.gold += RUN_CLEAR_GOLD * tier;
     out.gold = RUN_CLEAR_GOLD * tier;
-    const r = rollClearReward(rng, tier, findPct, save.pity, charClassOf(charId));
+    const r = rollClearReward(rng, tier, findPct, save.pity, charClassOf(charId), charId);
     save.pity = r.pity;
     out.rewardItem = r.item;
     out.toOverflow = placeItems(save, [r.item]);

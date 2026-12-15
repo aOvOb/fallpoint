@@ -251,3 +251,40 @@ test('rollDrop: 전설과 세트 가중치는 2.5배, 완주 보상 상자는 �
   assert.ok(Math.abs(top('clear', 6) - expected(4.0, 3, 1)) < 0.015);
   assert.ok(expected(3.0, 2, 2.5) > expected(3.0, 2, 1) * 1.8);
 });
+
+// ---- 전용 세트 드롭 표(SET_SKILL_DESIGN 4.1, 6장 6단계) ----
+const { setDropTable } = await import('../src/items.js');
+const { SETS, NEW_GEAR_DROP, RARITY } = await import('../src/data.js');
+const { CHARACTERS } = await import('../src/kits.js');
+
+test('세트 드롭 표: 켜면 [storm, ash, 자기, 자기]이고 끄면 공용 세트만이다', () => {
+  const own = { haram: 'guide', noeul: 'flash', garam: 'rover', narae: 'lane', yeoul: 'peddler', daon: 'queen' };
+  for (const id of Object.keys(CHARACTERS)) {
+    assert.deepEqual(setDropTable(id, true), ['storm', 'ash', own[id], own[id]], id);
+    assert.deepEqual(setDropTable(id, false), ['storm', 'ash'], id);
+  }
+  // 노을 표에는 다른 인양사의 세트가 없다
+  for (const s of setDropTable('noeul', true)) assert.ok(!SETS[s].skill || CHARACTERS.noeul.skills.includes(SETS[s].skill));
+});
+
+test('세트 드롭: 새 장비가 꺼져 있으면 인양사를 넘겨도 같은 시드에서 장비가 전과 완전히 같다', () => {
+  assert.equal(NEW_GEAR_DROP, false);
+  for (const seed of [1, 7, 42]) {
+    const a = createRng(seed), b = createRng(seed);
+    for (let i = 0; i < 300; i++) {
+      const x = rollDrop(a, 'boss', 3, 0, 0, null);
+      const y = rollDrop(b, 'boss', 3, 0, 0, { category: null, forceRarity: null, ilvl: null, weaponClass: null, charId: 'noeul' });
+      assert.deepEqual(y, x);
+    }
+  }
+});
+
+test('세트 드롭: 세트 고르기는 표 길이와 관계없이 난수를 한 번만 쓴다(장비 id, 부위, 옵션이 같고 setId만 달라질 수 있다)', () => {
+  const a = createRng(9), b = createRng(9);
+  a.pick(['storm', 'ash']);
+  b.pick(['storm', 'ash', 'flash', 'flash']);
+  assert.equal(a.next(), b.next());
+  const x = createItem(createRng(5), { slot: 'head', rarity: RARITY.SET, ilvl: 10, charId: 'noeul' });
+  const y = createItem(createRng(5), { slot: 'head', rarity: RARITY.SET, ilvl: 10 });
+  assert.deepEqual({ ...x, setId: null }, { ...y, setId: null });
+});

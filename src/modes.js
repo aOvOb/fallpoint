@@ -57,7 +57,7 @@ function infOnDepthComplete(save, run, rng) {
     save.materials.glow += r.glow;
     let item = null;
     if (r.item) {
-      item = rollLegendaryOrSet(rng, 5 * tier, charClassOf(run.charId));
+      item = rollLegendaryOrSet(rng, 5 * tier, charClassOf(run.charId), run.charId);
       if (bagCount(run) < BAG_SIZE) run.bagSecured.push(item);
       else save.overflow.push(item);
     }
