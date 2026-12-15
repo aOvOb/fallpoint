@@ -12,6 +12,7 @@ import { settleDepthComplete } from './runlogic.js';
 import { createRng } from './rng.js';
 
 export const TURN_MS = 1000 / 30;
+export const STEP_MS = TURN_MS / STEPS_PER_TURN;   // 시뮬레이션 한 단계(1/60초)
 export const HASH_EVERY = 30;          // 해시를 보내는 턴 간격(1초)
 export const DELAY_MIN = 1;
 export const DELAY_MAX = 6;
@@ -32,6 +33,7 @@ export function createLockstep(run, me, startTurn, save, scratchSave) {
     maxRecv: (startTurn | 0) - 1,      // 받은 가장 큰 턴 번호
     delay: DELAY_START,
     started: false,                    // 버퍼가 처음 찰 때까지 기다린다
+    half: 0,                           // 지금 돌리는 턴에서 이미 돌린 단계 수(0이면 턴 경계). 한 턴의 두 단계를 프레임에 나눠 돌려 화면이 60Hz로 움직인다
     acc: 0,                            // 재생 시계(밀리초)
     lastArrive: -1,
     gaps: new Float64Array(JITTER_WINDOW), gapN: 0, gapI: 0,
@@ -42,6 +44,8 @@ export function createLockstep(run, me, startTurn, save, scratchSave) {
     settled: false,                    // 이번 프레임에 깊이 정산을 했다(부른 쪽이 저장하고 끈다)
     stalls: 0,                         // 버퍼가 비어 멈춘 프레임 수(진단)
     behind: 0,                         // 받은 마지막 턴과 돌린 턴의 차(진단)
+    gapSum: 0, gapCount: 0, gapMax: 0, gapLate: 0,   // 턴 도착 간격 통계(진단): 합, 수, 최대, 66ms 넘은 횟수
+    catchups: 0,                       // 한 프레임에 3턴 이상 돌린 횟수(진단)
   };
 }
 
@@ -51,7 +55,11 @@ export function receiveTurn(ls, turn, nowMs) {
   ls.turns.set(turn.no, turn);
   if (turn.no > ls.maxRecv) ls.maxRecv = turn.no;
   if (ls.lastArrive >= 0) {
-    ls.gaps[ls.gapI] = nowMs - ls.lastArrive;
+    const gap = nowMs - ls.lastArrive;
+    ls.gapSum += gap; ls.gapCount++;
+    if (gap > ls.gapMax) ls.gapMax = gap;
+    if (gap > TURN_MS * 2) ls.gapLate++;
+    ls.gaps[ls.gapI] = gap;
     ls.gapI = (ls.gapI + 1) % JITTER_WINDOW;
     if (ls.gapN < JITTER_WINDOW) ls.gapN++;
   }
@@ -95,7 +103,36 @@ export function turnsThisFrame(ls, dtMs) {
     if (have === 0) { ls.stalls++; ls.acc = 0; ls.started = false; return 0; }
     want = have;
   }
+  if (want > 2) ls.catchups++;
   ls.acc -= want * TURN_MS;
+  if (ls.acc < 0) ls.acc = 0;
+  if (ls.acc > TURN_MS * 2) ls.acc = TURN_MS * 2;
+  return want;
+}
+
+// 이번 프레임에 돌릴 시뮬레이션 단계 수를 정한다(턴 하나가 두 단계). 규칙은 turnsThisFrame과 같고 단위만 단계다.
+// 턴을 통째로 돌리면 화면이 30Hz로 움직이므로, 프레임마다 시간이 된 만큼의 단계만 돌려 60Hz로 부드럽게 한다.
+// 돌린 단계 수는 같은 턴 입력에 같은 순서라서 시뮬레이션 결과는 턴 단위로 돌릴 때와 같다.
+export function stepsThisFrame(ls, dtMs) {
+  updateDelay(ls);
+  const have = buffered(ls);   // 지금 돌리는 턴도 센다(끝나기 전에는 턴 목록에 남아 있다)
+  ls.behind = ls.maxRecv - ls.next + 1;
+  if (!ls.started) {
+    if (have < ls.delay) return 0;
+    ls.started = true;
+    ls.acc = 0;
+  }
+  ls.acc += dtMs;
+  let want = Math.floor(ls.acc / STEP_MS);
+  if (have > ls.delay + 1) want += (have - ls.delay) * STEPS_PER_TURN;
+  if (want > CATCHUP_TURNS * STEPS_PER_TURN) want = CATCHUP_TURNS * STEPS_PER_TURN;
+  const haveSteps = have * STEPS_PER_TURN - ls.half;
+  if (want > haveSteps) {
+    if (haveSteps === 0) { ls.stalls++; ls.acc = 0; ls.started = false; return 0; }
+    want = haveSteps;
+  }
+  if (want > 4) ls.catchups++;
+  ls.acc -= want * STEP_MS;
   if (ls.acc < 0) ls.acc = 0;
   if (ls.acc > TURN_MS * 2) ls.acc = TURN_MS * 2;
   return want;
@@ -115,25 +152,39 @@ function applyEvents(run, turn) {
   if (changed) recount(run);
 }
 
-// 턴 하나를 돌린다. 시뮬레이션 2단계, 결과 화면 처리, 해시 시점.
-export function runTurn(ls) {
+// 시뮬레이션 한 단계를 돌린다. 턴의 첫 단계에서 사건 비트를 적용하고, 결과 화면이면 그 턴을 한 번에 처리한다.
+// 턴의 마지막 단계에서 정산, 해시, 다음 턴으로 넘어가기를 한다. 돌릴 턴이 없으면 거짓.
+export function runStep(ls) {
   const run = ls.run;
   const turn = ls.turns.get(ls.next);
   if (turn === undefined) return false;
-  ls.turns.delete(ls.next);
   usePlayer(run, 0);   // 그리기 쪽이 문맥을 내 자리로 바꿔 두었을 수 있다
-  applyEvents(run, turn);
-  if (run.outcome === 'stageResult') betweenDepths(ls, turn);
-  else if (run.outcome === null) {
-    for (let k = 0; k < STEPS_PER_TURN; k++) {
-      applyTurn(run.players, turn, k === 0);
-      stepSim(run, SIM_DT);
-    }
-    if (run.pendingSettle) settleAll(ls);
-    if (run.outcome === 'dead') ls.ended = 'dead';
+  if (ls.half === 0) {
+    applyEvents(run, turn);
+    if (run.outcome === 'stageResult') { betweenDepths(ls, turn); finishTurn(ls); return true; }
+    if (run.outcome !== null) { finishTurn(ls); return true; }
   }
-  if ((ls.next + 1) % HASH_EVERY === 0) ls.hashes.push(ls.next, hashRun(run));
+  applyTurn(run.players, turn, ls.half === 0);
+  stepSim(run, SIM_DT);
+  ls.half++;
+  if (ls.half < STEPS_PER_TURN) return true;
+  ls.half = 0;
+  if (run.pendingSettle) settleAll(ls);
+  if (run.outcome === 'dead') ls.ended = 'dead';
+  finishTurn(ls);
+  return true;
+}
+
+function finishTurn(ls) {
+  ls.turns.delete(ls.next);
+  if ((ls.next + 1) % HASH_EVERY === 0) ls.hashes.push(ls.next, hashRun(ls.run));
   ls.next++;
+}
+
+// 턴 하나를 통째로 돌린다(다시 돌리기와 시험용). 턴 경계에서 불러야 한다.
+export function runTurn(ls) {
+  const n = ls.next;
+  while (ls.next === n) if (!runStep(ls)) return false;
   return true;
 }
 

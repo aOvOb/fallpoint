@@ -48,3 +48,48 @@ test('lockstep: 버퍼가 2턴 차야 시작하고, 비면 멈추고, 쌓이면 
   ls.next = 1;
   assert.equal(turnsThisFrame(ls, 16), 4);
 });
+
+test('lockstep: 단계 단위로 돌려도 턴 단위로 돌린 것과 해시가 같고, 60Hz 프레임마다 한 단계씩 돌린다', async () => {
+  const { newCoopRun } = await import('../src/sim.js');
+  const { createInputState } = await import('../src/state.js');
+  const { makeLoadout } = await import('./coop_run.js');
+  const { hashRun } = await import('../src/statehash.js');
+  const { runTurn, runStep, stepsThisFrame, STEP_MS } = await import('../src/lockstep.js');
+  const loadouts = ['garam', 'narae'].map((c) => makeLoadout(c, false).loadout);
+  const mk = () => {
+    const run = newCoopRun('normal', 1, 11, createInputState(), loadouts);
+    const ls = createLockstep(run, 0, 0, null, null);
+    ls.all = [];
+    for (let i = 0; i < 90; i++) {
+      const t = createTurn(2);
+      t.no = i;
+      t.frames[0].mx = i % 7 === 0 ? 100 : 0;
+      t.frames[1].my = -80;
+      t.frames[1].btn = i % 20 === 0 ? 1 : 0;
+      ls.all.push(t);
+    }
+    return ls;
+  };
+  const a = mk();
+  for (const t of a.all) receiveTurn(a, t, 0);
+  for (let i = 0; i < 90; i++) runTurn(a);
+  const b = mk();
+  // 60fps(16.67ms)로 프레임을 돌린다. 버퍼가 충분하면 프레임마다 정확히 한 단계, 한 프레임에 두 단계 이상 몰아 돌리지 않는다.
+  let frames = 0;
+  let maxK = 0;
+  let fed = 2;
+  for (let i = 0; i < fed; i++) receiveTurn(b, b.all[i], 0);
+  while (b.next < 90 && frames < 400) {
+    if (frames % 2 === 0 && fed < 90) receiveTurn(b, b.all[fed++], frames * STEP_MS);   // 턴은 33ms마다 한 개씩 온다
+    const k = stepsThisFrame(b, STEP_MS);
+    if (k > maxK) maxK = k;
+    for (let i = 0; i < k; i++) runStep(b);
+    frames++;
+  }
+  assert.equal(maxK, 1, `프레임당 최대 단계 ${maxK}`);
+  assert.equal(b.stalls, 0);
+  assert.equal(b.next, 90);
+  assert.equal(hashRun(b.run), hashRun(a.run));
+  assert.deepEqual(b.hashes, a.hashes);
+  setDetMath(false);
+});

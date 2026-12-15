@@ -4,7 +4,7 @@ import { createInputState, clearFx } from './state.js';
 import { SLOTS } from './data.js';
 import { newCoopRun } from './sim.js';
 import { createFrame, mergeFrame, clearButtons, encodeInput, encodeHash, decodeTurn } from './netcode.js';
-import { createLockstep, receiveTurn, turnsThisFrame, runTurn, TURN_MS } from './lockstep.js';
+import { createLockstep, receiveTurn, stepsThisFrame, runStep, runTurn, TURN_MS } from './lockstep.js';
 import { ERR, CLOSED } from './mproto.js';
 import { createNet } from './net.js';
 
@@ -62,8 +62,8 @@ export function createCoopSession(opts) {
       sess.net.close();
       sess.state = 'closed';
     },
-    // 이번 프레임의 내 입력(f)을 합쳐 두고, 30Hz로 보낸다. 받은 턴을 재생 규칙대로 돌린다. 돌린 턴 수를 돌려준다.
-    // 다시 돌리는 중이면 입력을 보내지 않고 시간 예산만큼 빨리 돌린다(돌린 턴 수는 0으로 돌려준다).
+    // 이번 프레임의 내 입력(f)을 합쳐 두고, 30Hz로 보낸다. 받은 턴을 재생 규칙대로 돌린다. 돌린 시뮬레이션 단계 수(턴 하나가 두 단계)를 돌려준다.
+    // 다시 돌리는 중이면 입력을 보내지 않고 시간 예산만큼 빨리 돌린다(0으로 돌려준다).
     frame(dtMs, f) {
       if (sess.ls === null || (sess.state !== 'run' && sess.state !== 'reconnecting')) return 0;
       const ls = sess.ls;
@@ -78,8 +78,8 @@ export function createCoopSession(opts) {
           pend.cmd = 0;
         }
       }
-      const k = turnsThisFrame(ls, dtMs);
-      for (let i = 0; i < k; i++) runTurn(ls);
+      const k = stepsThisFrame(ls, dtMs);
+      for (let i = 0; i < k; i++) runStep(ls);
       for (let i = 0; i < ls.hashes.length; i += 2) {
         if (!sess.hashMute) sess.net.bin(encodeHash(ls.hashes[i], ls.hashes[i + 1]));
         sess.hashLog.set(ls.hashes[i], ls.hashes[i + 1]);

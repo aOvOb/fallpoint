@@ -21,6 +21,8 @@ const headed = process.argv.includes('--headed');
 const gpu = process.argv.includes('--gpu');   // 헤드리스에서도 GPU로 그린다(swiftshader보다 fps가 높다. 윈도에서 d3d11)
 const shots = argOf('--shots', '');
 const extra = argOf('--extra', '');
+const site = argOf('--site', '');   // 배포된 사이트 주소(예 https://fallpoint.aovob7.duckdns.org). 주면 그 사이트의 화면 코드와 중계 서버로 잰다(서버가 Origin을 검사한다)
+const relay = argOf('--relay', '');   // 로컬 화면 코드에서 다른 중계 서버를 쓰고 싶을 때(Origin 검사가 없는 서버만)
 const nWin = Math.max(2, Math.min(4, Number(argOf('--n', '2'))));
 const ui = process.argv.includes('--ui');
 const chaos = process.argv.includes('--chaos');   // 5단계: 둘째 창에서 30초 탭 숨김, 새로 고침, 강제 어긋남을 차례로 하고 복귀를 본다   // 대기실과 결과 화면을 버튼 누르기로 진행한다(화면만으로 되는지 확인). 캐릭터는 봇이 움직인다
@@ -111,7 +113,7 @@ async function shot(w, name) {
 
 async function main() {
   const server = await startServer(0, { relay: true });
-  const base = `http://127.0.0.1:${server.port}/index.html?mp=1&autoplay=1&fx=low${extra ? '&' + extra : ''}`;
+  const base = `${site || 'http://127.0.0.1:' + server.port}/index.html?mp=1&autoplay=1&fx=low${relay ? '&relay=' + encodeURIComponent(relay) : ''}${extra ? '&' + extra : ''}`;
   const t0 = Date.now();
   const wins = [];
   try {
@@ -176,7 +178,7 @@ async function main() {
     for (;;) {
       await sleep(5000);
       last = await Promise.all(wins.map(report));
-      const line = last.map((r, i) => r ? `${i}: ${r.state} 깊이${r.depth} 턴${r.mp?.turn} 지연${r.mp?.delay} 멈춤${r.mp?.stalls} fps${r.fps} 끝${r.mp?.ended}` : `${i}: -`).join(' | ');
+      const line = last.map((r, i) => r ? `${i}: ${r.state} 깊이${r.depth} 턴${r.mp?.turn} 지연${r.mp?.delay} 멈춤${r.mp?.stalls} 간격평균${r.mp?.gapAvg}최대${r.mp?.gapMax}늦음${r.mp?.gapLate} 따라잡기${r.mp?.catchups} 긴프레임${r.mp?.longFrames} fps${r.fps} 끝${r.mp?.ended}` : `${i}: -`).join(' | ');
       console.log(`${((Date.now() - t0) / 1000).toFixed(0)}s ${line}`);
       if (shots && shotN < 2 && last.every((r) => r && r.mp && r.mp.turn > 900 + shotN * 9000)) {
         for (let i = 0; i < wins.length; i++) await shot(wins[i], `run${shotN}-${i}`);

@@ -8,7 +8,7 @@ import { autopilotStep, createBotState } from '../src/autopilot.js';
 import { syncChests } from '../src/coop.js';
 import { createRng } from '../src/rng.js';
 import { createFrame, frameFromInput, mergeFrame, clearButtons, copyFrame, quantYaw, yawOf } from '../src/netcode.js';
-import { createLockstep, receiveTurn, turnsThisFrame, runTurn, TURN_MS, CMD_CONTINUE } from '../src/lockstep.js';
+import { createLockstep, receiveTurn, stepsThisFrame, runStep, runTurn, TURN_MS, CMD_CONTINUE } from '../src/lockstep.js';
 import { createRelayModel, relayInput, relayTick } from './relay_model.js';
 import { makeLoadout } from './coop_run.js';
 import { createDefaultSave } from '../src/save.js';
@@ -127,10 +127,10 @@ export function netCoop(opts) {
           push({ t: at, kind: 'up', client: c, payload: { seq: c.seq++, f } });
         } else c.seq++;
       }
-      const k = turnsThisFrame(c.ls, frameMs);
+      const k = stepsThisFrame(c.ls, frameMs);
       for (let j = 0; j < k; j++) {
-        const tt = opts.probe ? c.ls.turns.get(c.ls.next) : null;
-        runTurn(c.ls);
+        const tt = opts.probe && c.ls.half === 0 ? c.ls.turns.get(c.ls.next) : null;
+        runStep(c.ls);
         if (tt && tt.probe && tt.probe[c.i] >= 0 && c.sentAt.has(tt.probe[c.i])) { c.latSum += now - c.sentAt.get(tt.probe[c.i]); c.latN++; }
       }
       clearFx(run);

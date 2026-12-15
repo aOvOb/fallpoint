@@ -85,6 +85,7 @@ let simTotal = 0;
 let fpsCount = 0;
 let fpsStart = performance.now();
 let fps = 0;
+let longFrames = 0;   // 50ms 넘게 걸린 프레임 수(진단)
 let lastDepth = 0;
 let engine = null;
 let run = null;
@@ -110,7 +111,9 @@ window.__fp = {
       state: STATE_NAMES[state], webgl, errors: errors.slice(),
       mp: coop === null ? null : {
         state: coop.state, code: coop.code, me: coop.me, turn: coop.ls ? coop.ls.next : 0, ended: coop.ls ? coop.ls.ended : null,
-        delay: coop.ls ? coop.ls.delay : 0, stalls: coop.ls ? coop.ls.stalls : 0, resyncs: coop.resyncs || 0,
+        delay: coop.ls ? coop.ls.delay : 0, stalls: coop.ls ? coop.ls.stalls : 0,
+        gapAvg: coop.ls && coop.ls.gapCount ? Math.round(coop.ls.gapSum / coop.ls.gapCount * 10) / 10 : 0, gapMax: coop.ls ? Math.round(coop.ls.gapMax) : 0,
+        gapLate: coop.ls ? coop.ls.gapLate : 0, catchups: coop.ls ? coop.ls.catchups : 0, behind: coop.ls ? coop.ls.behind : 0, longFrames, resyncs: coop.resyncs || 0,
         reconnects: coop.reconnects || 0, replaying: !!coop.replaying, rejoined: !!coop.rejoined,
       },
     };
@@ -747,12 +750,12 @@ let coop = null;
 let coopCam = null;
 let coopBot = null;
 let coopPickCmd = 0;
-let coopChoice = 0;          // 결과 화면에서 고른 명령(계속, 귀환). 락스텝이 받을 때까지 보낸다
-let coopResultOpen = false;
-let coopBagMark = 0;         // 이번 깊이가 시작될 때 내 가방 장비 수(결과 화면에 새로 얻은 장비만 보인다)
 let coopPickedLevel = -1;    // 이미 골라서 보낸 카드의 레벨. 턴으로 돌아와 다음 카드나 닫힘이 되기 전까지 같은 화면을 다시 띄우지 않는다
 let coopPickedAt = 0;
 const COOP_PICK_WAIT_MS = 2500;   // 이만큼 지나도 안 바뀌면 보낸 선택이 사라진 것으로 보고 카드를 다시 띄운다
+let coopChoice = 0;          // 결과 화면에서 고른 명령(계속, 귀환). 락스텝이 받을 때까지 보낸다
+let coopResultOpen = false;
+let coopBagMark = 0;         // 이번 깊이가 시작될 때 내 가방 장비 수(결과 화면에 새로 얻은 장비만 보인다)
 let coopCountedRun = null;
 let coopPausedUntil = 0;
 let lobby = null;
@@ -1014,10 +1017,10 @@ function coopFrame(dt) {
   if (me.choice.open) {
     if (coopBot !== null) cmd = 1;
     else if (coopPickCmd > 0) { cmd = coopPickCmd; coopPickCmd = 0; }
+    else if (coopPickedLevel === me.choice.level && performance.now() - coopPickedAt < COOP_PICK_WAIT_MS) { /* 보낸 선택이 턴으로 돌아올 때까지 기다린다 */ }
     else if (!choiceUI.isOpen()) {
       lockWasOn = false;
       if (document.exitPointerLock) document.exitPointerLock();
-    else if (coopPickedLevel === me.choice.level && performance.now() - coopPickedAt < COOP_PICK_WAIT_MS) { /* 보낸 선택이 턴으로 돌아올 때까지 기다린다 */ }
       inputCtl.cancelAim();
       usePlayer(run, meIdx);
       choiceUI.show(run.choice, me.cards, run.choice.level, me.pendingPicks - 1, (slot) => { coopPickCmd = slot + 1; coopPickedLevel = me.choice.level; coopPickedAt = performance.now(); choiceUI.hide(); clearPickInput(); });
@@ -1033,7 +1036,7 @@ function coopFrame(dt) {
   input.castModes.fill(0);
   const depth0 = run.depth;
   const k = coop.frame(dt * 1000, coopFrameBuf);
-  if (k > 0 && !run.choice.open) simTotal += k * 2 * SIM_DT;
+  if (k > 0 && !run.choice.open) simTotal += k * SIM_DT;
   if (run.depth !== depth0) coopNewDepth();
   const ls = coop.ls;
   usePlayer(run, meIdx);
@@ -1078,6 +1081,7 @@ function watchFx(now) {
 function onFrame(dt) {
   frames++;
   fpsCount++;
+  if (dt > 0.05) longFrames++;
   const now = performance.now();
   if (now - fpsStart >= 1000) {
     fps = Math.round(fpsCount * 1000 / (now - fpsStart));
