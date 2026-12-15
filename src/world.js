@@ -710,6 +710,68 @@ const colDeep = new THREE.Color(0xab70bd);
 const DEEP_SKY_MIX = 0.3;   // 심층 낙하의 보라색 물들임(하늘 78%에서 30%로, 안개 49%에서 20%로 줄여 테마 색이 남게 한다)
 const DEEP_FOG_MIX = 0.2;
 
+// ---------- 소품 그림자 ----------
+
+const PROP_SHADOW_CAP = 160;
+
+function makeShadowTexture() {   // view.js의 발밑 그림자와 같은 방사형 그라데이션
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 32;
+  const ctx = canvas.getContext('2d');
+  const fade = ctx.createRadialGradient(16, 16, 3, 16, 16, 15);
+  fade.addColorStop(0, 'rgba(0,0,0,0.78)');
+  fade.addColorStop(0.56, 'rgba(0,0,0,0.46)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, 32, 32);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  return texture;
+}
+
+// 소품과 구조물 밑에 해 반대쪽으로 늘인 원판 그림자를 깐다(미술 방향 2.6). 스테이지를 만들 때 한 번만 채운다.
+// list: { x, z, r }. 반경 둘레 네 점의 높이 차가 0.3 m를 넘는 자리는 건너뛴다.
+function addPropShadows(scene, tk, layout, look, list) {
+  if (list.length === 0) return;
+  const d = look.sun.dir;
+  const len = Math.hypot(d[0], d[1], d[2]) || 1;
+  const hl = Math.hypot(d[0], d[2]) || 1;
+  const ax = -d[0] / hl;
+  const az = -d[2] / hl;
+  const stretch = 1 + 1.2 * (1 - d[1] / len);
+  const geo = tk.geo(new THREE.CircleGeometry(1, 14));
+  geo.rotateX(-Math.PI / 2);
+  const map = makeShadowTexture();
+  const mat = tk.mat(new THREE.MeshBasicMaterial({
+    color: 0x000000, map, transparent: true, opacity: 0.6, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  }));
+  tk.geo(map);   // 해제 목록에 넣는다(텍스처도 dispose가 있다)
+  const mesh = tk.mesh(new THREE.InstancedMesh(geo, mat, Math.min(PROP_SHADOW_CAP, list.length)));
+  let n = 0;
+  tmpObj.rotation.set(0, Math.atan2(ax, az), 0);
+  for (let i = 0; i < list.length && n < PROP_SHADOW_CAP; i++) {
+    const it = list[i];
+    const r = it.r;
+    const cx = it.x + ax * r * stretch * 0.45;
+    const cz = it.z + az * r * stretch * 0.45;
+    const y = heightAt(layout, cx, cz);
+    if (Math.abs(heightAt(layout, cx - r, cz) - y) > 0.3 || Math.abs(heightAt(layout, cx + r, cz) - y) > 0.3 ||
+        Math.abs(heightAt(layout, cx, cz - r) - y) > 0.3 || Math.abs(heightAt(layout, cx, cz + r) - y) > 0.3) continue;
+    tmpObj.position.set(cx, y + 0.04, cz);
+    tmpObj.scale.set(r, 1, r * stretch);
+    tmpObj.updateMatrix();
+    mesh.setMatrixAt(n++, tmpObj.matrix);
+  }
+  tmpObj.rotation.set(0, 0, 0);
+  mesh.count = n;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  mesh.instanceMatrix.needsUpdate = true;
+  scene.add(mesh);
+}
+
 // ---------- 문과 탑 덧씌움 ----------
 
 // 아치 대신 그리는 문과 탑 윗면 덧씌움을 정적 메시 1개로 합친다. 문은 기둥 충돌 원(terrain의 arches)에 맞추고,
@@ -868,6 +930,7 @@ export function createStageScene(stageDef, layout) {
   for (let i = 0; i < stageDef.structures.length; i++) defs.set(stageDef.structures[i].kind, stageDef.structures[i]);
   for (let i = 0; i < stageDef.props.length; i++) defs.set(stageDef.props[i].kind, stageDef.props[i]);
   const byKind = new Map();
+  const shadows = [];
   for (let i = 0; i < layout.props.length; i++) {
     const p = layout.props[i];
     let list = byKind.get(p.kind);
@@ -896,6 +959,7 @@ export function createStageScene(stageDef, layout) {
       }
       tmpObj.position.set(p.x, heightAt(layout, p.x, p.z) + (info.lift === undefined ? -SINK : info.lift), p.z);
       tmpObj.rotation.set(pitch, p.rotY, 0);
+      if (!info.glow && !info.flat && def.height >= 0.8) shadows.push({ x: p.x, z: p.z, r: def.radius * p.scale * 1.3 });
       tmpObj.scale.set(p.scale, p.scale, p.scale);
       tmpObj.updateMatrix();
       mesh.setMatrixAt(i, tmpObj.matrix);
@@ -906,6 +970,8 @@ export function createStageScene(stageDef, layout) {
     else if (def.height >= 2) markOccluder(scene, mesh);   // 키 큰 소품과 구조물만 가린다(낮은 것은 그리기 호출만 늘린다)
     scene.add(mesh);
   }
+
+  addPropShadows(scene, tk, layout, look, shadows);
 
   return {
     scene,

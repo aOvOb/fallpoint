@@ -6,7 +6,7 @@ import { ENEMIES, ENEMY_TYPES, ELITES, ELITE_TYPES, BOSSES } from './data.js';
 import { heightAt } from './terrain.js';
 import { createFxView } from './view_fx.js';
 import { createKitFxView } from './view_kitfx.js';
-import { createCharView } from './char_view.js';
+import { createCharView, addRim } from './char_view.js';
 import { MELEE_CHARS } from './kits.js';
 import { markGlow } from './glow.js';
 
@@ -86,8 +86,13 @@ function merge(pieces, vcolor) {
   return out;
 }
 
+// 적과 보스의 조명 재질. 테두리 빛(세기 0.35)을 더한다(미술 방향 2.7)
+let RIM_ENEMY = null;
 function lam(color, vcolor) {
-  return new THREE.MeshLambertMaterial({ color, flatShading: true, vertexColors: !!vcolor });
+  const m = new THREE.MeshLambertMaterial({ color, flatShading: true, vertexColors: !!vcolor });
+  if (RIM_ENEMY === null) RIM_ENEMY = { color: { value: new THREE.Color(0xFFE0C0) }, k: { value: 0.35 } };
+  addRim(m, RIM_ENEMY);
+  return m;
 }
 
 function glow(color, vcolor) {
@@ -427,6 +432,7 @@ export function createRunView(scene) {
     t: 0, plWalk: 0, lineN: 0, shadowN: 0, outlineN: 0,
     disposed: false, skyReady: false, fogT: 0,
     tintDef: null, tintR: 1, tintG: 1, tintB: 1, tintAmt: 0,
+    sunAx: 0, sunAz: 1, sunYaw: 0, shLen: 1,   // 그림자를 늘이는 방향(해 반대쪽 수평 단위 벡터)과 길이 배율
   };
   scene.add(root);
 
@@ -484,6 +490,7 @@ function openFog(v, dt) {
 // 적 색조(look.enemyTint): 기준 색 1에서 목표 색 쪽으로 amount만큼 섞는다. 밝은 색은 최대 채널이 1.3이 되게 키워 밝아지게 한다.
 function readEnemyTint(v, def) {
   v.tintDef = def;
+  readSun(v, def);
   const t = def?.look?.enemyTint;
   if (t === undefined) { v.tintAmt = 0; return; }
   _c.set(t.color);
@@ -491,6 +498,21 @@ function readEnemyTint(v, def) {
   const k = luma >= 0.5 ? 1.3 / Math.max(_c.r, _c.g, _c.b, 0.01) : 1;
   v.tintR = _c.r * k; v.tintG = _c.g * k; v.tintB = _c.b * k;
   v.tintAmt = t.amount;
+}
+
+// 스테이지의 해 방향으로 그림자 방향과 길이 배율(1 + 1.2 * (1 - 해 높이))을 정하고, 테두리 빛 색을 해 색으로 맞춘다(미술 방향 2.6, 2.7)
+function readSun(v, def) {
+  const sun = def?.look?.sun;
+  if (sun === undefined) { v.shLen = 1; return; }
+  const d = sun.dir;
+  const len = Math.hypot(d[0], d[1], d[2]) || 1;
+  const hl = Math.hypot(d[0], d[2]) || 1;
+  v.sunAx = -d[0] / hl;
+  v.sunAz = -d[2] / hl;
+  v.sunYaw = Math.atan2(v.sunAx, v.sunAz);
+  v.shLen = 1 + 1.2 * (1 - d[1] / len);
+  if (RIM_ENEMY !== null) RIM_ENEMY.color.value.set(sun.color);
+  v.cv.setRim(sun.color);
 }
 
 // @hot
@@ -503,9 +525,11 @@ function addShadow(v, run, x, y, z, r) {
   const gy = groundY(run, x, z);
   const up = y - gy;
   const k = r * (up > 0 ? 1 / (1 + up * 0.08) : 1);
-  _o.position.set(x, gy + 0.05, z);
-  _o.rotation.set(0, 0, 0);
-  _o.scale.set(k, 1, k);
+  // 해 반대쪽으로 늘이고, 늘어난 만큼 중심을 그쪽으로 민다
+  const push = k * (v.shLen - 1) * 0.5;
+  _o.position.set(x + v.sunAx * push, gy + 0.05, z + v.sunAz * push);
+  _o.rotation.set(0, v.sunYaw, 0);
+  _o.scale.set(k, 1, k * v.shLen);
   _o.updateMatrix();
   v.shadow.setMatrixAt(v.shadowN, _o.matrix);
   v.shadowN++;

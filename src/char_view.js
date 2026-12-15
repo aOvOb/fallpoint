@@ -57,8 +57,27 @@ let _o = null;
 let _q = null;
 let _bm = null, _bx = null, _by = null, _bz = null;   // 칼 방향 계산용(aimBlade)
 
+// 테두리 빛(림 라이트): 시선과 거의 직각인 면에 빛 색을 더한다. r128 lights_lambert_vertex의 geometry.normal, geometry.viewDir(시점 공간)을 쓴다.
+// rim은 { color: { value: Color }, k: { value: 세기 } }. 같은 rim을 여러 재질이 나눠 쓰고, 값을 바꾸면 모두 바뀐다(미술 방향 2.7).
+export function addRim(mat, rim) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.rimColor = rim.color;
+    shader.uniforms.rimK = rim.k;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform vec3 rimColor;
+        uniform float rimK;`)
+      .replace('#include <lights_lambert_vertex>', `#include <lights_lambert_vertex>
+        vLightFront += rimColor * pow(1.0 - max(0.0, dot(geometry.normal, geometry.viewDir)), 2.5) * rimK;`);
+  };
+  return mat;
+}
+const RIM_CHAR = { color: null, k: null };   // 인양사 테두리 빛(세기 0.55). shared()에서 채운다
+
 function shared() {
   if (SH !== null) return SH;
+  RIM_CHAR.color = { value: new THREE.Color(0xFFE0C0) };
+  RIM_CHAR.k = { value: 0.55 };
   _o = new THREE.Object3D();
   _o.rotation.order = 'YXZ';
   _q = new THREE.Quaternion();
@@ -72,9 +91,9 @@ function shared() {
       cone: new THREE.ConeGeometry(1, 1, 6),
       cyl: new THREE.CylinderGeometry(1, 1, 1, 8),
     },
-    lit: new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, vertexColors: true }),
+    lit: addRim(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, vertexColors: true }), RIM_CHAR),
     glow: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }),
-    inst: new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
+    inst: addRim(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), RIM_CHAR),
     sil: new THREE.MeshBasicMaterial({ color: 0x0E1420 }),
   };
   THREE_READY = true;
@@ -606,13 +625,19 @@ export function createCharView(parent) {
   }
 
   // 피격 번쩍임 값을 공용 재질에 쓴다(한 번에 인양사 하나만 보이므로 공용으로 충분하다)
+  // 테두리 빛 색(스테이지 해 색). 스테이지를 붙일 때 한 번 부른다
+  function setRim(color) {
+    shared();
+    RIM_CHAR.color.value.set(color);
+  }
+
   function setFlash(hf) {
     SH.lit.emissive.setRGB(hf, hf * 0.15, hf * 0.15);
     SH.inst.emissive.setRGB(hf, hf * 0.15, hf * 0.15);
   }
 
   return {
-    setChar, setWeapon, onCast, update, setFlash, setSilhouette,
+    setChar, setWeapon, onCast, update, setFlash, setSilhouette, setRim,
     get group() { return cur ? cur.group : null; },
     get current() { return cur ? cur.id : ''; },
     setVisible(v) { if (cur) cur.group.visible = v; },
