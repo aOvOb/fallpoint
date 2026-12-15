@@ -207,3 +207,60 @@ test('올무 줄: L4가 있으면 B칸 피해(놓을 때 계수)가 40% 오른�
   }
   assert.ok(Math.abs(coefs[1] / coefs[0] - 1.4) < 1e-9, `${coefs}`);
 });
+
+// ---- 덫 쏟아붓기(SET_SKILL_DESIGN 2.7, 6장 5단계) ----
+const PR = (await import('../src/kits.js')).KIT_SKILLS.pour;
+const { placeDeploy } = await import('../src/kit_core.js');
+const { stepStrikes } = await import('../src/player.js');
+
+function pourRun() {
+  const run = newRun();
+  const p = run.player;
+  p.skills[2] = 'pour';
+  p.cd.pour = 0; p.cdMax.pour = PR.cd;
+  return run;
+}
+function trapAt(run, x, z) {
+  const d = placeDeploy(run, DEPLOY.TRAP, 5, true);
+  d.x = x; d.z = z; d.y = 0; d.armT = 0; d.t = 30; d.range = 2; d.radius = 4; d.coef = 3.2; d.procCoef = 0.5; d.stun = 1.5;
+  return d;
+}
+const liveStrikes = (run) => run.strikes.filter((s) => s.active).sort((a, b) => a.delay - b.delay);
+
+test('덫 쏟아붓기: 깔린 덫 수만큼 드래그한 자리에 0.6초 뒤부터 0.08초 간격으로 400%가 터지고 묶음은 첫 폭발만 건다', () => {
+  const run = pourRun();
+  for (let i = 0; i < 3; i++) trapAt(run, -20 - i * 3, 20);
+  run.input.skillC = true;
+  frames(run, 1);
+  assert.equal(countDeploys(run, DEPLOY.TRAP), 0, '덫은 모두 던져졌다');
+  const ss = liveStrikes(run);
+  assert.equal(ss.length, 3);
+  for (let k = 0; k < 3; k++) {
+    assert.ok(Math.abs(ss[k].delay - (PR.delay + PR.gap * k)) < DT + 1e-9, `지연 ${ss[k].delay}`);
+    assert.equal(ss[k].coef, PR.coef);
+    assert.equal(ss[k].radius, PR.radius);
+    assert.equal(ss[k].stun, k === 0 ? PR.stun : 0);
+    assert.ok(Math.abs(ss[k].x - ss[0].x) < 1e-9 && Math.abs(ss[k].z - ss[0].z) < 1e-9, '같은 자리');
+  }
+  const e = put(run, 0, { x: ss[0].x, z: ss[0].z, hp: 1e6 });
+  for (let i = 0; i < 60; i++) { stepPlayer(run, DT); stepKit(run, DT); stepStrikes(run, DT); run.fx.count = 0; }
+  assert.ok(e.hp < 1e6 - 3 * PR.coef * 10 * T + 1e-6, `피해 ${1e6 - e.hp}`);
+  assert.ok(e.stunT > 0);
+  assert.equal(liveStrikes(run).length, 0);
+});
+
+test('덫 쏟아붓기: 깔린 덫이 없으면 드래그한 자리에서 320% 한 번, 올무 줄은 제자리에서 300%와 1초 묶음', () => {
+  const run = pourRun();
+  const line = placeDeploy(run, DEPLOY.LINE, 2, false);
+  line.x = 10; line.z = 0; line.bx = 20; line.bz = 0; line.radius = 1.2; line.t = 8; line.period = 1; line.tickT = 1;
+  const onLine = put(run, 1, { x: 15, z: 0.5 });
+  run.input.skillC = true;
+  frames(run, 1);
+  const ss = liveStrikes(run);
+  assert.equal(ss.length, 1);
+  assert.equal(ss[0].coef, PR.fallbackCoef);
+  assert.ok(ss[0].stun > 0);
+  assert.equal(countDeploys(run, DEPLOY.LINE), 0);
+  assert.ok(Math.abs((1000 - onLine.hp) - PR.lineCoef * 10 * T) < 1e-6, `줄 피해 ${1000 - onLine.hp}`);
+  assert.ok(onLine.stunT > 0.9);
+});

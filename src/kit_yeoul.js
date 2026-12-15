@@ -2,7 +2,7 @@
 // 모듈 로드 때 player.js의 SKILL_CAST, DASH_CAST와 kit_core.js의 PASSIVE_STEP에 자기 함수를 넣는다.
 // 덫과 올무 줄은 kit_core.js가 갱신하는 놓는 것(TRAP, LINE)이다. 기본 공격(석궁)은 player.js의 shot 경로가 맡는다.
 // 전체가 @hot 구역이다(kit_core.js 머리 글과 같은 규칙).
-import { KIND, FX, DEPLOY, PLAY_HALF } from './constants.js';
+import { KIND, FX, DEPLOY, PLAY_HALF, OWNER, STRIKE } from './constants.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { pushFx } from './state.js';
@@ -10,9 +10,9 @@ import { steepAt, heightAt } from './terrain.js';
 import {
   SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2,
 } from './player.js';
-import { explode, playerHit } from './combat.js';
+import { explode, playerHit, spawnStrike } from './combat.js';
 import {
-  PASSIVE_STEP, facingOf, placeDeploy, popTrap, collectSegment, stunEnemy,
+  PASSIVE_STEP, facingOf, placeDeploy, popTrap, collectSegment, stunEnemy, setDmgMult,
 } from './kit_core.js';
 
 const FACE = { x: 0, z: 0 };                    // alloc-ok: 바라보는 방향 출력
@@ -22,6 +22,7 @@ const LIST = new Array(48).fill(null);          // alloc-ok: 모듈 범위 목�
 const YEOUL = CHARACTERS.yeoul;
 const SPOT_SAMPLES = 8;                         // 자리가 안 되면 플레이어 쪽으로 훑는 점 수
 const WIRE_MAX = 2;                             // 바닥에 칠 수 있는 올무 줄 수
+const TRAPS = new Array(16).fill(null);         // alloc-ok: 덫 쏟아붓기가 던질 덫(놓은 순서)
 
 function groundAt(run, x, z) {
   return run.layout ? heightAt(run.layout, x, z) : 0;
@@ -116,6 +117,7 @@ function useSpring(run, mode, u, v) {
   if (!skillReady(p, 'spring')) return;
   const D = SKILL_DEFS.spring;
   spendSkill(p, 'spring');
+  const mult = setDmgMult(p, 'spring');
   const list = run.deploys;
   let any = false;
   for (let i = 0; i < list.length; i++) {
@@ -123,29 +125,72 @@ function useSpring(run, mode, u, v) {
     if (!d.active) continue;
     if (d.kind === DEPLOY.TRAP) {
       any = true;
-      d.coef = D.trapCoef;
+      d.coef = D.trapCoef * mult;
       popTrap(run, d);
     } else if (d.kind === DEPLOY.LINE) {
       any = true;
-      const stun = D.lineStun * knotMult(p);
-      const n = collectSegment(run, d.x, d.z, d.bx, d.bz, d.radius, LIST);
-      d.active = false;
-      pushFx(run, FX.KIT_BEAM, d.x, d.y + 0.4, d.z, d.bx, d.y + 0.4, d.bz, null);
-      for (let k = 0; k < n; k++) {
-        const e = LIST[k];
-        LIST[k] = null;
-        if (!e.alive) continue;
-        playerHit(run, e, D.lineCoef, KIND.SKILL, D.procCoef, 0);
-        stunEnemy(e, stun);
-      }
+      popLine(run, d, D.lineCoef * mult, D.lineStun, D.procCoef);
     }
   }
   if (!any) {
     const T = SKILL_DEFS.snare;
     pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, T.radius * (1 + p.stats.aoePct / 100), 1, 0, null);
-    explode(run, p.x, p.y + 0.5, p.z, T.radius, D.fallbackCoef, KIND.SKILL, D.procCoef, T.stun * knotMult(p), 0);
+    explode(run, p.x, p.y + 0.5, p.z, T.radius, D.fallbackCoef * mult, KIND.SKILL, D.procCoef, T.stun * knotMult(p), 0);
   }
   emitSkill(run, 'spring', null, D.procCoef, p.x, p.y, p.z);
+}
+
+// 올무 줄을 제자리에서 터뜨린다: 줄 위 적에게 coef와 stun초(질긴 매듭 적용) 묶음
+function popLine(run, d, coef, stunSec, procCoef) {
+  const stun = stunSec * knotMult(run.player);
+  const n = collectSegment(run, d.x, d.z, d.bx, d.bz, d.radius, LIST);
+  d.active = false;
+  pushFx(run, FX.KIT_BEAM, d.x, d.y + 0.4, d.z, d.bx, d.y + 0.4, d.bz, null);
+  for (let k = 0; k < n; k++) {
+    const e = LIST[k];
+    LIST[k] = null;
+    if (!e.alive) continue;
+    playerHit(run, e, coef, KIND.SKILL, procCoef, 0);
+    stunEnemy(e, stun);
+  }
+}
+
+// 덫 쏟아붓기(SET_SKILL_DESIGN 2.7): 깔린 덫을 모두 드래그한 자리로 던진다. 0.6초 뒤부터 놓은 순서대로 0.08초 간격으로
+// 덫 하나마다 4 m 안 적에게 400%가 터진다. 묶음(1.5초, 질긴 매듭 적용)은 첫 폭발만 건다. 올무 줄은 제자리에서 터진다(300%, 1초 묶음).
+// 깔린 덫이 없으면 드래그한 자리에서 320% 한 번(묶음 있음)
+function usePour(run, mode, u, v) {
+  const p = run.player;
+  if (!skillReady(p, 'pour')) return;
+  const D = SKILL_DEFS.pour;
+  castSpot(run, 2, mode, u, v);
+  spendSkill(p, 'pour');
+  const mult = setDmgMult(p, 'pour');
+  const list = run.deploys;
+  let n = 0;
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i];
+    if (!d.active) continue;
+    if (d.kind === DEPLOY.TRAP && n < TRAPS.length) {
+      let k = n++;
+      while (k > 0 && TRAPS[k - 1].serial > d.serial) { TRAPS[k] = TRAPS[k - 1]; k--; }
+      TRAPS[k] = d;
+    } else if (d.kind === DEPLOY.LINE) popLine(run, d, D.lineCoef * mult, D.lineStun, D.procCoef);
+  }
+  const sy = groundAt(run, SPOT.x, SPOT.z);
+  const stun = D.stun * knotMult(p);
+  for (let k = 0; k < n; k++) {
+    const d = TRAPS[k];
+    TRAPS[k] = null;
+    d.active = false;
+    d.target = null;
+    pushFx(run, FX.KIT_BEAM, d.x, d.y + 0.3, d.z, SPOT.x, sy + 0.3, SPOT.z, null);   // 던지는 길
+    spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, SPOT.x, SPOT.z, D.radius, D.delay + D.gap * k, D.coef * mult, 0, D.procCoef, k === 0 ? stun : 0);
+  }
+  if (n === 0) {
+    spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, SPOT.x, SPOT.z, D.radius, D.delay, D.fallbackCoef * mult, 0, D.procCoef, SKILL_DEFS.snare.stun * knotMult(p));
+  }
+  pushFx(run, FX.KIT_RING, SPOT.x, sy + 0.2, SPOT.z, D.radius * (1 + p.stats.aoePct / 100), 0, 0, null);
+  emitSkill(run, 'pour', null, D.procCoef, SPOT.x, sy, SPOT.z);
 }
 
 // 구르기: 조이스틱 방향으로 구른다. 출발한 자리에 덫 하나를 남긴다(충전을 쓰지 않고, 바닥 5개 제한에는 든다).
@@ -167,5 +212,6 @@ function passiveYeoul(run, dt) {
 SKILL_CAST.snare = useSnare; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.wire = useWire; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.spring = useSpring; // alloc-ok: 모듈 로드 때 한 번
+SKILL_CAST.pour = usePour; // alloc-ok: 모듈 로드 때 한 번
 DASH_CAST.roll = useRoll; // alloc-ok: 모듈 로드 때 한 번
 PASSIVE_STEP.yeoul = passiveYeoul; // alloc-ok: 모듈 로드 때 한 번
