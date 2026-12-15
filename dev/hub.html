@@ -127,13 +127,33 @@ function fontCheck(where) {
     if (!own || n.closest('[hidden]')) continue;
     if (n.getClientRects().length === 0) continue;
     const px = parseFloat(getComputedStyle(n).fontSize);
-    check(where + ' 글자 13px 이상 ' + own.slice(0, 12) + ' ' + px, px >= 12.99);
+    check(where + ' 글자 11px 이상 ' + own.slice(0, 12) + ' ' + px, px >= 10.99);
   }
   const btns = qa('.fph button');
   for (let i = 0; i < btns.length; i++) {
     if (btns[i].getClientRects().length === 0) continue;
     const r = btns[i].getBoundingClientRect();
-    check(where + ' 누름 영역 44 이상 ' + (btns[i].textContent || btns[i].className), r.width >= 43.9 && r.height >= 43.9);
+    check(where + ' 누름 영역 40 이상 ' + (btns[i].textContent || btns[i].className), r.width >= 39.9 && r.height >= 39.9);
+  }
+}
+
+// 가로 화면(낮은 창)에서 탭 내용이 스크롤 없이 들어가는지. 보관함 목록 같은 긴 목록(.fpt-content 등)은 안에서 스크롤하므로 뺀다.
+function fitCheck(where) {
+  if (!matchMedia('(orientation:landscape) and (max-height:560px)').matches || innerHeight < 315) return;   // 320 px보다 낮은 창은 지원 밖
+  const root = q('.fph');
+  const wr = root.getBoundingClientRect();
+  const nodes = qa('.fph *');
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (n.getClientRects().length === 0 || n.closest('.fpt-content,.fpt-tool,.fpw-left,.fpw-right,.fph-res')) continue;
+    const oy = getComputedStyle(n).overflowY;
+    if (oy === 'auto' || oy === 'scroll') check(where + ' 스크롤 없이 들어감 ' + n.className + ' ' + n.scrollHeight + '/' + n.clientHeight, n.scrollHeight <= n.clientHeight + 1);
+  }
+  const btns = qa('.fph-pane.fph-on button, .fph-pane.fph-on .fphc-go');
+  for (let i = 0; i < btns.length; i++) {
+    if (btns[i].getClientRects().length === 0 || btns[i].closest('.fpt-content,.fpt-tool,.fpw-left,.fpw-right')) continue;
+    const r = btns[i].getBoundingClientRect();
+    check(where + ' 버튼이 화면 안 ' + (btns[i].textContent || btns[i].className).slice(0, 14), r.top >= wr.top - 1 && r.bottom <= wr.bottom + 1);
   }
 }
 
@@ -146,9 +166,12 @@ async function selfCheck() {
   const tabs = qa('.fph-tab');
   check('탭 5개', tabs.length === 5);
   const tr = tabs[0].getBoundingClientRect();
-  check('탭이 아래쪽', tr.bottom > innerHeight - 4 && tr.top > innerHeight * 0.8);
+  // 낮은 가로 화면에서는 탭 막대가 왼쪽 세로로 선다.
+  const sideTabs = matchMedia('(orientation:landscape) and (max-height:560px)').matches;
+  check('탭 위치', sideTabs ? tr.left < 8 && tabs[4].getBoundingClientRect().bottom > innerHeight * 0.8 : tr.bottom > innerHeight - 4 && tr.top > innerHeight * 0.8);
   check('자원 골드 표시', q('.fph-gold b').textContent === '12,400');
   fontCheck('출격');
+  fitCheck('출격');
   if (params.get('full') === '1') {
     check('넘침이면 출격 꺼짐', q('.fph-go').disabled === true && !!q('.fph-warn'));
     fontCheck('넘침');
@@ -201,6 +224,7 @@ async function selfCheck() {
   check('세트 진행도', root.textContent.indexOf('폭풍 전령 2/4') >= 0);
   check('능력치 공격력', root.textContent.indexOf('공격력') >= 0);
   fontCheck('장비');
+  fitCheck('장비');
   qa('.fph-more')[0].click();
   check('전체 능력치 시트', !!q('.fp-sheet'));
   fontCheck('시트');

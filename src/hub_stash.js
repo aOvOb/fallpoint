@@ -11,15 +11,15 @@ import { withIcon } from './icons.js';
 import { el, clear, injectCss, openSheet, confirmDialog, fmt } from './dom.js';
 
 const CSS = `
-.fpt-root{box-sizing:border-box;padding:8px;color:#eee;font:14px/1.4 system-ui,sans-serif}
+.fpt-root{box-sizing:border-box;padding:6px;color:#eee;font:12.5px/1.4 system-ui,sans-serif}
 .fpt-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-.fpt-btn{box-sizing:border-box;min-height:44px;min-width:44px;padding:0 12px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font:14px system-ui,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.fpt-btn{box-sizing:border-box;min-height:40px;min-width:40px;padding:0 10px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font:12.5px system-ui,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .fpt-btn:active{filter:brightness(1.25)}
 .fpt-btn[disabled]{opacity:.4;cursor:default}
 .fpt-btn.fpt-on{background:#2a6a8a;font-weight:700}
 .fpt-btn.fpt-main{background:#c9822b;font-weight:700}
-.fpt-count{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px;color:#aab;font-size:14px}
-.fpt-status{min-height:20px;margin:0 0 8px;color:#ffd24a;font-size:14px}
+.fpt-count{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px;color:#aab;font-size:12.5px}
+.fpt-status{min-height:20px;margin:0 0 8px;color:#ffd24a;font-size:12.5px}
 .fpt-btn svg{width:1.2em;height:1.2em;margin-right:.38em;vertical-align:-.22em}
 .fpt-btn .fpt-ic{width:22px;height:22px;vertical-align:middle}
 .fpt-tool{min-width:0}
@@ -28,8 +28,8 @@ const CSS = `
 .fpt-grid .fpi-cell{min-width:0;min-height:0}
 .fpt-empty{box-sizing:border-box;aspect-ratio:1/1;border:1px dashed #333846;border-radius:10px}
 .fpt-over{margin:0 0 10px;padding:8px;border:1px solid #c9822b;border-radius:10px;background:#2a2118}
-.fpt-over h3{margin:0 0 4px;font-size:15px}
-.fpt-over p{margin:0 0 8px;color:#e8d5b8;font-size:14px}
+.fpt-over h3{margin:0 0 4px;font-size:13px}
+.fpt-over p{margin:0 0 8px;color:#e8d5b8;font-size:12.5px}
 .fpt-sheet{color:#eee;font:15px/1.45 system-ui,sans-serif}
 .fpt-sheet h3{margin:0 0 8px;font-size:17px}
 .fpt-chk{display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer}
@@ -42,7 +42,7 @@ const CSS = `
 .fpt-root{display:grid;grid-template-columns:156px minmax(0,1fr);column-gap:10px;height:100%;padding:0}
 .fpt-tool,.fpt-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .fpt-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-bottom:6px}
-.fpt-bar .fpt-btn{padding:0 2px;font-size:13px}
+.fpt-bar .fpt-btn{padding:0 2px;font-size:11.5px}
 .fpt-bar .fpt-wide{grid-column:1/-1}
 .fpt-bar .fpt-btn:not(.fpt-wide) svg{display:block;margin:0 auto 1px}
 .fpt-grid{grid-template-columns:repeat(auto-fill,minmax(58px,1fr))}

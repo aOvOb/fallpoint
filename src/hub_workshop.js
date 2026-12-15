@@ -9,32 +9,32 @@ import { el, clear, injectCss, openSheet, fmt } from './dom.js';
 import { withIcon } from './icons.js';
 
 const CSS = `
-.fpw-root{box-sizing:border-box;padding:8px;color:#eee;font:14px/1.4 system-ui,sans-serif}
+.fpw-root{box-sizing:border-box;padding:6px;color:#eee;font:12.5px/1.4 system-ui,sans-serif}
 .fpw-bar{display:flex;gap:6px;margin-bottom:8px}
 .fpw-bar .fpw-btn{flex:1}
-.fpw-btn{box-sizing:border-box;min-height:48px;min-width:44px;padding:0 12px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font:15px system-ui,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.fpw-btn{box-sizing:border-box;min-height:42px;min-width:40px;padding:0 10px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font:13px system-ui,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .fpw-btn:active{filter:brightness(1.25)}
 .fpw-btn[disabled]{opacity:.4;cursor:default}
 .fpw-btn.fpw-on{background:#2a6a8a;font-weight:700}
-.fpw-btn.fpw-main{background:#c9822b;font-weight:700;font-size:16px}
-.fpw-status{min-height:20px;margin:0 0 8px;color:#ffd24a;font-size:14px}
+.fpw-btn.fpw-main{background:#c9822b;font-weight:700;font-size:14px}
+.fpw-status{min-height:20px;margin:0 0 8px;color:#ffd24a;font-size:12.5px}
 .fpw-pick{display:flex;align-items:center;gap:10px;margin-bottom:10px;padding:8px;border-radius:10px;background:#20232b}
 .fpw-pick .fpi-cell{width:64px;height:64px;min-width:64px;min-height:64px;flex:none}
 .fpw-pick .fpw-info{flex:1;min-width:0}
-.fpw-name{font-weight:700;font-size:15px;word-break:keep-all}
-.fpw-sub{color:#aab;font-size:14px}
+.fpw-name{font-weight:700;font-size:13px;word-break:keep-all}
+.fpw-sub{color:#aab;font-size:12.5px}
 .fpw-card{margin-bottom:10px;padding:10px;border-radius:10px;background:#20232b}
-.fpw-card h3{margin:0 0 6px;font-size:15px}
+.fpw-card h3{margin:0 0 6px;font-size:13px}
 .fpw-line{display:flex;justify-content:space-between;gap:8px;min-height:24px}
 .fpw-line .fpw-l{min-width:0}
 .fpw-line .fpw-r{text-align:right;flex:none}
 .fpw-up{color:#5fd068}
 .fpw-short{color:#ff6a5f;font-weight:700}
-.fpw-note{margin:6px 0 0;color:#aab;font-size:14px}
+.fpw-note{margin:6px 0 0;color:#aab;font-size:12.5px}
 .fpw-slot{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin-bottom:6px;text-align:left}
 .fpw-slot.fpw-on{background:#2a6a8a}
 .fpw-cands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
-.fpw-cand{box-sizing:border-box;min-height:88px;padding:8px 6px;border:2px solid #3a3f4d;border-radius:10px;background:#20232b;color:#eee;font:14px/1.35 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;word-break:keep-all}
+.fpw-cand{box-sizing:border-box;min-height:88px;padding:8px 6px;border:2px solid #3a3f4d;border-radius:10px;background:#20232b;color:#eee;font:12.5px/1.35 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;word-break:keep-all}
 .fpw-cand:active{filter:brightness(1.25)}
 .fpw-cand.fpw-cur{border-color:#8a8f9c}
 .fpw-cand b{display:block;margin-bottom:4px;color:#ffd24a}
