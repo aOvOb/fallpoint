@@ -207,7 +207,7 @@ L4, L7, L10은 하람의 스킬 이름에 묶여 있다. 새 인양사는 아래
 - 표식: 적에게 `markT`(초)를 둔다. 표식 붙은 적은 노을의 기본 공격에 치명타 확률 +15%를 받는다. 머리 위에 자홍 마름모가 뜬다.
 - 가르기와 스침은 지금 점멸 추진의 이동 경로(`dashT`, `moveBody`)를 거리와 시간만 바꿔 쓴다. 벽과 소품에 막히고 절벽에서는 떨어진다. 미끄러지는 중의 높이 규칙도 그대로다. 새 충돌 코드가 없다.
 - 칼춤의 무적은 지속 시간 내내 `invulnT`를 남은 시간 이상으로 유지한다. 불사 심지가 무적을 짧게 덮어써도 끝까지 무적이다. 칼춤 중에는 무적 깜박임을 끈다(칼날 궤적이 무적을 보여 준다).
-- 패시브 `closeFight` 맞붙기: 5 m 안에 적이 있으면 받는 피해 20% 감소. 기본 공격으로 처치하면 최대 체력의 1.5% 회복.
+- 패시브 `closeFight` 맞붙기: 5 m 안에 적이 있으면 받는 피해 20% 감소. 기본 공격으로 처치하면 최대 체력의 1.0% 회복(2026-12-15 1.5에서 낮춤, BALANCE 부록 M).
 - 카드 풀: `rapid` 대신 `keen` 날 벼리기(치명타 확률 +4%, 5장). `mend` 대신 `drain` 피 거두기(처치 시 체력 회복 +3, 5장). 나머지 7장은 같다.
 - 이펙트:
   - 베기 자국: 초승달 2겹(흰 심은 가산 혼합, 어두운 자주 `#3A1238` 밑판은 일반 혼합). 반지름은 칼끝이 지나는 거리(사거리의 0.62배), 수명 0.22초. 타수마다 방향이 다르다(1타 가로 30도 기울기, 2타 반대 기울기와 반대 방향, 3타 세로). 휘두르는 쪽으로 돌며 꼬리가 짧아져 얇아진다.
@@ -713,7 +713,7 @@ export const CHARACTERS = deepFreeze({
       rail:    { name: '찌르기',    mode: 'thrust', interval: 1.20, coef: 6.2, range: 6, width: 1.2, procCoef: 2.5, critBonus: 0.10 },
     },
     skills: ['cleave', 'burst', 'whirl'], dash: 'flit', air: 'glide',
-    passive: { id: 'closeFight', p: { radius: 5, dmgTakenPct: 20, healPct: 1.5 } },
+    passive: { id: 'closeFight', p: { radius: 5, dmgTakenPct: 20, healPct: 1.0 } },
     cards: ['edge', 'overload', 'keen', 'plating', 'buffer', 'drain', 'stride', 'thruster', 'afterimage'],
     look: 'noeul', fx: '#FF6AD5', bars: [4, 3, 4], tune: { dmg: 1, hp: 1 }, bot: { style: 'brawl', keep: 2.5 },
   },

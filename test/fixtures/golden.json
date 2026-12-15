@@ -156,24 +156,9 @@
    },
    {
     "depth": 2,
-    "hash": 3154766458,
-    "steps": 24964,
-    "kills": 378,
-    "outcome": "stageResult",
-    "items": [
-     "iazkasiod",
-     "iuan3htb2",
-     "ija8sshn0",
-     "i98jc2s8o",
-     "iri83my4r",
-     "i8aymguul"
-    ]
-   },
-   {
-    "depth": 3,
-    "hash": 3969013620,
-    "steps": 20934,
-    "kills": 307,
+    "hash": 62341384,
+    "steps": 20926,
+    "kills": 299,
     "outcome": "stageResult",
     "items": [
      "iazkasiod",
@@ -182,10 +167,26 @@
      "i98jc2s8o",
      "iri83my4r",
      "i8aymguul",
+     "ixmtlbhja"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 1449263045,
+    "steps": 19670,
+    "kills": 270,
+    "outcome": "stageResult",
+    "items": [
+     "iazkasiod",
+     "iuan3htb2",
+     "ija8sshn0",
+     "i98jc2s8o",
+     "iri83my4r",
+     "i8aymguul",
+     "ixmtlbhja",
      "iqazxrq85",
-     "imnff2ncj",
-     "ij7zxtozi",
-     "icq0eschi"
+     "ir8qogt2f",
+     "in2x9ik6n"
     ]
    }
   ],
@@ -206,10 +207,10 @@
    },
    {
     "depth": 2,
-    "hash": 4258383970,
-    "steps": 30941,
-    "kills": 436,
-    "outcome": "dead",
+    "hash": 938295913,
+    "steps": 32093,
+    "kills": 461,
+    "outcome": "stageResult",
     "items": [
      "i8xa2vv90",
      "iqg6vk0b2",
@@ -217,7 +218,29 @@
      "ighlpw2y7~b",
      "ikhpeaaqg",
      "ij8aansfv",
-     "id4y1owjn"
+     "id4y1owjn",
+     "i4clmtv4x",
+     "i3fukvetr"
+    ]
+   },
+   {
+    "depth": 3,
+    "hash": 141689979,
+    "steps": 19092,
+    "kills": 249,
+    "outcome": "stageResult",
+    "items": [
+     "i8xa2vv90",
+     "iqg6vk0b2",
+     "ilri9ha5y~b",
+     "ighlpw2y7~b",
+     "ikhpeaaqg",
+     "ij8aansfv",
+     "id4y1owjn",
+     "i4clmtv4x",
+     "i3fukvetr",
+     "if7he2ew2",
+     "ip4q71mnp"
     ]
    }
   ],

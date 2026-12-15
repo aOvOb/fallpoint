@@ -137,7 +137,7 @@ export const CHARACTERS = deepFreeze({
     },
     skills: ['cleave', 'burst', 'whirl'], dash: 'flit', air: 'double',
     jumpMult: 1.25, airJumps: 1,   // 땅 점프 높이 배수(다른 인양사는 1), 한 공중의 이단 점프 횟수(WEAPON_CLASS_DESIGN 3.1)
-    passive: { id: 'closeFight', p: { radius: 5, dmgTakenPct: 20, healPct: 1.5, markCrit: 0.15 } },
+    passive: { id: 'closeFight', p: { radius: 5, dmgTakenPct: 20, healPct: 1.0, markCrit: 0.15 } },   // healPct 1.5 -> 1.0(BALANCE 부록 M)
     cards: ['edge', 'overload', 'keen', 'plating', 'buffer', 'drain', 'stride', 'thruster', 'afterimage'],
     look: 'noeul', fx: '#FF6AD5', bars: [4, 3, 4], tune: { dmg: 0.85, hp: 1 }, bot: { style: 'brawl', keep: 2.5 }, ready: true,
   },

@@ -153,7 +153,7 @@ test('찌르기: 정면 6 m, 폭 1.2 m 직선 위의 모든 적을 맞힌다', (
   assert.ok(ATTACK_CAST.thrust !== undefined);
 });
 
-test('근접 처치: 기본 공격으로 죽이면 최대 체력의 1.5%를 되찾고 스킬 처치는 되찾지 않는다', () => {
+test('근접 처치: 기본 공격으로 죽이면 최대 체력의 1.0%를 되찾고 스킬 처치는 되찾지 않는다', () => {
   const run = newRun('noeul');
   const p = run.player;
   p.hp = 100;
@@ -162,7 +162,7 @@ test('근접 처치: 기본 공격으로 죽이면 최대 체력의 1.5%를 되�
   p.yaw = Math.atan2(p.x - a.x, p.z - a.z);
   fireWeapon(run, a, false);
   assert.ok(!a.alive);
-  assert.ok(Math.abs(p.hp - (100 + p.stats.maxHp * 0.015)) < 1e-6, `체력 ${p.hp}`);
+  assert.ok(Math.abs(p.hp - (100 + p.stats.maxHp * 0.010)) < 1e-6, `체력 ${p.hp}`);
 });
 
 test('표식: 표식 붙은 적에게 기본 공격 치명타 확률이 15% 오른다', () => {
