@@ -76,6 +76,7 @@ run.player.x = 5; run.player.z = 5; run.player.hp = 100;
 const camPose = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
 // ?drops=1: 바닥 드롭만 가까이서 본다(앞줄 강화 아이템 흔함, 드묾, 전설, 특수, 뒷줄 장비 6종).
 const dropView = new URLSearchParams(location.search).get('drops') === '1';
+const stillCam = new URLSearchParams(location.search).get('still') === '1';   // ?still=1: 카메라를 한 각도에 고정한다(스크린숏 비교용)
 if (dropView) {
   for (let i = 0; i < DROP_CAP; i++) { ds[i].active = i < 10; ds[i].y = 0; }
   for (let i = 0; i < 6; i++) { ds[i].item = { rarity: i }; ds[i].x = -10 + i * 4; ds[i].z = -6; }
@@ -99,7 +100,7 @@ let maxCalls = 0;
 engine.start((dt) => {
   t += dt;
   frames += 1;
-  const a = t * 0.3;
+  const a = stillCam ? 0.8 : t * 0.3;
   camPose.x = Math.sin(a) * 50; camPose.z = Math.cos(a) * 50; camPose.y = 32;
   if (dropView) { camPose.x = 0; camPose.y = 4.5; camPose.z = 14; camPose.tx = 0; camPose.ty = 1.2; camPose.tz = 0; }
   engine.applyCameraPose(camPose);
