@@ -4,7 +4,7 @@
 // 전체가 @hot 구역이다(kit_core.js 머리 글과 같은 규칙).
 import { KIND, FX, DEPLOY, DEPLOY_MODE, OWNER, STRIKE, PLAY_HALF, GRAVITY } from './constants.js';
 import { CHARACTERS } from './kits.js';
-import { DEG, segPointDist2 } from './mathx.js';
+import { DEG, segPointDist2, mcos, msin } from './mathx.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { pushFx } from './state.js';
 import { steepAt, heightAt, fieldAt, FIELD } from './terrain.js';
@@ -68,8 +68,8 @@ function useQuill(run, mode, u, v) {
   const slow = D.slow * (1 + 0.15 * p.cards.knot);
   quillLine(run, fx, fz, D.aimRange, D.width * 0.5, D.coef, D.procCoef, slow);
   if (air) {
-    const c = Math.cos(D.spreadDeg * DEG);
-    const s = Math.sin(D.spreadDeg * DEG);
+    const c = mcos(D.spreadDeg * DEG);
+    const s = msin(D.spreadDeg * DEG);
     quillLine(run, fx * c - fz * s, fx * s + fz * c, D.aimRange, D.width * 0.5, D.extraCoef, D.procCoef, slow);
     quillLine(run, fx * c + fz * s, -fx * s + fz * c, D.aimRange, D.width * 0.5, D.extraCoef, D.procCoef, slow);
   }
@@ -137,7 +137,7 @@ function onWindlane(run, p) {
   const list = run.deploys;
   for (let i = 0; i < list.length; i++) {
     const d = list[i];
-    if (!d.active || d.kind !== DEPLOY.LINE || d.mode !== DEPLOY_MODE.LANE) continue;
+    if (!d.active || d.kind !== DEPLOY.LINE || d.mode !== DEPLOY_MODE.LANE || d.seat !== p.seat) continue;
     if (segPointDist2(d.x, d.z, d.bx, d.bz, p.x, p.z) <= d.radius * d.radius) return true;
   }
   return false;
@@ -214,7 +214,7 @@ function passiveNarae(run, dt) {
     const D = SKILL_DEFS.twister;
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
-      if (!d.active || d.kind !== DEPLOY.AREA || d.mode !== DEPLOY_MODE.BASE) continue;
+      if (!d.active || d.kind !== DEPLOY.AREA || d.mode !== DEPLOY_MODE.BASE || d.seat !== p.seat) continue;
       const r = d.radius * (1 + p.stats.aoePct / 100);
       const dx = p.x - d.x;
       const dz = p.z - d.z;

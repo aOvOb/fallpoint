@@ -100,7 +100,7 @@ function useQueen(run, mode, u, v) {
   let old = null;
   for (let i = 0; i < dl.length; i++) {
     const d = dl[i];
-    if (!d.active || d.kind !== DEPLOY.SEEKER || d.mode !== DEPLOY_MODE.QUEEN) continue;
+    if (!d.active || d.kind !== DEPLOY.SEEKER || d.mode !== DEPLOY_MODE.QUEEN || d.seat !== p.seat) continue;
     n++;
     if (old === null || d.serial < old.serial) old = d;
   }

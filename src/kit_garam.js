@@ -12,6 +12,7 @@ import {
 } from './player.js';
 import { explode, spawnStrike } from './combat.js';
 import { PASSIVE_STEP, facingOf, placeDeploy, setDmgMult } from './kit_core.js';
+import { mcos, msin } from './mathx.js';
 
 const FACE = { x: 0, z: 0 };                    // alloc-ok: 바라보는 방향 출력
 const AIMP = { x: 0, y: 0, z: 0 };              // alloc-ok: aimPoint2 출력
@@ -105,13 +106,13 @@ function useEscort(run, mode, u, v) {
   const dl = run.deploys;
   for (let i = 0; i < dl.length; i++) {
     const o = dl[i];
-    if (o !== d && o.active && o.kind === DEPLOY.TURRET && o.mode === DEPLOY_MODE.ESCORT && o.side < 0) left = true;
+    if (o !== d && o.active && o.kind === DEPLOY.TURRET && o.mode === DEPLOY_MODE.ESCORT && o.side < 0 && o.seat === p.seat) left = true;
   }
   d.follow = true;
   d.side = left ? 1 : -1;
   d.t = D.life; d.period = D.period; d.tickT = D.period;
   d.coef = D.coef * setDmgMult(p, 'escort'); d.range = D.range; d.procCoef = D.procCoef;
-  const bx = Math.sin(p.yaw), bz = Math.cos(p.yaw);
+  const bx = msin(p.yaw), bz = mcos(p.yaw);
   const off = D.side * Math.SQRT1_2;
   d.x = p.x + (bx + bz * d.side) * off;
   d.z = p.z + (bz - bx * d.side) * off;

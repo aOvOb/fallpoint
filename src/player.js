@@ -1,5 +1,5 @@
 // 플레이어: 이동, 점프, 점멸, 자동 조준, 무기 발사, 스킬, 파쇄탄 이동, 지연 타격, 지대. 순수 모듈. 설계 3.6, 4.15, 기획 3장.
-// effects.js를 import하지 않는다(설계 1.3). 효과는 run.effects 처리기를 combat.emit으로 부르기만 한다.
+// effects.js를 import하지 않는다(설계 1.3). 효과는 run.player.effects 처리기를 combat.emit으로 부르기만 한다.
 // 피해는 모두 combat.js 함수로 준다(playerHit, explode, flatDamage, damagePlayer).
 import {
   BASE_MOVE_SPEED, JUMP_HEIGHT, GRAVITY, AIM_CONE_DEG, AIM_FALLBACK_RANGE_MULT, AIM_RETARGET_INTERVAL,
@@ -9,13 +9,14 @@ import {
 import { SKILLS, LEGENDARIES, BOOSTS, SIDEARM_MELEE } from './data.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS, aimKindOf } from './skilldefs.js';
-import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
+import { DEG, dist2XZ, segPointDist2, matan2, mcos, msin } from './mathx.js';
 import { acquire } from './pool.js';
-import { pushFx } from './state.js';
+import { pushFx, usePlayer } from './state.js';
 import { applyLook } from './camera.js';
 import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padIndexAt, padFlightFrom, fieldAt, FIELD } from './terrain.js';
 import { attackInterval } from './stats.js';
 import { stepSidearms, sidearmReady } from './sidearm.js';
+import { dcos } from './dmath.js';
 import {
   emit, wickSave, raycastEnemies, lineOfSight, playerHit, explode, explodeDive, flatDamage, damagePlayer, healPlayer, spawnStrike, spawnZone,
 } from './combat.js';
@@ -25,7 +26,7 @@ const AIR_JUMP = SKILL_DEFS.double;                                // 노을의 
 const AIR_JUMP_SPEED = Math.sqrt(2 * GRAVITY * AIR_JUMP.height);   // 10.95 m/s(2.4 m). 약한 중력 지대에서도 같은 속도로 솟는다
 const RISE_MIN = 0.5;   // 공중 적을 향한 돌진이 이보다 덜 솟으면 수평으로 간다(m)
 const DASH_SPEED = SKILLS.dash.dist / SKILLS.dash.time;
-const AIM_HALF_COS = Math.cos(AIM_CONE_DEG * DEG * 0.5);   // AIM_CONE_DEG는 원뿔 전체 각
+const AIM_HALF_COS = dcos(AIM_CONE_DEG * DEG * 0.5);   // AIM_CONE_DEG는 원뿔 전체 각
 const SKILL_FALLBACK_DIST = 20;
 const SHATTER_HIT_RADIUS = 0.35;
 const HUNGER_ATK_SPD = 4;         // L5 쌓임당 공격 속도 %
@@ -155,9 +156,9 @@ function aimPoint(run) {
     AIM.x = t.x; AIM.y = t.y + t.height * 0.5; AIM.z = t.z;
     return t;
   }
-  const yaw = run.camera.yaw;
-  AIM.x = p.x - Math.sin(yaw) * SKILL_FALLBACK_DIST;
-  AIM.z = p.z - Math.cos(yaw) * SKILL_FALLBACK_DIST;
+  const yaw = run.player.camera.yaw;
+  AIM.x = p.x - msin(yaw) * SKILL_FALLBACK_DIST;
+  AIM.z = p.z - mcos(yaw) * SKILL_FALLBACK_DIST;
   AIM.y = p.y + MUZZLE_HEIGHT;
   return null;
 }
@@ -165,7 +166,7 @@ function aimPoint(run) {
 // 스킬 칸 slot의 최대 조준 거리. 파쇄탄과 궤도 낙하는 aimRange, 내리꽂기는 reach.
 // 조준 칸 번호(0~2 스킬, 3 이동기)의 스킬 id
 export function slotSkillId(run, slot) {
-  return slot < 3 ? run.player.skills[slot] : CHARACTERS[run.charId].dash;
+  return slot < 3 ? run.player.skills[slot] : CHARACTERS[run.player.charId].dash;
 }
 
 function aimRangeOf(run, slot) {
@@ -180,12 +181,12 @@ function aimRangeOf(run, slot) {
 export function aimPoint2(run, slot, mode, u, v, out) {
   const p = run.player;
   const range = aimRangeOf(run, slot);
-  const yaw = run.camera.yaw;
+  const yaw = run.player.camera.yaw;
   let dx, dz;
   if (mode === 2) {
-    const pose = run.camera.pose;
-    dx = -Math.sin(yaw) * range;
-    dz = -Math.cos(yaw) * range;
+    const pose = run.player.camera.pose;
+    dx = -msin(yaw) * range;
+    dz = -mcos(yaw) * range;
     for (let s = AIM_RAY_STEP; s <= AIM_RAY_MAX; s += AIM_RAY_STEP) {
       const qx = pose.x + pose.fx * s;
       const qy = pose.y + pose.fy * s;
@@ -199,8 +200,8 @@ export function aimPoint2(run, slot, mode, u, v, out) {
   } else {
     const len = Math.sqrt(u * u + v * v);
     if (len > 1) { u /= len; v /= len; }
-    const sy = Math.sin(yaw);
-    const cy = Math.cos(yaw);
+    const sy = msin(yaw);
+    const cy = mcos(yaw);
     dx = range * (cy * u - sy * v);
     dz = range * (-sy * u - cy * v);
   }
@@ -287,7 +288,7 @@ export function startDashWith(run, dirX, dirZ, dist, time, invuln, asMove = true
   ev.target = null;
   ev.x = p.x; ev.y = p.y; ev.z = p.z;
   ev.kind = KIND.SKILL; ev.procCoef = 0; ev.isCrit = false; ev.damage = 0;
-  ev.chainDepth = 0; ev.skill = CHARACTERS[run.charId].dash; ev.extraShot = false;
+  ev.chainDepth = 0; ev.skill = CHARACTERS[run.player.charId].dash; ev.extraShot = false;
   ev.fromX = p.x; ev.fromZ = p.z;
   ev.toX = p.x + dirX * dist; ev.toZ = p.z + dirZ * dist;
   emit(run, 'onDash', ev);
@@ -312,9 +313,9 @@ export function riseDash(run, rise, upT) {
 // 이동 입력(없으면 카메라 정면)이 가리키는 수평 단위 방향을 DIR에 쓴다. 이동기 시전 함수가 쓴다.
 const DIR = { x: 0, z: 0 }; // alloc-ok: 모듈 로드 때 한 번. 이동 방향 출력
 export function moveDirOf(run, out) {
-  const input = run.input;
-  const sy = Math.sin(run.camera.yaw);
-  const cy = Math.cos(run.camera.yaw);
+  const input = run.player.input;
+  const sy = msin(run.player.camera.yaw);
+  const cy = mcos(run.player.camera.yaw);
   const mx = input.moveX;
   const my = input.moveY;
   const ml = Math.sqrt(mx * mx + my * my);
@@ -331,9 +332,9 @@ export function moveDirOf(run, out) {
 // 이동기 방향을 out에 쓴다. 끌어서 쓰는 이동기(aim 'dir', 노을의 스침)는 드래그한 쪽이고,
 // 탭이면 조이스틱 방향, 조이스틱도 밀지 않았으면 조준 대상 쪽, 대상도 없으면 카메라 정면이다. 다른 이동기는 moveDirOf와 같다.
 function dashDirOf(run, out) {
-  const input = run.input;
+  const input = run.player.input;
   const p = run.player;
-  if (aimKindOf(CHARACTERS[run.charId].dash) === 'dir') {
+  if (aimKindOf(CHARACTERS[run.player.charId].dash) === 'dir') {
     if (input.castModes[3] > 0) {
       aimPoint2(run, 3, input.castModes[3], input.castUs[3], input.castVs[3], AP);
       const dx = AP.x - p.x;
@@ -356,13 +357,13 @@ function dashDirOf(run, out) {
 // 이동, 점멸, 점프(부양구 위면 비행), 중력, 충돌, 지면 붙이기.
 function stepMovement(run, dt) {
   const p = run.player;
-  const input = run.input;
+  const input = run.player.input;
   const st = p.stats;
-  const cam = run.camera;
+  const cam = run.player.camera;
   cam.wantDist = CAMERA_DIST;
   // 이동은 카메라 기준. 카메라 앞은 yaw 0에서 -z.
-  const sy = Math.sin(cam.yaw);
-  const cy = Math.cos(cam.yaw);
+  const sy = msin(cam.yaw);
+  const cy = mcos(cam.yaw);
   let mx = input.moveX;
   let my = input.moveY;
   const ml = Math.sqrt(mx * mx + my * my);
@@ -377,7 +378,7 @@ function stepMovement(run, dt) {
   if (fk !== 0 && !run.fieldSeen && (fk !== FIELD.lava || onLava)) {
     run.fieldSeen = true;
     const gm = run.stageDef.gimmick;
-    pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, gm.toastAirJump !== undefined && CHARACTERS[run.charId].air === 'double' ? gm.toastAirJump : gm.toast);
+    pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, gm.toastAirJump !== undefined && CHARACTERS[run.player.charId].air === 'double' ? gm.toastAirJump : gm.toast);
   }
 
   // 쇳물 못: 닿아 있는 동안 초당 최대 체력의 일부가 들어가고, 벗어나도 1초 더 탄다. 작열 화상과 따로 센다.
@@ -406,7 +407,7 @@ function stepMovement(run, dt) {
     if (p.onGround && (fk === FIELD.tailwind || fk === FIELD.drift)) speed *= 1 + run.stageDef.gimmick.movePct / 100; // 순풍 물길, 깊은 눈
     if (p.glideT > 0 && !p.onGround) {
       // 활공(스킬 설계 4.2): 이동 속도의 배수. 조이스틱 방향으로 가고, 놓으면 카메라 정면으로 간다.
-      speed *= SKILL_DEFS[CHARACTERS[run.charId].air].speedMult;
+      speed *= SKILL_DEFS[CHARACTERS[run.player.charId].air].speedMult;
       if (fk === FIELD.updraft) speed *= run.stageDef.gimmick.glideMult; // 상승 기류 안에서는 천천히 날아 구역을 벗어나기 전에 뜬다
       if (ml > 0.05) { p.vx = wx / ml * speed; p.vz = wz / ml * speed; }
       else { p.vx = -sy * speed; p.vz = -cy * speed; }
@@ -430,7 +431,7 @@ function stepMovement(run, dt) {
     p.airBaseY = p.y;
     p.riding = false;
   }
-  const airId = CHARACTERS[run.charId].air;
+  const airId = CHARACTERS[run.player.charId].air;
   if (input.jump) {
     input.jump = false;
     if (p.padIdx >= 0) {
@@ -438,7 +439,7 @@ function stepMovement(run, dt) {
       return;
     }
     if ((p.onGround || p.coyoteT > 0) && !p.sliding) {
-      const jm = CHARACTERS[run.charId].jumpMult;   // 인양사별 점프 높이 배수(노을 1.25). 없으면 1
+      const jm = CHARACTERS[run.player.charId].jumpMult;   // 인양사별 점프 높이 배수(노을 1.25). 없으면 1
       const v0 = jm === undefined ? JUMP_SPEED : JUMP_SPEED * Math.sqrt(jm);
       p.vy = fk === FIELD.bounce ? v0 * Math.sqrt(run.stageDef.gimmick.jumpMult) : v0; // 울림 수정판 위에서는 점프 높이가 배(속도는 높이의 제곱근 비)
       p.onGround = false; p.coyoteT = 0;
@@ -470,7 +471,7 @@ function stepMovement(run, dt) {
   } else if (!p.onGround) {
     p.vy -= (fk === FIELD.lowgrav ? GRAVITY * run.stageDef.gimmick.gravMult : GRAVITY) * dt;
     if (p.glideT > 0) {
-      const fs = SKILL_DEFS[CHARACTERS[run.charId].air].fallSpeed;
+      const fs = SKILL_DEFS[CHARACTERS[run.player.charId].air].fallSpeed;
       if (p.vy < -fs) p.vy = -fs;
     }
     // 상승 기류(테마 설계 3.6): 구역 안에서 활공하면 위로 뜬다. 상한은 그 자리 지면 + 절벽 한 단(7 m) + 3 m
@@ -562,12 +563,12 @@ function stepMovement(run, dt) {
 export function glideDuration(run) {
   const p = run.player;
   const fuel = p.stackN.fuel * BOOSTS.fuel.per;
-  return SKILL_DEFS[CHARACTERS[run.charId].air].dur + (fuel > BOOSTS.fuel.max ? BOOSTS.fuel.max : fuel) + 0.5 * p.cards.loft;
+  return SKILL_DEFS[CHARACTERS[run.player.charId].air].dur + (fuel > BOOSTS.fuel.max ? BOOSTS.fuel.max : fuel) + 0.5 * p.cards.loft;
 }
 
 function startGlide(run) {
   const p = run.player;
-  const air = CHARACTERS[run.charId].air;
+  const air = CHARACTERS[run.player.charId].air;
   const G = SKILL_DEFS[air];
   p.glideT = glideDuration(run);
   p.hoverUsed = true;
@@ -634,12 +635,12 @@ function startFlight(run, idx) {
 // 무적은 없다. 사격과 스킬은 stepPlayer가 이어서 처리한다.
 function stepFlight(run, dt) {
   const p = run.player;
-  const input = run.input;
+  const input = run.player.input;
   input.jump = false;
   input.dash = false;
   const pad = run.layout.pads[p.flightPad];
   p.flightT += dt;
-  run.camera.wantDist = PAD_CAMERA_DIST;
+  run.player.camera.wantDist = PAD_CAMERA_DIST;
   if (p.flightT >= p.flightDur) {
     p.x = pad.lx;
     p.z = pad.lz;
@@ -649,7 +650,7 @@ function stepFlight(run, dt) {
     p.flightDur = 0;
     p.flightPad = -1;
     p.fallTop = p.y;
-    run.camera.wantDist = CAMERA_DIST;
+    run.player.camera.wantDist = CAMERA_DIST;
     pushFx(run, FX.LAND, p.x, p.y, p.z, 0, 0, 0, null);
     return;
   }
@@ -714,8 +715,8 @@ function useDive(run, mode, u, v) {
     const len = Math.sqrt(dx * dx + dz * dz);
     if (len > D.reach) { dx *= D.reach / len; dz *= D.reach / len; }
   } else {
-    dx = -Math.sin(run.camera.yaw) * D.fallbackReach;
-    dz = -Math.cos(run.camera.yaw) * D.fallbackReach;
+    dx = -msin(run.player.camera.yaw) * D.fallbackReach;
+    dz = -mcos(run.player.camera.yaw) * D.fallbackReach;
   }
   const grounded = p.onGround;
   const y0 = p.y;
@@ -748,8 +749,8 @@ function useDive(run, mode, u, v) {
 // 내리꽂기 이동 한 프레임. 이동, 점프, 점멸 입력은 버리고 위치를 곡선으로 정한다. moveBody와 소품 충돌은 거치지 않는다.
 function stepDive(run, dt) {
   const p = run.player;
-  const input = run.input;
-  const cam = run.camera;
+  const input = run.player.input;
+  const cam = run.player.camera;
   input.jump = false;
   input.dash = false;
   if (p.diveLayout !== run.layout || run.stageTime < p.diveStageT) {   // 이동 중 스테이지가 바뀌면 그대로 끊는다(배치 객체가 같아도 스테이지 시간은 0으로 돌아간다)
@@ -823,9 +824,9 @@ function nearestWithin(run, r) {
 // 순서: 상태 시간 감소, 시점, 이동과 점멸, 점프와 중력, 충돌, 재생과 화상, 조준, 발사, 스킬 입력.
 export function stepPlayer(run, dt) {
   const p = run.player;
-  const input = run.input;
+  const input = run.player.input;
   const st = p.stats;
-  const cam = run.camera;
+  const cam = run.player.camera;
 
   tickTimers(p, dt);
   applyLook(cam, input);
@@ -846,9 +847,9 @@ export function stepPlayer(run, dt) {
   }
 
   // 이동기가 점멸 추진이 아닌 인양사는 대시 입력을 여기서 받아 자기 시전 함수로 보낸다(stepMovement는 'dash'만 안다).
-  if (input.dash && CHARACTERS[run.charId].dash !== 'dash') {
+  if (input.dash && CHARACTERS[run.player.charId].dash !== 'dash') {
     input.dash = false;
-    const dashFn = DASH_CAST[CHARACTERS[run.charId].dash];
+    const dashFn = DASH_CAST[CHARACTERS[run.player.charId].dash];
     if (dashFn !== undefined && p.diveDur <= 0 && p.flightDur <= 0 && p.dashT <= 0) {
       dashDirOf(run, DIR);
       dashFn(run, DIR.x, DIR.z);
@@ -858,12 +859,12 @@ export function stepPlayer(run, dt) {
 
   if (p.diveDur > 0) stepDive(run, dt);
   else if (p.flightDur > 0) {
-    if (input.jump && CHARACTERS[run.charId].air !== 'double' && p.cd[CHARACTERS[run.charId].air] <= 0) {
+    if (input.jump && CHARACTERS[run.player.charId].air !== 'double' && p.cd[CHARACTERS[run.player.charId].air] <= 0) {
       // 비행 중 점프 입력은 비행을 끊고 활공을 편다
       p.flightDur = 0; p.flightT = 0; p.flightPad = -1; p.padIdx = -1;
       p.coyoteT = 0;
       p.onGround = false;
-      p.vy = Math.min(p.vy, SKILL_DEFS[CHARACTERS[run.charId].air].liftMin);   // 비행 중 상승 속도를 들고 나가면 정점보다 높이 오른다
+      p.vy = Math.min(p.vy, SKILL_DEFS[CHARACTERS[run.player.charId].air].liftMin);   // 비행 중 상승 속도를 들고 나가면 정점보다 높이 오른다
       stepMovement(run, dt);
     } else stepFlight(run, dt);
   } else stepMovement(run, dt);
@@ -914,7 +915,7 @@ export function stepPlayer(run, dt) {
     p.retargetT = AIM_RETARGET_INTERVAL;
   }
   p.target = target;
-  if (target !== null) p.yaw = Math.atan2(p.x - target.x, p.z - target.z);
+  if (target !== null) p.yaw = matan2(p.x - target.x, p.z - target.z);
   else p.yaw = cam.yaw;
 
   // 발사. 근접은 대상이 사거리 밖이면 먼저 대상 쪽으로 내딛고(LUNGE_TIME 뒤에 벤다), 내디딜 수 없으면 기다린다.
@@ -963,7 +964,7 @@ export function stepPlayer(run, dt) {
 // out.slot, out.x, out.y, out.z는 드래그한 곳이고 out.radius는 그 스킬의 반경(A10 적용)이다.
 // 내리꽂기는 착지 검사를 통과한 실제 착지점을 out.lx, ly, lz에 쓰고 반경은 예상 낙차의 반경이다. out.differs는 드래그한 곳과 착지점이 다른지다.
 export function aimPreview(run, out) {
-  const input = run.input;
+  const input = run.player.input;
   const slot = input.aimSlot;
   if (!(slot >= 0) || run.player.hp <= 0) return false;
   const p = run.player;
@@ -982,7 +983,7 @@ export function aimPreview(run, out) {
     let dx = AP.x - p.x;
     let dz = AP.z - p.z;
     const len = Math.sqrt(dx * dx + dz * dz);
-    if (len > 1e-4) { dx /= len; dz /= len; } else { dx = -Math.sin(run.camera.yaw); dz = -Math.cos(run.camera.yaw); }
+    if (len > 1e-4) { dx /= len; dz /= len; } else { dx = -msin(run.player.camera.yaw); dz = -mcos(run.player.camera.yaw); }
     out.dirX = dx; out.dirZ = dz;
     out.width = D.width !== undefined ? D.width : 1.2;
     out.radius = D.reach !== undefined ? D.reach : D.dist !== undefined ? D.dist : D.aimRange;
@@ -1012,8 +1013,8 @@ export function selectTarget(run) {
   const melee = atk.mode === 'melee' || atk.mode === 'thrust';
   const range = melee && atk.range < MELEE_SEEK ? MELEE_SEEK : atk.range;   // 근접은 내디딜 거리까지 대상을 찾는다
   const fbRange = melee ? range : range * AIM_FALLBACK_RANGE_MULT;   // 근접은 예비 규칙도 사거리 전체로 본다(설계 8장 확인 필요 항목)
-  const fx = -Math.sin(run.camera.yaw);
-  const fz = -Math.cos(run.camera.yaw);
+  const fx = -msin(run.player.camera.yaw);
+  const fz = -mcos(run.player.camera.yaw);
   const eyeY = p.y + MUZZLE_HEIGHT;
   let best = null;
   let bestCos = -2;
@@ -1066,7 +1067,7 @@ export function fireWeapon(run, target, extraShot) {
   let dz = tz - oz;
   const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (len < 1e-4) {
-    dx = -Math.sin(p.yaw); dy = 0; dz = -Math.cos(p.yaw);
+    dx = -msin(p.yaw); dy = 0; dz = -mcos(p.yaw);
   } else {
     dx /= len; dy /= len; dz /= len;
   }
@@ -1100,14 +1101,14 @@ export function fireWeapon(run, target, extraShot) {
       ux = -dz / hl; uz = dx / hl;
       vx = dy * uz; vy = dz * ux - dx * uz; vz = -dy * ux;
     }
-    const cosH = Math.cos(weapon.spreadDeg * 0.5 * DEG);
+    const cosH = mcos(weapon.spreadDeg * 0.5 * DEG);
     const rng = run.rng;
     for (let k = 0; k < weapon.pellets; k++) {
       const cosT = 1 - rng.next() * (1 - cosH);
       const sinT = Math.sqrt(1 - cosT * cosT);
       const phi = rng.next() * TWO_PI;
-      const a = Math.cos(phi) * sinT;
-      const b = Math.sin(phi) * sinT;
+      const a = mcos(phi) * sinT;
+      const b = msin(phi) * sinT;
       const pdx = dx * cosT + ux * a + vx * b;
       const pdy = dy * cosT + uy * a + vy * b;
       const pdz = dz * cosT + uz * a + vz * b;
@@ -1147,10 +1148,11 @@ export function castShatter(run, coefMult, keepAim) {
   let dz = AIM.z - oz;
   const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (len < 1e-4) {
-    dx = -Math.sin(run.camera.yaw); dy = 0; dz = -Math.cos(run.camera.yaw);
+    dx = -msin(run.player.camera.yaw); dy = 0; dz = -mcos(run.player.camera.yaw);
   } else {
     dx /= len; dy /= len; dz /= len;
   }
+  s.seat = p.seat;
   s.x = ox; s.y = oy; s.z = oz;
   s.dx = dx; s.dy = dy; s.dz = dz;
   s.travel = 0;
@@ -1181,14 +1183,16 @@ function shatterBlast(run, x, y, z, coef, procCoef) {
   }
 }
 
-// 파쇄탄 이동. 적, 지형, 목표 거리 중 먼저 닿는 곳에서 터진다.
+// 파쇄탄 이동. 적, 지형, 목표 거리 중 먼저 닿는 곳에서 터진다. 탄마다 쏜 자리로 문맥을 바꾼다(끝나면 자리 0).
 export function stepPlayerShots(run, dt) {
   const shots = run.playerShots;
   const buf = run.scratch.ray;
   const dist = run.scratch.rayDist;
+  const multi = run.players.length > 1;
   for (let i = 0; i < shots.length; i++) {
     const s = shots[i];
     if (!s.active) continue;
+    if (multi) usePlayer(run, s.seat);
     const remain = s.maxTravel - s.travel;
     let move = SKILLS.shatter.speed * dt;
     if (move > remain) move = remain;
@@ -1216,12 +1220,14 @@ export function stepPlayerShots(run, dt) {
       s.x = nx; s.y = ny; s.z = nz;
     }
   }
+  if (multi) usePlayer(run, 0);
 }
 
-// 지연 타격. 아군은 도착 때 폭발, 적은 도착 때 플레이어가 반경 안이면 피해.
+// 지연 타격. 아군은 도착 때 폭발(만든 자리 문맥), 적은 도착 때 반경 안의 모든 자리에 피해. 끝나면 문맥은 자리 0이다.
 export function stepStrikes(run, dt) {
   const list = run.strikes;
-  const p = run.player;
+  const players = run.players;
+  const multi = players.length > 1;
   for (let i = 0; i < list.length; i++) {
     const s = list[i];
     if (!s.active) continue;
@@ -1235,6 +1241,8 @@ export function stepStrikes(run, dt) {
     const variant = s.variant;
     s.active = false;
     if (owner === OWNER.PLAYER) {
+      if (multi) usePlayer(run, s.seat);
+      const p = run.player;
       // strike.radius는 aoePct 적용 전 기본 반경이다. explode가 aoePct를 곱한다.
       if (kind === STRIKE.SHATTER_LAUNCH) {
         shatterBlast(run, x, y + 0.5, z, coef, procCoef);
@@ -1248,9 +1256,14 @@ export function stepStrikes(run, dt) {
     } else {
       pushFx(run, FX.EXPLODE, x, y + 0.3, z, radius, 1, 0, null);
       const reach = radius + PLAYER_RADIUS;
-      if (dist2XZ(p.x, p.z, x, z) <= reach * reach) damagePlayer(run, dmg, null, VARIANT_NAME[variant]);
+      for (let k = 0; k < players.length; k++) {
+        if (multi) usePlayer(run, k);
+        const p = run.player;
+        if (dist2XZ(p.x, p.z, x, z) <= reach * reach) damagePlayer(run, dmg, null, VARIANT_NAME[variant]);
+      }
     }
   }
+  if (multi) usePlayer(run, 0);
 }
 
 function zoneTickPlayerOwned(run, ax, az, bx, bz, radius, amount) {
@@ -1263,10 +1276,11 @@ function zoneTickPlayerOwned(run, ax, az, bx, bz, radius, amount) {
   }
 }
 
-// 지대. ZONE_TICK마다 dps x ZONE_TICK. 아군 지대는 적에게, 적 지대는 플레이어에게.
+// 지대. ZONE_TICK마다 dps x ZONE_TICK. 아군 지대는 적에게(만든 자리 문맥), 적 지대는 모든 자리에. 끝나면 문맥은 자리 0이다.
 export function stepZones(run, dt) {
   const zones = run.zones;
-  const p = run.player;
+  const players = run.players;
+  const multi = players.length > 1;
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i];
     if (!z.active) continue;
@@ -1286,14 +1300,20 @@ export function stepZones(run, dt) {
       const amount = z.dps * ZONE_TICK;
       if (ended) z.active = false;
       if (owner === OWNER.PLAYER) {
+        if (multi) usePlayer(run, z.seat);
         zoneTickPlayerOwned(run, ax, az, bx, bz, radius, amount);
       } else {
         const reach = radius + PLAYER_RADIUS;
-        if (segPointDist2(ax, az, bx, bz, p.x, p.z) <= reach * reach) damagePlayer(run, amount, null, null);
+        for (let k = 0; k < players.length; k++) {
+          if (multi) usePlayer(run, k);
+          const p = run.player;
+          if (segPointDist2(ax, az, bx, bz, p.x, p.z) <= reach * reach) damagePlayer(run, amount, null, null);
+        }
       }
     } else if (ended) {
       z.active = false;
     }
   }
+  if (multi) usePlayer(run, 0);
 }
 // @endhot

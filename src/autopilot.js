@@ -9,7 +9,7 @@ import { SKILLS, BOOSTS } from './data.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { skillReady, glideDuration } from './player.js';
-import { segPointDist2 } from './mathx.js';
+import { segPointDist2, matan2, mcos, msin } from './mathx.js';
 import { steepAt, slopeAt, heightAt, fieldAt, FIELD } from './terrain.js';
 import { createFlow, resetFlow, updateFlow, flowDir, flowDist, straightWalkable, nearestWalkable } from './nav.js';
 
@@ -417,8 +417,8 @@ function turnFromWall(run, p, wx, wz) {
 
 // 세계 방향(wx, wz)을 조이스틱 값으로 바꿔 쓴다(stepPlayer의 변환의 역).
 function setMove(input, yaw, wx, wz) {
-  const sy = Math.sin(yaw);
-  const cy = Math.cos(yaw);
+  const sy = msin(yaw);
+  const cy = mcos(yaw);
   let mx = cy * wx - sy * wz;
   let my = -sy * wx - cy * wz;
   const l = Math.sqrt(mx * mx + my * my);
@@ -433,7 +433,7 @@ function lookAt(run, input, fx, fz) {
   const dx = fx - p.x;
   const dz = fz - p.z;
   if (dx * dx + dz * dz < 1e-4) return;
-  const want = Math.atan2(-dx, -dz);
+  const want = matan2(-dx, -dz);
   const diff = wrap(want - run.camera.yaw);
   const sens = input.sensitivity > 0.01 ? input.sensitivity : 1;
   input.lookDX = (-diff * LOOK_GAIN) / (LOOK_PX_RAD * sens);
@@ -528,7 +528,7 @@ function scanHazards(run, p) {
     const bz = p.z - boss.z;
     const d = Math.sqrt(bx * bx + bz * bz);
     if (d < BEAM_JUMP_LEN) {
-      const bearing = Math.atan2(bz, bx);
+      const bearing = matan2(bz, bx);
       const half = BEAM_WIDTH / (d > 0.6 ? d : 0.6);
       for (let i = 0; i < boss.beams.length; i++) {
         const b = boss.beams[i];
@@ -693,7 +693,7 @@ function trappedCount(run, r) {
   const list = run.deploys;
   for (let i = 0; i < list.length; i++) {
     const d = list[i];
-    if (!d.active) continue;
+    if (!d.active || d.seat !== run.player.seat) continue;
     let n = 0;
     if (d.kind === DEPLOY.TRAP) n = countAroundPoint(run, d.x, d.z, r);
     else if (d.kind === DEPLOY.LINE) {
@@ -712,7 +712,7 @@ function trappedCount(run, r) {
 function deployCount(run, kind) {
   let n = 0;
   const list = run.deploys;
-  for (let i = 0; i < list.length; i++) if (list[i].active && list[i].kind === kind) n++;
+  for (let i = 0; i < list.length; i++) if (list[i].active && list[i].kind === kind && list[i].seat === run.player.seat) n++;
   return n;
 }
 
@@ -782,7 +782,7 @@ function botWants(run, p, st, id, b, stay, enemy) {
     const list = run.deploys;
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
-      if (!d.active || d.kind !== DEPLOY.SEEKER || d.mode !== DEPLOY_MODE.QUEEN) continue;
+      if (!d.active || d.kind !== DEPLOY.SEEKER || d.mode !== DEPLOY_MODE.QUEEN || d.seat !== run.player.seat) continue;
       has = true;
       if (d.target === t) onT = true;
     }
@@ -837,8 +837,8 @@ function aimDashAt(run, input, e) {
   const dz = e.z - p.z;
   const l = Math.sqrt(dx * dx + dz * dz);
   if (l < 1e-3) return;
-  const sy = Math.sin(run.camera.yaw);
-  const cy = Math.cos(run.camera.yaw);
+  const sy = msin(run.camera.yaw);
+  const cy = mcos(run.camera.yaw);
   input.castModes[3] = 1;
   input.castUs[3] = (cy * dx - sy * dz) / l;
   input.castVs[3] = (-sy * dx - cy * dz) / l;

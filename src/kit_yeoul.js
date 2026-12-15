@@ -122,7 +122,7 @@ function useSpring(run, mode, u, v) {
   let any = false;
   for (let i = 0; i < list.length; i++) {
     const d = list[i];
-    if (!d.active) continue;
+    if (!d.active || d.seat !== p.seat) continue;
     if (d.kind === DEPLOY.TRAP) {
       any = true;
       d.coef = D.trapCoef * mult;
@@ -169,7 +169,7 @@ function usePour(run, mode, u, v) {
   let n = 0;
   for (let i = 0; i < list.length; i++) {
     const d = list[i];
-    if (!d.active) continue;
+    if (!d.active || d.seat !== p.seat) continue;
     if (d.kind === DEPLOY.TRAP && n < TRAPS.length) {
       let k = n++;
       while (k > 0 && TRAPS[k - 1].serial > d.serial) { TRAPS[k] = TRAPS[k - 1]; k--; }

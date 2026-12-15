@@ -1,6 +1,6 @@
 // 카메라 시점 계산. 순수 모듈. 설계 4.12, 수직 설계 5장.
 import { CAMERA_DIST, CAMERA_PITCH_MIN_DEG, CAMERA_PITCH_MAX_DEG, LAND_DIP_TIME } from './constants.js';
-import { DEG, clamp } from './mathx.js';
+import { DEG, clamp, matan2, mcos, mhypot, msin } from './mathx.js';
 import { heightAt } from './terrain.js';
 
 const LOOK_RAD_PER_PX = 0.005;
@@ -57,8 +57,8 @@ function autoTiltWant(layout, px, pz, fx, fz, ex, ey, ez) {
   for (let i = 0; i < 3; i++) {
     const d = i === 0 ? LOOK_SAMPLES_0 : i === 1 ? LOOK_SAMPLES_1 : LOOK_SAMPLES_2;
     const h = groundAhead(layout, px, pz, fx, fz, d);
-    const hd = Math.hypot(px + fx * d - ex, pz + fz * d - ez);
-    const a = Math.atan2(h - ey, hd);
+    const hd = mhypot(px + fx * d - ex, pz + fz * d - ez);
+    const a = matan2(h - ey, hd);
     if (a > up) up = a;
   }
   const want = up - AUTO_UP_SLACK;
@@ -74,11 +74,11 @@ function autoTiltWant(layout, px, pz, fx, fz, ex, ey, ez) {
 // 음수 pitch는 카메라 위치를 바꾸지 않고 시선만 위로 기울인다. 결과의 tx, ty, tz는 시선이 향하는 점이다.
 export function cameraPose(cam, layout, px, py, pz, out, dt) {
   // @hot
-  const sy = Math.sin(cam.yaw);
-  const cy = Math.cos(cam.yaw);
+  const sy = msin(cam.yaw);
+  const cy = mcos(cam.yaw);
   const pp = cam.pitch > 0 ? cam.pitch : 0;
-  const cp = Math.cos(pp);
-  const sp = Math.sin(pp);
+  const cp = mcos(pp);
+  const sp = msin(pp);
   // 카메라 거리: cam.wantDist(없으면 기본)로 천천히 간다. 비행 중에는 player가 12 m를 준다.
   const wantD = cam.wantDist > 0 ? cam.wantDist : CAMERA_DIST;
   let dist = cam.dist > 0 ? cam.dist : wantD;
@@ -114,7 +114,7 @@ export function cameraPose(cam, layout, px, py, pz, out, dt) {
   if (y < minY) y = minY;
   // 낙하 착지 눌림: 0.15초 동안 카메라가 내려갔다 돌아온다
   if (cam.dipT > 0) {
-    y -= DIP_DEPTH * Math.sin((Math.PI * (LAND_DIP_TIME - cam.dipT)) / LAND_DIP_TIME);
+    y -= DIP_DEPTH * msin((Math.PI * (LAND_DIP_TIME - cam.dipT)) / LAND_DIP_TIME);
     if (dt !== undefined) cam.dipT = cam.dipT > dt ? cam.dipT - dt : 0;
   }
 
@@ -142,11 +142,11 @@ export function cameraPose(cam, layout, px, py, pz, out, dt) {
   let tilt = (cam.autoTilt || 0) + (cam.pitch < 0 ? -cam.pitch : 0);
   const tiltMax = (cam.halfFovV > 0 ? cam.halfFovV : 0.52) - TILT_MARGIN;
   if (tilt > tiltMax) tilt = tiltMax;
-  const el = Math.atan2(dy, hl) + tilt;
-  const ce = Math.cos(el);
+  const el = matan2(dy, hl) + tilt;
+  const ce = mcos(el);
   dx = (dx / hl) * ce;
   dz = (dz / hl) * ce;
-  dy = Math.sin(el);
+  dy = msin(el);
   out.x = x;
   out.y = y;
   out.z = z;

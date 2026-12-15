@@ -14,6 +14,7 @@ import { CHARACTERS, DEFAULT_CHARACTER, CARD_CATEGORIES, LEVEL_CARDS } from './k
 import { SKILL_DEFS } from './skilldefs.js';
 import { applyUnlocks } from './unlocks.js';
 import { charClassOf, settleClassWeapons } from './wclass.js';
+import { mpow } from './mathx.js';
 
 // 기획 6.1, 13.3. 상한 없음
 export function threatValue(threatTimeSec, depth) {
@@ -42,11 +43,11 @@ export function eliteChance(C, tier, cap) {
 }
 
 export function tierHpMult(T) {
-  return Math.pow(TIER_HP_BASE, T - 1);
+  return mpow(TIER_HP_BASE, T - 1);
 }
 
 export function tierDmgMult(T) {
-  return Math.pow(TIER_DMG_BASE, T - 1);
+  return mpow(TIER_DMG_BASE, T - 1);
 }
 
 export function tierQ(T) {

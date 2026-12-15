@@ -5,13 +5,14 @@
 import { KIND, FX, ENEMY_CAP, SLASH_STYLE, PLAY_HALF, PLAYER_RADIUS } from './constants.js';
 import { CHARACTERS } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
-import { dist2XZ } from './mathx.js';
+import { dist2XZ, matan2 } from './mathx.js';
 import { pushFx } from './state.js';
 import {
   SKILL_CAST, DASH_CAST, skillReady, spendSkill, emitSkill, startDashWith, aimPoint2, refillAirJump, riseDash,
 } from './player.js';
 import { playerHit, explode, healPlayer, lineOfSight } from './combat.js';
 import { heightAt, steepAt, resolveCollision } from './terrain.js';
+import { dcos, dtan } from './dmath.js';
 import {
   PASSIVE_STEP, facingOf, collectCircle, collectSegment, markEnemy, aerialTarget, setDmgMult,
 } from './kit_core.js';
@@ -22,8 +23,8 @@ const AIMP = { x: 0, y: 0, z: 0 };              // alloc-ok: aimPoint2 출력
 const NOEUL = CHARACTERS.noeul;
 const AER = { h: 0, rise: 0 };                  // alloc-ok: aerialTarget 출력
 // 공중 적을 향한 돌진(WEAPON_CLASS_DESIGN 3.4). 돌진 방향 둘레 반각 30도 원뿔 안에서 1 m 넘게 뜬 적을 찾고, 오르는 각은 60도까지다
-const AERIAL_COS = Math.cos(30 * Math.PI / 180);
-const AERIAL_TAN = Math.tan(60 * Math.PI / 180);
+const AERIAL_COS = dcos(30 * Math.PI / 180);
+const AERIAL_TAN = dtan(60 * Math.PI / 180);
 const AERIAL_MIN_AIR = 1;
 // 번개 칼춤(SET_SKILL_DESIGN 2.3)
 const FL = SKILL_DEFS.flurry;
@@ -85,7 +86,7 @@ function useCleave(run, mode, u, v) {
     playerHit(run, e, D.coef, KIND.SKILL, D.procCoef, 0);
     markEnemy(e, D.mark);
   }
-  pushFx(run, FX.SLASH, sx + fx * D.reach * 0.5, p.y + 0.9, sz + fz * D.reach * 0.5, Math.atan2(fx, fz), D.reach * 0.55, 2.2, SLASH_STYLE.CLEAVE);
+  pushFx(run, FX.SLASH, sx + fx * D.reach * 0.5, p.y + 0.9, sz + fz * D.reach * 0.5, matan2(fx, fz), D.reach * 0.55, 2.2, SLASH_STYLE.CLEAVE);
   pushFx(run, FX.KIT_BEAM, sx, p.y + 1, sz, ex, p.y + 1, ez, null);
   startDashWith(run, fx, fz, D.reach, D.time, D.invuln, false);   // 가르기는 이동기가 아니다(잔상 카드와 onDash 없음)
   aimAerial(run, fx, fz, D.reach, D.time);
@@ -153,7 +154,7 @@ function whirlTick(run, D, k) {
     const e = LIST[i];
     LIST[i] = null;
     if (!e.alive) continue;
-    pushFx(run, FX.CUT_X, e.x, e.y + e.height * 0.55, e.z, Math.atan2(e.x - p.x, e.z - p.z) + k * 0.9, 0, 0, null);
+    pushFx(run, FX.CUT_X, e.x, e.y + e.height * 0.55, e.z, matan2(e.x - p.x, e.z - p.z) + k * 0.9, 0, 0, null);
     playerHit(run, e, D.coef * setDmgMult(p, 'whirl'), KIND.SKILL, D.procCoef, 0);
   }
 }
@@ -171,7 +172,7 @@ function whirlEnd(run, D) {
     LIST[i] = null;
     if (!e.alive) continue;
     hits++;
-    pushFx(run, FX.CUT_X, e.x, e.y + e.height * 0.55, e.z, Math.atan2(e.x - p.x, e.z - p.z), 1, 0, null);
+    pushFx(run, FX.CUT_X, e.x, e.y + e.height * 0.55, e.z, matan2(e.x - p.x, e.z - p.z), 1, 0, null);
     playerHit(run, e, coef, KIND.SKILL, D.procCoef, 0);
     markEnemy(e, D.mark);
   }
@@ -324,7 +325,7 @@ function flurryEnd(run) {
     LIST[i] = null;
     if (!e.alive) continue;
     hits++;
-    pushFx(run, FX.CUT_X, e.x, e.y + e.height * 0.55, e.z, Math.atan2(e.x - p.x, e.z - p.z), 1, 0, null);
+    pushFx(run, FX.CUT_X, e.x, e.y + e.height * 0.55, e.z, matan2(e.x - p.x, e.z - p.z), 1, 0, null);
     playerHit(run, e, coef, KIND.SKILL, FL.procCoef, 0);
     markEnemy(e, FL.mark);
   }

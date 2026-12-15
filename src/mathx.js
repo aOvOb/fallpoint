@@ -1,6 +1,32 @@
 // 수학 도우미. 순수 모듈.
+// 초월 함수(msin 등)는 순수 모듈이 Math 대신 부른다(멀티플레이 설계 4.5). 솔로는 Math, 협동은 dmath를 쓴다.
+// 원정을 만들 때 setDetMath로 정한다. 모듈을 읽을 때 한 번 계산하는 상수는 dmath를 바로 쓴다(전환과 무관하게 같은 값).
+import { dsin, dcos, dtan, datan, datan2, dexp, dpow, dhypot } from './dmath.js';
 
 export const DEG = Math.PI / 180;
+
+let det = false;
+
+// 참이면 이후 msin 등이 dmath를 쓴다. 협동 원정은 참, 솔로는 거짓이다.
+export function setDetMath(on) {
+  det = on === true;
+}
+
+export function detMath() {
+  return det;
+}
+
+export function msin(x) { return det ? dsin(x) : Math.sin(x); }
+export function mcos(x) { return det ? dcos(x) : Math.cos(x); }
+export function mtan(x) { return det ? dtan(x) : Math.tan(x); }
+export function matan(x) { return det ? datan(x) : Math.atan(x); }
+export function matan2(y, x) { return det ? datan2(y, x) : Math.atan2(y, x); }
+export function mexp(x) { return det ? dexp(x) : Math.exp(x); }
+export function mpow(x, y) { return det ? dpow(x, y) : Math.pow(x, y); }
+export function mhypot(a, b, c) {
+  if (c === undefined) return det ? dhypot(a, b) : Math.hypot(a, b);
+  return det ? dhypot(a, b, c) : Math.hypot(a, b, c);
+}
 const TWO_PI = Math.PI * 2;
 
 export function clamp(v, lo, hi) {

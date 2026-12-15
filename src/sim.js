@@ -1,6 +1,7 @@
 // 시뮬레이션 한 단계의 진행 순서, 원정 생성, 다음 깊이. 순수 모듈. 설계 4.20, ORCH_NOTES 프레임 순서.
 // 깊이 숫자와 원정 방식 이름은 비교하지 않는다. 필요한 값은 run.mode와 startStage가 채운 run 필드에서 읽는다.
 import { PHASE } from './constants.js';
+import { usePlayer } from './state.js';
 import { getMode } from './modes.js';
 import {
   beginRun, refreshRun as refreshRunSaved, refreshPlayerStats, threatValue, rollChoice, applyPick, policyPick,
@@ -47,13 +48,19 @@ export function isRunFinished(run) {
 
 // @hot
 // outcome이 있으면 아무것도 안 한다. 죽은 뒤에는 stepStage만 돌려 사망 연출 시간을 센다.
-// 순서: 시간 갱신, stepPlayer, stepKit, stepPlayerShots, stepSpawner, stepEnemies, stepBoss, stepEnemyShots,
-//       stepStrikes, stepZones, stepEnemyStatus, stepStage. (설계 4.20과 메모의 합의 순서)
+// 순서: 시간 갱신, 자리마다(stepPlayer, stepKit, 흐름장), stepPlayerShots, stepSpawner, stepEnemies, stepBoss, stepEnemyShots,
+//       stepStrikes, stepZones, stepEnemyStatus, stepStage. (설계 4.20과 메모의 합의 순서. 자리 반복은 멀티플레이 설계 4.1)
+// 끝나면 문맥은 자리 0이다.
 export function stepSim(run, dt) {
   if (run.outcome !== null) return;
-  if (run.effectsDirty) {   // 주운 전설이나 세트 부위가 있으면 효과 처리기를 다시 만든다(runlogic은 effects를 import하지 못한다)
-    buildEffects(run.player.stats, run.effects);
-    run.effectsDirty = false;
+  const players = run.players;
+  const n = players.length;
+  for (let i = 0; i < n; i++) {
+    const q = players[i];
+    if (q.effectsDirty) {   // 주운 전설이나 세트 부위가 있으면 효과 처리기를 다시 만든다(runlogic은 effects를 import하지 못한다)
+      buildEffects(q.stats, q.effects);
+      q.effectsDirty = false;
+    }
   }
   if (run.choice.open) return;   // 카드 선택 중에는 시뮬레이션이 멈춘다(시간도 흐르지 않는다)
   if (run.phase === PHASE.DEAD) {
@@ -83,9 +90,13 @@ export function stepSim(run, dt) {
   if (run.phase !== PHASE.COMPLETE) run.threatTime += dt;
   run.threat = threatValue(run.threatTime, run.depth);
 
-  stepPlayer(run, dt);
-  stepKit(run, dt);
-  if (run.layout !== null) updateFlow(run.layout, run.nav, run.player.x, run.player.z, dt);
+  for (let i = 0; i < n; i++) {
+    usePlayer(run, i);
+    stepPlayer(run, dt);
+    stepKit(run, dt);
+    if (run.layout !== null) updateFlow(run.layout, run.nav, run.player.x, run.player.z, dt);
+  }
+  usePlayer(run, 0);
   stepPlayerShots(run, dt);
   stepSpawner(run, dt);
   stepEnemies(run, dt);
@@ -95,5 +106,6 @@ export function stepSim(run, dt) {
   stepZones(run, dt);
   stepEnemyStatus(run, dt);
   stepStage(run, dt);
+  usePlayer(run, 0);
 }
 // @endhot

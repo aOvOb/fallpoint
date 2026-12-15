@@ -44,7 +44,8 @@ const LAYERS = [
   ['wclass'],
   ['items'],
   ['state'],
-  ['rng', 'mathx', 'pool', 'skilldefs', 'dmath'],
+  ['rng', 'mathx', 'pool', 'skilldefs'],
+  ['dmath'],
   ['constants', 'data', 'kits', 'char_parts'],
 ];
 // 설계 1.3 아래 글에 적힌 예외. 같은 줄 import를 허용한다.
@@ -156,6 +157,12 @@ function lintFile(name, text, out) {
         if (new RegExp(BACKSLASH + "b" + w + BACKSLASH + "b").test(code[k])) add(k + 1, `순수 모듈에서 ${w} 금지`);
       }
       if (/\bMath\.random\b/.test(code[k])) add(k + 1, '순수 모듈에서 Math.random 금지, rng 사용');
+      // 기기마다 마지막 비트가 다를 수 있는 함수는 mathx의 msin 등을 쓴다(멀티플레이 설계 4.5)
+      if (name !== 'mathx.js' && name !== 'dmath.js' && /\bMath\.(sin|cos|tan|atan|atan2|asin|acos|exp|expm1|pow|hypot|log|log2|log10|log1p|cbrt|sinh|cosh|tanh)\b/.test(code[k])) {
+        add(k + 1, '순수 모듈에서 Math 초월 함수 금지, mathx의 msin 등 사용');
+      }
+      // 내 자리(run.me)는 그리기용이다. 시뮬레이션은 읽지 않는다(멀티플레이 설계 4.1)
+      if (/\brun\.me\b/.test(code[k])) add(k + 1, '순수 모듈에서 run.me 금지(그리기용)');
       // 화려함 설정은 그림에만 쓴다. 저장(save.js) 말고는 시뮬레이션이 읽으면 안 된다(미술 방향 2.10)
       if (name !== 'save.js' && /\bfxLevel\b/.test(code[k])) add(k + 1, '순수 모듈에서 fxLevel 금지(그림 설정)');
       const m = /\bfrom\s*(["'])([^"']+)\1|\bimport\s*(["'])([^"']+)\3/.exec(plain[k]);

@@ -4,7 +4,7 @@
 import { KIND, FX, MUZZLE_HEIGHT, SLASH_STYLE } from './constants.js';
 import { SIDEARMS, SIDEARM_TUNE, STACK_STEPS, BOOSTS, SIDEARM_VARIANTS, SIDEARM_MELEE } from './data.js';
 import { CHARACTERS } from './kits.js';
-import { dist2XZ } from './mathx.js';
+import { dist2XZ, matan2, mcos, msin } from './mathx.js';
 import { pushFx } from './state.js';
 import { queryEnemies, raycastEnemies, playerHit, NO_HIT_FX } from './combat.js';
 
@@ -18,7 +18,7 @@ const THRUST_W = 1.2;                     // 뻗는 찌르기 그림 폭(m)
 
 // 칼 계열 인양사(노을)인가. 칼 판으로 바꿔 읽는다
 export function bladeSide(run) {
-  return CHARACTERS[run.charId].weaponClass === 'blade';
+  return CHARACTERS[run.player.charId].weaponClass === 'blade';
 }
 
 // 쌓임 n의 단계 번호. n 3 이상이면 1, 6 이상이면 2.
@@ -109,13 +109,13 @@ function fireRail(run, target, n, blade) {
   const oy = blade ? target.y + target.height * 0.5 : p.y + MUZZLE_HEIGHT;
   let dx = target.x - ox, dy = blade ? 0 : target.y + target.height * 0.5 - oy, dz = target.z - oz;
   const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-  if (len < 1e-4) { dx = -Math.sin(p.yaw); dy = 0; dz = -Math.cos(p.yaw); }
+  if (len < 1e-4) { dx = -msin(p.yaw); dy = 0; dz = -mcos(p.yaw); }
   else { dx /= len; dy /= len; dz /= len; }
   const buf = run.scratch.ray;
   const dist = run.scratch.rayDist;
   const found = raycastEnemies(run, ox, oy, oz, dx, dy, dz, length, buf, dist);
   pushFx(run, FX.SIDE_BEAM, ox, oy, oz, ox + dx * length, oy + dy * length, oz + dz * length, 'rail');
-  if (blade) pushFx(run, FX.THRUST, p.x, p.y + 0.9, p.z, Math.atan2(dx, dz), length, THRUST_W, null);
+  if (blade) pushFx(run, FX.THRUST, p.x, p.y + 0.9, p.z, matan2(dx, dz), length, THRUST_W, null);
   const ring = n >= RAIL_RING_STACK ? 1 : 0;
   for (let i = 0; i < found; i++) {
     const e = buf[i];

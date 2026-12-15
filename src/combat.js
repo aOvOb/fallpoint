@@ -6,7 +6,7 @@ import {
 } from './constants.js';
 import { ENEMIES, BOSSES, ELITES, SETS, BOOSTS, BOOST_DROP, GEAR_DROP, SCANNER_DROP } from './data.js';
 import { dist2XZ, raySphere } from './mathx.js';
-import { pushFx } from './state.js';
+import { pushFx, usePlayer } from './state.js';
 import { acquire } from './pool.js';
 import { heightAt, segmentBlocked } from './terrain.js';
 import { rollDrop, rollBoost } from './items.js';
@@ -37,7 +37,7 @@ let dyRef = 0;
 // 처리기를 순서대로 (run, ev)로 부른다.
 // @hot
 export function emit(run, name, ev) {
-  const list = run.effects[name];
+  const list = run.player.effects[name];
   for (let i = 0; i < list.length; i++) list[i](run, ev);
 }
 // @endhot
@@ -237,6 +237,7 @@ export function flatDamage(run, target, amount, kind) {
 // 같은 적에는 큰 값으로 덮어쓴다.
 export function applyBurn(run, enemy, dps, time) {
   if (!enemy.alive) return;
+  enemy.burnSeat = run.player.seat;
   if (enemy.burnT <= 0) {
     enemy.burnDps = dps;
     enemy.burnTickT = BURN_TICK;
@@ -270,7 +271,8 @@ export function killEnemy(run, enemy, chainDepth) {
   const isElite = enemy.isElite;
   const ex = enemy.x, ey = enemy.y, ez = enemy.z;
   if (!isBoss) run.aliveCount--;
-  if (p.target === enemy) p.target = null;
+  const ps = run.players;
+  for (let i = 0; i < ps.length; i++) if (ps[i].target === enemy) ps[i].target = null;
   if (isElite && enemy.variant === 'shield') removeShieldElite(run, enemy);
   run.stageKills++;
   run.totalKills++;
@@ -282,7 +284,7 @@ export function killEnemy(run, enemy, chainDepth) {
   grantXp(run, xp);
   flux = Math.round(flux * (1 + st.fluxPct / 100));
   if (flux > 0) {
-    run.flux += flux;
+    run.player.flux += flux;
     pushFx(run, FX.FLUX, ex, ey, ez, flux, 0, 0, null);
   }
 
@@ -397,6 +399,7 @@ export function spawnDrop(run, item, x, z) {
     return;
   }
   d.item = item;
+  d.seat = run.player.seat;
   d.x = x; d.z = z;
   d.y = groundY(run, x, z);
   d.age = 0;
@@ -424,7 +427,7 @@ export function dropBoost(run, source, x, z, count, minTier, category) {
   for (let i = 0; i < count; i++) {
     let id = rollBoost(run.relicRng, i === 0 ? minTier : 'plain', category);
     // 쓸 수 없는 아이템(낙하 증폭기는 내리꽂기, 추진 연료통은 활공이나 체공이 필요)이 나오면 다시 굴린다(굴림 순서는 같은 시드, 같은 인양사에서 늘 같다).
-    for (let k = 0; k < 16 && !boostUsable(id, run.charId); k++) id = rollBoost(run.relicRng, 'plain', category);
+    for (let k = 0; k < 16 && !boostUsable(id, run.player.charId); k++) id = rollBoost(run.relicRng, 'plain', category);
     spawnDrop(run, BOOSTS[id].item, x, z);
   }
 }
@@ -437,7 +440,7 @@ for (const id of Object.keys(CHARACTERS)) {
 }
 export function dropLoot(run, source, x, z, count) {
   const findPct = run.player.stats.findPct;
-  const opts = DROP_OPTS[run.charId];
+  const opts = DROP_OPTS[run.player.charId];
   for (let i = 0; i < count; i++) {
     const item = rollDrop(run.rng, source, run.tier, findPct, run.qBonus, opts); // alloc-ok: 드롭
     spawnDrop(run, item, x, z);
@@ -453,6 +456,7 @@ export function spawnStrike(run, owner, kind, x, z, radius, delay, coef, dmg, pr
   s.radius = radius; s.delay = delay; s.total = delay;
   s.coef = coef; s.dmg = dmg; s.procCoef = procCoef; s.stun = stun;
   s.variant = 0; s.chainIndex = 0;
+  s.seat = run.player.seat;
   return s;
 }
 
@@ -468,6 +472,7 @@ export function spawnZone(run, owner, kind, ax, az, bx, bz, radius, time, dps) {
   z.owner = owner; z.kind = kind;
   z.ax = ax; z.az = az; z.bx = bx; z.bz = bz;
   z.radius = radius; z.t = time; z.dps = dps; z.tickT = ZONE_TICK;
+  z.seat = run.player.seat;
   return z;
 }
 
@@ -486,6 +491,7 @@ function stepOne(run, e, dt) {
     e.burnTickT -= dt;
     if (e.burnTickT <= 0 && e.despawnT <= 0) {
       e.burnTickT += BURN_TICK;
+      if (run.players.length > 1) usePlayer(run, e.burnSeat);   // 화상 처치의 보상과 처치 효과는 화상을 건 자리 문맥이다
       dealDamage(run, e, e.burnDps * BURN_TICK, DMG_STYLE.PROC);
       if (e.hp <= 0) { killEnemy(run, e, 0); return; }
     }
@@ -499,5 +505,6 @@ export function stepEnemyStatus(run, dt) {
     if (enemies[i].alive) stepOne(run, enemies[i], dt);
   }
   if (run.boss.alive) stepOne(run, run.boss, dt);
+  if (run.players.length > 1) usePlayer(run, 0);
 }
 // @endhot

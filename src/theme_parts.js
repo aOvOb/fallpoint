@@ -9,6 +9,7 @@
 //   hemi [반경, 변 수, 높이 배율]     위쪽 반구                              plane [너비, 높이]
 import { heightAt } from './terrain.js';
 import { createRng } from './rng.js';
+import { matan2, mcos, mhypot, msin } from './mathx.js';
 
 const PI = Math.PI;
 
@@ -154,7 +155,7 @@ export const PARTS = {
     const out = [P('cyl', [0.35, 0.85, h + 1.0, 4], { y: (h - 1.0) * 0.5, ry: PI / 4, color: 'a' })];
     for (let k = 0; k < 4; k++) {
       const a = k * PI / 2 + 0.3;
-      out.push(P('box', [2.0, 0.08, 0.7], { x: Math.cos(a) * 1.2, y: h - 0.2 + (k % 2) * 0.3, z: -Math.sin(a) * 1.2, ry: a, rz: 0.3, color: k % 2 ? 'b' : 'accent' }));
+      out.push(P('box', [2.0, 0.08, 0.7], { x: mcos(a) * 1.2, y: h - 0.2 + (k % 2) * 0.3, z: -msin(a) * 1.2, ry: a, rz: 0.3, color: k % 2 ? 'b' : 'accent' }));
     }
     out.push(P('cyl', [0.18, 0.18, 0.6, 5], { y: h + 0.1, color: 'b' }));
     return out;
@@ -282,8 +283,8 @@ export const DOORS = {
   ],
   // 수정 문: 곧은 수정 기둥 위에서 기운 수정 두 개가 맞닿는 문
   crystalDoor: (span) => {
-    const tilt = Math.atan2(span, 5.5);
-    const len = Math.hypot(span, 5.5) * 0.5 + 0.4;
+    const tilt = matan2(span, 5.5);
+    const len = mhypot(span, 5.5) * 0.5 + 0.4;
     const out = [];
     for (let s = -1; s <= 1; s += 2) {
       out.push(P('oct', [0.75, 4.0, 0.75], { x: s * span, y: 3.0, ry: 0.5, color: 'b' }));
@@ -343,7 +344,7 @@ export function partPoints(p) {
     const n = p.shape === 'cone' ? a[2] : a[3];
     for (let k = 0; k < n; k++) {
       const t = (k / n) * PI * 2;
-      pts.push([rt * Math.sin(t), hh, rt * Math.cos(t)], [rb * Math.sin(t), -hh, rb * Math.cos(t)]);
+      pts.push([rt * msin(t), hh, rt * mcos(t)], [rb * msin(t), -hh, rb * mcos(t)]);
     }
   } else if (p.shape === 'oct' || p.shape === 'ico' || p.shape === 'dodeca') {
     pts.push([a[0], 0, 0], [-a[0], 0, 0], [0, a[1], 0], [0, -a[1], 0], [0, 0, a[2]], [0, 0, -a[2]]);
@@ -353,22 +354,22 @@ export function partPoints(p) {
       const u = (i / ts) * arc;
       for (let j = 0; j < rs; j++) {
         const v = (j / rs) * PI * 2;
-        pts.push([(R + tube * Math.cos(v)) * Math.cos(u), (R + tube * Math.cos(v)) * Math.sin(u), tube * Math.sin(v)]);
+        pts.push([(R + tube * mcos(v)) * mcos(u), (R + tube * mcos(v)) * msin(u), tube * msin(v)]);
       }
     }
   } else if (p.shape === 'hemi') {
     const [r, n, ys] = a;
     for (let k = 0; k < n; k++) {
       const t = (k / n) * PI * 2;
-      pts.push([r * Math.cos(t), 0, r * Math.sin(t)], [r * 0.71 * Math.cos(t), r * 0.71 * ys, r * 0.71 * Math.sin(t)]);
+      pts.push([r * mcos(t), 0, r * msin(t)], [r * 0.71 * mcos(t), r * 0.71 * ys, r * 0.71 * msin(t)]);
     }
     pts.push([0, r * ys, 0]);
   } else if (p.shape === 'plane') {
     pts.push([a[0] / 2, a[1] / 2, 0], [-a[0] / 2, a[1] / 2, 0], [a[0] / 2, -a[1] / 2, 0], [-a[0] / 2, -a[1] / 2, 0]);
   }
-  const cx = Math.cos(p.rx); const sx = Math.sin(p.rx);
-  const cy = Math.cos(p.ry); const sy = Math.sin(p.ry);
-  const cz = Math.cos(p.rz); const sz = Math.sin(p.rz);
+  const cx = mcos(p.rx); const sx = msin(p.rx);
+  const cy = mcos(p.ry); const sy = msin(p.ry);
+  const cz = mcos(p.rz); const sz = msin(p.rz);
   for (let i = 0; i < pts.length; i++) {
     let [x, y, z] = pts[i];
     // Rz, Ry, Rx 순서로 돌린다(오일러 XYZ의 행렬 곱 Rx x Ry x Rz)
@@ -455,15 +456,15 @@ export function overlayPlan(layout, overlay, seed) {
   const arcs = layout.arcRamps === undefined ? [] : layout.arcRamps;
   const pads = layout.pads === undefined ? [] : layout.pads;
   const free = (x, z, t) => {
-    if (Math.hypot(x - t.x, z - t.z) < OVERLAY_LOOKOUT_CLEAR) return false;
+    if (mhypot(x - t.x, z - t.z) < OVERLAY_LOOKOUT_CLEAR) return false;
     for (let k = 0; k < pads.length; k++) {
-      if (Math.hypot(x - pads[k].lx, z - pads[k].lz) < OVERLAY_PAD_CLEAR) return false;
+      if (mhypot(x - pads[k].lx, z - pads[k].lz) < OVERLAY_PAD_CLEAR) return false;
     }
     // 나선이 윗면 가장자리에 닿는 방위(호 끝) 주변
     for (let k = 0; k < arcs.length; k++) {
       const arc = arcs[k];
       if (arc.x !== t.x || arc.z !== t.z) continue;
-      const ang = Math.atan2(z - t.z, x - t.x);
+      const ang = matan2(z - t.z, x - t.x);
       let d = Math.abs(ang - arc.a1) % (PI * 2);
       if (d > PI) d = PI * 2 - d;
       if (d * Math.max(t.r, 1) < OVERLAY_ENTRY_CLEAR) return false;
@@ -474,15 +475,15 @@ export function overlayPlan(layout, overlay, seed) {
     if (!free(x, z, t)) return;
     const y = heightAt(layout, x, z);
     if (Math.abs(y - t.top) > OVERLAY_TOP_TOL) return; // 윗면이 아닌 자리(경사로와 맞닿은 곳)는 비운다
-    out.push({ kind, x, y, z, ry: Math.atan2(nx, nz) });
+    out.push({ kind, x, y, z, ry: matan2(nx, nz) });
   };
   for (let i = 0; i < towers.length; i++) {
     const t = towers[i];
     if (t.sq !== undefined) {
       // 정사각 탑: 네 변을 따라 놓는다. 변 방위는 t.ang
       const half = t.sq - OVERLAY_INSET;
-      const ca = Math.cos(t.ang);
-      const sa = Math.sin(t.ang);
+      const ca = mcos(t.ang);
+      const sa = msin(t.ang);
       for (let side = 0; side < 4; side++) {
         const sx = [0, 1, 0, -1][side];
         const sz = [1, 0, -1, 0][side];
@@ -516,7 +517,7 @@ export function overlayPlan(layout, overlay, seed) {
       const a0 = rng.range(0, PI * 2);
       for (let k = 0; k < n; k++) {
         const ang = a0 + (k / n) * PI * 2;
-        put(overlay.rim, t, t.x + Math.cos(ang) * rad, t.z + Math.sin(ang) * rad, Math.cos(ang), Math.sin(ang));
+        put(overlay.rim, t, t.x + mcos(ang) * rad, t.z + msin(ang) * rad, mcos(ang), msin(ang));
       }
     }
   }

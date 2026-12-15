@@ -8,6 +8,7 @@ import { LEVEL_CARDS, CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { createEmptyStats } from './state.js';
 import { baseStatValue } from './items.js';
+import { mpow } from './mathx.js';
 
 const UNIQUE_IDS = Object.keys(LEGENDARIES);
 const SET_IDS = Object.keys(SETS);
@@ -181,7 +182,7 @@ export function computeStats(equipped, level, out, cards, stacks, ch) {
     kLeech = Math.min(BOOSTS.leech.cap, 100 * (1 - 1 / (1 + BOOSTS.leech.k * sn.leech)));
     kFlux = BOOSTS.magnet.per * sn.magnet;
     if (sn.scanner > 2) kFlux += Math.min(BOOSTS.scanner.fluxMax, BOOSTS.scanner.flux * (sn.scanner - 2));
-    kCrit = Math.min(BOOSTS.eye.cap / 100, 1 - Math.pow(1 - BOOSTS.eye.p, sn.eye));
+    kCrit = Math.min(BOOSTS.eye.cap / 100, 1 - mpow(1 - BOOSTS.eye.p, sn.eye));
     kSkill = BOOSTS.ring.per * sn.ring;
     kCdr = 100 * (1 - 1 / (1 + BOOSTS.coolant.k * sn.coolant));
   }
@@ -349,7 +350,7 @@ export function boostEffectText(id, n, blade = false) {
     case 'leech': return '노을 전용. 주는 피해의 ' + num(Math.min(B.cap, diminish(B, n))) + '%만큼 체력을 되찾는다. ' + DIMINISH_MORE + ' 자동 공격과 지속 피해는 절반만 치고, 모두 합쳐 ' + B.cap + '%까지다.';
     case 'legs': return '이동 속도가 ' + num(Math.min(CAPS.moveSpdPct, B.per * n)) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 오르고, 이동 속도 증가는 모두 합쳐 ' + CAPS.moveSpdPct + '%까지다.';
     case 'magnet': return '얻는 섬광이 ' + num(B.per * n) + '% 늘어난다. 섬광은 상자를 여는 데 쓴다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 늘어난다.';
-    case 'eye': return '치명타 확률이 ' + num(100 * Math.min(B.cap / 100, 1 - Math.pow(1 - B.p, n))) + '% 오른다. ' + DIMINISH_MORE + ' 이 아이템으로는 ' + B.cap + '%까지 오른다.';
+    case 'eye': return '치명타 확률이 ' + num(100 * Math.min(B.cap / 100, 1 - mpow(1 - B.p, n))) + '% 오른다. ' + DIMINISH_MORE + ' 이 아이템으로는 ' + B.cap + '%까지 오른다.';
     case 'ring': return '스킬 피해가 ' + num(B.per * n) + '% 오른다. 더 모으면 한 개마다 ' + num(B.per) + '%씩 더 오른다.';
     case 'coolant': return '스킬을 쓴 뒤 다시 쓸 수 있을 때까지 걸리는 시간이 ' + num(Math.min(CAPS.cdrPct, diminish(B, n))) + '% 줄어든다. ' + DIMINISH_MORE + ' 모두 합쳐 ' + CAPS.cdrPct + '%까지 줄어든다.';
     case 'fuel': {

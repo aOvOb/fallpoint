@@ -10,7 +10,7 @@ import { segPointDist2 } from './mathx.js';
 
 const N = NAV_RES;
 const COUNT = N * N;
-const N_SHIFT = Math.round(Math.log2(N)); // N은 2의 거듭제곱이라 나눗셈 대신 비트 연산을 쓴다(solve가 뜨겁다)
+const N_SHIFT = 31 - Math.clz32(N); // N은 2의 거듭제곱이라 나눗셈 대신 비트 연산을 쓴다(solve가 뜨겁다)
 const N_MASK = N - 1;
 const WORLD = 160;
 const ORIGIN = -WORLD / 2;

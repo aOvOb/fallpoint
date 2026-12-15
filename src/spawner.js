@@ -10,6 +10,7 @@ import { heightAt, resolveCollision } from './terrain.js';
 import { flowDist, nearestWalkable } from './nav.js';
 import { targetEnemyCount, eliteChance } from './runlogic.js';
 import { spawnEnemy } from './enemies.js';
+import { mcos, msin } from './mathx.js';
 
 const PACK_SPREAD = 2.5;
 const EYE_REROLLS = 4;
@@ -52,19 +53,19 @@ function fitPoint(run, x, z) {
 // @hot
 export function findSpawnPoint(run, out) {
   const p = run.player;
-  const cam = run.camera;
+  const cam = run.player.camera;
   const rng = run.rng;
-  const fx = -Math.sin(cam.yaw);
-  const fz = -Math.cos(cam.yaw);
-  const cosLimit = Math.cos(cam.halfFovH + FOV_PAD);
+  const fx = -msin(cam.yaw);
+  const fz = -mcos(cam.yaw);
+  const cosLimit = mcos(cam.halfFovH + FOV_PAD);
   const lim = PLAY_HALF - 1;
   let tx = p.x;
   let tz = p.z;
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < SPAWN_TRIES; i++) {
       const a = rng.next() * Math.PI * 2;
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
+      const ca = mcos(a);
+      const sa = msin(a);
       if (pass === 0 && ca * fx + sa * fz >= cosLimit) continue;
       const dist = rng.range(SPAWN_DIST_MIN, SPAWN_DIST_MAX);
       tx = p.x + ca * dist;
@@ -74,7 +75,7 @@ export function findSpawnPoint(run, out) {
       if (run.layout) {
         if (!nearestWalkable(run.layout, OUT.x, OUT.z, WALK)) continue;
         if (onTower(run.layout, WALK.x, WALK.z)) continue;
-        if (flowDist(run.layout, run.nav, WALK.x, WALK.z) > NAV_SPAWN_MAX) continue;
+        if (flowDist(run.layout, run.player.nav, WALK.x, WALK.z) > NAV_SPAWN_MAX) continue;
         OUT.x = WALK.x;
         OUT.z = WALK.z;
       }
@@ -127,7 +128,7 @@ function spawnPack(run, cx, cz) {
   for (let i = 0; i < size; i++) {
     const a = rng.next() * Math.PI * 2;
     const r = rng.range(0, PACK_SPREAD);
-    fitPoint(run, cx + Math.cos(a) * r, cz + Math.sin(a) * r);
+    fitPoint(run, cx + mcos(a) * r, cz + msin(a) * r);
     const variant = rng.chance(chance) ? ELITE_TYPES[rng.int(0, ELITE_TYPES.length - 1)] : null;
     placeMember(run, type, OUT.x, OUT.z, variant);
   }
@@ -147,7 +148,7 @@ function releashEnemies(run) {
     // 직선 LEASH_DIST, 걷는 길이 NAV_LEASH를 넘었거나 끼임 처리로도 못 풀린 적(stuckN 2 이상)을 옮긴다
     let far = dx * dx + dz * dz > limit;
     if (!far && e.type !== 'eye' && run.layout) {
-      far = e.stuckN >= 2 || flowDist(run.layout, run.nav, e.x, e.z) > NAV_LEASH;
+      far = e.stuckN >= 2 || flowDist(run.layout, run.player.nav, e.x, e.z) > NAV_LEASH;
     }
     if (!far) continue;
     findSpawnPoint(run, POINT);

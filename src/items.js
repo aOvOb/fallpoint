@@ -9,6 +9,7 @@ import {
   WEAPON_CLASSES, NEW_GEAR_DROP,
 } from './data.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
+import { mpow } from './mathx.js';
 
 // 드롭에서 고르는 전설과 세트. 새 장비(L11, 전용 세트)는 NEW_GEAR_DROP이 켜져야 나온다(SET_SKILL_DESIGN 4.3)
 const LEGENDARY_IDS = Object.keys(LEGENDARIES).filter((id) => NEW_GEAR_DROP || id !== 'L11');
@@ -344,7 +345,7 @@ export function enhanceCost(item) {
 export function rerollCost(item) {
   const k = item.rerollCount;
   return {
-    gold: Math.floor(REROLL_GOLD_K * item.ilvl * Math.pow(REROLL_GOLD_GROWTH, k) + 1e-9),
+    gold: Math.floor(REROLL_GOLD_K * item.ilvl * mpow(REROLL_GOLD_GROWTH, k) + 1e-9),
     dust: 2 + k,
     glow: RARITY_RANK[item.rarity] >= 4 ? 1 : 0,
   };

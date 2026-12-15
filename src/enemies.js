@@ -5,12 +5,13 @@ import {
   PAD_ENEMY_RADIUS, PAD_ENEMY_GAP, PAD_SHELL_STUN, PAD_MAX,
 } from './constants.js';
 import { ENEMIES, ELITES, ELITE_TYPES } from './data.js';
-import { pushFx } from './state.js';
+import { pushFx, usePlayer } from './state.js';
 import { acquire, releaseAll } from './pool.js';
 import { heightAt, resolveCollision, moveBody, slideBody, steepAt, padFlightFrom, fieldAt, FIELD } from './terrain.js';
 import { straightWalkable, flowDir, flowDist, nearestWalkable } from './nav.js';
 import { enemyHpScale, enemyDmgScale } from './runlogic.js';
 import { damagePlayer, lineOfSight } from './combat.js';
+import { matan2 } from './mathx.js';
 
 // 플레이어 몸 중심 높이(발 기준). 탄과 조준이 이 높이를 향한다.
 const BODY_Y = 1.0;
@@ -84,7 +85,7 @@ function initEnemy(run, e, type, x, z, variant) {
   e.vx = 0; e.vz = 0;
   e.stuckT = 0; e.stuckX = x; e.stuckZ = z; e.stuckN = 0; e.fallV = 0; e.losT = 0;
   e.flightT = 0; e.flightPad = -1;
-  e.yaw = Math.atan2(p.x - x, p.z - z);
+  e.yaw = matan2(p.x - x, p.z - z);
   e.radius = def.radius * scale;
   e.height = def.height * scale;
   e.scale = scale;
@@ -139,7 +140,8 @@ function removeEnemy(run, e) {
   if (!e.alive) return;
   e.alive = false;
   run.aliveCount--;
-  if (run.player.target === e) run.player.target = null;
+  const ps = run.players;
+  for (let i = 0; i < ps.length; i++) if (ps[i].target === e) ps[i].target = null;
   if (e.isElite && e.variant === 'shield') removeShieldElite(run, e);
   e.sealRef = null;
 }
@@ -199,7 +201,7 @@ export function fadeAllEnemies(run) {
 
 // @hot
 function face(e, dx, dz) {
-  e.yaw = Math.atan2(-dx, -dz);
+  e.yaw = matan2(-dx, -dz);
 }
 
 // 몸 하나를 (vx, vz)로 dt만큼 옮긴다. 가파른 면 규칙은 플레이어와 같다(moveBody). 막히면 참.
@@ -242,7 +244,7 @@ function approach(run, e, ux, uz, speed, dt) {
     // 직선 검사는 12 m까지만 보므로, 그보다 멀면 흐름장을 따른다
     const straight = dx * dx + dz * dz <= STRAIGHT_NEAR * STRAIGHT_NEAR
       && straightWalkable(layout, e.x, e.z, p.x, p.z)
-      && flowDist(layout, run.nav, e.x, e.z) <= Math.sqrt(dx * dx + dz * dz) * DETOUR_RATIO + DETOUR_PAD;
+      && flowDist(layout, run.player.nav, e.x, e.z) <= Math.sqrt(dx * dx + dz * dz) * DETOUR_RATIO + DETOUR_PAD;
     if (straight) {
       const sx = e.x;
       const sz = e.z;
@@ -251,7 +253,7 @@ function approach(run, e, ux, uz, speed, dt) {
       e.x = sx;
       e.z = sz;
     }
-    if (flowDir(layout, run.nav, e.x, e.z, FD)) {
+    if (flowDir(layout, run.player.nav, e.x, e.z, FD)) {
       // 흐름장이 부양구 연결을 고르고 부양구 중심 1 m 안이면 솟는다. 아래 목표를 쫓는 적은 연결을 고르지 않으므로 날지 않는다.
       if (FD.link >= 0 && e.type !== 'eye' && tryLaunch(run, e, FD.link)) return;
       ux = FD.x;
@@ -365,7 +367,7 @@ function stepShell(run, e, def, dt, d, ux, uz) {
     if (e.patternT > 0) e.patternT -= dt;
     // 돌진은 걷는 길이 직선과 비슷할 때만 건다. 층이 다르면 절벽 아래로 떨어져 한참 돌아오게 된다.
     if (e.patternT <= 0 && d >= def.chargeMin && d <= def.chargeMax
-      && (!run.layout || flowDist(run.layout, run.nav, e.x, e.z) <= d * DETOUR_RATIO + DETOUR_PAD)) {
+      && (!run.layout || flowDist(run.layout, run.player.nav, e.x, e.z) <= d * DETOUR_RATIO + DETOUR_PAD)) {
       e.ai = SHELL_WINDUP;
       e.aiT = def.windup;
       e.tele = 0; e.teleKind = 1;
@@ -558,7 +560,7 @@ function checkStuck(run, e, dt) {
   e.stuckZ = e.z;
   if (dx * dx + dz * dz >= STUCK_MOVE * STUCK_MOVE) { e.stuckN = 0; return; }
   e.stuckN++;
-  if (flowDir(layout, run.nav, e.x, e.z, FD) && nearestWalkable(layout, e.x + FD.x * NAV_STEP, e.z + FD.z * NAV_STEP, OUT)) {
+  if (flowDir(layout, run.player.nav, e.x, e.z, FD) && nearestWalkable(layout, e.x + FD.x * NAV_STEP, e.z + FD.z * NAV_STEP, OUT)) {
     e.x = OUT.x;
     e.z = OUT.z;
     e.stuckX = e.x;
@@ -657,16 +659,22 @@ export function stepEnemies(run, dt) {
   const enemies = run.enemies;
   const cd = run.padCd;
   for (let i = 0; i < PAD_MAX; i++) if (cd[i] > 0) cd[i] -= dt;
+  const multi = run.players.length > 1;
   for (let i = 0; i < ENEMY_CAP; i++) {
-    if (enemies[i].alive) stepOne(run, enemies[i], dt);
+    const e = enemies[i];
+    if (!e.alive) continue;
+    if (multi) usePlayer(run, e.tgt);   // 적 코드의 run.player는 "내 표적"이다(멀티플레이 설계 4.1)
+    stepOne(run, e, dt);
   }
+  if (multi) usePlayer(run, 0);
   separate(run, dt);
   settle(run, dt);
 }
 
+// 적 탄은 모든 자리와 부딪힌다. 자리 순서로 먼저 맞은 한 명만 맞는다. 끝나면 문맥은 자리 0이다.
 export function stepEnemyShots(run, dt) {
   const shots = run.enemyShots;
-  const p = run.player;
+  const players = run.players;
   const layout = run.layout;
   for (let i = 0; i < shots.length; i++) {
     const s = shots[i];
@@ -680,15 +688,21 @@ export function stepEnemyShots(run, dt) {
     s.life -= dt;
     if (s.life <= 0) { s.active = false; continue; }
     if (layout && !lineOfSight(run, px, py, pz, s.x, s.y, s.z)) { s.active = false; continue; }
-    if (p.invulnT > 0 || p.hp <= 0) continue;
-    const dx = s.x - p.x;
-    const dy = s.y - (p.y + BODY_Y);
-    const dz = s.z - p.z;
-    const r = s.radius + PLAYER_RADIUS;
-    if (dx * dx + dy * dy + dz * dz <= r * r) {
-      damagePlayer(run, s.dmg, null, s.variant > 0 ? ELITE_TYPES[s.variant - 1] : null);
-      s.active = false;
+    for (let k = 0; k < players.length; k++) {
+      const p = players[k];
+      if (p.invulnT > 0 || p.hp <= 0) continue;
+      const dx = s.x - p.x;
+      const dy = s.y - (p.y + BODY_Y);
+      const dz = s.z - p.z;
+      const r = s.radius + PLAYER_RADIUS;
+      if (dx * dx + dy * dy + dz * dz <= r * r) {
+        if (players.length > 1) usePlayer(run, k);
+        damagePlayer(run, s.dmg, null, s.variant > 0 ? ELITE_TYPES[s.variant - 1] : null);
+        s.active = false;
+        break;
+      }
     }
   }
+  if (players.length > 1) usePlayer(run, 0);
 }
 // @endhot

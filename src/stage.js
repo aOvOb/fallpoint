@@ -7,7 +7,7 @@ import {
   DEBRIS_GOLD, DEBRIS_SCRAP,
 } from './constants.js';
 import { STAGES, CHESTS, CHEST_KINDS, ENEMY_TYPES, ELITE_TYPES, BOOST_DROP, GEAR_DROP } from './data.js';
-import { dist2XZ } from './mathx.js';
+import { dist2XZ, matan2, mcos, mhypot, msin, detMath } from './mathx.js';
 import { arrangementOf, ARRANGE_COUNT } from './rng.js';
 import { pushFx, resetStagePools } from './state.js';
 import { acquire } from './pool.js';
@@ -54,7 +54,8 @@ const TYPED_LABELS = {
 
 // (stageIndex, 지형 변주 번호, 배치 번호)별 배치 캐시. 같은 stageDef, 변주, 배치 번호면 같은 결과이므로 한 번만 만든다.
 // 변주 0과 배치 0(기본)은 테마마다 전부 남고, 그 밖의 조합은 가장 최근 4장만 남긴다(지형 설계 6.2, 테마 설계 3.7).
-const layoutCache = new Map();
+// 협동은 dmath로 지형을 만드므로(멀티플레이 설계 4.5) 수학 전환 값마다 캐시를 따로 둔다.
+const layoutCaches = [new Map(), new Map()];
 const VARIANT_KEEP = 4;
 const VARIANT_KEY = 100;
 const BOSS_TURN_STEP = 0.35;       // 보스 위치가 걷는 면이 아닐 때 각도를 돌리는 간격(라디안)
@@ -85,6 +86,7 @@ const OUT = { x: 0, z: 0 };
 const WALK = { x: 0, z: 0 };
 
 function getLayout(stageIndex, variant, arrange) {
+  const layoutCache = layoutCaches[detMath() ? 1 : 0];
   const extra = variant > 0 || arrange > 0;
   const key = (variant * ARRANGE_COUNT + arrange) * VARIANT_KEY + stageIndex;
   let layout = layoutCache.get(key);
@@ -280,8 +282,8 @@ export function startStage(run, n) {
   p.burnT = 0; p.burnDps = 0;
   p.slowT = 0; p.slowPct = 0;
   p.target = null;
-  resetFlow(run.nav);
-  updateFlow(layout, run.nav, p.x, p.z, 0);
+  resetFlow(run.player.nav);
+  updateFlow(layout, run.player.nav, p.x, p.z, 0);
   // 시작 때 올려본각이 가장 큰 탑을 본다. 탑이 없으면 지도 중심을 본다(카메라 정면은 (-sin yaw, -cos yaw))
   let lookX = layout.center.x;
   let lookZ = layout.center.z;
@@ -290,13 +292,13 @@ export function startStage(run, n) {
     let best = -Infinity;
     for (let i = 0; i < towers.length; i++) {
       const t = towers[i];
-      const slope = (t.top - p.y - 2) / Math.max(1, Math.hypot(t.x - start.x, t.z - start.z) - t.r);
+      const slope = (t.top - p.y - 2) / Math.max(1, mhypot(t.x - start.x, t.z - start.z) - t.r);
       if (slope > best) { best = slope; lookX = t.x; lookZ = t.z; }
     }
   }
-  const yaw = Math.atan2(start.x - lookX, start.z - lookZ);
+  const yaw = matan2(start.x - lookX, start.z - lookZ);
   p.yaw = yaw;
-  run.camera.yaw = yaw;
+  run.player.camera.yaw = yaw;
 
   placeChests(run, layout);
 
@@ -309,7 +311,7 @@ export function startStage(run, n) {
   run.stageKills = 0;
   run.pendingSettle = false;
   run.deadT = 0;
-  run.input.interact = false;
+  run.player.input.interact = false;
 }
 
 // 보스 위치. 비컨이 고정인 스테이지는 비컨 자리(분화구 중앙), 아니면 비컨에서 BOSS_SPAWN_DIST 떨어진 곳.
@@ -318,12 +320,12 @@ function spawnBossAtBeacon(run) {
   let x = bc.x;
   let z = bc.z;
   if (!run.stageDef.fixedBeacon) {
-    const a0 = Math.atan2(-bc.z, -bc.x) + run.rng.range(-BOSS_ANGLE_JITTER, BOSS_ANGLE_JITTER);
+    const a0 = matan2(-bc.z, -bc.x) + run.rng.range(-BOSS_ANGLE_JITTER, BOSS_ANGLE_JITTER);
     // 걷는 면이고 비컨과 높이 차가 3.5 m 이하인 점을 찾는다. 아니면 각도를 번갈아 돌린다(지형 설계 3.4의 5번).
     let found = false;
     for (let k = 0; k <= BOSS_TURN_MAX && !found; k++) {
       const a = a0 + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * BOSS_TURN_STEP;
-      resolveCollision(run.layout, bc.x + Math.cos(a) * BOSS_SPAWN_DIST, bc.z + Math.sin(a) * BOSS_SPAWN_DIST, BOSS_BODY, OUT);
+      resolveCollision(run.layout, bc.x + mcos(a) * BOSS_SPAWN_DIST, bc.z + msin(a) * BOSS_SPAWN_DIST, BOSS_BODY, OUT);
       if (!nearestWalkable(run.layout, OUT.x, OUT.z, WALK)) continue;
       if (Math.abs(heightAt(run.layout, WALK.x, WALK.z) - bc.y) > BOSS_HEIGHT_TOL) continue;
       x = WALK.x;
@@ -331,7 +333,7 @@ function spawnBossAtBeacon(run) {
       found = true;
     }
     if (!found) {
-      resolveCollision(run.layout, bc.x + Math.cos(a0) * BOSS_SPAWN_DIST, bc.z + Math.sin(a0) * BOSS_SPAWN_DIST, BOSS_BODY, OUT);
+      resolveCollision(run.layout, bc.x + mcos(a0) * BOSS_SPAWN_DIST, bc.z + msin(a0) * BOSS_SPAWN_DIST, BOSS_BODY, OUT);
       x = OUT.x;
       z = OUT.z;
     }
@@ -422,7 +424,7 @@ function updatePrompt(run) {
     pr.active = true;
     pr.label = best.label;
     pr.cost = best.cost;
-    pr.affordable = run.flux >= best.cost;
+    pr.affordable = run.player.flux >= best.cost;
     pr.target = best;
   } else {
     pr.active = false;
@@ -445,7 +447,7 @@ function openSealed(run, it) {
   for (let i = 0; i < SEALED_ELITES; i++) {
     const a = first + (TWO_PI * i) / SEALED_ELITES + rng.range(-0.3, 0.3);
     const r = SEAL_RING + rng.range(0, SEAL_RING_SPREAD);
-    resolveCollision(run.layout, it.x + Math.cos(a) * r, it.z + Math.sin(a) * r, SEAL_BODY, OUT);
+    resolveCollision(run.layout, it.x + mcos(a) * r, it.z + msin(a) * r, SEAL_BODY, OUT);
     // 걷는 면이고 봉인함과 높이 차가 작은 자리에만 세운다
     if (!nearestWalkable(run.layout, OUT.x, OUT.z, WALK)) continue;
     if (Math.abs(heightAt(run.layout, WALK.x, WALK.z) - it.y) > SEAL_HEIGHT_TOL) continue;
@@ -462,7 +464,7 @@ function openSealed(run, it) {
   for (let k = 0; alive === 0 && k < SEAL_FALLBACK_TRIES; k++) {
     const a = first + (TWO_PI * k) / SEAL_FALLBACK_TRIES;
     const r = SEAL_RING + SEAL_FALLBACK_EXTRA * (1 + (k % 3));
-    resolveCollision(run.layout, it.x + Math.cos(a) * r, it.z + Math.sin(a) * r, SEAL_BODY, OUT);
+    resolveCollision(run.layout, it.x + mcos(a) * r, it.z + msin(a) * r, SEAL_BODY, OUT);
     if (!nearestWalkable(run.layout, OUT.x, OUT.z, WALK)) continue;
     const type = rng.weightedKeys(SEAL_WEIGHTS, ENEMY_TYPES) || 'crack';
     const variant = ELITE_TYPES[rng.int(0, ELITE_TYPES.length - 1)];
@@ -480,11 +482,11 @@ function openSealed(run, it) {
 
 // 비용을 내고 상자를 연다. 섬광이 모자라면 아무것도 하지 않고 안내만 띄운다.
 function openChest(run, it) {
-  if (run.flux < it.cost) {
+  if (run.player.flux < it.cost) {
     pushFx(run, FX.TOAST, 0, 0, 0, 0, 0, 0, TOAST_NEED_FLUX);
     return;
   }
-  run.flux -= it.cost;
+  run.player.flux -= it.cost;
   it.used = true;
   pushFx(run, FX.CHEST_OPEN, it.x, it.y, it.z, 0, 0, 0, null);
   const kind = it.kind;
@@ -511,7 +513,7 @@ function openChest(run, it) {
 
 // interact 입력을 소비하고 prompt 대상에 작용한다. 처리했으면 참.
 function handleInteract(run) {
-  const input = run.input;
+  const input = run.player.input;
   if (!input.interact) return false;
   input.interact = false;
   const pr = run.prompt;
@@ -593,7 +595,7 @@ export function stepStage(run, dt) {
   if (run.phase === PHASE.DEAD) {
     pr.active = false;
     pr.target = null;
-    run.input.interact = false;
+    run.player.input.interact = false;
     run.deadT += dt;
     if (run.deadT >= DEATH_DELAY) run.outcome = 'dead';
     return;
@@ -603,7 +605,7 @@ export function stepStage(run, dt) {
     run.deadT = 0;
     pr.active = false;
     pr.target = null;
-    run.input.interact = false;
+    run.player.input.interact = false;
     return;
   }
   stepBeacon(run, dt);

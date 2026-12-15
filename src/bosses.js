@@ -14,7 +14,7 @@ import { PHASE, FX, OWNER, STRIKE, PLAY_HALF, BEAM_HEIGHT_TOL, BOSS_DMG_MULT } f
 import { BOSSES, ENEMY_TYPES, ELITE_TYPES } from './data.js';
 import { pushFx } from './state.js';
 import { acquire } from './pool.js';
-import { angleDiff } from './mathx.js';
+import { angleDiff, matan2, mcos, msin } from './mathx.js';
 import { heightAt, resolveCollision } from './terrain.js';
 import { nearestWalkable } from './nav.js';
 import { enemyHpScale, enemyDmgScale } from './runlogic.js';
@@ -92,7 +92,7 @@ export function spawnBoss(run, key, x, z) {
   e.x = x; e.z = z;
   e.y = groundY(run, x, z) + def.hover;
   e.vx = 0; e.vz = 0;
-  e.yaw = Math.atan2(p.x - x, p.z - z);
+  e.yaw = matan2(p.x - x, p.z - z);
   e.radius = def.ringRadius !== undefined ? def.ringRadius : def.size * 0.5;
   e.height = 0;
   e.scale = 1;
@@ -137,7 +137,7 @@ function endPattern(e, def) {
 }
 
 function bearingToPlayer(run, e) {
-  return Math.atan2(run.player.z - e.z, run.player.x - e.x);
+  return matan2(run.player.z - e.z, run.player.x - e.x);
 }
 
 // 광선 예고를 시작한다. 오르문은 강화면 2줄(반대 방향), 에이론은 1줄.
@@ -180,7 +180,7 @@ function beamHit(run, e, def, b) {
   const d = Math.sqrt(dx * dx + dz * dz);
   if (d > def.beamLen) return;
   const half = BEAM_WIDTH / (d > MIN_BEAM_DIST ? d : MIN_BEAM_DIST);
-  if (Math.abs(angleDiff(Math.atan2(dz, dx), b.angle)) > half) return;
+  if (Math.abs(angleDiff(matan2(dz, dx), b.angle)) > half) return;
   if (p.y - groundY(run, p.x, p.z) >= def.beamHeight) return;
   const dy = groundY(run, p.x, p.z) - groundY(run, e.x, e.z);
   if (dy > BEAM_HEIGHT_TOL || dy < -BEAM_HEIGHT_TOL) return;
@@ -227,7 +227,7 @@ function beginShards(run, e, def) {
   for (let i = 0; i < n; i++) {
     const a = a0 + (i * TWO_PI) / n;
     const r = SHARD_RING_DIST + rng.range(-SHARD_JITTER, SHARD_JITTER);
-    fitPoint(run, p.x + Math.cos(a) * r, p.z + Math.sin(a) * r);
+    fitPoint(run, p.x + mcos(a) * r, p.z + msin(a) * r);
     spawnStrike(run, OWNER.ENEMY, STRIKE.ENEMY_AREA, OUT.x, OUT.z, def.shardRadius, def.shardDelay, 0, dmg, 0, 0);
   }
   e.pattern = P_SHARDS;
@@ -250,7 +250,7 @@ function summonRing(run, e, type, count, ringDist, elite) {
   const a0 = rng.next() * TWO_PI;
   for (let i = 0; i < count; i++) {
     const a = a0 + (i * TWO_PI) / count;
-    fitPoint(run, e.x + Math.cos(a) * ringDist, e.z + Math.sin(a) * ringDist);
+    fitPoint(run, e.x + mcos(a) * ringDist, e.z + msin(a) * ringDist);
     // 졸개는 걷는 면에 세운다
     if (run.layout && nearestWalkable(run.layout, OUT.x, OUT.z, WALK)) { OUT.x = WALK.x; OUT.z = WALK.z; }
     let t = type;
@@ -289,8 +289,8 @@ function fireRing(run, e, def, dirs, base) {
     const s = acquire(run.enemyShots);
     if (s === null) return;
     const a = base + (i * TWO_PI) / dirs;
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
+    const ca = mcos(a);
+    const sa = msin(a);
     s.x = e.x + ca * ORB_MUZZLE; s.y = gy; s.z = e.z + sa * ORB_MUZZLE;
     s.vx = ca * def.orbSpeed; s.vy = 0; s.vz = sa * def.orbSpeed;
     s.life = ORB_LIFE;
@@ -374,7 +374,7 @@ function stepMove(run, e, dt) {
   const dx = p.x - e.x;
   const dz = p.z - e.z;
   const d = Math.sqrt(dx * dx + dz * dz) || 1;
-  e.yaw = Math.atan2(-dx, -dz);
+  e.yaw = matan2(-dx, -dz);
   if (e.speed <= 0) { e.vx = 0; e.vz = 0; return; }
   if (e.pattern === P_BEAM || e.pattern === P_SUMMON) { e.vx = 0; e.vz = 0; return; }
   let dir = 0;

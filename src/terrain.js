@@ -6,7 +6,8 @@ import {
   PAD_TIME_BASE, PAD_TIME_PER_M, PAD_APEX, PAD_COST_PER_S, PAD_MAX,
 } from './constants.js';
 import { createRng, mix32 } from './rng.js';
-import { clamp, DEG, dist2XZ, segPointDist2 } from './mathx.js';
+import { clamp, DEG, dist2XZ, segPointDist2, matan2, mcos, mhypot, msin } from './mathx.js';
+import { dtan } from './dmath.js';
 import {
   buildNavWalk, buildNavEdges, createFlow, resetFlow, updateFlow, flowDist, nearestWalkable,
   navCellOf, navCellCenter, NAV_CELL_COUNT,
@@ -77,7 +78,7 @@ const EPS = 1e-4;
 const TWO_PI = Math.PI * 2;
 const EYE_H = 2;                  // 규칙 12에서 눈이 지면에서 떨어진 높이
 const LOOK_UP_DEG = 12;
-const LOOK_UP_TAN = Math.tan(LOOK_UP_DEG * DEG);
+const LOOK_UP_TAN = dtan(LOOK_UP_DEG * DEG);
 const TOP_SKIP = 2.5;
 const SEAL_PROP_CLEAR = 2.7;         // 봉인 터와 시야를 막는 소품 사이 여유(소품 반지름에 더한다)
 const TOWER_PAD_NEAR = 7;         // 나선이 없는 방위에서 탑 부양구가 윗면 가장자리에서 떨어진 거리
@@ -115,8 +116,8 @@ function swell(t) {
 // 상자는 중심 (cx, cy, cz), 아치 방향에 수직 반폭 hw, 반높이 hh, 아치 방향 반깊이 hd다.
 // 가로대는 기둥보다 사방으로 ARCH_OVER만큼 크고 아래위로도 기둥 윗면을 덮어, 기둥과 한 면을 공유하지 않는다.
 export function archBoxes(layout, a) {
-  const dx = Math.cos(a.ang);
-  const dz = Math.sin(a.ang);
+  const dx = mcos(a.ang);
+  const dz = msin(a.ang);
   const px = -dz;
   const pz = dx;
   const gy = heightAt(layout, a.x, a.z);
@@ -407,14 +408,14 @@ function makeUndul(rng, amp) {
     const ang = rng.range(0, Math.PI * 2);
     const k = (Math.PI * 2) / rng.range(60, 120);
     const a = rng.range(0.5, 1) / (1 + i * 0.35);
-    waves.push({ kx: Math.cos(ang) * k, kz: Math.sin(ang) * k, ph: rng.range(0, Math.PI * 2), a });
+    waves.push({ kx: mcos(ang) * k, kz: msin(ang) * k, ph: rng.range(0, Math.PI * 2), a });
     sum += a;
   }
   return (x, z) => {
     let s = 0;
     for (let i = 0; i < waves.length; i++) {
       const w = waves[i];
-      s += w.a * Math.sin(w.kx * x + w.kz * z + w.ph);
+      s += w.a * msin(w.kx * x + w.kz * z + w.ph);
     }
     return amp * (0.5 + (0.5 * s) / sum);
   };
@@ -493,8 +494,8 @@ function twinTower(comp, rng, tw, td, v, okAt) {
   const a0 = rng.range(0, 8);
   for (let k = 0; k < 8; k++) {
     const a = (a0 + k * 45) * DEG;
-    const x = tw.x + Math.cos(a) * d;
-    const z = tw.z + Math.sin(a) * d;
+    const x = tw.x + mcos(a) * d;
+    const z = tw.z + msin(a) * d;
     if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
     if (!okAt(x, z)) continue;
     return { x, z, td: { r: TWIN_R, ro: TWIN_RO, base: td.base, top: td.top - TWIN_DROP } };
@@ -520,8 +521,8 @@ function addTower(comp, prng, td, x, z, a0, spiral, off) {
   for (let k = 0; k < 24; k++) {
     const ang = (k * 15 + prng.range(0, 10)) % 360;
     const a = ang * DEG;
-    const c = Math.cos(a);
-    const sn = Math.sin(a);
+    const c = mcos(a);
+    const sn = msin(a);
     const score = spiral ? Math.abs(((ang - mid + 540) % 360) - 180) : 0;
     const radii = [td.r + TOWER_PAD_NEAR];
     for (let q = 0; q < TOWER_PAD_RING.length; q++) radii.push((spiral ? td.ro : td.r) + TOWER_PAD_RING[q]);
@@ -622,7 +623,7 @@ function applyArc(a, x, z, o) {
   const dz = z - a.z;
   const rr = Math.sqrt(dx * dx + dz * dz);
   if (rr < a.r0 || rr > a.r1) return;
-  let ang = Math.atan2(dz, dx);
+  let ang = matan2(dz, dx);
   while (ang < a.a0) ang += TWO_PI;
   if (ang > a.a1) return;
   const u = (ang - a.a0) / (a.a1 - a.a0 - a.land);
@@ -640,7 +641,7 @@ function inArc(a, x, z, pad) {
   const rr = Math.sqrt(dx * dx + dz * dz);
   if (rr < a.r0 - pad || rr > a.r1 + pad) return false;
   const pa = pad / Math.max(rr, 1);
-  let ang = Math.atan2(dz, dx);
+  let ang = matan2(dz, dx);
   while (ang < a.a0 - pa) ang += TWO_PI;
   return ang <= a.a1 + pa;
 }
@@ -653,8 +654,8 @@ function applyTower(tw, x, z, o) {
     if (dx * dx + dz * dz > tw.r * tw.r) return;
   } else {
     // 정사각형: 반 변 tw.sq, 방위 tw.ang
-    const c = Math.cos(tw.ang);
-    const sn = Math.sin(tw.ang);
+    const c = mcos(tw.ang);
+    const sn = msin(tw.ang);
     const lx = dx * c + dz * sn;
     const lz = -dx * sn + dz * c;
     if (lx < -tw.sq || lx > tw.sq || lz < -tw.sq || lz > tw.sq) return;
@@ -709,8 +710,8 @@ function pickAnglesIn(rng, n, minSep, lo, hi) {
 
 // 호 위의 점에서 바깥쪽 법선(타원이면 근사). 결과는 TMP에 점, 반환은 법선.
 function ellipseEdge(cx, cz, rx, rz, angDeg, out) {
-  const c = Math.cos(angDeg * DEG);
-  const s = Math.sin(angDeg * DEG);
+  const c = mcos(angDeg * DEG);
+  const s = msin(angDeg * DEG);
   out.x = cx + rx * c;
   out.z = cz + rz * s;
   const nx = c / rx;
@@ -842,15 +843,15 @@ function composePlains(T, rng, v, noArcs, ctx) {
       for (let tries = 0; tries < EXTRA_TRIES; tries++) {
         const x = rng.range(-50, 50);
         const z = rng.range(-50, 50);
-        let ok = Math.hypot(x, z) > 20;
+        let ok = mhypot(x, z) > 20;
         for (let k = 0; k < plateaus.length - 1 && ok; k++) {
           const q = plateaus[k];
-          if (Math.hypot(x - q.x, z - q.z) < Math.max(q.rx, q.rz) + e.rx + 4) ok = false;
+          if (mhypot(x - q.x, z - q.z) < Math.max(q.rx, q.rz) + e.rx + 4) ok = false;
         }
-        for (let k = 0; k < tws.length && ok; k++) if (Math.hypot(x - tws[k].x, z - tws[k].z) < tws[k].td.ro + 20) ok = false;
-        for (let k = 0; k < chPts.length && ok; k++) if (Math.hypot(x - chPts[k][0], z - chPts[k][1]) < 22) ok = false;
-        for (let k = 0; k < hills.length && ok; k++) if (Math.hypot(x - hills[k].x, z - hills[k].z) < 24) ok = false;
-        for (let k = 0; k < T.starts.length && ok; k++) if (Math.hypot(x - T.starts[k][0], z - T.starts[k][1]) < 26) ok = false;
+        for (let k = 0; k < tws.length && ok; k++) if (mhypot(x - tws[k].x, z - tws[k].z) < tws[k].td.ro + 20) ok = false;
+        for (let k = 0; k < chPts.length && ok; k++) if (mhypot(x - chPts[k][0], z - chPts[k][1]) < 22) ok = false;
+        for (let k = 0; k < hills.length && ok; k++) if (mhypot(x - hills[k].x, z - hills[k].z) < 24) ok = false;
+        for (let k = 0; k < T.starts.length && ok; k++) if (mhypot(x - T.starts[k][0], z - T.starts[k][1]) < 26) ok = false;
         // 이미 놓인 경사로와 계단(그 고원의 경사로 7 m 포함)에 닿지 않는다
         if (ok && towerHitsRamps(comp, x, z, e.rx + EXTRA_RAMP_REACH)) ok = false;
         if (ok) { e.x = x; e.z = z; placed = true; break; }
@@ -892,11 +893,11 @@ function composePlains(T, rng, v, noArcs, ctx) {
       const twin = twinTower(comp, rng, tw, td, noArcs ? 0 : v, (x, z) => {
         for (let k = 0; k < plateaus.length; k++) {
           const q = plateaus[k];
-          if (Math.hypot(x - q.x, z - q.z) < Math.max(q.rx, q.rz) + TWIN_RO - 4) return false;
+          if (mhypot(x - q.x, z - q.z) < Math.max(q.rx, q.rz) + TWIN_RO - 4) return false;
         }
         if (towerHitsRamps(comp, x, z, TWIN_RO)) return false;
-        for (let k = 0; k < hills.length; k++) if (Math.hypot(x - hills[k].x, z - hills[k].z) < TWIN_RO + hills[k].r + 4) return false;
-        for (let k = 0; k < T.starts.length; k++) if (Math.hypot(x - T.starts[k][0], z - T.starts[k][1]) < TWIN_RO + 10) return false;
+        for (let k = 0; k < hills.length; k++) if (mhypot(x - hills[k].x, z - hills[k].z) < TWIN_RO + hills[k].r + 4) return false;
+        for (let k = 0; k < T.starts.length; k++) if (mhypot(x - T.starts[k][0], z - T.starts[k][1]) < TWIN_RO + 10) return false;
         return true;
       });
       if (twin !== null) addTower(comp, prng, twin.td, twin.x, twin.z, 0, false, G);
@@ -911,7 +912,7 @@ function composePlains(T, rng, v, noArcs, ctx) {
     for (let k = 0; k < pi; k++) first += plateaus[k].ramps.length;
     const r = comp.ramps[first + Math.min(a.ramp, p.ramps.length - 1)];
     if (r === undefined) continue;
-    comp.arches.push({ x: r.x + r.dx * (r.len - 0.6), z: r.z + r.dz * (r.len - 0.6), ang: Math.atan2(r.dz, r.dx), span: r.w * 0.5 + 0.9 + ARCH_PILLAR });
+    comp.arches.push({ x: r.x + r.dx * (r.len - 0.6), z: r.z + r.dz * (r.len - 0.6), ang: matan2(r.dz, r.dx), span: r.w * 0.5 + 0.9 + ARCH_PILLAR });
   }
   const chw = T.channel === null ? 0 : T.channel.width * 0.5;
   const chd = T.channel === null ? 0 : T.channel.depth;
@@ -923,10 +924,10 @@ function composePlains(T, rng, v, noArcs, ctx) {
       const cx = rng.range(-30, 30);
       const cz = rng.range(-30, 30);
       const hl = 28;
-      const ax = cx - Math.cos(ang) * hl;
-      const az = cz - Math.sin(ang) * hl;
-      const bx = cx + Math.cos(ang) * hl;
-      const bz = cz + Math.sin(ang) * hl;
+      const ax = cx - mcos(ang) * hl;
+      const az = cz - msin(ang) * hl;
+      const bx = cx + mcos(ang) * hl;
+      const bz = cz + msin(ang) * hl;
       if (Math.abs(ax) > 64 || Math.abs(az) > 64 || Math.abs(bx) > 64 || Math.abs(bz) > 64) continue;
       let ok = true;
       for (let k = 0; k < plateaus.length && ok; k++) {
@@ -1129,8 +1130,8 @@ function composeForest(T, rng, v, noArcs, ctx) {
     const tdr = raisedTower(td, v);
     addTower(comp, prng, tdr, tw.x, tw.z, tw.a0, td.spiral !== false && v !== 2 && !noArcs, 0);
     const twin = twinTower(comp, rng, tw, tdr, noArcs ? 0 : v, (x, z) => {
-      for (let k = 0; k < T.starts.length; k++) if (Math.hypot(x - T.starts[k][0], z - T.starts[k][1]) < TWIN_RO + 10) return false;
-      return !inCorridor(comp, x, z, TWIN_RO + 4) && Math.hypot(x - isl.x, z - isl.z) > isl.r + TWIN_RO + 6;
+      for (let k = 0; k < T.starts.length; k++) if (mhypot(x - T.starts[k][0], z - T.starts[k][1]) < TWIN_RO + 10) return false;
+      return !inCorridor(comp, x, z, TWIN_RO + 4) && mhypot(x - isl.x, z - isl.z) > isl.r + TWIN_RO + 6;
     });
     if (twin !== null) addTower(comp, prng, twin.td, twin.x, twin.z, 0, false, 0);
   }
@@ -1157,7 +1158,7 @@ function composeForest(T, rng, v, noArcs, ctx) {
       let ok = inCorridor(comp, x, z, DR + 3) === false;
       for (let k = 0; k < 8 && ok; k++) {
         const ang = k * 0.7853982;
-        if (tierAt(x + Math.cos(ang) * (DR + 4), z + Math.sin(ang) * (DR + 4)) !== t0) ok = false;
+        if (tierAt(x + mcos(ang) * (DR + 4), z + msin(ang) * (DR + 4)) !== t0) ok = false;
       }
       const u = (x + z) / SQ2;
       for (let k = 0; k < cu.length && ok; k++) if (t0 === 1 && Math.abs(u - cu[k]) < DR + 12) ok = false;
@@ -1169,13 +1170,13 @@ function composeForest(T, rng, v, noArcs, ctx) {
   const rampLine0 = comp.ramps.slice(0, lines[0].ramps.length);
   if (T.arches !== 0 && rampLine0.length > 0) {
     const r = rampLine0[Math.floor(rampLine0.length / 2)];
-    comp.arches.push({ x: r.x + r.dx * (r.len - 0.6), z: r.z + r.dz * (r.len - 0.6), ang: Math.atan2(r.dz, r.dx), span: r.w * 0.5 + 0.9 + ARCH_PILLAR });
+    comp.arches.push({ x: r.x + r.dx * (r.len - 0.6), z: r.z + r.dz * (r.len - 0.6), ang: matan2(r.dz, r.dx), span: r.w * 0.5 + 0.9 + ARCH_PILLAR });
   }
   {
     // 협곡 입구는 1단 쪽: s가 경계보다 작은 자리의 중앙
     const c = canyons[0];
     toXZ(T.bounds[1] - 16, c.u, pt);
-    if (T.arches !== 0) comp.arches.push({ x: pt.x, z: pt.z, ang: Math.atan2(dirZ * -1, dirX * -1), span: T.canyon.w * 0.5 + 0.9 + ARCH_PILLAR });
+    if (T.arches !== 0) comp.arches.push({ x: pt.x, z: pt.z, ang: matan2(dirZ * -1, dirX * -1), span: T.canyon.w * 0.5 + 0.9 + ARCH_PILLAR });
     comp.nopr.push({ x: pt.x, z: pt.z, dx: -dirX, dz: -dirZ, len: 14, w: T.canyon.w + 6, t0: -14 });
   }
   const cdef = T.canyon;
@@ -1248,8 +1249,8 @@ function addSquareTower(comp, prng, x, z, ang, half, top, base) {
   const cands = [];
   for (let j = 0; j < 4; j++) {
     const a = ang + j * Math.PI * 0.5;
-    const nx = Math.cos(a);
-    const nz = Math.sin(a);
+    const nx = mcos(a);
+    const nz = msin(a);
     for (let q = 0; q < 3; q++) {
       const t = (q - 1) * 3;
       for (let d = 0; d < 2; d++) {
@@ -1299,8 +1300,8 @@ function ringPadSite(prng, rp, rl, h, padAvoid, padMargin, landAvoid, landMargin
         score += ARC_GAP.v - Math.abs(shifts[q]);
       }
       cands.push({
-        x: Math.cos(phi * DEG) * rp, z: Math.sin(phi * DEG) * rp,
-        lx: Math.cos(psi * DEG) * rl, lz: Math.sin(psi * DEG) * rl, score,
+        x: mcos(phi * DEG) * rp, z: msin(phi * DEG) * rp,
+        lx: mcos(psi * DEG) * rl, lz: msin(psi * DEG) * rl, score,
       });
     }
   }
@@ -1346,7 +1347,7 @@ function composeStation(T, rng, v, noArcs, ctx) {
   const addArc = (r0, r1, d, h0, h1) => {
     const arc = arcRampFrom(comp, 0, 0, r0, r1, d[0] * DEG, d[1] * DEG, h0, h1, arcLand);
     const ae = d[1] * DEG - 3 / r1;
-    arc.end = { x: Math.cos(ae) * (r1 + 3), z: Math.sin(ae) * (r1 + 3) };
+    arc.end = { x: mcos(ae) * (r1 + 3), z: msin(ae) * (r1 + 3) };
   };
   for (let i = 0; i < innerArcs.length; i++) addArc(fl - ARC_W, fl, innerArcs[i], bowl, terrace);
   for (let i = 0; i < outerArcs.length; i++) addArc(tr - ARC_W, tr, outerArcs[i], terrace, rim);
@@ -1355,15 +1356,15 @@ function composeStation(T, rng, v, noArcs, ctx) {
   const plats = [];
   for (let i = 0; i < 4; i++) {
     const a = (rot2 + i * 90) * DEG;
-    const px = Math.cos(a) * T.padR;
-    const pz = Math.sin(a) * T.padR;
+    const px = mcos(a) * T.padR;
+    const pz = msin(a) * T.padR;
     if (i % 2 === 0) {
       addSquareTower(comp, prng, px, pz, a, half, towerTop, G);
     } else {
       comp.towerList.push({ x: px, z: pz, r: half * Math.SQRT2, top: padLow, sq: half, ang: a });
       // 경사로는 접선 방향(발판 옆면)에서 들판으로 내려간다
-      const tx = -Math.sin(a);
-      const tz = Math.cos(a);
+      const tx = -msin(a);
+      const tz = mcos(a);
       rampFrom(comp, px + tx * half, pz + tz * half, tx, tz, padLow, G);
       plats.push({ x: px, z: pz });
     }
@@ -1377,11 +1378,11 @@ function composeStation(T, rng, v, noArcs, ctx) {
   if (v === 1) {
     for (let tries = 0; tries < 200; tries++) {
       const phi = rng.range(0, Math.PI * 2);
-      const cx = Math.cos(phi) * 63;
-      const cz = Math.sin(phi) * 63;
+      const cx = mcos(phi) * 63;
+      const cz = msin(phi) * 63;
       const hl = 30;
-      const ux = -Math.sin(phi);
-      const uz = Math.cos(phi);
+      const ux = -msin(phi);
+      const uz = mcos(phi);
       const ax = cx - ux * hl;
       const az = cz - uz * hl;
       const bx = cx + ux * hl;
@@ -1545,8 +1546,8 @@ function searchNear(hx, hz, maxR, step, test) {
     const n = Math.max(8, Math.round((Math.PI * 2 * r) / step));
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
-      const x = hx + Math.cos(a) * r;
-      const z = hz + Math.sin(a) * r;
+      const x = hx + mcos(a) * r;
+      const z = hz + msin(a) * r;
       if (test(x, z)) { TMP.x = x; TMP.z = z; return true; }
     }
   }
@@ -1638,8 +1639,8 @@ function inArchFootprint(comp, x, z, radius) {
     const a = comp.arches[i];
     const dx = x - a.x;
     const dz = z - a.z;
-    const c = Math.cos(a.ang);
-    const s = Math.sin(a.ang);
+    const c = mcos(a.ang);
+    const s = msin(a.ang);
     const u = dx * c + dz * s;
     const w = -dx * s + dz * c;
     const m = radius + ARCH_PROP_PAD;
@@ -1716,7 +1717,7 @@ function buildProps(L, comp, def, rng, keepOut) {
           let lowNear = false;
           for (let k = 0; k < 8 && !lowNear; k++) {
             const ang = k * 0.7853982;
-            if (zoneAt(L, x + Math.cos(ang) * (radius + 4), z + Math.sin(ang) * (radius + 4)) === ZN_LOW) lowNear = true;
+            if (zoneAt(L, x + mcos(ang) * (radius + 4), z + msin(ang) * (radius + 4)) === ZN_LOW) lowNear = true;
           }
           if (lowNear) continue;
         }
@@ -1934,8 +1935,8 @@ function sealClear(L, comp, defs, x, z) {
   // 아치 기둥과 안쪽 첨탑도 충돌체다
   for (let i = 0; i < comp.arches.length; i++) {
     const a = comp.arches[i];
-    const px = -Math.sin(a.ang);
-    const pz = Math.cos(a.ang);
+    const px = -msin(a.ang);
+    const pz = mcos(a.ang);
     const m = ARCH_PILLAR + SEAL_PROP_CLEAR;
     if (dist2XZ(a.x + px * a.span, a.z + pz * a.span, x, z) < m * m || dist2XZ(a.x - px * a.span, a.z - pz * a.span, x, z) < m * m) return false;
   }
@@ -2091,8 +2092,8 @@ function buildSpires(L, comp, T, seed, starts, beacons, padPts) {
     const r = rng.range(6, 10);
     const top = rng.range(SPIRE_H[0], SPIRE_H[1]);
     // 대각 방위에서는 반지름 d가 정사각 경계보다 안쪽(45도에서 d / 1.414)일 수 있다. 기둥 가장자리가 항상 경계 밖에 놓이게 민다.
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
+    const ca = mcos(a);
+    const sa = msin(a);
     const axis = Math.max(Math.abs(ca), Math.abs(sa));
     const dMin = (WORLD / 2 + r + SPIRE_OUT_GAP) / axis;
     if (d < dMin) d = dMin;
@@ -2171,8 +2172,8 @@ function placeFields(L, comp, def, seed, starts, beacons, padPts) {
       const h0 = heightAt(L, x, z);
       let foot = false;
       for (let q = 0; q < 8 && !foot; q++) {
-        const dxq = Math.cos(q * Math.PI / 4);
-        const dzq = Math.sin(q * Math.PI / 4);
+        const dxq = mcos(q * Math.PI / 4);
+        const dzq = msin(q * Math.PI / 4);
         for (let d = r + 1.5; d <= r + 4 && !foot; d += 1) {
           const px = x + dxq * d;
           const pz = z + dzq * d;
@@ -2243,7 +2244,7 @@ function tryBuild(def, seed, variant, noArcs, arrange) {
     const sp = spires[i];
     if (!sp.inside) continue;
     keepOut.push({ x: sp.x, z: sp.z });
-    for (let k = 0; k < 4; k++) keepOut.push({ x: sp.x + Math.cos(k * Math.PI * 0.5) * sp.r, z: sp.z + Math.sin(k * Math.PI * 0.5) * sp.r });
+    for (let k = 0; k < 4; k++) keepOut.push({ x: sp.x + mcos(k * Math.PI * 0.5) * sp.r, z: sp.z + msin(k * Math.PI * 0.5) * sp.r });
   }
   L.props = buildProps(L, comp, def, rng, keepOut);
   // 소품 중 시야를 막는 것과 아치 기둥이 충돌체다
@@ -2257,8 +2258,8 @@ function tryBuild(def, seed, variant, noArcs, arrange) {
     }
     for (let i = 0; i < comp.arches.length; i++) {
       const a = comp.arches[i];
-      const px = -Math.sin(a.ang);
-      const pz = Math.cos(a.ang);
+      const px = -msin(a.ang);
+      const pz = mcos(a.ang);
       cols.push(a.x + px * a.span, a.z + pz * a.span, ARCH_PILLAR);
       cols.push(a.x - px * a.span, a.z - pz * a.span, ARCH_PILLAR);
     }
@@ -2358,7 +2359,7 @@ export function validateLayout(L) {
         const dz = ORIGIN + iz * CELL - a.z;
         const rr = Math.sqrt(dx * dx + dz * dz);
         if (rr < a.r0 - 2.5 || rr > a.r1 + 2.5) continue;
-        let ang = Math.atan2(dz, dx);
+        let ang = matan2(dz, dx);
         while (ang < a.a0 - 1) ang += Math.PI * 2;
         const pad = 2.5 / Math.max(rr, 1);
         if (ang >= a.a0 - pad && ang <= a.a1 + pad) near[iz * STRIDE + ix] = 1;
@@ -2642,7 +2643,7 @@ export function validateLayout(L) {
     {
       const rm = (a.r0 + a.r1) * 0.5;
       const da = 2.5 / rm;
-      const seedC = navCellOf(a.x + Math.cos(a.a0 + da) * rm, a.z + Math.sin(a.a0 + da) * rm);
+      const seedC = navCellOf(a.x + mcos(a.a0 + da) * rm, a.z + msin(a.a0 + da) * rm);
       const endP = a.end === undefined ? { x: a.x, z: a.z } : a.end;
       if (walk[seedC] === 0) bad.push('호 경사로 ' + i + ' 시작 칸이 걷는 칸이 아님');
       else if (reachableCells(L, seedC, false)[navCellOf(endP.x, endP.z)] === 0) bad.push('호 경사로 ' + i + ' 오르는 길이 끊김');
@@ -2708,8 +2709,8 @@ export function validateLayout(L) {
     let bz = 0;
     let found = false;
     for (let a = 0; a < 8 && !found; a++) {
-      const dxk = Math.cos(a * Math.PI / 4);
-      const dzk = Math.sin(a * Math.PI / 4);
+      const dxk = mcos(a * Math.PI / 4);
+      const dzk = msin(a * Math.PI / 4);
       if (!steepAt(L, ax + dxk * 2.2, az + dzk * 2.2)) continue;
       const hh = heightAt(L, ax, az);
       for (let d = 4; d <= 7 && !found; d += 1.5) {

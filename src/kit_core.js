@@ -15,7 +15,7 @@
 //     QUEEN 왕반디는 SEEKER지만 닿아도 터지지 않고 대상 곁에 붙어 period마다 문다(tickT). 지형에 막히면 넘어간다
 import { KIND, FX, DEPLOY, DEPLOY_MODE, ENEMY_CAP, SLASH_STYLE } from './constants.js';
 import { CHARACTERS } from './kits.js';
-import { DEG, dist2XZ, segPointDist2 } from './mathx.js';
+import { DEG, dist2XZ, segPointDist2, matan2, mcos, msin } from './mathx.js';
 import { acquire } from './pool.js';
 import { pushFx } from './state.js';
 import { SKILL_DEFS } from './skilldefs.js';
@@ -61,8 +61,8 @@ function targetable(e) {
 export function facingOf(run, out) {
   const p = run.player;
   const t = p.target;
-  let dx = -Math.sin(p.yaw);
-  let dz = -Math.cos(p.yaw);
+  let dx = -msin(p.yaw);
+  let dz = -mcos(p.yaw);
   if (t !== null) {
     const ex = t.x - p.x;
     const ez = t.z - p.z;
@@ -147,7 +147,7 @@ export function collectCone(run, ox, oz, fx, fz, range, cosHalf, out) {
 
 // 이 인양사의 패시브 값(없으면 null)
 function passiveOf(run) {
-  return CHARACTERS[run.charId].passive;
+  return CHARACTERS[run.player.charId].passive;
 }
 
 // 근접 기본 공격이 죽인 적마다 최대 체력의 일부를 되찾는다(패시브의 healPct)
@@ -169,7 +169,7 @@ function attackMelee(run, target, weapon, dx, dz) {
   facingOf(run, FACE);
   const fx = FACE.x;
   const fz = FACE.z;
-  const n = collectCone(run, p.x, p.z, fx, fz, range, Math.cos(weapon.arcDeg * 0.5 * DEG), LIST);
+  const n = collectCone(run, p.x, p.z, fx, fz, range, mcos(weapon.arcDeg * 0.5 * DEG), LIST);
   let hits = 0;
   for (let i = 0; i < n; i++) {
     const e = LIST[i];
@@ -181,7 +181,7 @@ function attackMelee(run, target, weapon, dx, dz) {
     if (!e.alive) healOnKill(run);
   }
   const style = third ? SLASH_STYLE.DOWN : combo === 1 ? SLASH_STYLE.LEFT : SLASH_STYLE.RIGHT;
-  pushFx(run, FX.SLASH, p.x, p.y + 0.9, p.z, Math.atan2(fx, fz), range, weapon.arcDeg * DEG, style + 8 * (hits > 15 ? 15 : hits));
+  pushFx(run, FX.SLASH, p.x, p.y + 0.9, p.z, matan2(fx, fz), range, weapon.arcDeg * DEG, style + 8 * (hits > 15 ? 15 : hits));
   p.comboN = third ? 0 : combo + 1;
   p.comboT = 0;
 }
@@ -193,7 +193,7 @@ function attackThrust(run, target, weapon, dx, dz) {
   const fx = FACE.x;
   const fz = FACE.z;
   const n = collectSegment(run, p.x, p.z, p.x + fx * weapon.range, p.z + fz * weapon.range, weapon.width * 0.5, LIST);
-  pushFx(run, FX.THRUST, p.x, p.y + 0.9, p.z, Math.atan2(fx, fz), weapon.range, weapon.width, null);
+  pushFx(run, FX.THRUST, p.x, p.y + 0.9, p.z, matan2(fx, fz), weapon.range, weapon.width, null);
   for (let i = 0; i < n; i++) {
     const e = LIST[i];
     LIST[i] = null;
@@ -263,11 +263,12 @@ export function popTrap(run, d) {
 export function placeDeploy(run, kind, max, popOld, mode) {
   const list = run.deploys;
   const m = mode === undefined ? 0 : mode;
+  const seat = run.player.seat;
   let n = 0;
   let oldest = null;
   for (let i = 0; i < list.length; i++) {
     const d = list[i];
-    if (!d.active || d.kind !== kind || d.mode !== m) continue;
+    if (!d.active || d.kind !== kind || d.mode !== m || d.seat !== seat) continue;   // 놓는 것 수는 자리마다 센다
     n++;
     if (oldest === null || d.serial < oldest.serial) oldest = d;
   }
@@ -282,6 +283,7 @@ export function placeDeploy(run, kind, max, popOld, mode) {
     d.active = true;
   }
   clearDeploy(d);
+  d.seat = seat;
   d.kind = kind;
   d.mode = m;
   d.serial = ++run.deploySerial;
@@ -292,7 +294,8 @@ export function placeDeploy(run, kind, max, popOld, mode) {
 export function countDeploys(run, kind) {
   const list = run.deploys;
   let n = 0;
-  for (let i = 0; i < list.length; i++) if (list[i].active && list[i].kind === kind) n++;
+  const seat = run.player.seat;
+  for (let i = 0; i < list.length; i++) if (list[i].active && list[i].kind === kind && list[i].seat === seat) n++;
   return n;
 }
 
@@ -432,7 +435,7 @@ function stepDeploys(run, dt) {
   const p = run.player;
   for (let i = 0; i < list.length; i++) {
     const d = list[i];
-    if (!d.active) continue;
+    if (!d.active || d.seat !== p.seat) continue;   // 자기 자리의 놓는 것만(stepKit은 자리마다 불린다)
     const kind = d.kind;
     if (kind === DEPLOY.SEEKER) {
       d.t -= dt;
@@ -504,7 +507,7 @@ function usePillar(run, mode, u, v) {
 
 // 뜬 포대 자리: 플레이어가 바라보는 쪽의 뒤 왼쪽(side -1)이나 뒤 오른쪽(side 1)으로 side m, 발 위 lift m
 function escortSpot(p, d) {
-  const bx = Math.sin(p.yaw), bz = Math.cos(p.yaw);   // 뒤쪽(p.yaw는 대상에서 플레이어로 가는 방향의 각)
+  const bx = msin(p.yaw), bz = mcos(p.yaw);   // 뒤쪽(p.yaw는 대상에서 플레이어로 가는 방향의 각)
   const off = ESCORT.side * ESCORT_DIAG;
   d.x = p.x + (bx + bz * d.side) * off;
   d.z = p.z + (bz - bx * d.side) * off;
@@ -522,15 +525,15 @@ function stepMarks(run, dt) {
 // 한 단계. stepPlayer 다음에 부른다. 순서: 표식, 패시브 배수 초기화와 인양사 패시브, 놓는 것.
 export function stepKit(run, dt) {
   const p = run.player;
-  const ch = CHARACTERS[run.charId];
-  stepMarks(run, dt);
+  const ch = CHARACTERS[run.player.charId];
+  if (p.seat === 0) stepMarks(run, dt);   // 표식은 적의 것이라 한 단계에 한 번만 줄인다
   if (p.comboT <= COMBO.reset) p.comboT += dt;
   p.kitDmgTaken = 1;
   p.kitDmgPct = ch.tune.dmg === 1 ? 0 : (ch.tune.dmg - 1) * 100;
   p.kitMarkCrit = 0;
   p.kitAtkSpdPct = 0;
   p.kitQuarryPct = 0;
-  const fn = PASSIVE_STEP[run.charId];
+  const fn = PASSIVE_STEP[run.player.charId];
   if (fn !== undefined) fn(run, dt);
   stepDeploys(run, dt);
 }

@@ -125,6 +125,36 @@ export function createPlayer() {
     // kitDmgTaken은 받는 피해 배수(1이 기본), kitDmgPct는 주는 피해 보정(퍼센트 수), kitMarkCrit는 표식 붙은 적에게 기본 공격 치명타 확률 보너스(0.15는 15%), kitAtkSpdPct는 인양사 스킬이 더하는 공격 속도 퍼센트, kitQuarryPct는 묶였거나 느려진 적에게 주는 피해 퍼센트(여울)다. stepKit이 매 단계 채운다.
     kitT: new Float32Array(6), kitN: new Int16Array(6), kitDmgTaken: 1, kitDmgPct: 0, kitMarkCrit: 0, kitAtkSpdPct: 0, kitQuarryPct: 0,
     diveT: 0, diveDur: 0, diveX0: 0, diveY0: 0, diveZ0: 0, diveX1: 0, diveY1: 0, diveZ1: 0, diveHop: 0, diveH: 0, diveFall: 0, diveEcho: false, diveLayout: null, diveStageT: 0,
+    // ---- 자리마다 따로 두는 칸(멀티플레이 설계 4.1). run에 같은 이름의 전달 접근자가 있어 run.flux는 run.player.flux다 ----
+    seat: 0,                            // 방 안의 자리 번호(0~3). 솔로는 0
+    input: null,                        // 이 자리의 입력(솔로는 main의 입력 객체 그대로)
+    camera: createCameraState(),        // 시뮬레이션이 읽는 조준 값(yaw, pitch, wantDist). 솔로는 화면 카메라와 같은 객체
+    charId: DEFAULT_CHARACTER,
+    equipped: { weapon: null, head: null, body: null, legs: null, core: null, module: null },
+    flux: 0,
+    bagStage: [], bagSecured: [],
+    // 레벨 업 카드(스킬 설계 1.5). pickPolicy가 null이면 사람이 고른다(카드 화면). 기본값은 봇과 도구가 멈추지 않는 'balanced'.
+    // cardRng는 전투 난수(rng)와 분리한 카드 전용 난수다. choice.ids는 길이 3 고정, n은 보이는 카드 수.
+    choice: { open: false, n: 0, ids: [null, null, null], level: 0, lowHpPick: false },
+    pickPolicy: 'balanced', cardRng: null,
+    prompt: { active: false, label: '', cost: 0, affordable: true, target: null },
+    loot: { gold: 0, scrap: 0, dust: 0, shard: 0, glow: 0 },
+    autoSalvage: 'off',
+    startSidearm: '',                   // 출격 때 장착 무기가 준 쌓임 id. 원정 끝 환산에서 뺀다
+    effects: { onFire: [], onHit: [], onCrit: [], onKill: [], onSkillUse: [], onDamaged: [], onDash: [] },
+    effectsDirty: false,                // 주운 전설 등으로 효과 처리기를 다시 만들어야 하면 켠다(sim이 처리)
+    saveDirty: false,                   // 장비를 주워 저장해야 한다는 표시(main이 pendingRun을 다시 쓰고 저장한다)
+    nav: createFlowState(),             // 이 자리를 향하는 흐름장(적은 자기 표적의 흐름장을 따른다)
+    trapT: 0, trapX: 0, trapZ: 0,       // 가파른 면에 갇힌 시간과 그때 기준 위치(stage.stepTrap)
+  };
+}
+
+export function createCameraState() {
+  return {
+    yaw: 0, pitch: 0.14, halfFovH: 0.8, halfFovV: 0.52, reach: 1,
+    autoLook: true, autoTilt: 0, manualT: 0,
+    dist: CAMERA_DIST, wantDist: CAMERA_DIST, dipT: 0,
+    pose: { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 },
   };
 }
 
@@ -143,7 +173,8 @@ export function createEnemy(index) {
     ai: 0, aiT: 0, attackT: 0, burstLeft: 0,
     tele: 0, teleKind: 0,
     aimX: 0, aimY: 0, aimZ: 0,
-    stunT: 0, slowT: 0, burnT: 0, burnDps: 0, burnTickT: 0,
+    stunT: 0, slowT: 0, burnT: 0, burnDps: 0, burnTickT: 0, burnSeat: 0,   // burnSeat: 화상을 건 자리(화상 처치의 보상과 효과는 그 자리 문맥이다)
+    tgt: 0,     // 표적 자리(멀티플레이 설계 4.4). 솔로는 늘 0
     markT: 0,   // 노을의 표식 남은 시간(초)
     hitFlashT: 0, despawnT: 0,
     sealRef: null, orbitDir: 1,
@@ -160,28 +191,28 @@ function createEnemyShot() {
 }
 
 function createPlayerShot() {
-  return { active: false, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, travel: 0, maxTravel: 0, coef: 0, radius: 0, kind: 0, procCoef: 0, echo: false };
+  return { active: false, seat: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, travel: 0, maxTravel: 0, coef: 0, radius: 0, kind: 0, procCoef: 0, echo: false };
 }
 
 function createStrike() {
-  return { active: false, owner: 0, kind: 0, x: 0, y: 0, z: 0, radius: 0, delay: 0, total: 0, coef: 0, dmg: 0, procCoef: 0, stun: 0, variant: 0, chainIndex: 0 };
+  return { active: false, owner: 0, seat: 0, kind: 0, x: 0, y: 0, z: 0, radius: 0, delay: 0, total: 0, coef: 0, dmg: 0, procCoef: 0, stun: 0, variant: 0, chainIndex: 0 };
 }
 
 function createZone() {
-  return { active: false, owner: 0, kind: 0, ax: 0, az: 0, bx: 0, bz: 0, radius: 0, t: 0, dps: 0, tickT: 0 };
+  return { active: false, owner: 0, seat: 0, kind: 0, ax: 0, az: 0, bx: 0, bz: 0, radius: 0, t: 0, dps: 0, tickT: 0 };
 }
 
 // 놓는 것 한 칸(포대, 덫, 등지, 반디, 회오리, 올무 줄). 종류는 constants.DEPLOY. 칸 뜻은 kit_core.js 머리 글을 본다.
 function createDeploy() {
   return {
-    active: false, kind: 0, x: 0, y: 0, z: 0, bx: 0, bz: 0, t: 0, tickT: 0, armT: 0, n: 0,
+    active: false, seat: 0, kind: 0, x: 0, y: 0, z: 0, bx: 0, bz: 0, t: 0, tickT: 0, armT: 0, n: 0,
     coef: 0, radius: 0, range: 0, period: 0, procCoef: 0, stun: 0, slow: 0, speed: 0, follow: false, target: null, serial: 0,
     mode: 0, side: 0,   // mode는 변형 동작(DEPLOY_MODE), side는 뜬 포대의 왼쪽(-1), 오른쪽(1)
   };
 }
 
 function createDrop() {
-  return { active: false, item: null, x: 0, y: 0, z: 0, age: 0 };
+  return { active: false, seat: 0, item: null, x: 0, y: 0, z: 0, age: 0 };
 }
 
 function createInteractable() {
@@ -216,17 +247,37 @@ export function createFlowState() {
   };
 }
 
-export function createRunState({ tier, seed, input, mode, charId }) {
+// 자리 i의 카드 난수 시드. 자리 0은 지금 식 그대로다(멀티플레이 설계 3.4, 6장 3번).
+export function cardSeed(seed, i) {
+  return i === 0 ? (seed ^ 0x5bd1e995) | 0 : (seed ^ 0x5bd1e995 ^ Math.imul(i, 0x9e3779b1)) | 0;
+}
+
+// 자리마다 따로 두는 칸. run에 같은 이름의 전달 접근자를 둔다(멀티플레이 설계 4.1).
+export const SEAT_FIELDS = Object.freeze([
+  'input', 'camera', 'charId', 'equipped', 'flux', 'bagStage', 'bagSecured', 'choice', 'pickPolicy', 'cardRng', 'prompt', 'loot',
+  'autoSalvage', 'startSidearm', 'effects', 'effectsDirty', 'saveDirty', 'nav', 'trapT', 'trapX', 'trapZ',
+]);
+
+// playerCount는 자리 수(1~4, 기본 1). 자리 0의 입력은 input, 나머지 자리는 새 입력 객체다.
+// charIds를 주면 자리마다 그 인양사, 없으면 모두 charId다.
+export function createRunState({ tier, seed, input, mode, charId, playerCount, charIds }) {
+  const n = playerCount > 1 ? playerCount : 1;
   const enemies = createEnemyArray(ENEMY_CAP);
+  const players = [];
+  for (let i = 0; i < n; i++) {
+    const p = createPlayer();
+    p.seat = i;
+    p.input = i === 0 ? input : createInputState();
+    p.charId = (charIds && charIds[i]) || charId || DEFAULT_CHARACTER;
+    p.cardRng = createRng(cardSeed(seed, i));
+    Object.seal(p);
+    players.push(p);
+  }
   const run = {
     tier, seed, rng: createRng(seed), mode: mode || null,
-    charId: charId || DEFAULT_CHARACTER,
-    // 레벨 업 카드(스킬 설계 1.5). pickPolicy가 null이면 사람이 고른다(카드 화면). 기본값은 봇과 도구가 멈추지 않는 'balanced'.
-    // cardRng는 전투 난수(rng)와 분리한 카드 전용 난수다. choice.ids는 길이 3 고정, n은 보이는 카드 수.
-    pickPolicy: 'balanced', cardRng: createRng((seed ^ 0x5bd1e995) | 0),
-    choice: { open: false, n: 0, ids: [null, null, null], level: 0, lowHpPick: false },
+    players, playerCount: n,
+    me: 0,                              // 내 자리(그리기용). 순수 모듈은 읽지 않는다
     debug: { god: false, fastClear: false },
-    input,
     depth: 1,
     stageIndex: 0, arrange: 0,
     stageDef: null, layout: null,
@@ -235,44 +286,26 @@ export function createRunState({ tier, seed, input, mode, charId }) {
     outcome: null,
     pendingSettle: false,
     lastReport: null,
-    saveDirty: false,                   // 장비를 주워 저장해야 한다는 표시(main이 pendingRun을 다시 쓰고 저장한다)
-    startSidearm: '',                   // 출격 때 장착 무기가 준 쌓임 id. 원정 끝 환산에서 뺀다
     runTime: 0, threatTime: 0, stageTime: 0, threat: 1, deadT: 0,
-    flux: 0,
     fieldSeen: false,                     // 이번 스테이지에서 기믹 구역 알림을 띄웠는가
-    trapT: 0, trapX: 0, trapZ: 0,        // 가파른 면에 갇힌 시간과 그때 기준 위치(stage.stepTrap)
     lookoutOn: false,                   // 탑 꼭대기 전망대를 밟으면 이번 스테이지 동안 켜진다(상자가 멀리서도 표시된다)
-    loot: { gold: 0, scrap: 0, dust: 0, shard: 0, glow: 0 },
-    bagStage: [], bagSecured: [],
-    autoSalvage: 'off',
-    equipped: { weapon: null, head: null, body: null, legs: null, core: null, module: null },
     stageKills: 0, totalKills: 0,
-    player: createPlayer(),
-    nav: createFlowState(),
+    player: players[0],                 // 지금 처리 중인 플레이어(문맥). usePlayer가 바꾼다
     padCd: new Float32Array(PAD_MAX),   // 부양구마다 적이 다시 솟을 수 있게 되기까지 남은 시간(배치는 공유되므로 run에 둔다)
-    camera: {
-      yaw: 0, pitch: 0.14, halfFovH: 0.8, halfFovV: 0.52, reach: 1,
-      autoLook: true, autoTilt: 0, manualT: 0,
-      dist: CAMERA_DIST, wantDist: CAMERA_DIST, dipT: 0,
-      pose: { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 },
-    },
     enemies, aliveCount: 0,
     boss: createEnemy(ENEMY_CAP),
     enemyShots: createPool(ENEMY_SHOT_CAP, createEnemyShot),
-    playerShots: createPool(PLAYER_SHOT_CAP, createPlayerShot),
-    strikes: createPool(STRIKE_CAP, createStrike),
-    zones: createPool(ZONE_CAP, createZone),
-    deploys: createPool(DEPLOY_CAP, createDeploy), deploySerial: 0,
+    playerShots: createPool(PLAYER_SHOT_CAP * n, createPlayerShot),
+    strikes: createPool(STRIKE_CAP * n, createStrike),
+    zones: createPool(ZONE_CAP * n, createZone),
+    deploys: createPool(DEPLOY_CAP * n, createDeploy), deploySerial: 0,
     tally: { bossKills: 0, lookouts: 0, seals: 0 },   // 해금 조건 세는 값(이번 원정에서 오른 만큼). 깊이 완료와 원정 종료 때 저장으로 옮긴다
-    drops: createPool(DROP_CAP, createDrop),
+    drops: createPool(DROP_CAP + 16 * (n - 1), createDrop),
     interactables: createPool(INTERACTABLE_COUNT, createInteractable),
     beacon: createBeacon(),
-    prompt: { active: false, label: '', cost: 0, affordable: true, target: null },
     spawn: { timer: 0 },
     shieldElites: fillNull(ENEMY_CAP), shieldEliteCount: 0,
     relicRng: createRng((seed ^ 0x2c1b3c6d) | 0),   // 탐사 신호기 굴림 전용 난수(전투 난수 순서를 바꾸지 않는다)
-    effectsDirty: false,                            // 주운 전설 등으로 효과 처리기를 다시 만들어야 하면 켠다(sim이 처리)
-    effects: { onFire: [], onHit: [], onCrit: [], onKill: [], onSkillUse: [], onDamaged: [], onDash: [] },
     ev: {
       target: null, x: 0, y: 0, z: 0, kind: 0, procCoef: 0, isCrit: false, damage: 0,
       chainDepth: 0, skill: '', fromX: 0, fromZ: 0, toX: 0, toZ: 0, extraShot: false,
@@ -284,12 +317,44 @@ export function createRunState({ tier, seed, input, mode, charId }) {
       rayDist: new Float32Array(SCRATCH_SIZE),
     },
   };
+  for (let i = 0; i < SEAT_FIELDS.length; i++) Object.defineProperty(run, SEAT_FIELDS[i], SEAT_ACCESSORS[i]);
   Object.seal(run);
-  Object.seal(run.player);
   for (let i = 0; i < enemies.length; i++) Object.seal(enemies[i]);
   Object.seal(run.boss);
   return run;
 }
+
+// 전달 접근자 묶음. 모듈을 읽을 때 한 번 만든다. 이름마다 따로 쓴 함수라 엔진이 인라인하기 쉽다.
+const SEAT_ACCESSORS = [
+  { get() { return this.player.input; }, set(v) { this.player.input = v; } },
+  { get() { return this.player.camera; }, set(v) { this.player.camera = v; } },
+  { get() { return this.player.charId; }, set(v) { this.player.charId = v; } },
+  { get() { return this.player.equipped; }, set(v) { this.player.equipped = v; } },
+  { get() { return this.player.flux; }, set(v) { this.player.flux = v; } },
+  { get() { return this.player.bagStage; }, set(v) { this.player.bagStage = v; } },
+  { get() { return this.player.bagSecured; }, set(v) { this.player.bagSecured = v; } },
+  { get() { return this.player.choice; }, set(v) { this.player.choice = v; } },
+  { get() { return this.player.pickPolicy; }, set(v) { this.player.pickPolicy = v; } },
+  { get() { return this.player.cardRng; }, set(v) { this.player.cardRng = v; } },
+  { get() { return this.player.prompt; }, set(v) { this.player.prompt = v; } },
+  { get() { return this.player.loot; }, set(v) { this.player.loot = v; } },
+  { get() { return this.player.autoSalvage; }, set(v) { this.player.autoSalvage = v; } },
+  { get() { return this.player.startSidearm; }, set(v) { this.player.startSidearm = v; } },
+  { get() { return this.player.effects; }, set(v) { this.player.effects = v; } },
+  { get() { return this.player.effectsDirty; }, set(v) { this.player.effectsDirty = v; } },
+  { get() { return this.player.saveDirty; }, set(v) { this.player.saveDirty = v; } },
+  { get() { return this.player.nav; }, set(v) { this.player.nav = v; } },
+  { get() { return this.player.trapT; }, set(v) { this.player.trapT = v; } },
+  { get() { return this.player.trapX; }, set(v) { this.player.trapX = v; } },
+  { get() { return this.player.trapZ; }, set(v) { this.player.trapZ = v; } },
+].map((d) => Object.freeze({ get: d.get, set: d.set, enumerable: true, configurable: false }));
+
+// 문맥 플레이어를 자리 i로 바꾼다(멀티플레이 설계 4.1). run.flux 등 자리 칸은 이 플레이어의 것을 읽고 쓴다.
+// @hot
+export function usePlayer(run, i) {
+  run.player = run.players[i];
+}
+// @endhot
 
 function createEnemyFxList() {
   const list = new Array(FX_CAP);
@@ -322,14 +387,17 @@ export function resetStagePools(run) {
   releaseAll(run.strikes);
   releaseAll(run.zones);
   releaseAll(run.deploys);
-  const brood = run.charId === 'daon' ? run.player.kitT[0] : 0;   // 다온 패시브가 센 처치 수는 스테이지가 바뀌어도 남긴다
-  run.player.kitT.fill(0);
-  run.player.kitT[0] = brood;
-  run.player.holdT = 0;
+  for (let i = 0; i < run.players.length; i++) {
+    const p = run.players[i];
+    const brood = p.charId === 'daon' ? p.kitT[0] : 0;   // 다온 패시브가 센 처치 수는 스테이지가 바뀌어도 남긴다
+    p.kitT.fill(0);
+    p.kitT[0] = brood;
+    p.holdT = 0;
+  }
   run.boss.markT = 0;
   releaseAll(run.drops);
   releaseAll(run.interactables);
-  for (let i = 0; i < run.drops.length; i++) run.drops[i].item = null;
+  for (let i = 0; i < run.drops.length; i++) { run.drops[i].item = null; run.drops[i].seat = 0; }
   run.aliveCount = 0;
   run.shieldEliteCount = 0;
 }
