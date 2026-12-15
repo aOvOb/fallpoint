@@ -86,6 +86,27 @@ export const KIT_SKILLS = deepFreeze({
   lift:    { name: '실려 가기', cd: 6, move: true, aim: 'none', dist: 9, time: 0.45, invuln: 0.3,
              desc: '반디에 매달려 조이스틱 방향으로 멀리 움직인다.',
              bot: { when: 'lowHp', lowHp: 0.4, range: 10 } },
+  // 변형 스킬(SET_SKILL_DESIGN 2장). 전용 세트 4부위가 base 스킬 자리에 대신 넣는다. 스킬 피해(KIND.SKILL)다
+  flurry:   { name: '번개 칼춤', base: 'whirl', cd: 12, aim: 'none', range: 9, hits: 8, gap: 0.1, coef: 1.8, repeatMult: 0.6, mark: 5,
+              endRadius: 4, endCoef: 4.0, tail: 0.3, stepDy: 2.5, standOff: 1.5, procCoef: 0.3,
+              desc: '9 m 안의 적 사이를 0.8초 동안 옮겨 다니며 8번 베고, 그동안 피해를 받지 않는다. 한 번 벨 때마다 공격력의 180% 피해를 주고 표식을 붙인다. 같은 적을 다시 베면 피해가 60%다. 마지막에 벤 적 곁에 나타나 주변 4 m를 공격력의 400%로 크게 벤다.',
+              bot: { when: 'flurry', r: 9, n: 3, lowHp: 0.4 } },
+  pillar:   { name: '쫓는 빛기둥', base: 'orbital', cd: 14, aim: 'point', aimRange: 24, life: 6, period: 0.5, coef: 1.3, radius: 3.5, speed: 5, procCoef: 0.3,
+              desc: '드래그한 자리에 빛기둥을 6초 동안 세운다. 빛기둥은 하람이 조준하는 적을 1초에 5 m씩 쫓아가며, 3.5 m 안의 적에게 0.5초마다 공격력의 130% 피해를 준다.',
+              bot: { when: 'target', range: 24 } },
+  escort:   { name: '뜬 포대', base: 'turret', cd: 9, charges: 2, aim: 'none', coef: 0.6, period: 0.6, range: 22, life: 20, max: 2, side: 1.4, lift: 2.2, procCoef: 0.3,
+              desc: '포대 하나를 20초 동안 가람 곁에 띄운다. 포대는 가람을 따라다니며 가람이 조준하는 적을 0.6초마다 쏴 공격력의 60% 피해를 준다. 2대까지 띄울 수 있다.',
+              bot: { when: 'target', range: 22, maxDeploy: 2 } },
+  windlane: { name: '바람길', base: 'twister', cd: 13, aim: 'dir', aimRange: 20, life: 6, width: 2.5, period: 1, coef: 1.4, slow: 2, procCoef: 0.3,
+              desc: '드래그한 방향으로 길이 20 m 바람길을 6초 동안 낸다. 길 위의 적은 1초마다 공격력의 140% 피해를 받고 2초 동안 느려진다. 나래가 길 위에 떠 있는 동안에는 체공 시간이 줄지 않는다.',
+              bot: { when: 'cluster', r: 4.5, n: 3, elite: true } },
+  pour:     { name: '덫 쏟아붓기', short: '덫 붓기', base: 'spring', cd: 14, aim: 'point', aimRange: 16, coef: 4.0, radius: 4, stun: 1.5, delay: 0.6, gap: 0.08,
+              lineCoef: 3.0, lineStun: 1, fallbackCoef: 3.2, procCoef: 0.5,
+              desc: '깔아 둔 덫을 모두 드래그한 자리로 던진다. 0.6초 뒤 덫 하나마다 그 자리 4 m 안의 적에게 공격력의 400% 피해를 주고, 적을 1.5초 묶는다. 깔린 덫이 없으면 그 자리에서 덫 하나가 터진다.',
+              bot: { when: 'traps', n: 2, r: 4, cluster: 3, range: 16, lowHp: 0.4 } },
+  queen:    { name: '왕반디', base: 'seekers', cd: 7, charges: 1, aim: 'point', aimRange: 22, life: 12, period: 0.6, coef: 0.7, speed: 14, range: 22, hoverH: 1.2, procCoef: 0.3,
+              desc: '왕반디 1마리를 내보낸다. 왕반디는 12초 동안 터지지 않고 가까운 적을 0.6초마다 물어 공격력의 70% 피해를 준다. 왕반디가 있을 때 다시 쓰면 드래그한 자리의 적에게 옮겨 가고 12초가 다시 시작된다.',
+              bot: { when: 'queen', range: 22 } },
 });
 
 // 인양사 표. ready가 참이어야 해금과 선택이 열린다(설계 6.1 끝). attack이 null이면 WEAPONS 그대로다.

@@ -113,7 +113,14 @@ export const LEGENDARIES = deepFreeze({ // name, slot, weaponType(무기 외 nul
   L10: { name: '메아리 상자', slot: 'module', weaponType: null, axis: '스킬 강화',
          desc: '스킬을 쓰면 30% 확률로 0.5초 뒤 같은 스킬이 한 번 더 나간다. 두 번째는 피해가 절반이다. 내리꽂기는 착지 0.5초 뒤 같은 자리에 충격파가 한 번 더 난다.',
          p: { chance: 0.30, delay: 0.5, dmgMult: 0.5 } },
-}); // L11, L12는 MVP 밖이라 넣지 않는다
+  // 허공 발판(SET_SKILL_DESIGN 1장). 공중 점프 횟수를 1 늘린다. 화면 문구는 인양사의 공중 기술에 따라 ui_item.js가 고른다
+  L11: { name: '허공 발판', slot: 'module', weaponType: null, axis: '기동',
+         desc: '공중에서 점프를 누르면 한 번 더 뛴다. 그 뒤에 점프를 다시 누르면 활공한다.',
+         p: { airJumps: 1 } },
+}); // L12는 넣지 않는다
+
+// 새 장비(전용 세트 6개와 L11)가 떨어지는가(SET_SKILL_DESIGN 4.3). 옛 판이 모르는 장비를 버리지 않도록 첫 배포는 거짓으로 낸다
+export const NEW_GEAR_DROP = false;
 
 // 원정 중 쌓이는 아이템(무기 스킬 설계 1, 2장). 쌓임은 종류별 정수 n이다.
 // 단계 쌓임: n이 STACK_STEPS의 각 값 이상이면 한 칸씩 오른다(대상 수, 반경, 경직, 튐 수).
@@ -228,6 +235,37 @@ export const SETS = deepFreeze({
            two: { skillDmgPct: 20 }, four: { cdrOnKill: 0.4, buffTime: 4, dmgPct: 25 },
            desc2: '스킬 피해가 20% 오른다.',
            desc4: '적을 처치할 때마다 모든 스킬을 다시 쓸 수 있을 때까지 남은 시간이 0.4초 줄어든다. 스킬을 쓴 뒤 4초 동안 모든 피해가 25% 오른다.' },
+  // 전용 세트(SET_SKILL_DESIGN 2, 3장). skill을 가진 인양사만 효과가 켜진다. 2부위는 그 스킬의 피해 +40%, 대기시간 -20%, 4부위는 그 스킬을 variant로 바꾼다
+  guide: { name: '빛기둥 길잡이', skill: 'orbital',
+           pieces: { head: '길잡이의 조준경', body: '길잡이의 조끼', legs: '길잡이의 장화', core: '길잡이의 신호석' },
+           two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'pillar' },
+           desc2: '궤도 낙하의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
+           desc4: '궤도 낙하가 쫓는 빛기둥으로 바뀐다.' },
+  flash: { name: '번개 걸음', skill: 'whirl',
+           pieces: { head: '번개 걸음의 머리띠', body: '번개 걸음의 겉옷', legs: '번개 걸음의 신', core: '번개 걸음의 매듭' },
+           two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'flurry' },
+           desc2: '칼춤의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
+           desc4: '칼춤이 번개 칼춤으로 바뀐다.' },
+  rover: { name: '떠돌이 포병', skill: 'turret',
+           pieces: { head: '떠돌이 포병의 철모', body: '떠돌이 포병의 멜빵', legs: '떠돌이 포병의 군화', core: '떠돌이 포병의 화약통' },
+           two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'escort' },
+           desc2: '포대 세우기의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
+           desc4: '포대 세우기가 뜬 포대로 바뀐다.' },
+  lane: { name: '바람길 날개', skill: 'twister',
+           pieces: { head: '바람길 날개의 고깔', body: '바람길 날개의 날개옷', legs: '바람길 날개의 각반', core: '바람길 날개의 풍향계' },
+           two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'windlane' },
+           desc2: '회오리의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
+           desc4: '회오리가 바람길로 바뀐다.' },
+  peddler: { name: '덫 장수', skill: 'spring',
+           pieces: { head: '덫 장수의 삿갓', body: '덫 장수의 조끼', legs: '덫 장수의 가죽신', core: '덫 장수의 덫 고리' },
+           two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'pour' },
+           desc2: '몰아 터뜨리기의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
+           desc4: '몰아 터뜨리기가 덫 쏟아붓기로 바뀐다.' },
+  queen: { name: '왕반디 둥지', skill: 'seekers',
+           pieces: { head: '왕반디 둥지의 두건', body: '왕반디 둥지의 등짐', legs: '왕반디 둥지의 장화', core: '왕반디 둥지의 꿀단지' },
+           two: { skillDmgPct: 40, skillCdrPct: 20 }, four: { variant: 'queen' },
+           desc2: '달려드는 반디의 피해가 40% 오르고 대기시간이 20% 줄어든다.',
+           desc4: '달려드는 반디가 왕반디로 바뀐다.' },
 });
 export const SET_SLOTS = deepFreeze(['head', 'body', 'legs', 'core']);
 

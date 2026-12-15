@@ -6,7 +6,7 @@ import {
 import { createRng } from './rng.js';
 import { createPool, releaseAll } from './pool.js';
 import { DEFAULT_CHARACTER, LEVEL_CARDS } from './kits.js';
-import { BOOST_IDS, WEAPONS } from './data.js';
+import { BOOST_IDS, WEAPONS, LEGENDARIES, SETS } from './data.js';
 import { SKILL_DEFS } from './skilldefs.js';
 
 const NAV_CELLS = 64 * 64;
@@ -30,6 +30,14 @@ export function createInputState() {
   };
 }
 
+// 표의 키마다 같은 값을 채운 새 객체(전설 id별 참거짓, 세트 id별 부위 수)
+function idTable(src, v) {
+  const o = {};
+  const ids = Object.keys(src);
+  for (let i = 0; i < ids.length; i++) o[ids[i]] = v;
+  return o;
+}
+
 export function createEmptyStats() {
   return {
     atk: 0, maxHp: 0, armor: 0, dr: 0,
@@ -40,8 +48,9 @@ export function createEmptyStats() {
     dmgTakenPct: 0, dashInvulnBonus: 0,   // 레벨 업 카드(스킬 설계 1.3)
     weaponType: 'rifle',
     atkDef: WEAPONS.rifle,   // 기본 공격 표 한 줄(인양사의 attack[틀], 없으면 WEAPONS[틀]). computeStats가 채운다
-    uniques: { L1: false, L2: false, L3: false, L4: false, L5: false, L6: false, L7: false, L8: false, L9: false, L10: false },
-    setCounts: { storm: 0, ash: 0 },
+    uniques: idTable(LEGENDARIES, false),
+    setCounts: idTable(SETS, 0),
+    setSkill: null, setVariant: null,   // 전용 세트: 2부위가 켜진 대상 스킬 id, 4부위가 켜진 변형 스킬 id(SET_SKILL_DESIGN 3장)
     level: 1, levelMult: 1, atkLevelMult: 1, hpLevelMult: 1,
   };
 }
@@ -98,6 +107,12 @@ export function createPlayer() {
     coyoteT: 0, sliding: false, hoverUsed: false,   // hoverUsed: 이번 공중에서 체공을 이미 폈다(땅에 닿으면 풀린다)
     // 이단 점프(노을, WEAPON_CLASS_DESIGN 3.1). airJumps는 이번 공중에 남은 횟수, airBaseY는 마지막으로 디딘 높이, riding은 이단 점프로 상승 기류를 타는 중인지
     airJumps: 1, airBaseY: 0, riding: false,
+    // 허공 발판(SET_SKILL_DESIGN 1.2). airJumpMax는 한 공중의 최대 공중 점프 횟수(refreshPlayerStats가 채운다), airJumped는 이번 공중에서 공중 점프를 썼는지
+    airJumpMax: 0, airJumped: false,
+    // 지금 쓰는 스킬 칸 3개(버튼 A, B, C). 전용 세트 4부위면 대상 칸이 변형 스킬 id다. refreshPlayerStats가 채운다(SET_SKILL_DESIGN 3장)
+    skills: ['', '', ''],
+    // 번개 칼춤이 이번 시전에서 적 칸마다 벤 횟수(적 칸 수 + 보스 1)
+    kitHit: new Uint8Array(ENEMY_CAP + 1),
     // 부양구 비행(수직 설계 2장). flightDur가 0보다 크면 비행 중이다. padIdx는 지금 서 있는 부양구(없으면 -1).
     flightT: 0, flightDur: 0, flightPad: -1, flightX0: 0, flightY0: 0, flightZ0: 0, padIdx: -1, fallTop: 0,
     // 내리꽂기(스킬 설계 2.3). diveDur가 0보다 크면 이동 중이다. diveH는 계수와 반경에 쓰는 낙차(m, 낙하 증폭기 포함), diveFall은 실제 낙차(m), diveEcho는 L10 되풀이 예약

@@ -6,11 +6,12 @@ import {
 import {
   RARITY, RARITY_RANK, RARITIES, SLOTS, SLOT_INFO, WEAPON_TYPES, WEAPONS, AFFIXES, AFFIX_IDS,
   LEGENDARIES, SETS, SET_SLOTS, DROP_SOURCES, SALVAGE, BOOSTS, BOOST_IDS, BOOST_TIERS, GEAR_TOP_MULT,
-  WEAPON_CLASSES,
+  WEAPON_CLASSES, NEW_GEAR_DROP,
 } from './data.js';
 
-const LEGENDARY_IDS = Object.keys(LEGENDARIES);
-const SET_IDS = Object.keys(SETS);
+// 드롭에서 고르는 전설과 세트. 새 장비(L11, 전용 세트)는 NEW_GEAR_DROP이 켜져야 나온다(SET_SKILL_DESIGN 4.3)
+const LEGENDARY_IDS = Object.keys(LEGENDARIES).filter((id) => NEW_GEAR_DROP || id !== 'L11');
+const SET_IDS = Object.keys(SETS).filter((id) => NEW_GEAR_DROP || !SETS[id].skill);
 
 // 낙하 등급 T에서 오는 기본 Q(기획 9.2)
 function tierQOf(tier) {

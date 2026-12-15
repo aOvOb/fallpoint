@@ -137,9 +137,12 @@ test('세트 부위 수와 2부위 효과', () => {
     core: item('core', { rarity: 5, setId: 'ash' }),
   };
   const c = setCounts(eq, { storm: 9, ash: 9 });
-  assert.deepEqual(c, { storm: 2, ash: 2 });
+  assert.equal(c.storm, 2);
+  assert.equal(c.ash, 2);
   const s = computeStats(eq, 1);
-  assert.deepEqual(s.setCounts, { storm: 2, ash: 2 });
+  assert.equal(s.setCounts.storm, 2);
+  assert.equal(s.setCounts.ash, 2);
+  for (const id of ['guide', 'flash', 'rover', 'lane', 'peddler', 'queen']) assert.equal(s.setCounts[id], 0, id);
   assert.equal(s.atkSpdPct, 15);
   assert.equal(s.skillDmgPct, 20);
   const one = computeStats({ ...eq, body: null }, 1);
@@ -423,4 +426,36 @@ test('쌓임: leech 흡혈은 1개 1.2%, 5개 5.7%, 100개여도 9%', () => {
   assert.equal(withN({ leech: 100 }).leechPct, 9);
   assert.equal(withN({}).leechPct, 0);
   assert.ok(boostEffectText('leech', 5).includes('5.7%'));
+});
+
+test('전용 세트: 주인만 setSkill, setVariant가 켜진다. 기존 두 세트의 값은 그대로다(SET_SKILL_DESIGN 6장 1단계)', async () => {
+  const { CHARACTERS } = await import('../src/kits.js');
+  const four = (setId) => ({
+    ...EMPTY,
+    head: item('head', { rarity: 5, setId }), body: item('body', { rarity: 5, setId }),
+    legs: item('legs', { rarity: 5, setId }), core: item('core', { rarity: 5, setId }),
+  });
+  const n4 = computeStats(four('flash'), 1, null, null, null, CHARACTERS.noeul);
+  assert.equal(n4.setSkill, 'whirl');
+  assert.equal(n4.setVariant, 'flurry');
+  const n2 = computeStats({ ...four('flash'), legs: null, core: null }, 1, null, null, null, CHARACTERS.noeul);
+  assert.equal(n2.setSkill, 'whirl');
+  assert.equal(n2.setVariant, null);
+  const h4 = computeStats(four('flash'), 1, null, null, null, CHARACTERS.haram);
+  assert.equal(h4.setSkill, null);
+  assert.equal(h4.setVariant, null);
+  assert.equal(h4.setCounts.flash, 4);
+  // ch가 없으면 하람으로 본다
+  assert.equal(computeStats(four('guide'), 1).setVariant, 'pillar');
+  assert.equal(computeStats(four('flash'), 1).setVariant, null);
+  // 기존 세트: 폭풍 전령 2부위 공격 속도, 잿더미 2부위 스킬 피해는 전과 같고 setSkill은 없다
+  const st = computeStats(four('storm'), 1, null, null, null, CHARACTERS.noeul);
+  assert.equal(st.atkSpdPct, 15);
+  assert.equal(st.setSkill, null);
+  assert.equal(computeStats(four('ash'), 1).skillDmgPct, 20);
+  // 다른 사람의 전용 세트는 기본 능력치와 옵션만 먹는다
+  const base = computeStats({ ...EMPTY }, 1, null, null, null, CHARACTERS.haram);
+  const other = computeStats(four('queen'), 1, null, null, null, CHARACTERS.haram);
+  assert.equal(other.skillDmgPct, base.skillDmgPct);
+  assert.equal(other.cdrPct, base.cdrPct);
 });

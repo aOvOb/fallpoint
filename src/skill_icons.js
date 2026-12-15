@@ -49,6 +49,19 @@ ICONS.snare = '<svg ' + ICON_ATTR + '><circle cx="12" cy="13" r="7.5" fill="none
 ICONS.wire = '<svg ' + ICON_ATTR + '><path d="M2 18C8 6 16 6 22 18" fill="none" stroke="' + VIO + '" stroke-width="2.6" stroke-linecap="round"/><circle cx="2.5" cy="18" r="2.2" fill="#fff"/><circle cx="21.5" cy="18" r="2.2" fill="#fff"/><path d="M8 11l8 0" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
 ICONS.spring = '<svg ' + ICON_ATTR + '><path d="M12 2l2.2 6.5L21 8l-5 4.5 2.5 7L12 16l-6.5 3.5 2.5-7L3 8l6.8.5z" fill="' + VIO + '"/><circle cx="12" cy="11.5" r="2.6" fill="#fff"/></svg>';
 ICONS.roll = '<svg ' + ICON_ATTR + '><path d="M19 12a7 7 0 1 1-3-5.7" fill="none" stroke="' + VIO + '" stroke-width="3" stroke-linecap="round"/><path d="M13 2.5l4.5 3.5-5 2.5z" fill="#fff"/><circle cx="12" cy="12" r="2.2" fill="#fff"/></svg>';
+// 변형 스킬(SET_SKILL_DESIGN 5.1). 원래 스킬 아이콘의 모양을 남기고 한 가지만 바꾼다
+// 번개 칼춤: 칼춤의 두 호 가운데에 번개 꺾임
+ICONS.flurry = '<svg ' + ICON_ATTR + '><path d="M12 3a9 9 0 0 1 8.5 6M12 21a9 9 0 0 1-8.5-6" fill="none" stroke="' + MAG + '" stroke-width="3" stroke-linecap="round"/><path d="M14 4.5L9 12.5h5L9.5 19.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 쫓는 빛기둥: 가는 빛기둥과 지나온 자리의 바닥 고리 셋
+ICONS.pillar = '<svg ' + ICON_ATTR + '><rect x="14" y="1" width="4" height="17" rx="1.2" fill="#8fe8ff"/><rect x="15.3" y="1" width="1.4" height="17" fill="#fff"/><ellipse cx="16" cy="20" rx="6" ry="1.8" fill="none" stroke="#8fe8ff" stroke-width="1.6"/><ellipse cx="6" cy="20.5" rx="3" ry="1" fill="none" stroke="#8fe8ff" stroke-width="1.2" opacity=".7"/><ellipse cx="2.5" cy="21" rx="1.6" ry=".7" fill="none" stroke="#8fe8ff" stroke-width="1" opacity=".45"/></svg>';
+// 뜬 포대: 포대 몸에 날개, 바닥 대신 작은 고리
+ICONS.escort = '<svg ' + ICON_ATTR + '><path d="M9 11L1.5 8.5 3 13h6zM15 11l7.5-2.5L21 13h-6z" fill="' + AMB + '"/><rect x="9" y="7" width="6" height="9" rx="1" fill="#fff"/><rect x="10.5" y="3" width="3" height="5" fill="' + AMB + '"/><ellipse cx="12" cy="21" rx="4" ry="1.4" fill="none" stroke="' + AMB + '" stroke-width="1.6"/></svg>';
+// 바람길: 회오리의 줄을 눕혀 긴 길로, 끝에 흐르는 방향 꺾쇠
+ICONS.windlane = '<svg ' + ICON_ATTR + '><path d="M2 6h17M2 18h17" stroke="' + MINT + '" stroke-width="2.8" stroke-linecap="round"/><path d="M5 12h9" stroke="' + MINT + '" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><path d="M16 8.5l4.5 3.5-4.5 3.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 덫 쏟아붓기: 몰아 터뜨리기의 별을 줄이고 던지는 호
+ICONS.pour = '<svg ' + ICON_ATTR + '><path d="M2 21C4 11 9 6 13 6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-dasharray="2.6 2.4"/><path d="M17 2l1.7 4.8 5 -.4-3.8 3.4 1.9 5.2-4.8-2.6-4.8 2.6 1.9-5.2-3.8-3.4 5 .4z" fill="' + VIO + '"/><circle cx="17" cy="9" r="1.9" fill="#fff"/></svg>';
+// 왕반디: 반디 마름모 하나를 크게, 둘레에 작은 반디 둘
+ICONS.queen = '<svg ' + ICON_ATTR + '><path d="M12 4l7 8-7 8-7-8z" fill="' + LIME + '"/><path d="M12 9l2.5 3-2.5 3-2.5-3z" fill="#fff"/><path d="M3 3l2 2-2 2-2-2zM21 17l2 2-2 2-2-2z" fill="' + LIME + '"/></svg>';
 // 아이콘이 없는 스킬(표에 없는 id)은 이름 첫 글자를 큰 글씨로 보인다
 export function skillIcon(id) {
   if (ICONS[id]) return ICONS[id];

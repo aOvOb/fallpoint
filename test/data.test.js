@@ -32,10 +32,10 @@ test('옵션 19개와 슬롯 목록이 기획 4.4와 같다', () => {
   assert.deepEqual(D.SLOTS, ['weapon', 'head', 'body', 'legs', 'core', 'module']);
 });
 
-test('전설 10개의 슬롯과 무기 종류', () => {
+test('전설 11개의 슬롯과 무기 종류', () => {
   const ids = Object.keys(D.LEGENDARIES);
-  assert.equal(ids.length, 10);
-  const slots = ['weapon', 'weapon', 'weapon', 'head', 'head', 'body', 'body', 'legs', 'core', 'module'];
+  assert.equal(ids.length, 11);
+  const slots = ['weapon', 'weapon', 'weapon', 'head', 'head', 'body', 'body', 'legs', 'core', 'module', 'module'];
   ids.forEach((id, i) => assert.equal(D.LEGENDARIES[id].slot, slots[i], id));
   assert.deepEqual(['L1', 'L2', 'L3'].map((id) => D.LEGENDARIES[id].weaponType), ['rifle', 'shotgun', 'rail']);
   for (const id of ids.slice(3)) assert.equal(D.LEGENDARIES[id].weaponType, null, id);
@@ -45,15 +45,15 @@ test('전설 10개의 슬롯과 무기 종류', () => {
   }
 });
 
-test('세트 부위 이름 8개', () => {
+test('세트 부위 이름 32개(세트 8개)', () => {
   const names = [];
   for (const s of Object.values(D.SETS)) {
     assert.deepEqual(Object.keys(s.pieces), D.SET_SLOTS);
     names.push(...Object.values(s.pieces));
     assert.ok(s.desc2 && s.desc4);
   }
-  assert.equal(names.length, 8);
-  assert.equal(new Set(names).size, 8);
+  assert.equal(names.length, 32);
+  assert.equal(new Set(names).size, 32);
   assert.ok(names.includes('폭풍 전령의 심장석'));
   assert.ok(names.includes('잿더미 순례자의 향로'));
 });
@@ -231,4 +231,27 @@ test('강화 아이템 등급 비율과 드롭 표, 환산 표', () => {
   assert.deepEqual(D.BOOST_CONVERT.legend, { scrap: 10, dust: [2, 1], shard: [1, 2] });
   assert.equal(D.BOOST_CONVERT.special.scrap, 5);
   assert.throws(() => { D.BOOSTS.core.per = 1; }, TypeError);
+});
+
+test('전용 세트: skill과 variant가 스킬 표에 있고, 대상 스킬을 가진 인양사가 정확히 1명이다(SET_SKILL_DESIGN 6장 1단계)', async () => {
+  const { SKILL_DEFS } = await import('../src/skilldefs.js');
+  const { CHARACTERS } = await import('../src/kits.js');
+  const own = [];
+  for (const id of Object.keys(D.SETS)) {
+    const s = D.SETS[id];
+    if (!s.skill) { assert.ok(id === 'storm' || id === 'ash', id); continue; }
+    assert.ok(SKILL_DEFS[s.skill], `${id}.skill ${s.skill}`);
+    const v = SKILL_DEFS[s.four.variant];
+    assert.ok(v, `${id}.variant ${s.four.variant}`);
+    assert.equal(v.base, s.skill, `${id}: 변형 스킬의 base`);
+    assert.ok(v.name && v.desc && v.cd > 0 && v.aim, `${id}: 변형 스킬 표 칸`);
+    assert.deepEqual(s.two, { skillDmgPct: 40, skillCdrPct: 20 });
+    const owners = Object.keys(CHARACTERS).filter((c) => CHARACTERS[c].skills.includes(s.skill));
+    assert.equal(owners.length, 1, `${id}: 주인 ${owners}`);
+    own.push(owners[0]);
+  }
+  assert.equal(new Set(own).size, 6, '인양사마다 1개씩');
+  assert.equal(D.NEW_GEAR_DROP, false, '첫 배포는 드롭을 끈다');
+  assert.equal(D.LEGENDARIES.L11.slot, 'module');
+  assert.equal(D.LEGENDARIES.L11.p.airJumps, 1);
 });

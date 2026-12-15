@@ -3,14 +3,15 @@ import {
   BASE_HP, BASE_ATK, BASE_ARMOR, BASE_CRIT_CHANCE, BASE_CRIT_DAMAGE, BASE_REGEN_PCT, BASE_MOVE_SPEED,
   ARMOR_K, DR_CAP, LEVEL_STAT_STEP, XP_BASE, XP_STEP, CAPS, KIND,
 } from './constants.js';
-import { SLOTS, AFFIX_IDS, WEAPONS, SKILLS, SETS, SET_SLOTS, BOOSTS, SIDEARMS, SIDEARM_TUNE, STACK_STEPS, SIDEARM_VARIANTS, SIDEARM_MELEE } from './data.js';
-import { LEVEL_CARDS } from './kits.js';
+import { SLOTS, AFFIX_IDS, WEAPONS, SKILLS, SETS, SET_SLOTS, BOOSTS, SIDEARMS, SIDEARM_TUNE, STACK_STEPS, SIDEARM_VARIANTS, SIDEARM_MELEE, LEGENDARIES } from './data.js';
+import { LEVEL_CARDS, CHARACTERS, DEFAULT_CHARACTER } from './kits.js';
 import { SKILL_DEFS } from './skilldefs.js';
 import { createEmptyStats } from './state.js';
 import { baseStatValue } from './items.js';
 
-const UNIQUE_IDS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10'];
-const SET_IDS = ['storm', 'ash'];
+const UNIQUE_IDS = Object.keys(LEGENDARIES);
+const SET_IDS = Object.keys(SETS);
+const SET_MASK = new Int32Array(SET_IDS.length);   // setCounts가 세트마다 부위 비트를 모으는 칸(할당 없음)
 // 세트 부위 비트: SET_SLOTS 순서대로 1, 2, 4, 8. 세트 부위가 아닌 칸은 0이다.
 const SET_SLOT_BIT = {};
 for (let i = 0; i < SET_SLOTS.length; i++) SET_SLOT_BIT[SET_SLOTS[i]] = 1 << i;
@@ -45,21 +46,46 @@ function bitCount(m) {
   return n;
 }
 
-// 장착한 세트 부위 수(서로 다른 부위의 수).
+// 세트 id별 0을 채운 새 표. 화면 쪽이 setCounts의 out으로 쓴다
+export function emptySetCounts() {
+  const o = {};
+  for (let i = 0; i < SET_IDS.length; i++) o[SET_IDS[i]] = 0;
+  return o;
+}
+
+// 장착한 세트 부위 수(서로 다른 부위의 수). 세트 id마다 채운다.
 export function setCounts(equipped, out) {
-  const o = out || { storm: 0, ash: 0 };
-  let storm = 0;
-  let ash = 0;
+  const o = out || emptySetCounts();
+  SET_MASK.fill(0);
   for (let i = 0; i < SLOTS.length; i++) {
     const it = equipped[SLOTS[i]];
     if (!it || !it.setId) continue;
-    const bit = SET_SLOT_BIT[SLOTS[i]] | 0;
-    if (it.setId === 'storm') storm |= bit;
-    else if (it.setId === 'ash') ash |= bit;
+    const k = SET_IDS.indexOf(it.setId);
+    if (k >= 0) SET_MASK[k] |= SET_SLOT_BIT[SLOTS[i]] | 0;
   }
-  o.storm = bitCount(storm);
-  o.ash = bitCount(ash);
+  for (let k = 0; k < SET_IDS.length; k++) o[SET_IDS[k]] = bitCount(SET_MASK[k]);
   return o;
+}
+
+// 전용 세트(SET_SKILL_DESIGN 2.1)의 주인인가. 세트의 대상 스킬을 그 인양사가 칸 3개 중 하나로 가졌는지로 본다. ch가 없으면 하람이다
+export function ownsSetSkill(ch, setId) {
+  const set = SETS[setId];
+  if (!set || !set.skill) return false;
+  const c = ch || CHARACTERS[DEFAULT_CHARACTER];
+  return c.skills[0] === set.skill || c.skills[1] === set.skill || c.skills[2] === set.skill;
+}
+
+// 전용 세트 효과를 s.setSkill(2부위가 켜진 대상 스킬 id), s.setVariant(4부위가 켜진 변형 스킬 id)에 쓴다. 주인이 아니면 둘 다 null이다
+function applySkillSets(s, ch) {
+  s.setSkill = null;
+  s.setVariant = null;
+  for (let i = 0; i < SET_IDS.length; i++) {
+    const id = SET_IDS[i];
+    const n = s.setCounts[id];
+    if (n < 2 || !ownsSetSkill(ch, id)) continue;
+    s.setSkill = SETS[id].skill;
+    if (n >= 4) s.setVariant = SETS[id].four.variant;
+  }
 }
 
 // ch는 인양사 표 한 줄(CHARACTERS[id]). 없으면 하람의 기본 상수로 계산한다(기존 시험과 도구가 그대로 동작한다).
@@ -126,6 +152,7 @@ export function computeStats(equipped, level, out, cards, stacks, ch) {
     if (it.uniqueId && s.uniques[it.uniqueId] === false) s.uniques[it.uniqueId] = true;
   }
   setCounts(equipped, s.setCounts);
+  applySkillSets(s, ch);
 
   const lm = levelMult(level);
   const L3 = s.uniques.L3;
