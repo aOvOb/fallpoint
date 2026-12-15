@@ -321,7 +321,7 @@ export function consumeFx(run) {
         else if (!sideRifle) { sideRifle = true; play('side_rifle'); }
         break;
       case FX.SIDE_BURST: play('side_shotgun'); break;
-      case FX.STACK_GAIN: play('stack'); break;
+      case FX.STACK_GAIN: if (r.seat === run.player.seat) play('stack'); break;   // 협동: 쌓임 소리는 내 것만
       case FX.FIRE: play(FIRE_IDS[weaponIndex(r.ref)] || 'fire_rifle'); break;
       case FX.HIT: play('hit'); break;
       case FX.CRIT: play('crit'); break;

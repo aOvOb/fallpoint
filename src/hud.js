@@ -1108,6 +1108,7 @@ export function createHud(root, inputCtl, engine) {
       const r = list[i];
       const type = r.type;
       if (type === FX.DMG_NUM) spawnDamage(r.x, r.y, r.z, r.a, r.b, now);
+      else if (r.seat !== run.player.seat) continue;   // 협동: 줍기, 쌓임, 안내 글은 내 것만(솔로는 모두 자리 0)
       else if (type === FX.ITEM_PICKUP) {
         tagIdx = spawnTag(r.ref, r.a);
         if (r.ref && !r.ref.relic && run.bagSecured.indexOf(r.ref) >= 0) onGearPickup(r.ref, now);   // 줍는 즉시 확보된다(자동 분해된 것은 제외)

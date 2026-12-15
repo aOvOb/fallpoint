@@ -60,6 +60,7 @@ const CSS = `
 .fph-warn{flex:none;margin:6px 0 0;padding:6px 8px;border-radius:10px;background:#3a1f1f;border:1px solid #ff6a5f;color:#ffb3ab;font-size:11.5px}
 .fph-warn button{margin-top:4px;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:#3a3f4d;color:#fff;font-size:12.5px}
 .fph-go{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;width:100%;margin-top:5px;border:0;border-radius:12px;background:linear-gradient(#ffa63a,#c9822b);color:#1a1206;box-shadow:0 3px 0 #7a4c12,0 0 14px #ff9a2e66}
+.fph-coop{flex:none;min-height:44px;width:100%;margin-top:6px;border:1px solid #ff9a2e88;border-radius:12px;background:#1f2230;color:#ffd7a0;font:700 15px system-ui,sans-serif}
 .fph-go:active{transform:translateY(2px);box-shadow:0 1px 0 #7a4c12}
 .fph-go b{font-size:17.5px;letter-spacing:2px}
 .fph-go span{font-size:11.5px;font-weight:600}
@@ -109,6 +110,7 @@ const CSS = `
 .fph-p-sortie .fph-warn{grid-column:1;grid-row:3;align-self:end;margin:0 0 4px;padding:5px 8px}
 .fph-p-sortie .fph-warn button{margin-top:3px}
 .fph-p-sortie .fph-go{grid-column:1;grid-row:4;margin-top:0;min-height:52px}
+.fph-p-sortie .fph-coop{grid-column:1;grid-row:2;align-self:end;margin:0 0 6px}
 .fph-list{margin:0;gap:3px}
 .fph-tier{min-height:40px;padding:2px 8px 2px 3px;line-height:1.25}
 .fph-tn{width:30px;height:30px}
@@ -324,6 +326,13 @@ export function createHub(root, app) {
       });
     }
     pane.appendChild(btn);
+    // 함께하기(멀티플레이 설계 2장). 아직 시험 중이라 ?mp=1이나 로컬에서만 보인다
+    if (app.mpEnabled) {
+      const co = el('button', 'fph-coop', '함께하기');
+      co.type = 'button';
+      co.addEventListener('click', () => app.openCoop());
+      pane.appendChild(co);
+    }
   }
 
   // ---- 장비 탭 ----

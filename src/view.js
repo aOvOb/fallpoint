@@ -415,6 +415,8 @@ export function createRunView(scene) {
   root.add(bossOrmun, bossEiron);
 
   const cv = createCharView(root);   // 주인공: 인양사 모델 조립기(char_view.js)
+  // 협동 동료(멀티플레이 설계 3.11). 처음 협동 원정을 그릴 때 자리 3개분을 만든다. 솔로는 만들지 않는다.
+  const mates = [];
 
   const fx = createFxView(scene);
   const kitfx = createKitFxView(scene);   // 인양사 스킬 그림(베기 자국, 표식, 놓는 것)
@@ -423,7 +425,7 @@ export function createRunView(scene) {
     scene, root, models, outline, shadow, lines, instanced, fx,
     bossOrmun, ormunRing, ormunCasing, ormunCore,
     bossEiron, eironShell, eironGlow, eironOrbs,
-    cv, drv: { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, onGround: true, dashT: 0, glideT: 0, diveDur: 0, aiming: false, hurtFlashT: 0, fireShotCount: 0, comboN: 0, dead: false, deadT: 0 },
+    cv, mates, drv: { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, onGround: true, dashT: 0, glideT: 0, diveDur: 0, aiming: false, hurtFlashT: 0, fireShotCount: 0, comboN: 0, dead: false, deadT: 0 },
     walk: new Float32Array(ENEMY_CAP + 1),
     // 근접 타격 밀림(그림에서만): 남은 시간, 밀리는 방향, 지난 프레임의 피격 번쩍임 값(새로 맞았는지 본다)
     knockT: new Float32Array(ENEMY_CAP + 1), knockX: new Float32Array(ENEMY_CAP + 1), knockZ: new Float32Array(ENEMY_CAP + 1),
@@ -468,6 +470,7 @@ export function createRunView(scene) {
       v.scene.remove(v.root);
       for (let i = 0; i < v.instanced.length; i++) v.instanced[i].dispose();
       cv.dispose();
+      for (let i = 0; i < mates.length; i++) mates[i].cv.dispose();
       fx.dispose();
       kitfx.dispose();
     },
@@ -767,6 +770,41 @@ function drawPlayer(v, run, t, dt) {
   if (!flurry) addShadow(v, run, p.x, p.y, p.z, 1.05);
 }
 
+// 협동 동료 모델. 문맥 플레이어(내 자리)를 뺀 자리를 그린다. 떠난 자리는 감추고, 쓰러진 자리는 쓰러진 자세다.
+// 피격 번쩍임은 재질을 공용으로 쓰므로 동료에게는 켜지 않는다.
+function drawMates(v, run, t, dt) {
+  const ps = run.players;
+  if (v.mates.length === 0) {
+    for (let i = 0; i < 3; i++) {
+      v.mates.push({ cv: createCharView(v.root), drv: { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, onGround: true, dashT: 0, glideT: 0, diveDur: 0, aiming: false, hurtFlashT: 0, fireShotCount: 0, comboN: 0, dead: false, deadT: 0 } }); // alloc-ok: 처음 한 번
+    }
+  }
+  let k = 0;
+  for (let i = 0; i < ps.length && k < v.mates.length; i++) {
+    const p = ps[i];
+    if (p === run.player) continue;
+    const m = v.mates[k++];
+    if (p.left) { m.cv.setVisible(false); continue; }
+    const d = m.drv;
+    d.x = p.x; d.y = p.y; d.z = p.z; d.yaw = p.yaw;
+    d.vx = p.vx; d.vy = p.vy; d.vz = p.vz;
+    d.onGround = p.onGround; d.dashT = p.dashT; d.glideT = p.glideT; d.diveDur = p.diveDur;
+    d.aiming = p.target !== null;
+    d.hurtFlashT = 0; d.fireShotCount = p.fireShotCount; d.comboN = p.comboN;
+    if (p.down && !d.dead) d.deadT = 0;
+    d.dead = p.down;
+    if (d.dead) d.deadT += dt;
+    const cv = m.cv;
+    if (cv.current !== p.charId) cv.setChar(p.charId);
+    cv.setWeapon(p.stats.weaponType);
+    cv.update(d, dt, t);
+    // 자리 비움은 깜박여 보인다(반투명 재질을 따로 두지 않는다)
+    cv.setVisible(!(p.away && Math.sin(t * 6) > 0.3));
+    addShadow(v, run, p.x, p.y, p.z, 1.05);
+  }
+  for (; k < v.mates.length; k++) v.mates[k].cv.setVisible(false);
+}
+
 function syncRun(v, run, dt) {
   v.t += dt;
   const t = v.t;
@@ -790,6 +828,7 @@ function syncRun(v, run, dt) {
     v.bossEiron.visible = false;
   }
   drawPlayer(v, run, t, dt);
+  if (run.players.length > 1) drawMates(v, run, t, dt);
 
   for (let m = 0; m < v.models.length; m++) {
     const mdl = v.models[m];

@@ -719,7 +719,7 @@ export function createFxView(scene) {
     let n = 0;
     for (let i = 0; i < ds.length; i++) {
       const d = ds[i];
-      if (!d.active) continue;
+      if (!d.active || d.seat !== run.player.seat) continue;   // 협동: 내 드롭만 보인다(솔로는 모두 자리 0)
       const rar = d.item && d.item.rarity !== undefined ? d.item.rarity : 0;
       const hex = RARITY_HEX[rar < 0 ? 0 : (rar > 5 ? 5 : rar)];
       const grow = d.age * 3 + 0.2 > 1 ? 1 : d.age * 3 + 0.2;
@@ -850,7 +850,7 @@ export function createFxView(scene) {
     const ds = run.drops;
     for (let i = 0; i < ds.length; i++) {
       const d = ds[i];
-      if (!d.active) continue;
+      if (!d.active || d.seat !== run.player.seat) continue;
       const rar = d.item && d.item.rarity !== undefined ? d.item.rarity : 0;
       const hex = RARITY_HEX[rar < 0 ? 0 : (rar > 5 ? 5 : rar)];
       putPool(run, d.x, d.z, rar >= 3 ? 2.4 : 1.6, hex, rar >= 3 ? 0.4 : 0.3);

@@ -227,7 +227,7 @@ function createInteractable() {
 }
 
 function createFxRecord() {
-  return { type: 0, x: 0, y: 0, z: 0, a: 0, b: 0, c: 0, ref: null };
+  return { type: 0, x: 0, y: 0, z: 0, a: 0, b: 0, c: 0, ref: null, seat: 0 };   // seat: 만든 문맥 자리(협동 HUD가 내 것만 고른다)
 }
 
 function createBeacon() {
@@ -380,6 +380,7 @@ export function pushFx(run, type, x, y, z, a, b, c, ref) {
   if (fx.count >= FX_CAP) return;
   const r = fx.list[fx.count];
   r.type = type; r.x = x; r.y = y; r.z = z; r.a = a; r.b = b; r.c = c; r.ref = ref;
+  r.seat = run.player.seat;
   fx.count++;
 }
 // @endhot

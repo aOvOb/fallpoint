@@ -16,10 +16,12 @@ import { newRun, nextDepth, stepSim, refreshRun } from './sim.js';
 import { autopilotStep, createBotState } from './autopilot.js';
 import { syncChests } from './coop.js';
 import { createFrame, frameFromInput } from './netcode.js';
-import { CMD_CONTINUE } from './lockstep.js';
 import { PROTO_VER } from './mproto.js';
 import { relayUrl } from './net.js';
 import { createCoopSession, loadoutFromSave } from './coop_client.js';
+import { createLobby, inviteUrl } from './lobby.js';
+import { createTeamHud } from './hud_team.js';
+import { CMD_CONTINUE, RESULT_TURNS, CMD_RETURN } from './lockstep.js';
 import { createEngine } from './engine.js';
 import { createFxWatch, lowerFxLevel } from './glow.js';
 import { createStageScene, createHubScene } from './world.js';
@@ -61,6 +63,8 @@ const debugSlow = Math.max(0.05, Math.min(1, Number(params.get('slow')) || 1)); 
 const mpRoom = params.get('mp') === '1' ? params.get('room') : null;
 const mpAutoN = Math.max(0, Math.min(4, Math.floor(Number(params.get('mpn')) || 0)));
 const slotParam = params.has('slot');
+const mpAutoUi = autoplay && !params.has('mpui');   // 자동 플레이는 대기실과 결과 화면도 자동으로 넘긴다. mpui=1이면 화면을 그대로 두고 시험 도구가 누른다
+const mpEnabled = params.get('mp') === '1' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';   // 함께하기 버튼은 ?mp=1이나 로컬에서만 보인다
 const paramFx = ['high', 'mid', 'low'].indexOf(params.get('fx')) >= 0 ? params.get('fx') : null;   // 화려함 질의. 자동 플레이(스모크, 측정)는 없으면 낮음
 initInstall();
 if (!autoplay) registerSw(params.get('sw') === '1');
@@ -88,8 +92,8 @@ let webgl = false;
 
 window.__fp = {
   app: null,
-  get run() { return run; },
-  mpHashes() { return coop && coop.hashLog ? Object.fromEntries(coop.hashLog) : null; },   // 협동 시험: 턴별 상태 해시   // 진단과 자동 확인용(스크린숏 도구가 적과의 거리를 본다)
+  get run() { return run; },   // 진단과 자동 확인용(스크린숏 도구가 적과의 거리를 본다)
+  mpHashes() { return coop && coop.hashLog ? Object.fromEntries(coop.hashLog) : null; },   // 협동 시험: 턴별 상태 해시
   report() {
     const i = engine ? engine.info() : { calls: 0, geometries: 0, textures: 0 };
     const p = run ? run.player : null;
@@ -201,6 +205,8 @@ const app = {
     if (app.account) app.account.onSaved();
   },
   startRun(modeId, tier) { startRun(modeId, tier, null); },
+  mpEnabled,
+  openCoop() { openCoopEntry(''); },
   openSettings() { screens.showSettings(app, () => applySettings(true)); },
   get preview() { return hubScene ? hubScene.preview : null; },   // 인양사 탭의 3D 미리 보기(거점 장면이 있을 때만)
   playSound(id) { play(id); },
@@ -721,6 +727,12 @@ let coop = null;
 let coopCam = null;
 let coopBot = null;
 let coopPickCmd = 0;
+let coopChoice = 0;          // 결과 화면에서 고른 명령(계속, 귀환). 락스텝이 받을 때까지 보낸다
+let coopResultOpen = false;
+let coopBagMark = 0;         // 이번 깊이가 시작될 때 내 가방 장비 수(결과 화면에 새로 얻은 장비만 보인다)
+let coopCountedRun = null;
+let lobby = null;
+let teamHud = null;
 const coopFrameBuf = createFrame();
 const coopScratch = () => createDefaultSave();
 
@@ -728,14 +740,42 @@ function coopStatus(text) {
   if (screens) screens.showNotice(text);
 }
 
-function startCoop(room) {
+// 함께하기 첫 화면(멀티플레이 설계 2.2). code를 주면(초대 링크) 코드 칸을 채워 둔다.
+function openCoopEntry(code, errText) {
   state = S.COOP;
   hub.hide();
   screens.hideAll();
+  showHubScene();
+  lobby.showEntry({
+    nick: save.settings.nick,
+    code: code || '',
+    onCreate(nick) { keepNick(nick); connectCoop('new'); },
+    onJoin(c, nick) { keepNick(nick); connectCoop(c); },
+    onBack() { lobby.hide(); coop = null; toHub(); },
+  });
+  if (errText) lobby.error(errText);
+}
+
+function keepNick(nick) {
+  if (nick && nick !== save.settings.nick) { save.settings.nick = nick; app.persist(); }
+}
+
+function coopTiers() {
+  const out = [];
+  for (let t = 1; t <= 6; t++) if (MODES.normal.canEnter(save, t)) out.push(t);
+  return out;
+}
+
+// 중계 서버에 붙는다. room은 'new'(방 만들기) 또는 방 코드
+function connectCoop(room) {
+  state = S.COOP;
+  hub.hide();
+  screens.hideAll();
+  if (!mpAutoUi) lobby.showWait(room === 'new' ? '방을 만드는 중입니다' : '방에 들어가는 중입니다', () => { if (coop) coop.leave(); openCoopEntry(room === 'new' ? '' : room); });
   coop = createCoopSession({
     url: relayUrl(params),
     ver: PROTO_VER,
-    nick: params.get('nick') || '',
+    nick: params.get('nick') || save.settings.nick || '',
     save,
     scratchSave: coopScratch,
     onRoom(r) {
@@ -743,21 +783,53 @@ function startCoop(room) {
       if (r.state !== 'lobby') return;
       const me = r.seats[r.me];
       if (me && !me.char) coop.setLoadout(loadoutFromSave(save, autoplay));
-      if (r.me !== r.host && me && me.char && !me.ready) coop.ready(true);
-      if (r.me === r.host && mpAutoN > 0 && r.seats.length >= mpAutoN && r.seats.every((x, i) => x.char && (i === r.host || x.ready))) coop.start();
+      if (mpAutoUi) {
+        if (r.me !== r.host && me && me.char && !me.ready) coop.ready(true);
+        if (r.me === r.host && mpAutoN > 0 && r.seats.length >= mpAutoN && r.seats.every((x, i) => x.char && (i === r.host || x.ready))) coop.start();
+        return;
+      }
+      lobby.showRoom(r, {
+        tiers: coopTiers(),
+        onTier: (t) => coop.config(t),
+        onReady: (on) => coop.ready(on),
+        onStart: () => coop.start(),
+        onLeave: () => { coop.leave(); openCoopEntry(''); },
+        onCopy: () => shareInvite(r.code),
+      });
     },
     onBegin: coopBegin,
-    onError(text) { coopStatus(text); },
+    onError(text) { if (lobby.open) lobby.error(text); else coopStatus(text); },
     onClosed(text) {
-      if (run !== null && coop && coop.run === run) coopEnd(coop.ls.ended || 'return');
-      coopStatus(text);
+      if (run !== null && coop && coop.run === run) { coopEnd(coop.ls.ended || 'return'); coopStatus(text); return; }
+      openCoopEntry('', text);
     },
   });
   if (room === 'new') coop.create();
   else coop.join(room);
 }
 
+// 초대 링크를 보낸다. 공유 창이 있으면 그것을, 없으면 복사한다
+function shareInvite(code) {
+  const url = inviteUrl(code);
+  if (navigator.share) {
+    navigator.share({ title: '낙하점 함께하기', text: '방 코드 ' + code, url }).catch(() => {});
+    return;
+  }
+  const done = () => lobby.error('초대 링크를 복사했습니다.');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => lobby.error(url));
+  else lobby.error(url);
+}
+
 function coopBegin(sess) {
+  lobby.hide();
+  coopResultOpen = false;
+  coopChoice = 0;
+  if (sess.replaying === 0 && coopCountedRun !== sess.run) {   // 다시 맞추기로 다시 시작해도 한 번만 센다
+    coopCountedRun = sess.run;
+    save.stats.runs += 1;
+    save.stats.coopRuns += 1;
+    app.persist();
+  }
   run = sess.run;
   run.debug.god = debugGod;
   coopCam = createCameraState();
@@ -781,6 +853,46 @@ function coopBegin(sess) {
   applySettings(false);
   setControls(true);
   if (autoplay) input.enabled = true;   // 협동 자동 플레이는 봇이 입력 칸을 채운다
+  if (!teamHud) teamHud = createTeamHud(document.getElementById('hud'), engine);
+  teamHud.setVisible(true);
+  coopBagMark = me.bagSecured.length;
+}
+
+// 협동 결과 화면(설계 3.7). 시뮬레이션이 멈춘 동안 띄우고, 다음 깊이가 시작되면 닫는다.
+function coopResultInfo() {
+  const ls = coop.ls;
+  const mates = [];
+  for (let i = 0; i < run.players.length; i++) {
+    if (i === coop.me) continue;
+    const p = run.players[i];
+    const c = ls.choice[i];
+    mates.push({ nick: coop.nicks[i] || '동료', state: p.left ? '떠남' : c === CMD_CONTINUE ? '계속' : c === CMD_RETURN ? '귀환' : p.away ? '자리 비움' : '고르는 중' });
+  }
+  const left = Math.max(0, Math.ceil((RESULT_TURNS - ls.resultT) / 30));
+  const me = run.players[coop.me];
+  return { depth: run.depth, items: me.bagSecured.slice(coopBagMark), mates, left, chosen: coopChoice !== 0 || ls.choice[coop.me] !== 0 };
+}
+
+function coopResultScreen() {
+  if (!coopResultOpen) {
+    coopResultOpen = true;
+    setControls(false);
+    teamHud.setVisible(false);
+    lockWasOn = false;
+    if (document.exitPointerLock) document.exitPointerLock();
+    if (mpAutoUi) coopChoice = CMD_CONTINUE;
+    else lobby.showResult(coopResultInfo(), { onContinue: () => { coopChoice = CMD_CONTINUE; }, onReturn: () => { coopChoice = CMD_RETURN; } });
+  } else if (!mpAutoUi) lobby.updateResult(coopResultInfo());
+}
+
+function coopResultClose() {
+  coopResultOpen = false;
+  coopChoice = 0;
+  lobby.hide();
+  setControls(true);
+  if (autoplay) input.enabled = true;
+  teamHud.setVisible(true);
+  coopBagMark = run.players[coop.me].bagSecured.length;
 }
 
 function coopEnd(how) {
@@ -790,6 +902,9 @@ function coopEnd(how) {
   usePlayer(r, 0);
   app.persist();
   if (coop.state !== 'closed') coop.leave();
+  if (teamHud) teamHud.setVisible(false);
+  lobby.hide();
+  coopResultOpen = false;
   endRun(summary);
 }
 
@@ -834,7 +949,10 @@ function coopFrame(dt) {
       usePlayer(run, 0);
     }
   } else if (choiceUI.isOpen()) choiceUI.hide();
-  if (run.outcome === 'stageResult') cmd = CMD_CONTINUE;   // 결과 화면은 4단계에서 붙인다. 지금은 바로 계속한다
+  if (run.outcome === 'stageResult') {
+    coopResultScreen();
+    if (coopChoice !== 0 && coop.ls.choice[meIdx] === 0) cmd = coopChoice;
+  } else if (coopResultOpen) coopResultClose();
   frameFromInput(coopFrameBuf, input, coopCam.yaw, coopCam.pitch, cmd);
   input.jump = false; input.dash = false; input.skillA = false; input.skillB = false; input.skillC = false; input.interact = false;
   input.castModes.fill(0);
@@ -856,6 +974,7 @@ function coopFrame(dt) {
   view.consumeFx(run);
   hud.update(run, save);
   hud.consumeFx(run);
+  teamHud.update(run, coop.nicks);
   audioConsumeFx(run);
   clearFx(run);
   me.camera = simCam;
@@ -927,6 +1046,7 @@ function boot() {
   choiceUI = createChoiceUI(hudRoot);
   screens = createScreens(screensRoot, app);
   hub = createHub(screensRoot, app);
+  lobby = createLobby(screensRoot);
   inputCtl.setEnabled(false);
   hud.setVisible(false);
 
@@ -970,7 +1090,11 @@ function boot() {
     });
   }
 
-  if (mpRoom) { startCoop(mpRoom); return; }
+  if (mpRoom) {
+    if (mpAutoUi) connectCoop(mpRoom);
+    else openCoopEntry(mpRoom === 'new' ? '' : mpRoom);
+    return;
+  }
   if (autoplay) {
     state = S.HUB;
     startRun(paramMode, paramTier, null);
