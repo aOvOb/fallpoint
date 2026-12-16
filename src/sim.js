@@ -72,7 +72,13 @@ export function stepSim(run, dt) {
     buildEffects(run.player.stats, run.effects);
     run.effectsDirty = false;
   }
-  if (run.choice.open) return;   // 카드 선택 중에는 시뮬레이션이 멈춘다(시간도 흐르지 않는다)
+  if (run.choice.open) {   // 카드 선택 중에는 시뮬레이션이 멈춘다(시간도 흐르지 않는다)
+    // 혼자 하기는 화면이 applyPick을 바로 부른다. 혼자 연 함께하기 방(자리 1개)도 이 길로 오는데, 그 화면은 선택을 턴 명령(cmd 1~3)으로만 보내므로 여기서 적용한다.
+    const c = run.player.cmd;
+    run.player.cmd = 0;
+    if (c >= 1 && c <= 3) applyPick(run, c - 1);
+    return;
+  }
   if (run.phase === PHASE.DEAD) {
     stepStage(run, dt);
     return;

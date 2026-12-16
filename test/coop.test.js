@@ -154,6 +154,26 @@ test('coop: 카드가 열려도 시뮬레이션은 멈추지 않고, 고르는 �
   setDetMath(false);
 });
 
+test('coop: 혼자 연 방(자리 1개)도 턴 명령으로 고른 카드가 적용되고 시뮬레이션이 다시 돈다', () => {
+  const L = [makeLoadout('haram', false).loadout];
+  const run = newCoopRun('normal', 1, 9, createInputState(), L);
+  usePlayer(run, 0);
+  run.players[0].pendingPicks = 1;
+  stepSim(run, SIM_DT);
+  assert.equal(run.players[0].choice.open, true);
+  const t = run.runTime;
+  for (let i = 0; i < 10; i++) stepSim(run, SIM_DT);
+  assert.equal(run.runTime, t, '혼자일 때는 고르는 동안 멈춘다');
+  run.players[0].cmd = 2;
+  stepSim(run, SIM_DT);
+  assert.equal(run.players[0].choice.open, false);
+  assert.equal(run.players[0].pickCount, 1);
+  assert.equal(run.players[0].cmd, 0);
+  stepSim(run, SIM_DT);
+  assert.ok(run.runTime > t, '고른 뒤 시간이 다시 흐른다');
+  setDetMath(false);
+});
+
 test('coop: 제한 시간은 자리마다 따로 센다. 지나면 균형 정책으로 고르고, 한 번에 여러 레벨이면 다음 카드를 바로 연다', () => {
   const L = [makeLoadout('haram', false).loadout, makeLoadout('noeul', false).loadout];
   const run = newCoopRun('normal', 1, 9, createInputState(), L);
