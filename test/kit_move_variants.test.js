@@ -82,10 +82,10 @@ test('갈림바람: 이동이 끝나는 순간 양옆으로 길이 7 m, 폭 2.5 
   const run = newRun('narae', { unique: 'L12' });
   const p = run.player;
   p.x = 0; p.z = 0;
-  const l = put(run, 0, { x: 4, z: -7 });
-  const r = put(run, 1, { x: -6, z: -7 });
-  const fwd = put(run, 2, { x: 0, z: -11 });
-  const out = put(run, 3, { x: 9.2, z: -7 });   // 길이 7 m에 폭 절반 1.25 m와 적 반경 0.6 m가 더해진 끝(8.85 m) 밖
+  const l = put(run, 0, { x: 4, z: -4 });
+  const r = put(run, 1, { x: -6, z: -4 });
+  const fwd = put(run, 2, { x: 0, z: -8 });
+  const out = put(run, 3, { x: 9.2, z: -4 });   // 길이 7 m에 폭 절반 1.25 m와 적 반경 0.6 m가 더해진 끝(8.85 m) 밖
   frames(run, 1);
   DASH_CAST.gust(run, 0, -1);
   frames(run, 40);

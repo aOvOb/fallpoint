@@ -2,7 +2,7 @@
 // 모듈 로드 때 player.js의 SKILL_CAST, DASH_CAST와 kit_core.js의 PASSIVE_STEP에 자기 함수를 넣는다.
 // 체공(점프 칸의 공중 기술)은 player.js의 활공 코드가 CHARACTERS.narae.air 표로 처리한다. 회오리는 kit_core.js의 AREA 놓는 것이다.
 // 전체가 @hot 구역이다(kit_core.js 머리 글과 같은 규칙).
-import { KIND, FX, DEPLOY, DEPLOY_MODE, OWNER, STRIKE, PLAY_HALF, GRAVITY } from './constants.js';
+import { KIND, FX, DEPLOY, DEPLOY_MODE, OWNER, STRIKE, PLAY_HALF, GRAVITY, SIM_DT } from './constants.js';
 import { CHARACTERS } from './kits.js';
 import { DEG, segPointDist2, mcos, msin } from './mathx.js';
 import { SKILL_DEFS } from './skilldefs.js';
@@ -21,6 +21,7 @@ const AIMP = { x: 0, y: 0, z: 0 };              // alloc-ok: aimPoint2 출력
 const LIST = new Array(48).fill(null);          // alloc-ok: 모듈 범위 목록. 깃 줄기에 맞은 적 담기
 const NARAE = CHARACTERS.narae;
 const RISE_SPEED = 4;                           // 회오리가 밀어 올리는 속도(m/s)
+const AIR_CAP = SKILL_DEFS.double.cap;          // 공중 점프 상한(마지막 디딘 높이 위 m)
 const TICK_EPS = 1e-6;
 
 function groundAt(run, x, z) {
@@ -215,19 +216,33 @@ function dropBomb(run) {
   spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, p.x, p.z, air ? D.airRadius : D.groundRadius, route ? D.delay : 0.3, (air ? D.airCoef : D.groundCoef) * mult, 0, D.procCoef, 0);
 }
 
-// 솟구침: 조이스틱 방향으로 7 m를 0.25초에 움직인다. 지상이면 위로 2.0 m 솟고, 공중이면 떨어지던 속도가 0이 된다(높이를 더하지 않는다).
-// 체공 중이면 체공 시간이 다시 찬다. 0.2초 무적.
+// 솟구침: 조이스틱 방향으로 4 m를 0.3초에 가면서 위로 솟는다. 지상이면 정점이 10 m, 공중이면 지금 높이에서 6 m 더(그 자리 지면 위 14 m까지)다.
+// 수평 돌진(startDashWith)은 vy를 건드리지 않아 수직 속도가 그대로 남는다. 체공 중이면 체공 시간이 다시 찬다. 0.3초 무적.
 function useGust(run, dirX, dirZ) {
   const p = run.player;
   if (!skillReady(p, 'gust')) return;
   const D = SKILL_DEFS.gust;
   spendSkill(p, 'gust');
   const hovering = p.glideT > 0 && !p.onGround;
-  if (p.onGround && !p.sliding) {   // 미끄러지는 중에는 공중처럼 높이를 더하지 않는다
-    p.vy = Math.sqrt(2 * GRAVITY * D.rise);
-    p.onGround = false;
-    p.coyoteT = 0;
-  } else if (p.vy < 0) p.vy = 0;
+  const fk = run.layout && run.stageDef && run.layout.fields !== undefined ? fieldAt(run.layout, p.x, p.z) : 0;
+  const g = fk === FIELD.lowgrav ? GRAVITY * run.stageDef.gimmick.gravMult : GRAVITY;
+  let room = 0;   // 이번에 더 오를 높이(m). 0이면 수직 속도를 건드리지 않는다
+  if (p.onGround) {
+    if (!p.sliding) {   // 미끄러지는 중에는 높이를 더하지 않는다(가파른 면을 타고 오르지 못하게)
+      room = D.rise;
+      p.onGround = false;
+      p.coyoteT = 0;
+    }
+  } else {
+    room = groundAt(run, p.x, p.z) + D.cap - p.y;
+    if (room > D.airRise) room = D.airRise;
+    if (room < 0) room = 0;
+  }
+  if (room > 0) {
+    p.vy = Math.sqrt(2 * g * room) + g * SIM_DT * 0.5;   // 한 단계씩 끊어 적분하면 정점이 낮아지니 반 단계 몫을 더해 정점을 room에 맞춘다
+    const apex = p.y + room;   // 공중 점프 상한(마지막 디딘 높이 + 6.2 m)이 솟구침으로 오른 높이를 깎지 않게 맞춘다
+    if (apex - AIR_CAP > p.airBaseY) p.airBaseY = apex - AIR_CAP;
+  } else if (!p.onGround && p.vy < 0) p.vy = 0;
   startDashWith(run, dirX, dirZ, D.dist, D.time, D.invuln);
   if (hovering) p.glideT = glideDuration(run);
   pushFx(run, FX.KIT_RING, p.x, p.y + 0.2, p.z, 2.2, 1, 0, null);

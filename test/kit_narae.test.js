@@ -131,31 +131,57 @@ test('체공: 평지에서 닿는 최고 높이가 2.52 m 이하', () => {
   assert.ok(top <= 2.52 + 0.02, `최고 ${top}`);
 });
 
-test('솟구침: 지상에서 2.0 m 솟고 공중에서는 높이를 더하지 않는다. 체공 시간이 다시 찬다', () => {
+test('솟구침: 지상에서 정점 10 m, 수평 4 m, 무적 0.3초, 대기시간 6초', () => {
   const run = newRun();
   const p = run.player;
+  p.x = 0; p.z = 0;
   run.input.moveX = 0; run.input.moveY = 1;
   run.input.dash = true;
   let top = 0;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 120; i++) {
     stepPlayer(run, DT); stepKit(run, DT); run.fx.count = 0;
     run.input.moveY = 0;
+    if (i === 0) assert.ok(p.invulnT > 0.29, `무적 ${p.invulnT}`);
     if (p.y > top) top = p.y;
   }
-  assert.ok(top > 1.9 && top < 2.1, `솟음 ${top}`);
+  assert.ok(top > 9.9 && top < 10.1, `솟음 ${top}`);
+  assert.ok(Math.abs(Math.hypot(p.x, p.z) - 4) < 0.05, `수평 ${p.x} ${p.z}`);
+  assert.ok(Math.abs(p.cd.gust - 6) < 2.1);
+});
+
+test('솟구침: 공중에서는 6 m 더 솟고 그 자리 지면 위 14 m를 넘지 않는다. 체공 시간이 다시 찬다', () => {
+  const run = newRun();
+  const p = run.player;
+  lift(run);
+  run.input.jump = true;
+  frames(run, 1);
+  frames(run, 60);
+  const before = p.glideT;
+  const y0 = p.y;
+  run.input.dash = true;
+  let top = 0;
+  frames(run, 1);
+  assert.ok(p.glideT > before, `체공 ${before} -> ${p.glideT}`);
+  assert.ok(p.invulnT > 0.15);
+  for (let i = 0; i < 60; i++) { frames(run, 1); if (p.y > top) top = p.y; }
+  assert.ok(top > y0 + 5.5 && top < y0 + 6.5, `공중 솟음 ${y0} -> ${top}`);
+  // 14 m 상한: 지면 위 10 m에서 쓰면 4 m만 더 솟는다
   const run2 = newRun();
   const q = run2.player;
-  lift(run2);
-  run2.input.jump = true;
-  frames(run2, 1);
-  frames(run2, 60);
-  const before = q.glideT;
-  const y0 = q.y;
+  q.onGround = false; q.y = 10; q.vy = 0;
+  q.hoverUsed = true;
   run2.input.dash = true;
+  let top2 = 0;
   frames(run2, 1);
-  assert.ok(q.glideT > before, `체공 ${before} -> ${q.glideT}`);
-  assert.ok(q.y <= y0 + 0.2, '높이를 더하지 않는다');
-  assert.ok(q.invulnT > 0.15);
+  for (let i = 0; i < 80; i++) { frames(run2, 1); if (q.y > top2) top2 = q.y; }
+  assert.ok(top2 > 13.8 && top2 < 14.1, `상한 ${top2}`);
+  // 이미 14 m 위면 더 솟지 않는다
+  const run3 = newRun();
+  const r = run3.player;
+  r.onGround = false; r.y = 15; r.vy = -3;
+  run3.input.dash = true;
+  frames(run3, 1);
+  assert.ok(r.vy <= 0, `위로 솟았다 vy=${r.vy}`);
 });
 
 test('회오리: 6초 동안 반경 4.5 m에 1초마다 110%와 감속, 위를 지나는 나래는 떠오르고 체공이 다시 찬다', () => {
@@ -264,7 +290,7 @@ test('패시브 높새: 공중에서만 주는 피해 +25%(뒷바람 장당 +5%)
   assert.ok(Math.abs(p.kitDmgTaken - 0.85) < 1e-9);
 });
 
-test('대기시간: 꿰는 깃 5초(충전 1), 회오리 13초, 깃 폭격 14초, 솟구침 5초', () => {
+test('대기시간: 꿰는 깃 5초(충전 1), 회오리 13초, 깃 폭격 14초, 솟구침 6초', () => {
   const run = newRun();
   const p = run.player;
   run.input.skillA = true; run.input.skillB = true; run.input.skillC = true;
@@ -274,7 +300,7 @@ test('대기시간: 꿰는 깃 5초(충전 1), 회오리 13초, 깃 폭격 14초
   assert.ok(Math.abs(p.cd.quill - 5) < 0.1);
   assert.ok(Math.abs(p.cd.twister - 13) < 0.1);
   assert.ok(Math.abs(p.cd.strafe - 14) < 0.1);
-  assert.ok(Math.abs(p.cd.gust - 5) < 0.1);
+  assert.ok(Math.abs(p.cd.gust - 6) < 0.1);
 });
 
 test('회오리: L4가 있으면 B칸 피해(놓을 때 계수)가 40% 오른다', () => {
