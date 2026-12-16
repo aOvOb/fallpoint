@@ -5,11 +5,10 @@ import { createDefaultSave } from '../src/save.js';
 import { getMode } from '../src/modes.js';
 import { beginRun } from '../src/runlogic.js';
 import { ENEMIES } from '../src/data.js';
-import { DEPLOY, SIM_DT } from '../src/constants.js';
+import { DEPLOY, DEPLOY_MODE, SIM_DT } from '../src/constants.js';
 import { stepPlayer, stepStrikes, SKILL_CAST, DASH_CAST } from '../src/player.js';
-import { stepKit, countDeploys } from '../src/kit_core.js';
+import { stepKit, countDeploys, placeDeploy } from '../src/kit_core.js';
 import { CHARACTERS } from '../src/kits.js';
-import { FIELD } from '../src/terrain.js';
 import '../src/kit_narae.js';
 
 const DT = SIM_DT;
@@ -184,82 +183,108 @@ test('솟구침: 공중에서는 6 m 더 솟고 그 자리 지면 위 14 m를 �
   assert.ok(r.vy <= 0, `위로 솟았다 vy=${r.vy}`);
 });
 
-test('회오리: 6초 동안 반경 4.5 m에 1초마다 110%와 감속, 위를 지나는 나래는 떠오르고 체공이 다시 찬다', () => {
+const columns = (run) => run.deploys.filter((d) => d.active && d.kind === DEPLOY.AREA && d.mode === DEPLOY_MODE.COLUMN);
+
+function castTwister(run, mode, u, v) {
+  run.input.skillB = true;
+  run.input.castModes[1] = mode; run.input.castUs[1] = u; run.input.castVs[1] = v;
+  frames(run, 1);
+}
+
+test('회오리: 탭이면 발밑, 드래그면 그 자리(20 m까지)에 8초 동안 반경 3.5 m 기둥을 세운다', () => {
   const run = newRun();
   const p = run.player;
-  const e = put(run, 0, { x: 3, z: -10 });
-  const far = put(run, 1, { x: 15, z: -10 });
-  run.input.skillB = true;
-  run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = 1;   // 위쪽 20 m
-  frames(run, 1);
-  assert.equal(countDeploys(run, DEPLOY.AREA), 1);
-  const d = run.deploys.find((x) => x.active);
-  assert.ok(Math.abs(d.z + 20) < 0.1);
-  e.x = d.x + 3; e.z = d.z;
-  far.x = d.x + 15; far.z = d.z;
-  frames(run, Math.round(1.05 / DT));
-  assert.ok(Math.abs((1000 - e.hp) - 11 * T) < 1e-6, `피해 ${1000 - e.hp}`);
-  assert.ok(e.slowT > 1);
-  assert.equal(far.hp, 1000);
-  frames(run, Math.round(6 / DT));
-  assert.equal(countDeploys(run, DEPLOY.AREA), 0);
-  void p;
+  p.x = 5; p.z = 7;
+  castTwister(run, 0, 0, 0);
+  let [d] = columns(run);
+  assert.ok(d && Math.abs(d.x - 5) < 1e-9 && Math.abs(d.z - 7) < 1e-9, '탭은 발밑');
+  assert.equal(d.radius, 3.5);
+  assert.ok(Math.abs(d.t - 8) < 0.05);
+  const run2 = newRun();
+  castTwister(run2, 1, 0, 1);   // 위쪽 20 m 이상으로 끌어도 20 m에서 멈춘다
+  [d] = columns(run2);
+  assert.ok(d && Math.abs(d.z + 20) < 0.1 && Math.abs(d.x) < 0.1, `드래그 ${d.x} ${d.z}`);
 });
 
-test('회오리 위: 떠오름은 지면 + 2.5 m가 상한이고 체공 시간이 다시 찬다', () => {
+test('회오리: 기둥 안 적에게 1초마다 110%와 감속 2초, 밖은 맞지 않고, 8초 뒤 사라진다', () => {
+  const run = newRun();
+  const e = put(run, 0, { x: 3, z: 0 });
+  const far = put(run, 1, { x: 15, z: 0 });
+  castTwister(run, 0, 0, 0);
+  assert.equal(countDeploys(run, DEPLOY.AREA), 1);
+  frames(run, Math.round(1.05 / DT));
+  assert.ok(Math.abs((1000 - e.hp) - 11 * (T + 0.25)) < 1e-6, `피해 ${1000 - e.hp}`);   // 기둥을 타고 떠올라 높새 +25%
+  assert.ok(e.slowT > 1);
+  assert.equal(far.hp, 1000);
+  frames(run, Math.round(8 / DT));
+  assert.equal(countDeploys(run, DEPLOY.AREA), 0);
+});
+
+test('회오리 기둥: 안에 든 나래는 초당 9 m로 떠올라 기둥 바닥 위 12 m에서 멈추고 그 높이에 머문다', () => {
   const run = newRun();
   const p = run.player;
   p.x = 0; p.z = 0;
-  run.input.skillB = true;
-  run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = 0.0001;
-  frames(run, 1);
-  const d = run.deploys.find((x) => x.active);
-  d.x = 0; d.z = 0;
-  lift(run);
-  run.input.jump = true;
-  frames(run, 1);
-  let top = 0;
-  let minGlide = 99;
-  for (let i = 0; i < 20; i++) {
-    frames(run, 1);
-    if (p.y > top) top = p.y;
-    if (i > 2 && p.glideT < minGlide) minGlide = p.glideT;
-  }
-  assert.ok(top <= 2.5 + 0.15, `최고 ${top}`);
-  assert.ok(minGlide > 3.9, `회오리 안에서 체공이 계속 찬다 ${minGlide}`);
+  castTwister(run, 0, 0, 0);
+  frames(run, Math.round(0.5 / DT));
+  assert.ok(!p.onGround, '땅에서도 떠오른다');
+  assert.ok(Math.abs(p.y - 4.5) < 0.3, `0.5초 뒤 ${p.y}`);
+  frames(run, Math.round(1.5 / DT));
+  assert.ok(Math.abs(p.y - 12) < 0.05, `꼭대기 ${p.y}`);
+  frames(run, Math.round(3 / DT));
+  assert.ok(Math.abs(p.y - 12) < 0.05, `머무름 ${p.y}`);
+  assert.ok(Math.abs(p.vy) < 0.5);
+  frames(run, Math.round(4 / DT));   // 기둥이 사라지면 떨어진다
+  assert.equal(countDeploys(run, DEPLOY.AREA), 0);
+  frames(run, 90);
+  assert.ok(p.y < 11);
 });
 
-// 평지 배치(높이 0, 가파른 칸 없음). fieldList는 [x, z, 반경, 종류] 묶음
-function flatLayout(fieldList) {
-  const n = 128;
-  return { res: n, cell: 1.25, heights: new Float32Array((n + 1) * (n + 1)), steep: new Uint8Array(n * n), colliders: new Float32Array(3), colliderCount: 0, fields: new Float32Array(fieldList) };
-}
-
-test('회오리 위: 회오리가 띄운 것이 아닌 상승은 상한 때문에 지워지지 않는다', () => {
+test('회오리 기둥: 기둥 밖으로 나가면 더 오르지 않고, 체공 시간은 기둥 안에서 계속 찬다', () => {
   const run = newRun();
   const p = run.player;
-  run.input.skillB = true;
-  run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = 0.0001;
+  p.x = 0; p.z = 0;
+  castTwister(run, 0, 0, 0);
+  frames(run, Math.round(0.6 / DT));
+  p.glideT = 1;
   frames(run, 1);
-  const d = run.deploys.find((x) => x.active);
-  d.x = 0; d.z = 0;
-  p.x = 0; p.z = 0; p.y = 6; p.vy = 5; p.onGround = false; p.kitN[1] = 0;   // 상한(지면 + 2.5 m)보다 높은 곳에서 솟구치는 중
-  frames(run, 5);
-  assert.ok(p.y > 6.2, `상승이 지워졌다 y=${p.y}`);
+  assert.ok(p.glideT > 3.9, `체공 ${p.glideT}`);
+  p.glideT = 0;
+  p.x = 10;   // 기둥 밖
+  const y0 = p.y;
+  frames(run, 90);
+  assert.ok(p.y < y0, `밖에서는 오르지 않고 떨어진다 ${y0} -> ${p.y}`);
 });
 
-test('회오리 위: 상승 기류 안에서는 상한을 걸지 않는다', () => {
+test('회오리 기둥: 다른 자리가 놓은 기둥에도 탈 수 있다(자리 구분 없음)', () => {
   const run = newRun();
   const p = run.player;
-  run.layout = flatLayout([0, 0, 8, FIELD.updraft]);
-  run.input.skillB = true;
-  run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = 0.0001;
-  frames(run, 1);
-  const d = run.deploys.find((x) => x.active);
-  d.x = 0; d.z = 0;
-  p.x = 0; p.z = 0; p.y = 6; p.vy = 5; p.onGround = false; p.kitN[1] = 1;
-  frames(run, 5);
-  assert.ok(p.y > 6.2, `상승 기류의 상승이 지워졌다 y=${p.y}`);
+  p.x = 0; p.z = 0;
+  castTwister(run, 0, 0, 0);
+  const [d] = columns(run);
+  d.seat = 3;
+  frames(run, Math.round(2 / DT));
+  assert.ok(Math.abs(p.y - 12) < 0.05, `높이 ${p.y}`);
+});
+
+test('회오리 기둥: 나래가 아닌 인양사도 기둥에 타면 떠오른다', () => {
+  const run = beginRun(createDefaultSave(), getMode('normal'), 1, 11, createInputState(), 'noeul');
+  const p = run.player;
+  p.fireT = 1e9;
+  p.x = 0; p.z = 0;
+  const d = placeDeploy(run, DEPLOY.AREA, 1, false, DEPLOY_MODE.COLUMN);
+  d.seat = 2; d.x = 0; d.y = 0; d.z = 0; d.t = 8; d.period = 1; d.tickT = 1; d.radius = 3.5; d.coef = 0; d.slow = 0;
+  frames(run, Math.round(2 / DT));
+  assert.ok(Math.abs(p.y - 12) < 0.05, `높이 ${p.y}`);
+});
+
+test('회오리 기둥: 꼭대기 위로 솟구쳐 오른 나래는 지우지 않고, 언덕 위에 놓으면 기둥 바닥 기준이다', () => {
+  const run = newRun();
+  const p = run.player;
+  p.x = 0; p.z = 0;
+  castTwister(run, 0, 0, 0);
+  p.onGround = false; p.y = 14; p.vy = 5;
+  frames(run, 3);
+  assert.ok(p.y > 14.2, `상승이 지워졌다 y=${p.y}`);
 });
 
 test('깃 폭격: 3초 동안 10발, 지상 반경 2.2 m에 120%, 공중 반경 3 m에 170%', () => {
@@ -290,7 +315,7 @@ test('패시브 높새: 공중에서만 주는 피해 +25%(뒷바람 장당 +5%)
   assert.ok(Math.abs(p.kitDmgTaken - 0.85) < 1e-9);
 });
 
-test('대기시간: 깃 화살 5초(충전 1), 회오리 13초, 깃 폭격 14초, 솟구침 6초', () => {
+test('대기시간: 깃 화살 5초(충전 1), 회오리 12초, 깃 폭격 14초, 솟구침 6초', () => {
   const run = newRun();
   const p = run.player;
   run.input.skillA = true; run.input.skillB = true; run.input.skillC = true;
@@ -298,7 +323,7 @@ test('대기시간: 깃 화살 5초(충전 1), 회오리 13초, 깃 폭격 14초
   run.input.dash = true;
   frames(run, 1);
   assert.ok(Math.abs(p.cd.quill - 5) < 0.1);
-  assert.ok(Math.abs(p.cd.twister - 13) < 0.1);
+  assert.ok(Math.abs(p.cd.twister - 12) < 0.1);
   assert.ok(Math.abs(p.cd.strafe - 14) < 0.1);
   assert.ok(Math.abs(p.cd.gust - 6) < 0.1);
 });
@@ -309,16 +334,13 @@ test('회오리: L4가 있으면 B칸 피해(놓을 때 계수)가 40% 오른다
     const run = newRun();
     run.player.stats.uniques.L4 = l4;
     put(run, 0, { x: 3, z: -10 });
-    run.input.skillB = true;
-    run.input.castModes[1] = 1; run.input.castUs[1] = 0; run.input.castVs[1] = 1;
-    frames(run, 1);
+    castTwister(run, 1, 0, 1);
     coefs.push(run.deploys.find((x) => x.active).coef);
   }
   assert.ok(Math.abs(coefs[1] / coefs[0] - 1.4) < 1e-9, `${coefs}`);
 });
 
 // ---- 바람길(SET_SKILL_DESIGN 2.6, 6장 5단계) ----
-const { DEPLOY_MODE } = await import('../src/constants.js');
 const WL = (await import('../src/kits.js')).KIT_SKILLS.windlane;
 
 function laneRun() {

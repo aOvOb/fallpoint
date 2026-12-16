@@ -621,6 +621,40 @@ export function createKitFxView(scene) {
         setM(mBody, nbody, d.x, d.y, d.z, 0.16, 0.16, 0.16, t * 12);
         setC(mBody, nbody, hex, 1.2);
         nbody++;
+      } else if (kind === DEPLOY.AREA && d.mode === DEPLOY_MODE.COLUMN && nf + 2 <= FLOOR_CAP && nb + 8 <= BEAM_CAP) {
+        // 회오리 기둥: 위로 길게 뻗은 흰 심과 넓은 색 번짐, 나선으로 올라가는 줄기 6개, 바닥 고리와 퍼지는 고리, 멈추는 높이(바닥 위 12 m)의 고리
+        const R = d.radius;
+        const top = d.y + 16;
+        const pulse = 0.85 + 0.15 * Math.sin(t * 9);
+        setBeam(mBeam, nb, d.x, d.y, d.z, d.x, top, d.z, 0.5);
+        setC(mBeam, nb, 0xFFFFFF, 0.4 * pulse);
+        nb++;
+        setBeam(mBeam, nb, d.x, d.y, d.z, d.x, top, d.z, R * 1.3);
+        setC(mBeam, nb, hex, 0.16 * pulse);
+        nb++;
+        for (let j = 0; j < 6; j++) {
+          const ph = (t * 0.7 + j / 6) % 1;
+          const h0 = ph * 13;
+          const a0 = t * 3 + j * 1.0472 + h0 * 0.45;
+          const a1 = a0 + 0.8;
+          const rr = R * (0.55 + 0.3 * ph);
+          setBeam(mBeam, nb, d.x + Math.cos(a0) * rr, d.y + h0, d.z + Math.sin(a0) * rr, d.x + Math.cos(a1) * rr, d.y + h0 + 2.4, d.z + Math.sin(a1) * rr, 0.14);
+          setC(mBeam, nb, j % 2 === 0 ? 0xFFFFFF : hex, Math.sin(ph * Math.PI) * 1.1);
+          nb++;
+        }
+        setM(mFloor, nf, d.x, d.y + 0.1, d.z, R, 1, R, t * 4);
+        setC(mFloor, nf, hex, 0.6 + 0.2 * Math.sin(t * 10));
+        nf++;
+        const ph2 = (t * 0.8) % 1;
+        const pr = R * (0.2 + 0.8 * ph2);
+        setM(mFloor, nf, d.x, d.y + 0.12, d.z, pr, 1, pr, 0);
+        setC(mFloor, nf, hex, 0.9 * (1 - ph2));
+        nf++;
+        if (nr < RING_CAP) {
+          setM(mRing, nr, d.x, d.y + SKILL_DEFS.twister.riseCap, d.z, R, 1, R, 0);
+          setC(mRing, nr, hex, 0.45);
+          nr++;
+        }
       } else if (kind === DEPLOY.AREA && d.mode === DEPLOY_MODE.CHASE && nf + 2 <= FLOOR_CAP && nb + 2 <= BEAM_CAP) {
         // 쫓는 빛기둥: 가는 빛기둥(흰 심과 인양사 색 번짐), 바닥 고리, 0.5초마다 안에서 밖으로 퍼지는 고리
         const rr = d.radius * (1 + run.player.stats.aoePct / 100);

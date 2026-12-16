@@ -1,6 +1,6 @@
 // 나래(바람타기)의 스킬 4개와 패시브. 순수 모듈. 설계 CHARACTER_DESIGN 2.4.
 // 모듈 로드 때 player.js의 SKILL_CAST, DASH_CAST와 kit_core.js의 PASSIVE_STEP에 자기 함수를 넣는다.
-// 체공(점프 칸의 공중 기술)은 player.js의 활공 코드가 CHARACTERS.narae.air 표로 처리한다. 회오리는 kit_core.js의 AREA 놓는 것이다.
+// 체공(점프 칸의 공중 기술)은 player.js의 활공 코드가 CHARACTERS.narae.air 표로 처리한다. 회오리는 kit_core.js의 AREA 놓는 것(DEPLOY_MODE.COLUMN)이고, 기둥에 든 플레이어를 띄우는 rideColumn은 STEP_HOOKS에 들어 모든 자리에 걸린다.
 // 전체가 @hot 구역이다(kit_core.js 머리 글과 같은 규칙).
 import { KIND, FX, DEPLOY, DEPLOY_MODE, OWNER, STRIKE, PLAY_HALF, GRAVITY, SIM_DT } from './constants.js';
 import { CHARACTERS } from './kits.js';
@@ -13,19 +13,24 @@ import {
 } from './player.js';
 import { playerHit, spawnStrike } from './combat.js';
 import {
-  PASSIVE_STEP, facingOf, placeDeploy, collectSegment, slowEnemy, setDmgMult,
+  PASSIVE_STEP, STEP_HOOKS, facingOf, placeDeploy, collectSegment, slowEnemy, setDmgMult,
 } from './kit_core.js';
 
 const FACE = { x: 0, z: 0 };                    // alloc-ok: 바라보는 방향 출력
 const AIMP = { x: 0, y: 0, z: 0 };              // alloc-ok: aimPoint2 출력
 const LIST = new Array(48).fill(null);          // alloc-ok: 모듈 범위 목록. 깃 줄기에 맞은 적 담기
 const NARAE = CHARACTERS.narae;
-const RISE_SPEED = 4;                           // 회오리가 밀어 올리는 속도(m/s)
 const AIR_CAP = SKILL_DEFS.double.cap;          // 공중 점프 상한(마지막 디딘 높이 위 m)
 const TICK_EPS = 1e-6;
 
 function groundAt(run, x, z) {
   return run.layout ? heightAt(run.layout, x, z) : 0;
+}
+
+// 그 자리의 중력 가속도(약한 중력 지대는 배수를 곱한다. player.js의 stepMovement와 같은 식)
+function gravAt(run, x, z) {
+  const fk = run.layout && run.stageDef && run.layout.fields !== undefined ? fieldAt(run.layout, x, z) : 0;
+  return fk === FIELD.lowgrav ? GRAVITY * run.stageDef.gimmick.gravMult : GRAVITY;
 }
 
 // @hot
@@ -113,21 +118,17 @@ function useQuill(run, mode, u, v) {
   emitSkill(run, 'quill', null, D.procCoef, p.x + fx * D.aimRange, p.y, p.z + fz * D.aimRange);
 }
 
-// 회오리: 드래그한 자리(자동이면 대상 발밑)에 6초 동안 반경 4.5 m. 1초마다 110%와 감속. 위를 지나는 나래는 떠오른다(패시브 갱신이 처리).
+// 회오리: 탭이면 발밑, 드래그면 그 자리(사거리 20 m)에 8초 동안 반경 3.5 m 바람 기둥을 세운다. 안의 적은 1초마다 110%와 감속 2초.
+// 기둥 안에 든 플레이어는 자리 구분 없이 떠오른다(rideColumn이 모든 자리의 stepKit에서 처리).
 function useTwister(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'twister')) return;
   const D = SKILL_DEFS.twister;
-  let tx;
-  let tz;
+  let tx = p.x;
+  let tz = p.z;
   if (mode > 0) {
     aimPoint2(run, 1, mode, u, v, AIMP);
     tx = AIMP.x; tz = AIMP.z;
-  } else if (p.target !== null) {
-    tx = p.target.x; tz = p.target.z;
-  } else {
-    facingOf(run, FACE);
-    tx = p.x + FACE.x * 8; tz = p.z + FACE.z * 8;
   }
   const dx = tx - p.x;
   const dz = tz - p.z;
@@ -137,13 +138,13 @@ function useTwister(run, mode, u, v) {
   if (tz > PLAY_HALF) tz = PLAY_HALF; else if (tz < -PLAY_HALF) tz = -PLAY_HALF;
   if (run.layout && steepAt(run.layout, tx, tz)) { tx = p.x; tz = p.z; }
   spendSkill(p, 'twister');
-  const d = placeDeploy(run, DEPLOY.AREA, 1, false);
+  const d = placeDeploy(run, DEPLOY.AREA, 1, false, DEPLOY_MODE.COLUMN);
   d.follow = false;
   d.x = tx; d.z = tz; d.y = groundAt(run, tx, tz);
   d.t = D.life; d.period = D.period; d.tickT = D.period;
   d.coef = D.coef * (p.stats.uniques.L4 ? 1.4 : 1) * setDmgMult(p, 'twister'); d.radius = D.radius; d.procCoef = D.procCoef;   // L4(별지기의 눈): B칸 스킬 피해 +40%
   d.slow = D.slow * (1 + 0.15 * p.cards.knot);
-  pushFx(run, FX.KIT_RING, d.x, d.y + 0.2, d.z, D.radius * (1 + p.stats.aoePct / 100), 1, 0, null);
+  pushFx(run, FX.KIT_RING, d.x, d.y + 0.2, d.z, D.radius, 1, 0, null);
   emitSkill(run, 'twister', null, D.procCoef, d.x, d.y, d.z);
 }
 
@@ -181,7 +182,7 @@ function onWindlane(run, p) {
 }
 
 // 깃 폭격: 3초 동안 0.3초마다 발밑 지면에 폭탄을 떨군다(10발). 공중이면 반경 3 m에 170%, 지상이면 반경 2.2 m에 120%.
-// kitT[0] 남은 시간, kitT[1] 다음 투하까지, kitN[0] 남은 발수. kitN[1]은 회오리가 띄우는 중이면 1(패시브가 갱신).
+// kitT[0] 남은 시간, kitT[1] 다음 투하까지, kitN[0] 남은 발수.
 // 깃 항로(변형, id 'route')도 같은 시간표를 쓴다. kitT[0]에 남은 시간, kitN[0]에 남은 발수를 두고 passiveNarae가 한 곳씩 기록한다
 function useStrafe(run, mode, u, v) {
   strafeCast(run, 'strafe');
@@ -224,8 +225,7 @@ function useGust(run, dirX, dirZ) {
   const D = SKILL_DEFS.gust;
   spendSkill(p, 'gust');
   const hovering = p.glideT > 0 && !p.onGround;
-  const fk = run.layout && run.stageDef && run.layout.fields !== undefined ? fieldAt(run.layout, p.x, p.z) : 0;
-  const g = fk === FIELD.lowgrav ? GRAVITY * run.stageDef.gimmick.gravMult : GRAVITY;
+  const g = gravAt(run, p.x, p.z);
   let room = 0;   // 이번에 더 오를 높이(m). 0이면 수직 속도를 건드리지 않는다
   if (p.onGround) {
     if (!p.sliding) {   // 미끄러지는 중에는 높이를 더하지 않는다(가파른 면을 타고 오르지 못하게)
@@ -249,7 +249,7 @@ function useGust(run, dirX, dirZ) {
 }
 
 // 패시브 높새: 공중에 있는 동안 주는 모든 피해 +25%(뒷바람 카드 장당 +5%), 받는 피해 15% 감소.
-// 깃 폭격의 투하와 회오리 위 떠오름도 여기서 갱신한다.
+// 깃 폭격의 투하도 여기서 갱신한다.
 function passiveNarae(run, dt) {
   const p = run.player;
   const P = NARAE.passive.p;
@@ -274,26 +274,36 @@ function passiveNarae(run, dt) {
     const full = glideDuration(run);
     p.glideT = p.glideT + dt < full ? p.glideT + dt : full;
   }
-  let inTwister = false;
-  if (!p.onGround && p.flightDur <= 0 && p.diveDur <= 0) {
-    const list = run.deploys;
-    const D = SKILL_DEFS.twister;
-    for (let i = 0; i < list.length; i++) {
-      const d = list[i];
-      if (!d.active || d.kind !== DEPLOY.AREA || d.mode !== DEPLOY_MODE.BASE || d.seat !== p.seat) continue;
-      const r = d.radius * (1 + p.stats.aoePct / 100);
-      const dx = p.x - d.x;
-      const dz = p.z - d.z;
-      if (dx * dx + dz * dz > r * r) continue;
-      if (p.glideT > 0) p.glideT = glideDuration(run);
-      const cap = groundAt(run, p.x, p.z) + D.rise;
-      inTwister = true;
-      if (p.y < cap) { if (p.vy < RISE_SPEED) p.vy = RISE_SPEED; p.kitN[1] = 1; }
-      else if (p.vy > 0 && p.kitN[1] === 1 && !(run.layout && fieldAt(run.layout, p.x, p.z) === FIELD.updraft)) p.vy = 0;   // 상한은 회오리가 띄우는 중일 때만(솟구침, 상승 기류의 상승은 지우지 않는다)
-      break;
-    }
+}
+
+// 회오리 기둥에 든 플레이어를 띄운다. 자리 구분 없이 모든 인양사에게 건다(STEP_HOOKS, stepKit이 자리마다 부른다).
+// 기둥 안(수평 반경)이면 초당 riseSpeed m로 오르고, 기둥 바닥 지면 위 riseCap m에서 멈춰 기둥 안에 있는 동안 그 높이에 머문다.
+// stepPlayer가 중력을 먼저 빼고 위치를 옮기므로 속도에 한 단계 몫의 중력을 미리 더해 둔다(머무를 때는 그 몫만 남겨 알짜 속도가 0이 된다).
+function rideColumn(run, dt) {
+  const p = run.player;
+  if (p.down || p.flightDur > 0 || p.diveDur > 0 || p.dashUpT > 0 || p.holdT > 0) return;
+  const list = run.deploys;
+  let col = null;
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i];
+    if (!d.active || d.kind !== DEPLOY.AREA || d.mode !== DEPLOY_MODE.COLUMN) continue;
+    const dx = p.x - d.x;
+    const dz = p.z - d.z;
+    if (dx * dx + dz * dz <= d.radius * d.radius) { col = d; break; }
   }
-  if (!inTwister) p.kitN[1] = 0;
+  if (col === null) return;
+  const D = SKILL_DEFS.twister;
+  const cap = col.y + D.riseCap;
+  if (p.glideT > 0) p.glideT = glideDuration(run);
+  if (p.y > cap + 1e-3) return;   // 꼭대기 위(솟구침으로 더 오른 경우)는 건드리지 않는다
+  const g = gravAt(run, p.x, p.z);
+  if (p.onGround) { p.onGround = false; p.coyoteT = 0; }
+  if (p.y + D.riseSpeed * dt >= cap) {
+    if (p.y < cap) p.y = cap;
+    p.vy = g * dt;
+  } else p.vy = D.riseSpeed + g * dt;
+  const nextY = p.y + D.riseSpeed * dt < cap ? p.y + D.riseSpeed * dt : cap;   // 다음 단계의 높이
+  if (nextY - AIR_CAP > p.airBaseY) p.airBaseY = nextY - AIR_CAP;   // 노을처럼 공중 점프 상한이 늘 걸리는 인양사도 기둥 위 높이를 깎이지 않게 한다
 }
 // @endhot
 
@@ -305,3 +315,4 @@ SKILL_CAST.route = useRoute; // alloc-ok: 모듈 로드 때 한 번
 SKILL_CAST.windlane = useWindlane; // alloc-ok: 모듈 로드 때 한 번
 DASH_CAST.gust = useGust; // alloc-ok: 모듈 로드 때 한 번
 PASSIVE_STEP.narae = passiveNarae; // alloc-ok: 모듈 로드 때 한 번
+STEP_HOOKS.push(rideColumn); // alloc-ok: 모듈 로드 때 한 번

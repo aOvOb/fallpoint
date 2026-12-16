@@ -167,7 +167,7 @@ export const STRIKE = Object.freeze({ ORBITAL: 1, SHATTER_LAUNCH: 2, ENEMY_AREA:
 export const ZONE = Object.freeze({ PLAYER_FIRE: 1, ENEMY_FIRE: 2 });
 export const DEPLOY = Object.freeze({ TURRET: 1, TRAP: 2, NEST: 3, SEEKER: 4, AREA: 5, LINE: 6 });
 // 놓는 것의 변형 동작(SET_SKILL_DESIGN 2.4~2.8). 0이면 원래 동작이다. 변형 스킬이 늘면 여기에 더한다
-export const DEPLOY_MODE = Object.freeze({ BASE: 0, ESCORT: 1, CHASE: 2, QUEEN: 3, LANE: 4, DELTA: 5, TWIN: 6, PAIR: 7 });
+export const DEPLOY_MODE = Object.freeze({ BASE: 0, ESCORT: 1, CHASE: 2, QUEEN: 3, LANE: 4, DELTA: 5, TWIN: 6, PAIR: 7, COLUMN: 8 });
 export const FX = Object.freeze({
   BEAM: 1, HIT: 2, CRIT: 3, EXPLODE: 4, DMG_NUM: 5, ENEMY_DIE: 6, PLAYER_HURT: 7,
   ITEM_DROP: 8, ITEM_PICKUP: 9, FLUX: 10, LEVEL_UP: 11, CHEST_OPEN: 12,
