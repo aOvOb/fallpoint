@@ -1,4 +1,5 @@
 // 인라인 도형은 icons/items와 icons/gear의 SVG와 같다. 아이콘 파일 요청 없이 그린다.
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);   // Object.hasOwn은 iOS 15.4 미만에 없다
 const BOOST_ART = {
   core: '<path d="M32 5 53 17v29L32 59 11 46V17Z" fill="#81e6df"/><path d="m35 13-15 22h11l-3 16 16-23H33Z" fill="#e9f2ff"/>',
   head: '<circle cx="32" cy="32" r="24" fill="#81e6df"/><circle cx="32" cy="32" r="14" fill="#101a32"/><path d="M32 21v6m0 10v6M21 32h6m10 0h6" fill="none" stroke="#e9f2ff" stroke-width="4"/>',
@@ -77,16 +78,16 @@ const activeArt = new WeakMap();
 
 // blade가 참이면 칼 계열 판 그림이 있는 아이템은 그 그림을 쓴다
 export function boostIconArt(id, blade = false) {
-  if (blade && Object.hasOwn(BLADE_BOOST_ART, id)) return BLADE_BOOST_ART[id];
-  return Object.hasOwn(BOOST_ART, id) ? BOOST_ART[id] : '';
+  if (blade && hasOwn(BLADE_BOOST_ART, id)) return BLADE_BOOST_ART[id];
+  return hasOwn(BOOST_ART, id) ? BOOST_ART[id] : '';
 }
 
 export function gearIconArt(slot, weaponType, weaponClass) {
   if (slot === 'weapon' && (weaponType === 'rifle' || weaponType === 'shotgun' || weaponType === 'rail')) {
-    if (weaponClass && Object.hasOwn(CLASS_ART, weaponClass)) return CLASS_ART[weaponClass][weaponType];
+    if (weaponClass && hasOwn(CLASS_ART, weaponClass)) return CLASS_ART[weaponClass][weaponType];
     return GEAR_ART[weaponType];
   }
-  return Object.hasOwn(GEAR_ART, slot) ? GEAR_ART[slot] : GEAR_ART.weapon;
+  return hasOwn(GEAR_ART, slot) ? GEAR_ART[slot] : GEAR_ART.weapon;
 }
 
 // 바닥 드롭과 줍기 이름표가 칼 판 그림을 쓸지(원정마다 HUD가 정한다)

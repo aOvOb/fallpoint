@@ -18,7 +18,7 @@ const PURE = new Set([
 // 설계 1.3의 의존 방향 표. 위 줄은 아래 줄만 import한다. 같은 줄끼리와 위 줄 import는 위반이다.
 const LAYERS = [
   ['main'],
-  ['screens', 'lobby', 'hud_team', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'char_view', 'view_kitfx', 'hub_crew', 'world', 'audio', 'input', 'engine', 'choice_ui'],
+  ['screens', 'lobby', 'hud_team', 'hub', 'hub_stash', 'hub_workshop', 'hud', 'view', 'view_fx', 'char_view', 'view_kitfx', 'hub_crew', 'world', 'audio', 'input', 'engine', 'choice_ui', 'diag_overlay'],
   ['glow'],
   ['ui_item'],
   ['coop_client'],

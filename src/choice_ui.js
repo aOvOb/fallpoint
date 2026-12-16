@@ -116,7 +116,11 @@ export function createChoiceUI(root) {
     card.addEventListener('pointerup', (e) => {
       e.preventDefault();
       let ok = pressed === pos;
-      if (ok && card.getBoundingClientRect) {
+      // 눌렀다 뗀 자리가 이 카드 위인지는 브라우저가 계산한 화면 요소로 본다(돌려 그린 화면에서도, 사파리의 보이는 영역 값이 어긋나도 맞다).
+      // 못 구하면 좌표 계산으로 확인한다.
+      const hit = ok && document.elementFromPoint ? document.elementFromPoint(e.clientX, e.clientY) : null;
+      if (hit) ok = card.contains(hit);
+      else if (ok && card.getBoundingClientRect) {
         toLogical(e.clientX, e.clientY);
         const px = vp.lx;
         const py = vp.ly;

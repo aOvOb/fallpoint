@@ -22,7 +22,7 @@ import { relayUrl } from './net.js';
 import { createCoopSession, loadoutFromSave } from './coop_client.js';
 import { createLobby, inviteUrl } from './lobby.js';
 import { createTeamHud } from './hud_team.js';
-import { CMD_CONTINUE, RESULT_TURNS, CMD_RETURN, TURN_MS } from './lockstep.js';
+import { CMD_CONTINUE, RESULT_TURNS, CMD_RETURN, TURN_MS, buffered } from './lockstep.js';
 import { createEngine } from './engine.js';
 import { createFxWatch, lowerFxLevel } from './glow.js';
 import { createStageScene, createHubScene } from './world.js';
@@ -31,6 +31,7 @@ import { createCharView } from './char_view.js';
 import { createInput } from './input.js';
 import { createHud } from './hud.js';
 import { createChoiceUI } from './choice_ui.js';
+import { createDiagOverlay, describeError } from './diag_overlay.js';
 import { createHub } from './hub.js';
 import { createScreens } from './screens.js';
 import { initInstall, registerSw } from './install.js';
@@ -54,6 +55,7 @@ const paramTier = Math.max(1, Math.min(6, Math.floor(Number(params.get('tier')) 
 const paramSeed = params.has('seed') && Number.isFinite(Number(params.get('seed'))) ? Math.floor(Number(params.get('seed'))) : null;
 const paramChar = params.get('char');   // 시험용: 해금과 상관없이 이 인양사로 출격한다(자동 플레이나 무적 시험 표시가 있을 때만 읽는다)
 const debugGod = params.get('god') === '1';
+const debugDiag = params.get('diag') === '1';   // 함께하기 화면 구석에 진단 값을 보인다(아이폰처럼 콘솔을 못 볼 때)
 const debugFast = params.get('fast') === '1';
 const debugPickUi = params.get('pick') === 'ui' || params.get('pick') === 'hold';
 const debugPickHold = params.get('pick') === 'hold';   // 카드를 자동으로 고르지 않고 열어 둔다(화면 확인용)
@@ -77,8 +79,9 @@ initViewport();
 
 // ---- 진단 ----
 const errors = [];
-window.addEventListener('error', (e) => { errors.push(String(e.message)); });
-window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); });
+function inCoop() { try { return state === S.COOP; } catch (e) { return false; } }   // state 선언 전에 난 예외도 안전하게
+window.addEventListener('error', (e) => { errors.push(String(e.message)); if (inCoop()) showCoopError(e.error || e); });
+window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); if (inCoop()) showCoopError(e.reason); });
 
 let state = S.TITLE;
 let frames = 0;
@@ -1023,6 +1026,7 @@ function coopResultClose() {
 }
 
 function coopEnd(how) {
+  if (diagOv !== null) diagOv.hide();
   writeMpResume(null);
   const r = coop.run;
   usePlayer(r, coop.me);
@@ -1050,8 +1054,18 @@ function coopNewDepth() {
 let coopFault = false;   // 시험용(window.__fp.mpFault): 켜면 협동 프레임의 글자 쪽에서 매 프레임 예외를 낸다
 let coopFrameErrors = 0;
 let coopSimCamRef = null;
+// 함께하기 중 예외는 화면 위쪽에 빨간 글로 계속 보인다(아이폰은 콘솔을 볼 수 없다)
+let diagOv = null;
+function ensureDiag() {
+  if (diagOv === null) diagOv = createDiagOverlay(document.getElementById('hud'), debugDiag);
+  return diagOv;
+}
+function showCoopError(e) {
+  try { ensureDiag().error(describeError(e)); } catch (e2) { /* 표시가 실패해도 게임은 계속 */ }
+}
 function noteCoopError(e) {
   coopFrameErrors++;
+  showCoopError(e);
   if (coopFrameErrors === 1) console.error('협동 프레임 예외(한 번만 기록)', e && e.stack ? e.stack : e);
 }
 function coopFrameSafe(dt) {
@@ -1169,6 +1183,14 @@ function coopFrame(dt) {
   me.camera = simCam;
   usePlayer(run, 0);
   if (coop.ls !== null && coop.ls.started) { diagSec[0] += w0 - coopT0; diagSec[1] += work; diagSec[2] += w2 - w1; diagSec[3] += w3 - w2; diagSec[4] += w4 - w3; diagSec[5] += engine.lastRenderMs; }
+  if (debugDiag) {
+    const now = performance.now();
+    const since = coopPickedLevel >= 0 ? Math.round(now - coopPickedAt) + 'ms' : '-';
+    ensureDiag().setText(
+      '턴 받음 ' + ls.maxRecv + ' 돌림 ' + ls.next + ' 버퍼 ' + buffered(ls) + ' 지연 ' + ls.delay + ' 멈춤 ' + ls.stalls + '\n'
+      + '카드 내것 ' + (me.choice.open ? 1 : 0) + ' 화면 ' + (choiceUI.isOpen() ? 1 : 0) + ' cmd ' + coopPickCmd + ' 보낸레벨 ' + coopPickedLevel + ' 경과 ' + since + '\n'
+      + 'fps ' + fps + ' 연결 ' + coop.state + '/' + (coop.net.open ? '열림' : '닫힘') + ' 예외 ' + coopFrameErrors, now);
+  }
   if (ls.ended !== null) coopEnd(ls.ended);
 }
 

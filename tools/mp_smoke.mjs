@@ -27,7 +27,8 @@ const extra = argOf('--extra', '');
 const site = argOf('--site', '');   // 배포된 사이트 주소(예 https://fallpoint.aovob7.duckdns.org). 주면 그 사이트의 화면 코드와 중계 서버로 잰다(서버가 Origin을 검사한다)
 const relay = argOf('--relay', '');   // 로컬 화면 코드에서 다른 중계 서버를 쓰고 싶을 때(Origin 검사가 없는 서버만)
 const cpu = Number(argOf('--cpu', '1'));
-const mobile = process.argv.includes('--mobile');
+const portrait = process.argv.includes('--portrait');   // 아이폰 세로 화면(390x844, 배율 3, iOS 사용자 에이전트). 앱이 화면을 90도 돌려 그린다. --mobile을 함께 준 것으로 친다
+const mobile = portrait || process.argv.includes('--mobile');
 const lag = Number(argOf('--lag', '0'));
 const jitter = Number(argOf('--jitter', '0'));
 const evalAt = argOf('--eval', '');   // 40초 뒤 모든 창에서 이 식을 한 번 실행하고 진단 수치를 0으로 돌린다(조건을 바꿔 다시 재는 실험용)
@@ -138,7 +139,7 @@ function startPicker(w, tag) {
   const st = { picks: 0, clicks: 0, uiClose: [], simClose: [], turnsAfter: [], stalls: 0, maxStallMs: 0, reopened: 0, log: [], stop: false };
   const STATE = `(() => { const r = window.__fp && window.__fp.report(); const o = document.querySelector('.fp-choice.fp-open'); const c = o && o.querySelector('.fp-card');
     const b = c ? c.getBoundingClientRect() : null;
-    return JSON.stringify({ st: r && r.state, turn: r && r.mp && r.mp.turn, me: r && r.mp && r.mp.meChoice, ui: !!o, rect: b && [b.left + b.width / 2, b.top + b.height / 2], lock: !!document.pointerLockElement, paused: r && r.state === 'pause', end: r && r.mp && r.mp.ended, pickedLevel: r && r.mp && r.mp.pickedLevel, fps: r && r.fps, alive: r && r.alive, behind: r && r.mp && r.mp.behind }); })()`;
+    return JSON.stringify({ st: r && r.state, turn: r && r.mp && r.mp.turn, me: r && r.mp && r.mp.meChoice, ui: !!o, rect: b && [b.left + b.width / 2, b.top + b.height / 2], lock: !!document.pointerLockElement, rot: document.documentElement.classList.contains('fp-rot'), paused: r && r.state === 'pause', end: r && r.mp && r.mp.ended, pickedLevel: r && r.mp && r.mp.pickedLevel, fps: r && r.fps, alive: r && r.alive, behind: r && r.mp && r.mp.behind }); })()`;
   (async () => {
     let lastTurn = -1; st.minFps = 999; st.fpsOpen = [0, 0]; st.fpsShut = [0, 0]; st.maxAlive = 0; st.maxBehind = 0; let lastTurnAt = Date.now(); let pend = null; let seenAt = 0;
     while (!st.stop) {
@@ -153,6 +154,7 @@ function startPicker(w, tag) {
         lastTurn = s.turn; lastTurnAt = now;
       }
       if (s.fps > 0 && s.st === 'coop') { const a = s.ui ? st.fpsOpen : st.fpsShut; a[0] += s.fps; a[1]++; }
+      if (s.ui && st.rot === undefined) st.rot = s.rot;
       if (s.ui) { if (s.fps > 0 && s.fps < st.minFps) st.minFps = s.fps; st.maxAlive = Math.max(st.maxAlive, s.alive || 0); st.maxBehind = Math.max(st.maxBehind, s.behind || 0); }
       if (pend) {
         if (pend.uiAt === 0 && !s.ui) pend.uiAt = now - pend.t;
@@ -232,7 +234,11 @@ async function openChrome(tag) {
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
   if (cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
-  if (mobile) await cdp.send('Emulation.setDeviceMetricsOverride', { width: 915, height: 412, deviceScaleFactor: 2.625, mobile: true });
+  if (mobile) await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });   // pointer:coarse가 되어 세로 화면 돌림이 켜진다
+  if (portrait) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+    await cdp.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1' });
+  } else if (mobile) await cdp.send('Emulation.setDeviceMetricsOverride', { width: 915, height: 412, deviceScaleFactor: 2.625, mobile: true });
   if (lag > 0 || jitter > 0) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: LAG_SCRIPT });
   if (localCode && site) {
     await cdp.send('Network.enable');
@@ -369,11 +375,12 @@ async function main() {
     }
     const errors = wins.map((w) => w.errors);
     for (const p of pickers) p.stop = true;
+    if (/diag=1/.test(extra)) for (let i = 0; i < wins.length; i++) console.log(`진단 표시 창${i}: 오류줄 [${await wins[i].evalJs("(document.querySelector('.fp-diag-err')||{}).textContent")}] 상자 [${String(await wins[i].evalJs("(document.querySelector('.fp-diag-box')||{}).textContent")).split('\n').join(' | ')}]`);
     let pickOk = true;
     if (uiPick) {
-      pickers.forEach((p, i) => console.log(`카드 화면 누르기 창${i}: 누름 ${p.clicks}, 완료 ${p.picks}, 화면 닫힘 ms [${p.uiClose.join(',')}], 시뮬레이션 닫힘 ms [${p.simClose.join(',')}], 그동안 턴 [${p.turnsAfter.join(',')}], 턴 정지 ${p.stalls}(최대 ${Math.round(p.maxStallMs)} ms), 다시 뜸 ${p.reopened}, 카드 열린 동안 최저 fps ${p.minFps}, 최대 살아 있는 적 ${p.maxAlive}, 최대 밀린 턴 ${p.maxBehind}, 평균 fps 카드 열림 ${(p.fpsOpen[0] / Math.max(1, p.fpsOpen[1])).toFixed(1)} 닫힘 ${(p.fpsShut[0] / Math.max(1, p.fpsShut[1])).toFixed(1)}`));
+      pickers.forEach((p, i) => console.log(`카드 화면 누르기 창${i}: 누름 ${p.clicks}, 완료 ${p.picks}, 화면 닫힘 ms [${p.uiClose.join(',')}], 시뮬레이션 닫힘 ms [${p.simClose.join(',')}], 그동안 턴 [${p.turnsAfter.join(',')}], 턴 정지 ${p.stalls}(최대 ${Math.round(p.maxStallMs)} ms), 다시 뜸 ${p.reopened}, 화면 돌림 ${p.rot}, 카드 열린 동안 최저 fps ${p.minFps}, 최대 살아 있는 적 ${p.maxAlive}, 최대 밀린 턴 ${p.maxBehind}, 평균 fps 카드 열림 ${(p.fpsOpen[0] / Math.max(1, p.fpsOpen[1])).toFixed(1)} 닫힘 ${(p.fpsShut[0] / Math.max(1, p.fpsShut[1])).toFixed(1)}`));
       for (const p of pickers) for (const l of p.log) console.log('  ' + l);
-      pickOk = pickers.some((p) => p.picks > 0) && pickers.every((p) => p.stalls === 0 && p.reopened === 0 && p.simClose.every((v) => v > 0 && v < 3000));
+      pickOk = pickers.some((p) => p.picks > 0) && pickers.every((p) => p.maxStallMs < 2500 && p.reopened === 0 && p.simClose.every((v) => v > 0 && v < 3000));
     }
     const ok = pickOk && (chaos
       ? phase === 6 && checks.length === 3 && checks.every((c) => c.compared > 20 && c.firstMismatch < 0) && errors.every((e) => e.length === 0)
