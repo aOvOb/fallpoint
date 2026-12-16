@@ -2,7 +2,7 @@
 // 모듈 로드 때 player.js의 SKILL_CAST, DASH_CAST와 kit_core.js의 PASSIVE_STEP에 자기 함수를 넣는다.
 // 체공(점프 칸의 공중 기술)은 player.js의 활공 코드가 CHARACTERS.narae.air 표로 처리한다. 회오리는 kit_core.js의 AREA 놓는 것(DEPLOY_MODE.COLUMN)이고, 기둥에 든 플레이어를 띄우는 rideColumn은 STEP_HOOKS에 들어 모든 자리에 걸린다.
 // 전체가 @hot 구역이다(kit_core.js 머리 글과 같은 규칙).
-import { KIND, FX, DEPLOY, DEPLOY_MODE, OWNER, STRIKE, PLAY_HALF, GRAVITY, SIM_DT } from './constants.js';
+import { KIND, FX, DEPLOY, DEPLOY_MODE, OWNER, STRIKE, PLAY_HALF, GRAVITY, SIM_DT, ENEMY_CAP } from './constants.js';
 import { CHARACTERS } from './kits.js';
 import { DEG, segPointDist2, mcos, msin } from './mathx.js';
 import { SKILL_DEFS } from './skilldefs.js';
@@ -181,7 +181,7 @@ function onWindlane(run, p) {
   return false;
 }
 
-// 깃 폭격: 3초 동안 0.3초마다 발밑 지면에 폭탄을 떨군다(10발). 공중이면 반경 3 m에 170%, 지상이면 반경 2.2 m에 120%.
+// 깃 폭격: 3초 동안 0.3초마다 폭탄을 떨군다(10발). 지상이면 발밑 반경 2.2 m에 120%. 공중이면 수평 10 m 안에서 가장 가까운 적의 발밑(없으면 발밑) 반경 3 m에 170%.
 // kitT[0] 남은 시간, kitT[1] 다음 투하까지, kitN[0] 남은 발수.
 // 깃 항로(변형, id 'route')도 같은 시간표를 쓴다. kitT[0]에 남은 시간, kitN[0]에 남은 발수를 두고 passiveNarae가 한 곳씩 기록한다
 function useStrafe(run, mode, u, v) {
@@ -203,7 +203,23 @@ function strafeCast(run, id) {
   emitSkill(run, id, null, D.procCoef, p.x, p.y, p.z);
 }
 
-// 폭탄 한 발을 발밑 지면에 떨군다. 깃 항로는 0.45초 뒤에 터지고 마지막 열 번째는 크게 터진다
+// 수평 거리 range 안에서 가장 가까운 맞힐 수 있는 적. 거리가 같으면 칸 번호가 작은 쪽이다
+function nearestFoe(run, x, z, range) {
+  let best = null;
+  let bestD = range * range;
+  for (let i = 0; i <= ENEMY_CAP; i++) {
+    const e = i < ENEMY_CAP ? run.enemies[i] : run.boss;
+    if (!e.alive || e.despawnT > 0) continue;
+    const dx = e.x - x;
+    const dz = e.z - z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < bestD || (d2 === bestD && best === null)) { best = e; bestD = d2; }
+  }
+  return best;
+}
+
+// 폭탄 한 발을 떨군다. 깃 폭격은 공중이면 가까운 적의 발밑에, 아니면 발밑에 떨군다.
+// 깃 항로는 어디서든 서 있는 자리에 기록하고(길을 남기는 변형이라 표적 규칙을 쓰지 않는다) 0.45초 뒤에 터지며 마지막 열 번째는 크게 터진다
 function dropBomb(run) {
   const p = run.player;
   const route = p.skills[2] === 'route';
@@ -214,7 +230,13 @@ function dropBomb(run) {
     spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, p.x, p.z, D.lastRadius, D.delay, D.lastCoef * mult, 0, D.procCoef, 0);
     return;
   }
-  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, p.x, p.z, air ? D.airRadius : D.groundRadius, route ? D.delay : 0.3, (air ? D.airCoef : D.groundCoef) * mult, 0, D.procCoef, 0);
+  let bx = p.x;
+  let bz = p.z;
+  if (air && !route) {
+    const t = nearestFoe(run, p.x, p.z, D.airRange);
+    if (t !== null) { bx = t.x; bz = t.z; }
+  }
+  spawnStrike(run, OWNER.PLAYER, STRIKE.ORBITAL, bx, bz, air ? D.airRadius : D.groundRadius, route ? D.delay : 0.3, (air ? D.airCoef : D.groundCoef) * mult, 0, D.procCoef, 0);
 }
 
 // 솟구침: 조이스틱 방향으로 4 m를 0.3초에 가면서 위로 솟는다. 지상이면 정점이 10 m, 공중이면 지금 높이에서 6 m 더(그 자리 지면 위 14 m까지)다.

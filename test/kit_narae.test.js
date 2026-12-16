@@ -302,6 +302,35 @@ test('깃 폭격: 3초 동안 10발, 지상 반경 2.2 m에 120%, 공중 반경 
   assert.equal(run2.player.kitN[0], 10 - 1);
 });
 
+test('깃 폭격: 공중에서는 수평 10 m 안 가장 가까운 적의 발밑에 떨어지고, 적이 없으면 발밑에 떨어진다', () => {
+  const run = newRun();
+  const p = run.player;
+  const near = put(run, 0, { x: 8, z: 0 });    // 발밑 반경 3 m 밖, 10 m 안
+  const far = put(run, 1, { x: 30, z: 0 });    // 10 m 밖
+  p.onGround = false; p.y = 60; p.vy = 0;
+  run.input.skillC = true;
+  frames(run, 1);
+  frames(run, Math.round(0.8 / DT));
+  assert.ok(near.hp < 1000, '가까운 적 발밑에 떨어졌다');
+  assert.equal(far.hp, 1000);
+  const run2 = newRun();
+  const q = run2.player;
+  const under = put(run2, 0, { x: 1, z: 0 });
+  const away = put(run2, 1, { x: 12, z: 0 });  // 10 m 밖이라 표적이 아니다
+  q.onGround = false; q.y = 60; q.vy = 0;
+  run2.input.skillC = true;
+  frames(run2, 1);
+  frames(run2, Math.round(0.8 / DT));
+  assert.ok(under.hp < 1000, '발밑 적은 맞는다');
+  assert.equal(away.hp, 1000);
+  const run3 = newRun();
+  const g = put(run3, 0, { x: 8, z: 0 });
+  run3.input.skillC = true;
+  frames(run3, 1);
+  frames(run3, Math.round(0.8 / DT));
+  assert.equal(g.hp, 1000, '땅에서는 발밑에만 떨어진다');
+});
+
 test('패시브 높새: 공중에서만 주는 피해 +25%(뒷바람 장당 +5%), 받는 피해 15% 감소', () => {
   const run = newRun();
   const p = run.player;
