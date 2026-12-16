@@ -832,20 +832,23 @@ function syncRun(v, run, dt) {
 
   for (let m = 0; m < v.models.length; m++) {
     const mdl = v.models[m];
-    for (let k = 0; k < mdl.meshes.length; k++) {
-      const mesh = mdl.meshes[k];
-      mesh.count = mdl.n;
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.instanceColor.needsUpdate = true;
-    }
+    for (let k = 0; k < mdl.meshes.length; k++) finishInst(mdl.meshes[k], mdl.n, true);
   }
-  v.outline.count = v.outlineN;
-  v.outline.instanceMatrix.needsUpdate = true;
-  v.outline.instanceColor.needsUpdate = true;
-  v.shadow.count = v.shadowN;
-  v.shadow.instanceMatrix.needsUpdate = true;
-  v.lines.count = v.lineN;
-  v.lines.instanceMatrix.needsUpdate = true;
-  v.lines.instanceColor.needsUpdate = true;
+  finishInst(v.outline, v.outlineN, true);
+  finishInst(v.shadow, v.shadowN, false);
+  finishInst(v.lines, v.lineN, true);
 }
 // @endhot
+
+// 인스턴스 풀 마무리. 비면 숨겨 그리기 준비를 건너뛰고, 쓴 앞부분만 GPU에 올린다(전체 칸 수가 아니라 n칸).
+function finishInst(mesh, n, color) {
+  mesh.count = n;
+  mesh.visible = n > 0;
+  if (n === 0) return;
+  mesh.instanceMatrix.updateRange.count = n * 16;
+  mesh.instanceMatrix.needsUpdate = true;
+  if (color) {
+    mesh.instanceColor.updateRange.count = n * 3;
+    mesh.instanceColor.needsUpdate = true;
+  }
+}

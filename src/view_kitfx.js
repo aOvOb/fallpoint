@@ -230,6 +230,8 @@ function finish(m, n) {
   m.count = n;
   m.visible = n > 0;
   if (n > 0) {
+    m.instanceMatrix.updateRange.count = n * 16;   // 쓴 앞부분만 올린다
+    m.instanceColor.updateRange.count = n * 3;
     m.instanceMatrix.needsUpdate = true;
     m.instanceColor.needsUpdate = true;
   }

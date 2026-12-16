@@ -248,6 +248,8 @@ function finish(m, n) {
     m.instanceColor.needsUpdate = true;
   }
 }
+    m.instanceMatrix.updateRange.count = n * 16;   // 쓴 앞부분만 올린다
+    m.instanceColor.updateRange.count = n * 3;
 
 function chestKind(k) {
   if (typeof k === 'number') return k < 0 ? 0 : (k > 5 ? 5 : k | 0);
