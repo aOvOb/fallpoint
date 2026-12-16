@@ -29,6 +29,26 @@
   <div id="screens"></div>
   <div id="sheet"></div>
 </div>
+<script>
+// 사파리는 user-scalable=no를 무시해서 두 번 탭과 두 손가락 벌리기로 화면이 확대되고, 그러면 보이는 영역이 줄어 화면이 틀어진다.
+// 확대 동작을 문서 전체에서 막는다. 단추와 입력칸의 두 번째 탭은 막지 않는다(그 단추의 클릭이 사라지지 않게).
+(function () {
+  var opt = { passive: false };
+  var stop = function (e) { e.preventDefault(); };
+  document.addEventListener('gesturestart', stop, opt);
+  document.addEventListener('gesturechange', stop, opt);
+  document.addEventListener('dblclick', stop, opt);
+  document.addEventListener('touchmove', function (e) { if (e.scale !== undefined && e.scale !== 1) e.preventDefault(); }, opt);
+  var lastEnd = 0;
+  document.addEventListener('touchend', function (e) {
+    var now = Date.now();
+    var t = e.target;
+    var ui = t && t.closest ? t.closest('button,a,input,select,textarea,label,[role="button"]') : null;
+    if (now - lastEnd < 350 && ui === null && e.cancelable) e.preventDefault();
+    lastEnd = now;
+  }, opt);
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script type="module" src="src/main.js"></script>
 </body>
