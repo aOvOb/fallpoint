@@ -5,7 +5,7 @@ import { clamp, lerp } from './mathx.js';
 import { heightAt } from './terrain.js';
 import { partsFor, DOORS, OVERLAYS, KIND_INFO, overlayPlan } from './theme_parts.js';
 import { CHARACTERS } from './kits.js';
-import { markGlow, markOccluder } from './glow.js';
+import { markGlow, markOccluder, OCCLUDER_LAYER } from './glow.js';
 
 const WALL_BOTTOM = -4;
 const WALL_THICK = 8;
@@ -1098,6 +1098,112 @@ function addRuins(scene, tk, look, seed) {
 }
 
 export function createStageScene(stageDef, layout) {
+// ---------- 정적 메시 합치기 ----------
+
+// 같은 재질 설정을 쓰는 정적 메시(InstancedMesh와 일반 Mesh)를 한 메시로 합친다. 휴대폰은 그리기 호출 하나마다 CPU 비용이 커서,
+// 스테이지를 만들 때 한 번 굽는다. 보이는 모습은 같다(인스턴스 행렬과 색을 정점에 굽는다). 번짐 패스의 가림막 목록도 맞춘다.
+// 건드리지 않는 것: 지형(셰이더를 고친 재질), 첨가 혼합 기둥, 한 개짜리 그룹, 정점 속성이 position, normal, color, uv 밖인 메시.
+const MERGE_ATTRS = ['position', 'normal', 'color', 'uv'];
+
+function mergeKey(o) {
+  const m = o.material;
+  if (Array.isArray(m) || (!m.isMeshLambertMaterial && !m.isMeshBasicMaterial)) return null;
+  if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile || m.map || m.alphaMap || m.envMap) return null;
+  if (o.instanceColor && !m.vertexColors) return null;
+  return [m.type, m.vertexColors, m.flatShading, m.transparent, m.opacity, m.blending, m.side, m.depthWrite, m.depthTest,
+    m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.fog, m.color.getHex(), m.emissive ? m.emissive.getHex() : 0,
+    o.layers.mask, o.renderOrder].join('|');
+}
+
+function mergeStatic(scene, tk) {
+  const groups = new Map();
+  for (let i = 0; i < scene.children.length; i++) {
+    const o = scene.children[i];
+    if (!o.isMesh || !o.visible || o.frustumCulled !== false || o.children.length > 0 || o.isSkinnedMesh) continue;
+    if (o.isInstancedMesh && o.count === 0) continue;
+    const key = mergeKey(o);
+    if (key === null) continue;
+    const g = o.geometry;
+    let ok = g.attributes.position !== undefined;
+    for (const name in g.attributes) if (MERGE_ATTRS.indexOf(name) < 0) ok = false;
+    if (o.material.vertexColors && g.attributes.color === undefined) ok = false;
+    if (!ok) continue;
+    let list = groups.get(key);
+    if (list === undefined) { list = []; groups.set(key, list); }
+    list.push(o);
+  }
+  const occ = scene.userData.glowOcc;
+  const mat4 = new THREE.Matrix4();
+  const nm = new THREE.Matrix3();
+  const v = new THREE.Vector3();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const m0 = list[0].material;
+    const useNormal = list.every((o) => o.geometry.attributes.normal !== undefined);
+    const useUv = list.every((o) => o.geometry.attributes.uv !== undefined);
+    const useColor = m0.vertexColors === true;
+    // 정점 수를 센다
+    const srcs = [];
+    let total = 0;
+    for (let k = 0; k < list.length; k++) {
+      const o = list[k];
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+      srcs.push(g);
+      total += g.attributes.position.count * (o.isInstancedMesh ? o.count : 1);
+    }
+    const pos = new Float32Array(total * 3);
+    const nor = useNormal ? new Float32Array(total * 3) : null;
+    const col = useColor ? new Float32Array(total * 3) : null;
+    const uv = useUv ? new Float32Array(total * 2) : null;
+    let w = 0;
+    for (let k = 0; k < list.length; k++) {
+      const o = list[k];
+      const g = srcs[k];
+      o.updateMatrix();
+      const n = o.isInstancedMesh ? o.count : 1;
+      const pa = g.attributes.position;
+      const na = useNormal ? g.attributes.normal : null;
+      const ca = useColor ? g.attributes.color : null;
+      const ua = useUv ? g.attributes.uv : null;
+      for (let i = 0; i < n; i++) {
+        if (o.isInstancedMesh) { mat4.fromArray(o.instanceMatrix.array, i * 16); mat4.premultiply(o.matrix); } else mat4.copy(o.matrix);
+        nm.getNormalMatrix(mat4);
+        const ic = o.instanceColor ? o.instanceColor.array : null;
+        for (let j = 0; j < pa.count; j++, w++) {
+          v.fromBufferAttribute(pa, j).applyMatrix4(mat4);
+          pos[w * 3] = v.x; pos[w * 3 + 1] = v.y; pos[w * 3 + 2] = v.z;
+          if (nor !== null) {
+            v.fromBufferAttribute(na, j).applyMatrix3(nm).normalize();
+            nor[w * 3] = v.x; nor[w * 3 + 1] = v.y; nor[w * 3 + 2] = v.z;
+          }
+          if (col !== null) {
+            const r = ca.getX(j), gg = ca.getY(j), b = ca.getZ(j);
+            col[w * 3] = ic ? r * ic[i * 3] : r; col[w * 3 + 1] = ic ? gg * ic[i * 3 + 1] : gg; col[w * 3 + 2] = ic ? b * ic[i * 3 + 2] : b;
+          }
+          if (uv !== null) { uv[w * 2] = ua.getX(j); uv[w * 2 + 1] = ua.getY(j); }
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    if (nor !== null) geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    if (col !== null) geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (uv !== null) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    tk.geo(geo);
+    const mesh = new THREE.Mesh(geo, m0);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = list[0].renderOrder;
+    mesh.layers.mask = list[0].layers.mask;
+    for (let k = 0; k < list.length; k++) {
+      scene.remove(list[k]);
+      if (list[k].geometry.index) srcs[k].dispose();
+      if (occ !== undefined) { const at = occ.indexOf(list[k]); if (at >= 0) occ.splice(at, 1); }
+    }
+    if (occ !== undefined && (mesh.layers.mask & (1 << OCCLUDER_LAYER)) !== 0) occ.push(mesh);
+    scene.add(mesh);
+  }
+}
+
   const look = stageDef.look;
   const tk = makeTracker();
   const scene = new THREE.Scene();
@@ -1274,6 +1380,7 @@ export function createStageScene(stageDef, layout) {
 
   addPropShadows(scene, tk, layout, look, shadows);
 
+  mergeStatic(scene, tk);
   return {
     scene,
     dispose() { tk.release(scene); },

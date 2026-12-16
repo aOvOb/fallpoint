@@ -1150,8 +1150,8 @@ if (run.outcome) 화면 전환
 ### 5.3 메모리 시험(심층 낙하 대비)
 
 깊이가 바뀔 때 스테이지 자원이 해제되는지 브라우저에서 확인한다.
-- `node tools/smoke.mjs --url "/index.html?autoplay=1&mode=infinite&god=1&fast=1&seed=5" --seconds 60 --min-depth 6 --max-geo-growth 0`
-- smoke는 `report()`를 5초마다 읽어 깊이가 바뀐 직후의 `geometries`, `textures`를 기록한다. 깊이 2 진입 때 값과 그 뒤 깊이 진입 때 값의 차이가 `--max-geo-growth` 이하여야 한다.
+- `node tools/smoke.mjs --url "/index.html?autoplay=1&mode=infinite&god=1&fast=1&seed=5" --seconds 60 --min-depth 6 --max-geo-growth 2`
+- smoke는 `report()`를 5초마다 읽어 깊이가 바뀐 직후의 `geometries`, `textures`를 기록한다. 깊이 2 진입 때 값과 그 뒤 깊이 진입 때 값의 차이가 `--max-geo-growth` 이하여야 한다. 스테이지 6종은 정적 메시를 합친 수(`world.js`의 `mergeStatic`)가 달라 같은 깊이 순서에서도 1~2 차이가 난다. 같은 스테이지가 돌아오면 값이 같다(100초 실행으로 확인). 그래서 허용은 2다.
 
 ### 5.4 브라우저 스모크 `tools/smoke.mjs`
 
@@ -1189,7 +1189,7 @@ node tools/smoke.mjs [--url 경로] [--seconds 15] [--size 412x915] [--min-frame
 ```json
 { "test": "node --test \"test/**/*.test.js\"", "lint": "node tools/lint.mjs",
   "smoke": "node tools/smoke.mjs --url \"/index.html?autoplay=1&god=1&seed=7\" --seconds 20 --min-sim 8",
-  "smoke:mem": "node tools/smoke.mjs --url \"/index.html?autoplay=1&mode=infinite&god=1&fast=1&seed=5\" --seconds 60 --min-depth 6 --max-geo-growth 0",
+  "smoke:mem": "node tools/smoke.mjs --url \"/index.html?autoplay=1&mode=infinite&god=1&fast=1&seed=5\" --seconds 60 --min-depth 6 --max-geo-growth 2",
   "serve": "node tools/serve.mjs --port 8123" }
 ```
 
