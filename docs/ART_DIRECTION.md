@@ -99,11 +99,13 @@
 
 수치:
 
-| 화려함 | 번짐 타깃 높이 | 흐림 단계 | 세기 | 픽셀 비율 상한 | 입자 상한 | 날씨 입자 |
-|---|---|---|---|---|---|---|
-| 높음 | 240 px | 2(240과 120, 둘째 단계는 0.6배로 더함) | 1.0 | 1.5 | 200 | 100% |
-| 보통(기본) | 160 px | 1 | 0.85 | 1.5 | 200 | 100% |
-| 낮음 | 없음 | 0 | 0 | 1.25 | 120 | 50% |
+| 화려함 | 번짐 타깃 높이 | 흐림 단계 | 세기 | 번짐 새로 그리기 | 픽셀 비율 상한 | 입자 상한 | 날씨 입자 | 바닥 그림자 원판 |
+|---|---|---|---|---|---|---|---|---|
+| 높음 | 240 px | 2(240과 120, 둘째 단계는 0.6배로 더함) | 1.0 | 매 프레임 | 1.5 | 200 | 100% | 그린다 |
+| 보통(기본) | 160 px | 1 | 0.85 | 2프레임에 한 번(나머지는 지난 이미지를 더한다) | 1.25 | 200 | 100% | 그린다 |
+| 낮음 | 없음 | 0 | 0 | 없음 | 1.0 | 120 | 0% | 그리지 않는다(적, 소품) |
+
+휴대폰 CPU에서 번짐 패스(장면을 한 번 더 그리는 일)가 그리기 제출의 약 4분의 1을 쓴다. 그래서 보통은 번짐을 2프레임에 한 번만 새로 만든다(측정은 `tools/perf_mobile.mjs`).
 
 타깃 너비는 화면 비율에 맞춘다. 타깃은 `RGBAFormat`, 선형 필터다. 깊이 버퍼는 첫 타깃에만 둔다.
 
@@ -210,7 +212,7 @@
 - 파일: `src/glow.js`(새로), `src/engine.js`, `src/save.js`, `src/screens.js`, `src/main.js`, 레이어 표시는 `src/view_fx.js`, `src/view_kitfx.js`, `src/view.js`, `src/char_view.js`, `src/world.js`.
 - 할 일:
   - `glow.js`: `createGlow(renderer)`가 `{ setLevel(level), resize(w, h), render(scene, camera), dispose() }`를 돌려준다. 수치는 2.1 표.
-  - `engine.js` 112행: `renderer.render(scene, camera)` 뒤에 `glow.render(scene, camera)`를 부른다. `resize()`에서 `glow.resize`를 부른다. 낮음이면 `MAX_DPR`을 1.25로 본다.
+  - `engine.js` 112행: `renderer.render(scene, camera)` 뒤에 `glow.render(scene, camera)`를 부른다. `resize()`에서 `glow.resize`를 부른다. 화려함 단계마다 `MAX_DPR`(높음 1.5, 보통 1.25, 낮음 1.0)을 본다.
   - `engine.js`: `renderer.info.autoReset = false`로 두고 프레임 시작에 `renderer.info.reset()`을 부른다. 그러지 않으면 `info()`가 마지막 합성 패스의 호출 1개만 센다.
   - `save.js` 87행, 301행: `settings.fxLevel`(`'high'`, `'mid'`, `'low'`, 기본 `'mid'`)을 더한다. `test/save.test.js`도 고친다.
   - `screens.js` `showSettings`: "화려함" 세 칸 단추를 더한다. 화면 방향 단추와 같은 꼴이다.

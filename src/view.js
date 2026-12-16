@@ -4,7 +4,7 @@
 import { ENEMY_CAP, PHASE, FX } from './constants.js';
 import { ENEMIES, ENEMY_TYPES, ELITES, ELITE_TYPES, BOSSES } from './data.js';
 import { heightAt } from './terrain.js';
-import { createFxView } from './view_fx.js';
+import { createFxView, setFxLow } from './view_fx.js';
 import { createKitFxView } from './view_kitfx.js';
 import { createCharView, addRim } from './char_view.js';
 import { MELEE_CHARS } from './kits.js';
@@ -445,6 +445,8 @@ export function createRunView(scene) {
         v.skyReady = true;
       }
       if (v.fogT < FOG_OPEN) openFog(v, dt);
+      const ps = v.scene.userData.propShadow;
+      if (ps !== undefined) ps.visible = !lowFx;
       if (v.tintDef !== run.stageDef) readEnemyTint(v, run.stageDef);
       syncRun(v, run, dt);
       fx.sync(run, dt);
@@ -518,13 +520,46 @@ function readSun(v, def) {
   v.cv.setRim(sun.color);
 }
 
+// 화려함 낮음이면 바닥 그림자 원판(적, 소품)과 날씨 입자를 그리지 않는다. main이 화려함이 바뀔 때 부른다.
+let lowFx = false;
+export function setViewLow(v) {
+  lowFx = v === true;
+  setFxLow(lowFx);
+}
+
+// 카메라 시야 안에 구(반지름 r)가 조금이라도 걸리는가. 시야 밖 동료는 그리지 않는다. 할당하지 않는다.
+function inView(cam, x, y, z, r) {
+  if (!(cam.halfFovH > 0) || !(cam.halfFovV > 0)) return true;
+  const p = cam.pose;
+  let fx = p.tx - p.x;
+  let fy = p.ty - p.y;
+  let fz = p.tz - p.z;
+  const fl = Math.sqrt(fx * fx + fy * fy + fz * fz) || 1;
+  fx /= fl; fy /= fl; fz /= fl;
+  let rx = -fz;
+  let rz = fx;
+  const rl = Math.sqrt(rx * rx + rz * rz) || 1;
+  rx /= rl; rz /= rl;
+  const ux = -rz * fy;
+  const uy = rz * fx - rx * fz;
+  const uz = rx * fy;
+  const dx = x - p.x;
+  const dy = y - p.y;
+  const dz = z - p.z;
+  const zc = dx * fx + dy * fy + dz * fz;
+  if (zc < -r) return false;
+  const zz = zc > 0 ? zc : 0;
+  if (Math.abs(dx * rx + dz * rz) > zz * Math.tan(cam.halfFovH) + r) return false;
+  return Math.abs(dx * ux + dy * uy + dz * uz) <= zz * Math.tan(cam.halfFovV) + r;
+}
+
 // @hot
 function groundY(run, x, z) {
   return run.layout ? heightAt(run.layout, x, z) : 0;
 }
 
 function addShadow(v, run, x, y, z, r) {
-  if (v.shadowN >= SHADOW_CAP) return;
+  if (lowFx || v.shadowN >= SHADOW_CAP) return;
   const gy = groundY(run, x, z);
   const up = y - gy;
   const k = r * (up > 0 ? 1 / (1 + up * 0.08) : 1);
@@ -772,6 +807,7 @@ function drawPlayer(v, run, t, dt) {
 
 // 협동 동료 모델. 문맥 플레이어(내 자리)를 뺀 자리를 그린다. 떠난 자리는 감추고, 쓰러진 자리는 쓰러진 자세다.
 // 피격 번쩍임은 재질을 공용으로 쓰므로 동료에게는 켜지 않는다.
+const MATE_CULL_R = 4;   // 동료 모델과 무기, 스킬 빛이 닿는 반경(m)
 function drawMates(v, run, t, dt) {
   const ps = run.players;
   if (v.mates.length === 0) {
@@ -784,7 +820,7 @@ function drawMates(v, run, t, dt) {
     const p = ps[i];
     if (p === run.player) continue;
     const m = v.mates[k++];
-    if (p.left) { m.cv.setVisible(false); continue; }
+    if (p.left || !inView(run.camera, p.x, p.y + 1, p.z, MATE_CULL_R)) { m.cv.setVisible(false); continue; }   // 떠났거나 화면 밖이면 그리지 않는다
     const d = m.drv;
     d.x = p.x; d.y = p.y; d.z = p.z; d.yaw = p.yaw;
     d.vx = p.vx; d.vy = p.vy; d.vz = p.vz;
@@ -838,6 +874,7 @@ function syncRun(v, run, dt) {
   finishInst(v.shadow, v.shadowN, false);
   finishInst(v.lines, v.lineN, true);
 }
+
 // @endhot
 
 // 인스턴스 풀 마무리. 비면 숨겨 그리기 준비를 건너뛰고, 쓴 앞부분만 GPU에 올린다(전체 칸 수가 아니라 n칸).

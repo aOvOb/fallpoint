@@ -3,8 +3,8 @@ import { FOV_PORTRAIT, FOV_LANDSCAPE } from './constants.js';
 import { createGlow, FX_LEVELS, GLOW_LAYER } from './glow.js';
 import { dedupeVertexState } from './gl_dedupe.js';
 
-const MAX_DPR = 1.5;
-const MAX_DPR_LOW = 1.25;      // 화려함 낮음의 픽셀 비율 상한
+// 화려함 단계별 픽셀 비율 상한. 휴대폰(배율 2.6)에서 높음은 가로 915 CSS px를 1373 px로, 보통은 1144 px로, 낮음은 915 px로 그린다.
+const MAX_DPR = { high: 1.5, mid: 1.25, low: 1.0 };
 const MAX_DT_REAL = 0.1;
 const NEAR = 0.25;             // 가까운 면 깊이 값. 0.1이면 모바일의 16비트 깊이 버퍼에서 가까운 겹침면이 지글거린다
 
@@ -49,6 +49,8 @@ export function createEngine(canvas) {
     halfFovH: 0.8,
     halfFovV: 0.52,
     setScene(s) { scene = s; dirty = true; },
+    // 번짐 패스를 한 번 그려 재질을 미리 준비한다(warmUpScene이 주 장면을 그린 직후 부른다)
+    warmGlow(s) { glow.render(s, camera); },
     setGlDedupe(v) { const gl = renderer.getContext(); if (gl.__fpDedupeSet) gl.__fpDedupeSet(v); },   // 측정용 켜고 끄기
     get fxLevel() { return fxLevel; },
     // 화려함(high, mid, low)을 바꾼다. 번짐 타깃과 픽셀 비율 상한이 함께 바뀐다.
@@ -81,7 +83,7 @@ export function createEngine(canvas) {
       const host = canvas.parentElement;
       const w = Math.max(1, Math.round(host && host.clientWidth > 0 ? host.clientWidth : window.innerWidth));
       const h = Math.max(1, Math.round(host && host.clientHeight > 0 ? host.clientHeight : window.innerHeight));
-      const dpr = Math.min(window.devicePixelRatio || 1, fxLevel === 'low' ? MAX_DPR_LOW : MAX_DPR);
+      const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR[fxLevel]);
       if (w === cssW && h === cssH && dpr === curDpr) return;
       cssW = w;
       cssH = h;

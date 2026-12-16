@@ -26,7 +26,7 @@ import { CMD_CONTINUE, RESULT_TURNS, CMD_RETURN, TURN_MS, buffered } from './loc
 import { createEngine } from './engine.js';
 import { createFxWatch, lowerFxLevel } from './glow.js';
 import { createStageScene, createHubScene } from './world.js';
-import { createRunView } from './view.js';
+import { createRunView, setViewLow } from './view.js';
 import { createCharView } from './char_view.js';
 import { createInput } from './input.js';
 import { createHud } from './hud.js';
@@ -333,6 +333,7 @@ function applySettings(force) {
   input.sensitivity = st.lookSensitivity;
   setOrientationMode(st.orientation);
   engine.setFxLevel(paramFx !== null ? paramFx : (autoplay ? 'low' : st.fxLevel));   // 같은 값이면 아무것도 하지 않는다
+  setViewLow(engine.fxLevel === 'low');
   if (force || st.sfxVolume !== lastVolume) {
     lastVolume = st.sfxVolume;
     setVolume(st.sfxVolume);
@@ -346,6 +347,7 @@ function warmUpScene(scene) {
   scene.traverse((o) => { saved.push(o, o.visible); o.visible = true; });
   engine.applyCameraPose(HUB_POSE);
   engine.renderer.render(scene, engine.camera);
+  engine.warmGlow(scene);   // 번짐 패스의 재질도 미리 준비한다(처음 그릴 때의 끊김 방지)
   for (let i = 0; i < saved.length; i += 2) saved[i].visible = saved[i + 1];
 }
 
@@ -1214,6 +1216,7 @@ function watchFx(now) {
   st.fxLevel = next;
   app.persist();
   hud.showHint('fxDown');
+  fxWatch.reset();   // 아직 느리면 같은 판에서 한 단계 더 낮춘다
 }
 
 function onFrame(dt) {

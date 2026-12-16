@@ -802,6 +802,7 @@ function addPropShadows(scene, tk, layout, look, list) {
   mesh.frustumCulled = false;
   mesh.renderOrder = 1;
   mesh.instanceMatrix.needsUpdate = true;
+  scene.userData.propShadow = mesh;   // 화려함 낮음에서 view가 숨긴다
   scene.add(mesh);
 }
 
@@ -1097,7 +1098,6 @@ function addRuins(scene, tk, look, seed) {
   scene.add(mesh);
 }
 
-export function createStageScene(stageDef, layout) {
 // ---------- 정적 메시 합치기 ----------
 
 // 같은 재질 설정을 쓰는 정적 메시(InstancedMesh와 일반 Mesh)를 한 메시로 합친다. 휴대폰은 그리기 호출 하나마다 CPU 비용이 커서,
@@ -1204,6 +1204,7 @@ function mergeStatic(scene, tk) {
   }
 }
 
+export function createStageScene(stageDef, layout) {
   const look = stageDef.look;
   const tk = makeTracker();
   const scene = new THREE.Scene();
@@ -1379,8 +1380,8 @@ function mergeStatic(scene, tk) {
   }
 
   addPropShadows(scene, tk, layout, look, shadows);
-
   mergeStatic(scene, tk);
+
   return {
     scene,
     dispose() { tk.release(scene); },

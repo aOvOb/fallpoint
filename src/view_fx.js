@@ -199,6 +199,10 @@ function hexOfCss(css) { // '#RRGGBB' 문자열을 숫자로
   return parseInt(css.slice(1), 16);
 }
 
+// 화려함 낮음: 날씨 입자(비, 재, 눈 같은 장식)와 바닥 빛 웅덩이를 그리지 않는다
+let lowFx = false;
+export function setFxLow(v) { lowFx = v === true; }
+
 // 스테이지가 바뀔 때 look.weather를 숫자로 풀어 둔다(매 프레임 읽지 않으려고)
 const W = { n: 0, hex: 0xffffff, sx: 0.05, sy: 0.05, sz: 0.05, vx: 0, vy: 0, vz: 0, rot: 0 };
 function readWeather(def) {
@@ -244,12 +248,12 @@ function finish(m, n) {
   m.count = n;
   m.visible = n > 0;
   if (n > 0) {
+    m.instanceMatrix.updateRange.count = n * 16;   // 쓴 앞부분만 올린다
+    m.instanceColor.updateRange.count = n * 3;
     m.instanceMatrix.needsUpdate = true;
     m.instanceColor.needsUpdate = true;
   }
 }
-    m.instanceMatrix.updateRange.count = n * 16;   // 쓴 앞부분만 올린다
-    m.instanceColor.updateRange.count = n * 3;
 
 function chestKind(k) {
   if (typeof k === 'number') return k < 0 ? 0 : (k > 5 ? 5 : k | 0);
@@ -511,7 +515,8 @@ export function createFxView(scene) {
       readWeather(weatherDef);
     }
     // 날씨: 위치는 시간과 번호의 식으로 구한다(할당 없음, 시뮬레이션과 무관). 플레이어 주변 상자 안에서 되감긴다
-    for (let j = 0; j < W.n; j++) {
+    const wn = lowFx ? 0 : W.n;
+    for (let j = 0; j < wn; j++) {
       let fx = j * 0.7548776662; fx -= Math.floor(fx);
       let fz = j * 0.5698402909; fz -= Math.floor(fz);
       let fy = j * 0.6180339887 + 0.37; fy -= Math.floor(fy);
@@ -522,7 +527,7 @@ export function createFxView(scene) {
         W.sx, W.sy, W.sz, W.rot);
       setC(mPart, pN + j, W.hex, 0.2 + 0.1 * Math.sin(t + j));
     }
-    finish(mPart, pN + W.n);
+    finish(mPart, pN + wn);
   }
 
   function stepRings(dt) {
@@ -883,7 +888,7 @@ export function createFxView(scene) {
       if (blast[o + 3] <= 0) continue;
       putPool(run, blast[o], blast[o + 1], blast[o + 2], blast[o + 4], 0.6 * blast[o + 3] / BLAST_POOL_TIME);
     }
-    finish(mPool, poolN);
+    finish(mPool, lowFx ? 0 : poolN);   // 낮음: 바닥 빛 웅덩이는 장식이라 그리지 않는다
   }
 
   // 끌어서 시전 조준 표시(무기 스킬 설계 5.4). 실제 시전과 같은 함수(aimPoint2, diveLanding)로 그린다.

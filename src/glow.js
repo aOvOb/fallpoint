@@ -14,11 +14,12 @@ export const GLOW_LAYER = 1;
 export const OCCLUDER_LAYER = 3;
 export const FX_LEVELS = ['high', 'mid', 'low'];
 
-// 타깃 높이(px), 흐림 단계 수, 합성 세기, 흐림 폭 배율
+// 타깃 높이(px), 흐림 단계 수, 합성 세기, 흐림 폭 배율, 몇 프레임에 한 번 번짐 이미지를 새로 만드는지(나머지 프레임은 지난 이미지를 그대로 더한다)
+// 보통은 2프레임에 한 번이다. 번짐 패스는 장면을 한 번 더 그리는 일이라 휴대폰 CPU에서 가장 큰 덩어리다. 번짐은 흐린 이미지라 한 프레임 늦어도 눈에 띄지 않는다.
 const LEVEL = {
-  high: { h: 240, steps: 2, k: 1.0, k2: 0.6, spread: 1.6 },
-  mid: { h: 160, steps: 1, k: 0.85, k2: 0, spread: 1.4 },
-  low: { h: 0, steps: 0, k: 0, k2: 0, spread: 0 },
+  high: { h: 240, steps: 2, k: 1.0, k2: 0.6, spread: 1.6, every: 1 },
+  mid: { h: 160, steps: 1, k: 0.85, k2: 0, spread: 1.4, every: 2 },
+  low: { h: 0, steps: 0, k: 0, k2: 0, spread: 0, every: 1 },
 };
 
 // 자동 낮춤(미술 방향 5.2): 실제 시간으로 FX_AUTO_WINDOW초 동안 센 평균 fps가 FX_AUTO_MIN_FPS 아래면 step이 true를 한 번만 돌려준다.
@@ -125,6 +126,8 @@ export function createGlow(renderer) {
   let rtC = null;   // 높음: 반 해상도 흐림 결과
   let rtD = null;   // 높음: 반 해상도 가로 흐림 중간
   let lastScene = null;
+  let tick = 0;      // 프레임 수. every 프레임에 한 번만 번짐 이미지를 새로 만든다
+  let fresh = false; // 번짐 이미지를 한 번이라도 만들었는가(타깃을 새로 만들면 거짓)
   const black = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false });
   const blackInst = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false });
   const fogSave = new THREE.Color();
@@ -155,6 +158,7 @@ export function createGlow(renderer) {
     if (rtC) rtC.dispose();
     if (rtD) rtD.dispose();
     rtA = rtB = rtC = rtD = null;
+    fresh = false;
   }
 
   function build() {
@@ -190,6 +194,12 @@ export function createGlow(renderer) {
   // @hot
   function render(scene, camera) {
     if (rtA === null) return;
+    const update = !fresh || lv.every <= 1 || (tick++ % lv.every) === 0 || scene !== lastScene;
+    if (update) { renderBloom(scene, camera); fresh = true; }
+    composite();
+  }
+
+  function renderBloom(scene, camera) {
     if (scene !== lastScene) {   // 장면이 바뀌면 조명에 번짐 패스 레이어를 켠다(패스마다 조명 수가 같아야 재질을 다시 준비하지 않는다)
       lastScene = scene;
       scene.traverse(enableLightLayers);
@@ -225,7 +235,11 @@ export function createGlow(renderer) {
     const sp = lv.spread;
     blur(rtA, rtB, rtA, sp / rtA.width, sp / rtA.height);
     if (rtC !== null) blur(rtA, rtD, rtC, sp / rtC.width, sp / rtC.height);
+    renderer.setClearColor(clearSave, clearA);
+  }
 
+  // 흐려 둔 이미지를 화면에 더한다. 번짐 이미지를 새로 만들지 않은 프레임에도 한다.
+  function composite() {
     compMat.uniforms.t1.value = rtA.texture;
     compMat.uniforms.t2.value = rtC !== null ? rtC.texture : rtA.texture;
     compMat.uniforms.k1.value = lv.k;
@@ -234,7 +248,6 @@ export function createGlow(renderer) {
     renderer.autoClear = false;
     pass(compMat, null);
     renderer.autoClear = autoClear;
-    renderer.setClearColor(clearSave, clearA);
   }
   // @endhot
 
