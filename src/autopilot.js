@@ -58,7 +58,9 @@ const DIVE_CLUSTER_N = 3;         // 정예와 보스가 아니면 이만큼 모
 const GLIDE_FALL = 7;             // 공중에서 낙차(이번 공중 최고점 - 발밑 지면)가 이 이상이면 활공을 편다(m)
 const GLIDE_SWARM_N = 3;          // 체력이 낮고 점멸이 대기 중일 때 3 m 안 근접 적이 이만큼이면 점프해 활공으로 빠진다
 const HOP_WINDOW = 1.5;            // 막혀서 뛴 뒤 이단 점프를 노리는 시간(초). 노을만 쓴다
-const AIR_RANGE = 12;             // 나래: 공중에서 깃 폭격을 쓸 때 적을 세는 거리
+const AIR_RANGE = 12;             // 나래: 공중에서 깃 항로를 쓸 때 적을 세는 거리(깃 폭격은 스킬 표의 airRange)
+const COLUMN_HOLD = 20;           // 나래: 내 회오리 기둥 안에서 이 거리 안에 적이 있으면 기둥에 머물며 싸운다
+const GUST_AIR_H = 8;             // 나래: 체공이 거의 끝났을 때 지면 위 이 높이 아래면 공중 솟구침으로 높이를 되찾는다
 const HOVER_RANGE = 12;           // 나래: 이 거리 안에 적이 있으면 뛰어올라 체공한다
 const GLIDE_CHARGE_FRAC = 0.8;    // 비컨 충전 중에는 예상 착지점이 충전 반경의 이 비율 안일 때만 편다
 // 본 상자만 알기(설계 3.5)
@@ -693,6 +695,20 @@ function countAroundPoint(run, x, z, r) {
   return n;
 }
 
+// 내 회오리 기둥(DEPLOY_MODE.COLUMN)이 서 있는가. inside가 참이면 내가 기둥 반경의 80% 안에 있을 때만 센다
+function ownColumn(run, p, inside) {
+  const list = run.deploys;
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i];
+    if (!d.active || d.kind !== DEPLOY.AREA || d.mode !== DEPLOY_MODE.COLUMN || d.seat !== p.seat) continue;
+    if (!inside) return true;
+    const dx = p.x - d.x;
+    const dz = p.z - d.z;
+    if (dx * dx + dz * dz <= d.radius * d.radius * 0.64) return true;
+  }
+  return false;
+}
+
 // 깔린 덫(켜진 것)과 올무 줄 하나 주변 r 안의 적 수 중 가장 큰 값
 function trappedCount(run, r) {
   let best = 0;
@@ -806,8 +822,14 @@ function botWants(run, p, st, id, b, stay, enemy) {
     }
     return n >= b.n || countAround(run, p, b.near, false) >= 3;
   }
+  if (b.when === 'column') {   // 회오리(나래): 내 기둥이 없고 가장 가까운 적이 near 안이면 발밑에 세워 타고 올라 높은 곳에서 싸운다
+    if (t === null || ownColumn(run, p, false)) return false;
+    const dx = t.x - p.x;
+    const dz = t.z - p.z;
+    return dx * dx + dz * dz <= b.near * b.near;
+  }
   if (b.when === 'air') {   // 공중이면 12 m 안에 적 n마리 이상, 지상이면 near 안에 3마리 이상
-    if (!p.onGround) return countAround(run, p, AIR_RANGE, false) >= b.n;
+    if (!p.onGround) return countAround(run, p, id === 'strafe' ? SKILL_DEFS.strafe.airRange : AIR_RANGE, false) >= b.n;
     return countAround(run, p, b.near, false) >= 3;
   }
   return false;
@@ -864,12 +886,15 @@ function botWantsDash(run, p, st, b, stay, enemy) {
   if (b.when === 'lowHp') {   // 체력이 낮고 range 안에 적이 있으면 빠져나온다
     return hpLow2(p, st, b) && countAround(run, p, b.range, false) >= 1;
   }
-  if (b.when === 'gust') {   // 체력이 낮고 near 안에 적 2마리 이상이면 빠져나온다. 지상에서 대상이 range 안이면 솟아 체공을 이어 간다
+  if (b.when === 'gust') {   // 체력이 낮고 near 안에 적 2마리 이상이면 위로 빠져나온다. 대상이 range 안일 때: 지상이면 10 m 솟아 체공을 이어 가고, 공중이면 체공이 거의 끝나고 지면 위 8 m 아래일 때 6 m 더 솟아 높이를 지킨다
     if (hpLow2(p, st, b) && countAround(run, p, b.near, false) >= 2) return true;
-    if (t === null || !p.onGround) return false;
+    if (t === null) return false;
     const dx = t.x - p.x;
     const dz = t.z - p.z;
-    return dx * dx + dz * dz <= b.range * b.range && p.cd.hover <= 0;
+    if (dx * dx + dz * dz > b.range * b.range) return false;
+    if (p.onGround) return p.cd.hover <= 0;
+    if (p.flightDur > 0 || p.diveDur > 0 || ownColumn(run, p, true) || !p.hoverUsed || p.glideT >= 1) return false;
+    return !run.layout || p.y - heightAt(run.layout, p.x, p.z) <= GUST_AIR_H;
   }
   if (b.when === 'flit') {
     if (p.hp < st.maxHp * b.lowHp && countAround(run, p, 4, false) >= 1) return true;
@@ -1243,8 +1268,13 @@ function autopilotBody(run, input, dt) {
     if (px * px + pz * pz <= PAD_ENEMY_RADIUS * PAD_ENEMY_RADIUS) input.jump = true;
   }
 
+  // 회오리 기둥(나래): 내 기둥 안이고 적이 가까우면 기둥을 벗어나지 않고 서서 꼭대기까지 올라 싸운다. 활공은 펴지 않는다(활공은 앞으로 나아간다)
+  const holdCol = enemy !== null && ed < COLUMN_HOLD && p.flightDur <= 0 && p.diveDur <= 0 && ownColumn(run, p, true);
+  if (holdCol) { wx = 0; wz = 0; }
+
   // 활공(설계 4.4). 방향은 위에서 정한 이동 입력 그대로다.
-  if (!p.onGround && wantGlide(run, p, st, wx, wz, lowHp, stay, input.skillC)) input.jump = true;
+  if (holdCol) { /* 기둥에 머문다 */ }
+  else if (!p.onGround && wantGlide(run, p, st, wx, wz, lowHp, stay, input.skillC)) input.jump = true;
   else if (p.onGround && lowHp && p.cd.dash > 0 && CHARACTERS[run.charId].air !== 'double' && p.cd[CHARACTERS[run.charId].air] <= 0 && K.close >= GLIDE_SWARM_N && p.flightDur <= 0 && !p.sliding) input.jump = true;
 
   // 이단 점프(노을, 설계 3.3): 막혀서 뛴 뒤에만, 정점을 지나 떨어지기 시작하면 한 번 더 뛴다(끼임 탈출)
@@ -1255,7 +1285,7 @@ function autopilotBody(run, input, dt) {
 
   // 체공 규칙(나래, 설계 3.3): 지상이고 12 m 안에 적이 있으면 점프하고, 정점을 지나면 체공을 편다.
   // 비컨 충전 중에는 충전 반경의 80% 안에서만 한다. 활공 규칙이 이미 누르기로 했으면 그대로 둔다.
-  if (CHARACTERS[run.charId].bot.style === 'hover' && !input.jump && p.flightDur <= 0 && p.diveDur <= 0 && !p.sliding && run.layout) {
+  if (CHARACTERS[run.charId].bot.style === 'hover' && !holdCol && !input.jump && p.flightDur <= 0 && p.diveDur <= 0 && !p.sliding && run.layout) {
     let ok = true;
     if (stay) {
       const lx = p.x - bc.x;

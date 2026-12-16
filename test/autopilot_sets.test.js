@@ -12,6 +12,7 @@ import { ENEMIES } from '../src/data.js';
 import '../src/kit_noeul.js';
 import '../src/kit_yeoul.js';
 import '../src/kit_daon.js';
+import '../src/kit_narae.js';
 
 function botRun(charId, slot, id) {
   const input = createInputState();
@@ -97,4 +98,55 @@ test('봇 하람: 쫓는 빛기둥이면 조준 대상이 24 m 안일 때 B칸�
   const e = put(run, 0, 10, 0);
   p.target = e; p.retargetT = 1e9;
   assert.equal(wants(run, input, 1), true);
+});
+
+// ---- 나래 회오리 기둥과 솟구침 ----
+
+test('봇 회오리: 12 m 안에 적이 있고 내 기둥이 없으면 쓴다. 기둥이 서 있으면 다시 쓰지 않는다', () => {
+  const { run, input } = botRun('narae', 1, 'twister');
+  assert.equal(wants(run, input, 1), false, '적이 없다');
+  put(run, 0, 20, 0);
+  assert.equal(wants(run, input, 1), false, '12 m 밖');
+  run.enemies[0].x = run.player.x + 8;
+  assert.equal(wants(run, input, 1), true, '8 m 안');
+  const d = placeDeploy(run, DEPLOY.AREA, 1, false, DEPLOY_MODE.COLUMN);
+  d.x = run.player.x; d.z = run.player.z; d.t = 8; d.radius = 3.5;
+  assert.equal(wants(run, input, 1), false, '내 기둥이 이미 있다');
+});
+
+test('봇 솟구침: 지상에서 대상이 12 m 안이고 체공이 준비됐으면 쓰고, 공중에서는 체공이 거의 끝난 낮은 높이에서만 쓴다', () => {
+  const { run, input, p } = botRun('narae', 0, 'quill');
+  p.cd.gust = 0;
+  p.cd.hover = 0;
+  put(run, 0, 8, 0);
+  input.dash = false;
+  autopilotStep(run, input, SIM_DT);
+  assert.equal(input.dash, true, '지상');
+  p.onGround = false; p.hoverUsed = true; p.glideT = 3;
+  input.dash = false;
+  autopilotStep(run, input, SIM_DT);
+  assert.equal(input.dash, false, '체공이 남았다');
+  p.glideT = 0.5;
+  input.dash = false;
+  autopilotStep(run, input, SIM_DT);
+  assert.equal(input.dash, true, '체공이 거의 끝났다');
+  p.y += 20;
+  input.dash = false;
+  autopilotStep(run, input, SIM_DT);
+  assert.equal(input.dash, false, '높이가 충분하다');
+});
+
+test('봇 나래: 내 기둥 안에서 적이 가까우면 제자리에서 올라가며 싸운다(이동 입력 0, 활공 안 폄)', () => {
+  const { run, input, p } = botRun('narae', 1, 'twister');
+  put(run, 0, 8, 0);
+  input.skillB = false;
+  autopilotStep(run, input, SIM_DT);
+  assert.equal(input.skillB, true);
+  const d = placeDeploy(run, DEPLOY.AREA, 1, false, DEPLOY_MODE.COLUMN);
+  d.x = p.x; d.z = p.z; d.t = 8; d.radius = 3.5;
+  input.jump = false;
+  autopilotStep(run, input, SIM_DT);
+  assert.equal(input.moveX, 0);
+  assert.equal(input.moveY, 0);
+  assert.equal(input.jump, false);
 });
