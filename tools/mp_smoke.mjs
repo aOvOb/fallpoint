@@ -31,6 +31,10 @@ const mobile = process.argv.includes('--mobile');
 const lag = Number(argOf('--lag', '0'));
 const jitter = Number(argOf('--jitter', '0'));
 const evalAt = argOf('--eval', '');   // 40초 뒤 모든 창에서 이 식을 한 번 실행하고 진단 수치를 0으로 돌린다(조건을 바꿔 다시 재는 실험용)
+// --ui-pick: 봇 창이 카드를 바로 고르지 않고(pick=ui), 시험 도구가 실제 카드 화면을 눌러 고른다(휴대폰이면 터치, 아니면 마우스). 고른 뒤 턴이 계속 가는지 본다
+const uiPick = process.argv.includes('--ui-pick');
+const pickDelay = Number(argOf('--pick-delay', '400'));   // 카드 화면이 뜬 뒤 누르기까지 기다리는 시간(ms). 길게 주면 서 있는 동안 적이 몰리는 상황을 본다
+const human = process.argv.includes('--human');   // --ui와 함께: 둘째 창은 봇이 아니라 자동 플레이 없이 연다(사람과 같은 경로. 가만히 서 있고 카드는 --ui-pick이 누른다). god=1을 --extra로 주는 것이 좋다
 const profile = process.argv.includes('--profile');   // 40초 뒤 첫 창을 15초 동안 CPU 프로파일해 자기 시간이 큰 함수를 낸다
 const localCode = process.argv.includes('--local-code');
 let localPort = 0;
@@ -128,6 +132,59 @@ async function mainThreadSplit(w) {
   console.log(`메인 스레드 15초: 작업 ${d('TaskDuration')}s, 스크립트 ${d('ScriptDuration')}s, 레이아웃 ${d('LayoutDuration')}s, 스타일 ${d('RecalcStyleDuration')}s, 레이아웃 횟수 ${d('LayoutCount')}, 스타일 횟수 ${d('RecalcStyleCount')}`);
 }
 
+// --ui-pick 감시: 200 ms마다 창 상태를 읽고, 카드 화면이 뜨면 첫 카드를 눌러 고른다. 누른 뒤 카드 화면이 닫히는 시간, 내 카드가 시뮬레이션에서 닫히는 시간,
+// 그동안 턴이 몇 개 갔는지, 턴이 1초 넘게 안 간 구간을 모은다.
+function startPicker(w, tag) {
+  const st = { picks: 0, clicks: 0, uiClose: [], simClose: [], turnsAfter: [], stalls: 0, maxStallMs: 0, reopened: 0, log: [], stop: false };
+  const STATE = `(() => { const r = window.__fp && window.__fp.report(); const o = document.querySelector('.fp-choice.fp-open'); const c = o && o.querySelector('.fp-card');
+    const b = c ? c.getBoundingClientRect() : null;
+    return JSON.stringify({ st: r && r.state, turn: r && r.mp && r.mp.turn, me: r && r.mp && r.mp.meChoice, ui: !!o, rect: b && [b.left + b.width / 2, b.top + b.height / 2], lock: !!document.pointerLockElement, paused: r && r.state === 'pause', end: r && r.mp && r.mp.ended, pickedLevel: r && r.mp && r.mp.pickedLevel, fps: r && r.fps, alive: r && r.alive, behind: r && r.mp && r.mp.behind }); })()`;
+  (async () => {
+    let lastTurn = -1; st.minFps = 999; st.fpsOpen = [0, 0]; st.fpsShut = [0, 0]; st.maxAlive = 0; st.maxBehind = 0; let lastTurnAt = Date.now(); let pend = null; let seenAt = 0;
+    while (!st.stop) {
+      await sleep(200);
+      let s;
+      try { s = JSON.parse(await w.evalJs(STATE)); } catch { continue; }
+      if (!s || s.turn === undefined) continue;
+      const now = Date.now();
+      if (s.turn !== lastTurn) {
+        const gap = now - lastTurnAt;
+        if (lastTurn > 0 && gap > 1000 && !s.end) { st.stalls++; st.maxStallMs = Math.max(st.maxStallMs, gap); st.log.push(`${tag} 턴 정지 ${gap} ms (턴 ${lastTurn}, 상태 ${s.st})`); }
+        lastTurn = s.turn; lastTurnAt = now;
+      }
+      if (s.fps > 0 && s.st === 'coop') { const a = s.ui ? st.fpsOpen : st.fpsShut; a[0] += s.fps; a[1]++; }
+      if (s.ui) { if (s.fps > 0 && s.fps < st.minFps) st.minFps = s.fps; st.maxAlive = Math.max(st.maxAlive, s.alive || 0); st.maxBehind = Math.max(st.maxBehind, s.behind || 0); }
+      if (pend) {
+        if (pend.uiAt === 0 && !s.ui) pend.uiAt = now - pend.t;
+        if (pend.simAt === 0 && !s.me) { pend.simAt = now - pend.t; pend.turns = s.turn - pend.turn0; }
+        if (s.ui && pend.uiAt > 0 && now - pend.t > 400) { st.reopened++; st.log.push(`${tag} 누른 뒤 카드 화면이 다시 떴다 (${now - pend.t} ms)`); pend.uiAt = -1; }
+        if (pend.simAt > 0 || now - pend.t > 8000) {
+          st.uiClose.push(pend.uiAt); st.simClose.push(pend.simAt); st.turnsAfter.push(pend.turns ?? s.turn - pend.turn0);
+          if (pend.simAt === 0) st.log.push(`${tag} 8초가 지나도 내 카드가 안 닫힘: ${JSON.stringify(s)}`);
+          st.picks++; pend = null;
+        }
+      }
+      if (s.me && !s.ui && st.log.length < 6) st.log.push(`${tag} 내 카드는 열렸는데 카드 화면이 없음: ${JSON.stringify(s)}`);
+      if (!s.ui) seenAt = 0; else if (!seenAt) seenAt = now;
+      if (!pend && s.ui && s.rect && s.st === 'coop' && now - seenAt >= pickDelay) {   // 카드 화면의 입력 보호 시간(250 ms) 뒤에 누른다
+        const [x, y] = s.rect;
+        if (mobile) {
+          await w.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+          await sleep(60);
+          await w.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        } else {
+          await w.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+          await sleep(60);
+          await w.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+        }
+        st.clicks++;
+        pend = { t: Date.now(), turn0: s.turn, uiAt: 0, simAt: 0 };
+      }
+    }
+  })();
+  return st;
+}
+
 async function profileTop(w) {
   await w.cdp.send('Profiler.enable');
   await w.cdp.send('Profiler.setSamplingInterval', { interval: 500 });
@@ -197,7 +254,7 @@ async function shot(w, name) {
 async function main() {
   const server = await startServer(0, { relay: true });
   localPort = server.port;
-  const base = `${site || 'http://127.0.0.1:' + server.port}/index.html?mp=1&autoplay=1&fx=low${relay ? '&relay=' + encodeURIComponent(relay) : ''}${extra ? '&' + extra : ''}`;
+  const base = `${site || 'http://127.0.0.1:' + server.port}/index.html?mp=1&autoplay=1&fx=low${uiPick ? '&pick=ui' : ''}${relay ? '&relay=' + encodeURIComponent(relay) : ''}${extra ? '&' + extra : ''}`;
   const t0 = Date.now();
   const wins = [];
   try {
@@ -217,7 +274,7 @@ async function main() {
         const b = await openChrome(String.fromCharCode(97 + i));
         wins.push(b);
         // 초대 링크로 연다(시험용 질의만 덧붙인다)
-        await b.cdp.send('Page.navigate', { url: `${link}&autoplay=1&fx=low&mpui=1&slot=${i + 1}${extra ? '&' + extra : ''}` });
+        await b.cdp.send('Page.navigate', { url: `${link}${human && i === 1 ? '' : '&autoplay=1'}&fx=low&mpui=1&slot=${i + 1}${uiPick ? '&pick=ui' : ''}${extra ? '&' + extra : ''}` });
         await waitFor(() => b.evalJs(HAS_BTN('들어가기')), 30000, '초대 링크 첫 화면');
         if (i === 1) await shot(b, 'lobby-invite');
         await b.evalJs(`document.querySelector('.fpl-input').value = '동료${i}'`);
@@ -257,6 +314,7 @@ async function main() {
     };
     let evaled = false;
     let profiled = false;
+    const pickers = uiPick ? wins.map((w, i) => startPicker(w, '창' + i)) : [];
     let maxCalls = 0;
     let resultShot = false;
     let endShot = false;
@@ -310,9 +368,16 @@ async function main() {
       }
     }
     const errors = wins.map((w) => w.errors);
-    const ok = chaos
+    for (const p of pickers) p.stop = true;
+    let pickOk = true;
+    if (uiPick) {
+      pickers.forEach((p, i) => console.log(`카드 화면 누르기 창${i}: 누름 ${p.clicks}, 완료 ${p.picks}, 화면 닫힘 ms [${p.uiClose.join(',')}], 시뮬레이션 닫힘 ms [${p.simClose.join(',')}], 그동안 턴 [${p.turnsAfter.join(',')}], 턴 정지 ${p.stalls}(최대 ${Math.round(p.maxStallMs)} ms), 다시 뜸 ${p.reopened}, 카드 열린 동안 최저 fps ${p.minFps}, 최대 살아 있는 적 ${p.maxAlive}, 최대 밀린 턴 ${p.maxBehind}, 평균 fps 카드 열림 ${(p.fpsOpen[0] / Math.max(1, p.fpsOpen[1])).toFixed(1)} 닫힘 ${(p.fpsShut[0] / Math.max(1, p.fpsShut[1])).toFixed(1)}`));
+      for (const p of pickers) for (const l of p.log) console.log('  ' + l);
+      pickOk = pickers.some((p) => p.picks > 0) && pickers.every((p) => p.stalls === 0 && p.reopened === 0 && p.simClose.every((v) => v > 0 && v < 3000));
+    }
+    const ok = pickOk && (chaos
       ? phase === 6 && checks.length === 3 && checks.every((c) => c.compared > 20 && c.firstMismatch < 0) && errors.every((e) => e.length === 0)
-      : first < 0 && compared > 0 && errors.every((e) => e.length === 0) && last.every((r) => r && r.state === 'run_end');
+      : first < 0 && compared > 0 && errors.every((e) => e.length === 0) && last.every((r) => r && r.state === 'run_end'));
     if (chaos) console.log(JSON.stringify({ checks }));
     console.log(JSON.stringify({ ok, maxCalls, compared, firstMismatch: first, minutes: ((Date.now() - t0) / 60000).toFixed(1), reports: last, errors }));
     return ok ? 0 : 1;

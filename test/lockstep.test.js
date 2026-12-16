@@ -93,3 +93,41 @@ test('lockstep: 단계 단위로 돌려도 턴 단위로 돌린 것과 해시가
   assert.deepEqual(b.hashes, a.hashes);
   setDetMath(false);
 });
+
+test('lockstep: 사람 자리의 카드는 턴에 실린 고르기 명령으로 닫히고, 열려 있는 동안에도 턴과 시간이 계속 간다', async () => {
+  const { newCoopRun } = await import('../src/sim.js');
+  const { createInputState, usePlayer } = await import('../src/state.js');
+  const { makeLoadout } = await import('./coop_run.js');
+  const { runTurn } = await import('../src/lockstep.js');
+  const loadouts = ['haram', 'yeoul'].map((c) => makeLoadout(c, false).loadout);   // 둘 다 사람(봇이 아님)
+  const run = newCoopRun('normal', 1, 13, createInputState(), loadouts);
+  const ls = createLockstep(run, 0, 0, null, null);
+  const PICK_AT = 60;   // 카드가 열린 지 한참 뒤(2초)에 명령이 실려 온다
+  for (let i = 0; i < 150; i++) {
+    const t = createTurn(2);
+    t.no = i;
+    if (i === PICK_AT) t.frames[0].cmd = 2;
+    receiveTurn(ls, t, 0);
+  }
+  usePlayer(run, 0);
+  run.players[0].pendingPicks = 1;
+  run.players[1].pendingPicks = 1;
+  let openAt = -1;
+  let closedAt = -1;
+  const timeAtOpen = [];
+  for (let i = 0; i < 150; i++) {
+    runTurn(ls);
+    const open = run.players[0].choice.open;
+    if (open && openAt < 0) openAt = i;
+    if (open) timeAtOpen.push(run.runTime);
+    if (!open && openAt >= 0 && closedAt < 0) closedAt = i;
+  }
+  assert.ok(openAt >= 0 && openAt < 3, `카드가 바로 열렸다 ${openAt}`);
+  assert.equal(closedAt, PICK_AT, `명령이 실린 턴에 닫혔다 ${closedAt}`);
+  assert.equal(run.players[0].pickCount, 1);
+  assert.ok(timeAtOpen[timeAtOpen.length - 1] > timeAtOpen[0] + 1.5, '카드가 열린 동안에도 시간이 흘렀다');
+  assert.equal(ls.next, 150, '턴이 끝까지 갔다');
+  assert.equal(run.players[1].pickCount, 0, '둘째 사람 자리는 아직 안 골랐고 15초 제한 전이다');
+  assert.equal(run.players[1].choice.open, true);
+  setDetMath(false);
+});

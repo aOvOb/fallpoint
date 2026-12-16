@@ -22,7 +22,7 @@ import { relayUrl } from './net.js';
 import { createCoopSession, loadoutFromSave } from './coop_client.js';
 import { createLobby, inviteUrl } from './lobby.js';
 import { createTeamHud } from './hud_team.js';
-import { CMD_CONTINUE, RESULT_TURNS, CMD_RETURN } from './lockstep.js';
+import { CMD_CONTINUE, RESULT_TURNS, CMD_RETURN, TURN_MS } from './lockstep.js';
 import { createEngine } from './engine.js';
 import { createFxWatch, lowerFxLevel } from './glow.js';
 import { createStageScene, createHubScene } from './world.js';
@@ -123,6 +123,7 @@ window.__fp = {
   get run() { return run; },   // 진단과 자동 확인용(스크린숏 도구가 적과의 거리를 본다)
   mpHashes() { return coop && coop.hashLog ? Object.fromEntries(coop.hashLog) : null; },   // 협동 시험: 턴별 상태 해시
   // 협동 시험(5단계): ms 동안 탭을 숨긴 것처럼 프레임을 멈춘다. 끊김 대응 시험 도구가 부른다
+  mpFault(on) { coopFault = !!on; },
   mpHide(ms) { if (coop) { coop.away(true); coopPausedUntil = performance.now() + ms; } },
   // 협동 시험(5단계): 내 시뮬레이션 상태를 일부러 어긋나게 한다(체력 1 깎기). 서버가 다시 맞추기를 보내야 한다
   mpCorrupt() { if (coop && coop.run) coop.run.players[coop.me].hp -= 1; },
@@ -142,6 +143,7 @@ window.__fp = {
         delay: coop.ls ? coop.ls.delay : 0, stalls: coop.ls ? coop.ls.stalls : 0,
         gapAvg: coop.ls && coop.ls.gapCount ? Math.round(coop.ls.gapSum / coop.ls.gapCount * 10) / 10 : 0, gapMax: coop.ls ? Math.round(coop.ls.gapMax) : 0,
         gapLate: coop.ls ? coop.ls.gapLate : 0, catchups: coop.ls ? coop.ls.catchups : 0, behind: coop.ls ? coop.ls.behind : 0, longFrames, resyncs: coop.resyncs || 0,
+        frameErrors: coopFrameErrors, meChoice: coop.run ? coop.run.players[coop.me].choice.open : false, cardUi: choiceUI.isOpen(), pickCmd: coopPickCmd, pickedLevel: coopPickedLevel,
         reconnects: coop.reconnects || 0, replaying: !!coop.replaying, rejoined: !!coop.rejoined,
         diag: {
           move: { n: diagMoveN, still: diagMoveN ? Math.round(diagStillN / diagMoveN * 1000) / 10 : 0, mean: diagMoveN ? Math.round(diagRSum / diagMoveN * 100) / 100 : 0, std: diagMoveN ? Math.round(Math.sqrt(Math.max(0, diagRSq / diagMoveN - (diagRSum / diagMoveN) ** 2)) * 100) / 100 : 0 },
@@ -788,7 +790,7 @@ let coopCharId = '';          // 대기실에서 고른 인양사(방에 들어�
 let coopPickCmd = 0;
 let coopPickedLevel = -1;    // 이미 골라서 보낸 카드의 레벨. 턴으로 돌아와 다음 카드나 닫힘이 되기 전까지 같은 화면을 다시 띄우지 않는다
 let coopPickedAt = 0;
-const COOP_PICK_WAIT_MS = 2500;   // 이만큼 지나도 안 바뀌면 보낸 선택이 사라진 것으로 보고 카드를 다시 띄운다
+const COOP_PICK_WAIT_MS = 2500;   // 이만큼(에 내 화면이 받은 턴보다 늦은 시간의 두 배를 더해) 지나도 안 바뀌면 보낸 선택이 사라진 것으로 보고 카드를 다시 띄운다. 느린 기기는 선택이 돌아오는 데 1~2초 걸린다
 let coopChoice = 0;          // 결과 화면에서 고른 명령(계속, 귀환). 락스텝이 받을 때까지 보낸다
 let coopResultOpen = false;
 let coopBagMark = 0;         // 이번 깊이가 시작될 때 내 가방 장비 수(결과 화면에 새로 얻은 장비만 보인다)
@@ -829,6 +831,7 @@ function coopChars() {
 }
 
 function coopMyChar() {
+  if ((autoplay || debugGod) && paramChar && CHARACTERS[paramChar]) return paramChar;   // 시험용: char=질의로 인양사를 정한다(해금과 상관없이)
   const list = coopChars();
   if (list.indexOf(coopCharId) >= 0) return coopCharId;
   coopCharId = list.indexOf(save.chars.selected) >= 0 ? save.chars.selected : list[0] || save.chars.selected;
@@ -866,7 +869,7 @@ function connectCoop(room, token) {
       window.__fp.room = r.code;
       if (r.state !== 'lobby') return;
       const me = r.seats[r.me];
-      if (me && !me.char) coop.setLoadout(loadoutFromSave(save, autoplay, coopMyChar()));
+      if (me && !me.char) coop.setLoadout(loadoutFromSave(save, autoplay && !debugPickUi, coopMyChar()));
       if (mpAutoUi) {
         if (r.me !== r.host && me && me.char && !me.ready) coop.ready(true);
         if (r.me === r.host && mpAutoN > 0 && r.seats.length >= mpAutoN && r.seats.every((x, i) => x.char && (i === r.host || x.ready))) coop.start();
@@ -876,7 +879,7 @@ function connectCoop(room, token) {
         tiers: coopTiers(),
         chars: coopChars().map((id) => ({ id })),
         myChar: coopMyChar(),
-        onChar: (id) => { coopCharId = id; coop.setLoadout(loadoutFromSave(save, autoplay, id)); },
+        onChar: (id) => { coopCharId = id; coop.setLoadout(loadoutFromSave(save, autoplay && !debugPickUi, id)); },
         onTier: (t) => coop.config(t),
         onReady: (on) => coop.ready(on),
         onStart: () => coop.start(),
@@ -1042,6 +1045,28 @@ function coopNewDepth() {
   lastDepth = run.depth;
 }
 
+// 협동 프레임에서 예외가 나도 화면이 통째로 멈추지 않게 한다. 예외는 한 번만 기록하고(console.error) 다음 프레임은 계속 돈다.
+// 시뮬레이션 문맥(usePlayer)은 자리 0으로 돌려 둔다.
+let coopFault = false;   // 시험용(window.__fp.mpFault): 켜면 협동 프레임의 글자 쪽에서 매 프레임 예외를 낸다
+let coopFrameErrors = 0;
+let coopSimCamRef = null;
+function noteCoopError(e) {
+  coopFrameErrors++;
+  if (coopFrameErrors === 1) console.error('협동 프레임 예외(한 번만 기록)', e && e.stack ? e.stack : e);
+}
+function coopFrameSafe(dt) {
+  try {
+    coopFrame(dt);
+  } catch (e) {
+    noteCoopError(e);
+    if (run !== null) usePlayer(run, 0);
+    if (coop !== null && coop.run !== null && coopSimCamRef !== null) {   // 화면 카메라를 끼운 채로 끝났으면 시뮬레이션 카메라로 되돌린다
+      const m = coop.run.players[coop.me];
+      if (m.camera === coopCam) m.camera = coopSimCamRef;
+    }
+  }
+}
+
 function coopFrame(dt) {
   const coopT0 = performance.now();
   if (coop === null || coop.run === null) return;
@@ -1052,6 +1077,7 @@ function coopFrame(dt) {
   const meIdx = coop.me;
   const me = run.players[meIdx];
   const simCam = me.camera;
+  coopSimCamRef = simCam;
   coopCam.halfFovH = engine.halfFovH;
   coopCam.halfFovV = engine.halfFovV;
   coopCam.autoLook = save.settings.autoLook !== false;
@@ -1069,16 +1095,21 @@ function coopFrame(dt) {
   let cmd = 0;
   // 카드는 시뮬레이션이 멈추지 않는 채로 고른다(설계 3.4). 스테이지 결과나 사망 화면과는 겹치지 않는다(끝나면 다시 뜬다).
   if (me.choice.open && run.outcome === null) {
-    if (coopBot !== null) cmd = 1;
+    if (coopBot !== null && !debugPickUi) cmd = 1;   // 봇은 바로 고른다. pick=ui면 봇도 카드 화면을 눌러 고른다(시험 도구가 누른다)
     else if (coopPickCmd > 0) { cmd = coopPickCmd; coopPickCmd = 0; }
-    else if (coopPickedLevel === me.choice.level && performance.now() - coopPickedAt < COOP_PICK_WAIT_MS) { /* 보낸 선택이 턴으로 돌아올 때까지 기다린다 */ }
-    else if (!choiceUI.isOpen()) {
+    else if (coopPickedLevel === me.choice.level && performance.now() - coopPickedAt < COOP_PICK_WAIT_MS + (coop.ls !== null ? coop.ls.behind * TURN_MS * 2 : 0)) { /* 보낸 선택이 턴으로 돌아올 때까지 기다린다 */ }
+    else if (!choiceUI.isOpen()) try {
       lockWasOn = false;
       if (document.exitPointerLock) document.exitPointerLock();
       inputCtl.cancelAim();
       usePlayer(run, meIdx);
       choiceUI.show(run.choice, me.cards, run.choice.level, me.pendingPicks - 1, (slot) => { coopPickCmd = slot + 1; coopPickedLevel = me.choice.level; coopPickedAt = performance.now(); choiceUI.hide(); clearPickInput(); });
       usePlayer(run, 0);
+    } catch (e) {   // 카드 화면을 못 띄우면 매 프레임 예외로 시뮬레이션이 멈추지 않게 첫 카드를 고른다
+      noteCoopError(e);
+      usePlayer(run, 0);
+      choiceUI.hide();
+      cmd = 1;
     }
   } else { coopPickedLevel = -1; if (choiceUI.isOpen()) choiceUI.hide(); }
   if (run.outcome === 'stageResult') {
@@ -1115,19 +1146,25 @@ function coopFrame(dt) {
   const ey = me.y;
   const ez = me.z;
   if (al >= 0) { me.x = coop.prevX + (ex - coop.prevX) * al; me.y = coop.prevY + (ey - coop.prevY) * al; me.z = coop.prevZ + (ez - coop.prevZ) * al; }
-  cameraPose(coopCam, run.layout, me.x, me.y, me.z, coopCam.pose, dt);
-  engine.applyCameraPose(coopCam.pose);
-  view.sync(run, dt);
-  view.consumeFx(run);
-  diagMove(me, dt);
-  me.x = ex; me.y = ey; me.z = ez;
+  try {
+    cameraPose(coopCam, run.layout, me.x, me.y, me.z, coopCam.pose, dt);
+    engine.applyCameraPose(coopCam.pose);
+    view.sync(run, dt);
+    view.consumeFx(run);
+    diagMove(me, dt);
+  } catch (e) { noteCoopError(e); } finally { me.x = ex; me.y = ey; me.z = ez; }   // 그리기가 실패해도 시뮬레이션 위치는 꼭 되돌린다
   const w2 = performance.now();
-  hud.update(run, save);
-  hud.consumeFx(run);
-  const w3 = performance.now();
-  teamHud.update(run, coop.nicks);
-  const w4 = performance.now();
-  audioConsumeFx(run);
+  let w3 = w2;
+  let w4 = w2;
+  try {   // 화면 위 글자 쪽이 실패해도 효과 비우기와 다음 프레임은 계속 돈다
+    if (coopFault) throw new Error('시험용 예외');
+    hud.update(run, save);
+    hud.consumeFx(run);
+    w3 = performance.now();
+    teamHud.update(run, coop.nicks);
+    w4 = performance.now();
+    audioConsumeFx(run);
+  } catch (e) { noteCoopError(e); }
   clearFx(run);
   me.camera = simCam;
   usePlayer(run, 0);
@@ -1173,7 +1210,7 @@ function onFrame(dt) {
 
   updateRotateGuard();
   if (state === S.RUN) runFrame(dt);
-  else if (state === S.COOP) coopFrame(dt);
+  else if (state === S.COOP) coopFrameSafe(dt);
   else if (state === S.RESULT && autoplay && !holdResult) {
     autoWait += dt;
     if (autoWait >= AUTO_RESULT_WAIT) continueRun();
