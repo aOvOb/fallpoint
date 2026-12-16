@@ -57,7 +57,7 @@ test('등록: 스킬 3개와 이동기가 표에 들어 있다', () => {
   assert.equal(typeof DASH_CAST.gust, 'function');
 });
 
-test('꿰는 깃: 지상에서는 한 줄 420%와 감속, 공중에서는 +-12도 두 줄이 70%씩 더 나간다', () => {
+test('깃 화살: 지상에서는 한 줄 420%와 감속, 공중에서는 +-12도 두 줄이 70%씩 더 나간다', () => {
   const run = newRun();
   const a = put(run, 0, { x: 0, z: -20 });
   const side = put(run, 1, { x: 20 * Math.sin(12 * Math.PI / 180), z: -20 * Math.cos(12 * Math.PI / 180) });
@@ -290,7 +290,7 @@ test('패시브 높새: 공중에서만 주는 피해 +25%(뒷바람 장당 +5%)
   assert.ok(Math.abs(p.kitDmgTaken - 0.85) < 1e-9);
 });
 
-test('대기시간: 꿰는 깃 5초(충전 1), 회오리 13초, 깃 폭격 14초, 솟구침 6초', () => {
+test('대기시간: 깃 화살 5초(충전 1), 회오리 13초, 깃 폭격 14초, 솟구침 6초', () => {
   const run = newRun();
   const p = run.player;
   run.input.skillA = true; run.input.skillB = true; run.input.skillC = true;

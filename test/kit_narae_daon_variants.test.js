@@ -145,7 +145,7 @@ test('결정성: 같은 입력 두 번의 결과가 같다(깃 항로, 되쏘기
   assert.equal(once(), once());
 });
 
-test('접히는 깃: 좌우 3 m에서 24 m 앞 한 점으로 두 줄, 줄마다 240%, 두 줄에 다 맞으면 480%, 2초 감속', () => {
+test('모이는 화살: 좌우 3 m에서 24 m 앞 한 점으로 두 줄, 줄마다 240%, 두 줄에 다 맞으면 480%, 2초 감속', () => {
   const run = newRun('narae', { set: 'foldwing' });
   const p = run.player;
   assert.deepEqual(p.skills, ['fold', 'twister', 'strafe']);
@@ -163,7 +163,7 @@ test('접히는 깃: 좌우 3 m에서 24 m 앞 한 점으로 두 줄, 줄마다 
   assert.ok(join.slowT > 1.9);
 });
 
-test('접히는 깃: 공중에서 쓰면 가운데 직선 한 줄이 더 나가 120%를 준다', () => {
+test('모이는 화살: 공중에서 쓰면 가운데 직선 한 줄이 더 나가 120%를 준다', () => {
   const run = newRun('narae', { set: 'foldwing' });
   const p = run.player;
   p.x = 0; p.z = 0; p.y = 5; p.onGround = false; p.vy = 0;
@@ -175,7 +175,7 @@ test('접히는 깃: 공중에서 쓰면 가운데 직선 한 줄이 더 나가 
   assert.ok(Math.abs(lost(mid) - 1.2 * 10 * (TN + 0.25) * S2) < 1e-6, `${lost(mid)}`);
 });
 
-test('접히는 깃: 2부위만이면 꿰는 깃 그대로(일직선 420%)에 피해만 40% 오른다', () => {
+test('모이는 화살: 2부위만이면 깃 화살 그대로(일직선 420%)에 피해만 40% 오른다', () => {
   const run = newRun('narae', { set: 'foldwing', pieces: 2 });
   run.player.x = 0; run.player.z = 0;
   const e = put(run, 0, { x: 0, z: -10 });

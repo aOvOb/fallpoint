@@ -42,7 +42,7 @@ function castDirection(run, slot, mode, u, v) {
   facingOf(run, FACE);
 }
 
-// 깃 한 줄: 발밑에서 방향으로 len m의 선분 안(반폭 half)의 적을 치고 감속시킨다
+// 깃 화살 한 줄: 발밑에서 방향으로 len m의 선분 안(반폭 half)의 적을 치고 감속시킨다
 function quillLine(run, fx, fz, len, half, coef, procCoef, slowSec) {
   const p = run.player;
   const n = collectSegment(run, p.x, p.z, p.x + fx * len, p.z + fz * len, half, LIST);
@@ -53,10 +53,10 @@ function quillLine(run, fx, fz, len, half, coef, procCoef, slowSec) {
     playerHit(run, e, coef, KIND.SKILL, procCoef, 0);
     slowEnemy(e, slowSec);
   }
-  pushFx(run, FX.KIT_BEAM, p.x, p.y + 1, p.z, p.x + fx * len, p.y + 1, p.z + fz * len, null);
+  pushFx(run, FX.KIT_BEAM, p.x, p.y + 1, p.z, p.x + fx * len, p.y + 1, p.z + fz * len, 1);   // ref 1: 날아가는 화살로 그린다
 }
 
-// 접히는 깃 한 줄: (x0, z0)에서 (x1, z1)까지 선분 안(반폭 half)의 적을 치고 감속시킨다
+// 모이는 화살 한 줄: (x0, z0)에서 (x1, z1)까지 선분 안(반폭 half)의 적을 치고 감속시킨다
 function foldLine(run, x0, z0, x1, z1, half, coef, procCoef, slowSec) {
   const p = run.player;
   const n = collectSegment(run, x0, z0, x1, z1, half, LIST);
@@ -67,10 +67,10 @@ function foldLine(run, x0, z0, x1, z1, half, coef, procCoef, slowSec) {
     playerHit(run, e, coef, KIND.SKILL, procCoef, 0);
     slowEnemy(e, slowSec);
   }
-  pushFx(run, FX.KIT_BEAM, x0, p.y + 1, z0, x1, p.y + 1, z1, null);
+  pushFx(run, FX.KIT_BEAM, x0, p.y + 1, z0, x1, p.y + 1, z1, 1);   // ref 1: 날아가는 화살로 그린다
 }
 
-// 접히는 깃(변형, id 'fold'): 왼쪽 3 m와 오른쪽 3 m 자리에서 24 m 앞 한 점으로 두 줄이 모인다. 공중이면 가운데 직선 한 줄이 더 나간다.
+// 모이는 화살(변형, id 'fold'): 왼쪽 3 m와 오른쪽 3 m 자리에서 24 m 앞 한 점으로 두 줄이 모인다. 공중이면 가운데 직선 한 줄이 더 나간다.
 function useFold(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'fold')) return;
@@ -91,7 +91,7 @@ function useFold(run, mode, u, v) {
   emitSkill(run, 'fold', null, D.procCoef, px, p.y, pz);
 }
 
-// 꿰는 깃: 드래그한 방향 일직선 24 m를 꿰뚫어 420%와 감속 2초. 공중에서 쓰면 +-12도로 두 줄이 더 나간다(각 70%).
+// 깃 화살(id 'quill'): 드래그한 방향 일직선 24 m를 꿰뚫어 420%와 감속 2초. 공중에서 쓰면 +-12도로 두 줄이 더 나간다(각 70%).
 function useQuill(run, mode, u, v) {
   const p = run.player;
   if (!skillReady(p, 'quill')) return;

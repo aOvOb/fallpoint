@@ -46,8 +46,8 @@ export const KIT_SKILLS = deepFreeze({
              desc: '포를 바닥에 쏴 멀리 뛰어넘는다. 떠난 자리에 있던 적이 잠깐 멈춘다.',
              bot: { when: 'near', r: 3, n: 3, away: true } },
   // 나래
-  quill:   { name: '꿰는 깃', cd: 5, charges: 1, aim: 'dir', aimRange: 24, coef: 4.2, width: 1.2, slow: 2, spreadDeg: 12, extraCoef: 0.7, procCoef: 1.0,
-             desc: '드래그한 방향 일직선의 적을 꿰뚫고 느리게 만든다. 공중에서 쓰면 깃이 두 줄 더 나간다.',
+  quill:   { name: '깃 화살', cd: 5, charges: 1, aim: 'dir', aimRange: 24, coef: 4.2, width: 1.2, slow: 2, spreadDeg: 12, extraCoef: 0.7, procCoef: 1.0,
+             desc: '드래그한 방향으로 깃 화살을 쏜다. 화살은 24 m 일직선을 날며 맞은 모든 적에게 공격력의 420% 피해를 주고 2초 동안 느리게 한다. 공중에서 쓰면 좌우 12도 방향으로 화살이 두 발 더 나가 각각 70%를 준다.',
              bot: { when: 'target', range: 24 } },
   twister: { name: '회오리', cd: 13, aim: 'point', aimRange: 20, life: 6, radius: 4.5, period: 1, coef: 1.1, slow: 2, rise: 2.5, procCoef: 0.3,
              desc: '드래그한 자리에 6초 동안 회오리를 세운다. 안의 적이 느려지고, 그 위를 지나면 몸이 떠오른다.',
@@ -156,8 +156,8 @@ export const KIT_SKILLS = deepFreeze({
               desc: '조준한 곳으로 뛰어들어 착지한다. 착지하면 반경 4 m에 공격력의 220%에 낙차 1 m당 18%를 더한 피해를 주고 0.6초 기절시킨다. 그 뒤 뛰어든 방향으로 길이 12 m, 폭 3 m의 균열이 0.15초마다 3 m씩 터지며, 구간마다 150%에 낙차 1 m당 7%를 더해 준다.',
               bot: { when: 'target', range: 16 } },
 
-  fold:     { name: '접히는 깃', base: 'quill', cd: 5, charges: 1, aim: 'dir', aimRange: 24, coef: 2.4, side: 3, width: 1.2, slow: 2, airCoef: 1.2, procCoef: 1.0,
-              desc: '드래그한 방향 24 m 앞의 한 점을 향해, 나래의 왼쪽과 오른쪽 3 m 자리에서 깃 두 줄이 날아가 한 점에서 만난다. 줄마다 닿은 적에게 공격력의 240%를 주고 2초 동안 느리게 한다. 두 줄에 모두 닿으면 480%다. 공중에서 쓰면 가운데에서 직선 깃이 한 줄 더 나가 120%를 준다.',
+  fold:     { name: '모이는 화살', base: 'quill', cd: 5, charges: 1, aim: 'dir', aimRange: 24, coef: 2.4, side: 3, width: 1.2, slow: 2, airCoef: 1.2, procCoef: 1.0,
+              desc: '드래그한 방향 24 m 앞의 한 점을 향해, 나래의 왼쪽과 오른쪽 3 m 자리에서 화살 두 발이 날아가 한 점에서 만난다. 화살마다 닿은 적에게 공격력의 240%를 주고 2초 동안 느리게 한다. 두 발에 모두 맞으면 480%다. 공중에서 쓰면 가운데에서 화살이 한 발 더 나가 120%를 준다.',
               bot: { when: 'target', range: 24 } },
 
   twin:     { name: '겹덫', base: 'snare', cd: 6, charges: 3, aim: 'point', aimRange: 16, coef: 2.0, radius: 4, trigger: 2, arm: 0.5, life: 30, stun: 1, max: 5, gap: 0.8, coef2: 2.2, radius2: 5, slow2: 1.5, procCoef: 0.5,

@@ -11,9 +11,10 @@ import { markGlow } from './glow.js';
 
 const REC = 11;               // 효과 기록 한 칸의 숫자 수: 종류, x, y, z, a, b, c, 나이, 수명, 색, 모양
 const REC_CAP = 96;
-const K_SLASH = 1, K_RING = 2, K_BEAM = 3, K_THRUST = 4, K_POP = 5, K_CUT = 6, K_WAVE = 7, K_FLICK = 8;
+const K_SLASH = 1, K_RING = 2, K_BEAM = 3, K_THRUST = 4, K_POP = 5, K_CUT = 6, K_WAVE = 7, K_FLICK = 8, K_ARROW = 9;
 const SLASH_CAP = 32, BEAM_CAP = 64, RING_CAP = 36, BODY_CAP = 48, FLOOR_CAP = 14;
 const SLASH_LIFE = 0.22, RING_LIFE = 0.35, BEAM_LIFE = 0.12, POP_LIFE = 0.3, CUT_LIFE = 0.24, WAVE_SPEED = 70;
+const ARROW_LIFE = 0.6, ARROW_FLY = 0.5, ARROW_TAIL = 7;   // 깃 화살: 전체 시간(초), 그중 날아가는 비율, 꼬리 길이(m). 24 m를 0.3초에 난다
 const CRESCENT_ARC = 120 * Math.PI / 180;
 const UNDER_HEX = 0x3A1238;   // 베기 자국 밑판 색(어두운 자주). 밝은 바닥에서도 자국이 읽히게 한다
 const WHIRL = SKILL_DEFS.whirl;
@@ -311,7 +312,10 @@ export function createKitFxView(scene) {
       switch (f.type) {
         case FX.SLASH: push(K_SLASH, f.x, f.y, f.z, f.a, f.b, f.c, (f.ref % 8) === SLASH_STYLE.WHIRL_END ? SLASH_LIFE * 1.6 : SLASH_LIFE, hex, f.ref % 8); break;
         case FX.THRUST: push(K_THRUST, f.x, f.y, f.z, f.a, f.b, f.c, SLASH_LIFE, hex, 0); break;
-        case FX.KIT_BEAM: push(K_BEAM, f.x, f.y, f.z, f.a, f.b, f.c, BEAM_LIFE, hex, 0); noteShot(run, f); break;
+        case FX.KIT_BEAM:
+          if (f.ref === 1) push(K_ARROW, f.x, f.y, f.z, f.a, f.b, f.c, ARROW_LIFE, hex, 0);   // 깃 화살(ref 1)은 날아가는 화살로 그린다
+          else { push(K_BEAM, f.x, f.y, f.z, f.a, f.b, f.c, BEAM_LIFE, hex, 0); noteShot(run, f); }
+          break;
         case FX.KIT_RING: push(K_RING, f.x, f.y, f.z, f.a, f.b, f.c, RING_LIFE, hex, 0); break;
         case FX.MARK_POP: push(K_POP, f.x, f.y, f.z, 0, 0, 0, POP_LIFE, hex, 0); break;
         case FX.CUT_X: push(K_CUT, f.x, f.y, f.z, f.a, f.b, 0, CUT_LIFE * (f.b > 0.5 ? 1.4 : 1), hex, 0); break;
@@ -428,6 +432,36 @@ export function createKitFxView(scene) {
           setBeam(mBeam, nb, x, y, z, a, b, c, (0.07 + 0.08 * k) * 3 * (wide > 1 ? 1.6 : 1));
           setC(mBeam, nb, col, k * 0.35);
           nb++;
+        }
+      } else if (kind === K_ARROW) {
+        // 깃 화살: 앞 절반 시간에 시작점에서 끝점으로 날아가는 밝은 화살촉과 7 m 꼬리, 뒤 절반에 꼬리가 따라붙으며 지나간 길이 옅게 남는다
+        const dx = a - x, dy = b - y, dz = c - z;
+        const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+        const u = 1 - k;
+        const fly = u / ARROW_FLY;
+        const hf = fly > 1 ? 1 : fly;   // 화살촉이 간 비율
+        const tl = ARROW_TAIL / len < 1 ? ARROW_TAIL / len : 1;   // 꼬리 길이의 비율
+        let tf = hf - tl;   // 꼬리 끝이 간 비율
+        if (tf < 0) tf = 0;
+        if (fly > 1) { const w = (u - ARROW_FLY) / (1 - ARROW_FLY); tf = (1 - tl) * (1 - w) + w; }
+        const hx = x + dx * hf, hy = y + dy * hf, hz = z + dz * hf;
+        const tx = x + dx * tf, ty = y + dy * tf, tz = z + dz * tf;
+        const fade = fly > 1 ? 1 - (u - ARROW_FLY) / (1 - ARROW_FLY) : 1;
+        if (nb + 3 <= BEAM_CAP) {
+          setBeam(mBeam, nb, tx, ty, tz, hx, hy, hz, 0.2);
+          setC(mBeam, nb, 0xFFFFFF, 1.5 * fade);
+          nb++;
+          setBeam(mBeam, nb, tx, ty, tz, hx, hy, hz, 0.75);
+          setC(mBeam, nb, col, 0.55 * fade);
+          nb++;
+          setBeam(mBeam, nb, x, y, z, hx, hy, hz, 0.06);
+          setC(mBeam, nb, col, 0.4 * k);
+          nb++;
+        }
+        if (nbody < BODY_CAP && fly <= 1) {
+          setM(mBody, nbody, hx, hy, hz, 0.24, 0.24, 0.9, Math.atan2(dx, dz));
+          setC(mBody, nbody, 0xFFFFFF, 1.6);
+          nbody++;
         }
       } else if (kind === K_RING) {
         if (nr < RING_CAP) {
