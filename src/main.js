@@ -123,6 +123,7 @@ let webgl = false;
 
 window.__fp = {
   app: null,
+  get engine() { return engine; },   // 측정 도구용(tools/perf_mobile.mjs)
   get run() { return run; },   // 진단과 자동 확인용(스크린숏 도구가 적과의 거리를 본다)
   mpHashes() { return coop && coop.hashLog ? Object.fromEntries(coop.hashLog) : null; },   // 협동 시험: 턴별 상태 해시
   // 협동 시험(5단계): ms 동안 탭을 숨긴 것처럼 프레임을 멈춘다. 끊김 대응 시험 도구가 부른다

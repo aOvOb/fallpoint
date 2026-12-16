@@ -38,6 +38,10 @@ export function createEngine(canvas) {
     get scene() { return scene; },
     orientation: 'portrait',
     lastRenderMs: 0,
+    lastMainMs: 0,     // 진단: 주 장면 제출 시간(ms)
+    lastGlowMs: 0,     // 진단: 번짐 패스 제출 시간(ms)
+    mainCalls: 0,      // 진단: 주 장면 그리기 호출 수
+    mainTris: 0,
     get width() { return cssW; },    // 논리 크기(CSS 픽셀). DOM을 읽지 않고 쓰도록 노출한다
     get height() { return cssH; },
     halfFovH: 0.8,
@@ -135,9 +139,15 @@ export function createEngine(canvas) {
       const r0 = performance.now();
       renderer.info.reset();
       renderer.render(scene, camera);
+      const r1 = performance.now();
+      engine.mainCalls = renderer.info.render.calls;
+      engine.mainTris = renderer.info.render.triangles;
       glow.render(scene, camera);
       dirty = false;
-      engine.lastRenderMs = performance.now() - r0;   // 진단: 그리기 제출에 쓴 시간(ms). 다음 프레임에 main이 읽는다
+      const r2 = performance.now();
+      engine.lastMainMs = r1 - r0;
+      engine.lastGlowMs = r2 - r1;
+      engine.lastRenderMs = r2 - r0;   // 진단: 그리기 제출에 쓴 시간(ms). 다음 프레임에 main이 읽는다
     }
   }
 

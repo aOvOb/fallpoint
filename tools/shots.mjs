@@ -222,7 +222,7 @@ async function runShots(opts, cdp, base) {
           const rep = await evalJs(cdp, 'JSON.stringify(window.__fp.report())');
           const r = rep ? JSON.parse(rep) : {};
           done.push({ scene: sc.name + suffix, fx, file, calls: r.calls, errors: (r.errors || []).length });
-          console.log(`저장: ${file} (calls ${r.calls})`);
+          console.log(`저장: ${file} (calls ${r.calls}, geo ${r.geometries})`);
         } catch (e) {
           done.push({ scene: sc.name + suffix, fx, error: String(e.message ?? e) });
           console.log(`실패: ${sc.name}${suffix} ${e.message ?? e}`);
