@@ -23,7 +23,7 @@ const LAYERS = [
   ['ui_item'],
   ['coop_client'],
   ['account'],
-  ['net', 'dom', 'icons', 'install', 'item_icons', 'skill_icons', 'card_icons', 'kit_text'],
+  ['net', 'dom', 'gl_dedupe', 'icons', 'install', 'item_icons', 'skill_icons', 'card_icons', 'kit_text'],
   ['viewport'],
   ['lockstep'],
   ['sim', 'autopilot', 'statehash'],

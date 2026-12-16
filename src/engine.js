@@ -1,6 +1,7 @@
 // 렌더러, 카메라, 프레임 루프. 브라우저 모듈. 전역 THREE(r128)를 쓴다. 설계 4.21.
 import { FOV_PORTRAIT, FOV_LANDSCAPE } from './constants.js';
 import { createGlow, FX_LEVELS, GLOW_LAYER } from './glow.js';
+import { dedupeVertexState } from './gl_dedupe.js';
 
 const MAX_DPR = 1.5;
 const MAX_DPR_LOW = 1.25;      // 화려함 낮음의 픽셀 비율 상한
@@ -9,6 +10,7 @@ const NEAR = 0.25;             // 가까운 면 깊이 값. 0.1이면 모바일�
 
 export function createEngine(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  if (new URLSearchParams(location.search).get('gl') !== 'raw') dedupeVertexState(renderer.getContext(), canvas);   // gl=raw: 끄고 비교(측정용)
   const camera = new THREE.PerspectiveCamera(FOV_PORTRAIT, 1, NEAR, 400);
   camera.layers.enable(GLOW_LAYER);   // 빛나는 물체(레이어 1)도 주 화면에 그린다
   // 번짐 패스가 render를 여러 번 부르므로 그리기 수는 프레임마다 직접 초기화한다(info()가 한 프레임 전체를 센다)
@@ -47,6 +49,7 @@ export function createEngine(canvas) {
     halfFovH: 0.8,
     halfFovV: 0.52,
     setScene(s) { scene = s; dirty = true; },
+    setGlDedupe(v) { const gl = renderer.getContext(); if (gl.__fpDedupeSet) gl.__fpDedupeSet(v); },   // 측정용 켜고 끄기
     get fxLevel() { return fxLevel; },
     // 화려함(high, mid, low)을 바꾼다. 번짐 타깃과 픽셀 비율 상한이 함께 바뀐다.
     setFxLevel(level) {
