@@ -78,11 +78,12 @@ function connectCdp(wsUrl, onEvent) {
 
 // WebGL 호출 횟수. 그리기, 프로그램 전환, 프레임버퍼 전환, 버퍼와 텍스처 올리기, uniform
 const GL_HOOK = `(() => {
+  const SK = window.__skip = { draw: false, upload: false, uniform: false, state: false, vao: false };
   const C = window.__gl = { draw: 0, prog: 0, fbo: 0, upload: 0, bytes: 0, tex: 0, uniform: 0, bindVao: 0, state: 0 };
   for (const P of [window.WebGL2RenderingContext && WebGL2RenderingContext.prototype, window.WebGLRenderingContext && WebGLRenderingContext.prototype]) {
     if (!P) continue;
     const wrap = (names, key, bytesArg) => { for (const n of names) { const o = P[n]; if (!o) continue;
-      P[n] = function () { C[key]++; if (bytesArg !== undefined) { const a = arguments[bytesArg]; if (a && a.byteLength) C.bytes += a.byteLength; } return o.apply(this, arguments); }; } };
+      P[n] = function () { C[key]++; if (SK[key] === true) return; if (bytesArg !== undefined) { const a = arguments[bytesArg]; if (a && a.byteLength) C.bytes += a.byteLength; } return o.apply(this, arguments); }; } };
     wrap(['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'], 'draw');
     wrap(['useProgram'], 'prog');
     wrap(['bindFramebuffer'], 'fbo');
@@ -177,6 +178,19 @@ const SAMPLER = `(() => {
     }
     const m = (a, i) => Math.round(a.reduce((p, c) => p + c[i], 0) / a.length * 10) / 10;
     return JSON.stringify({ on: { render: m(acc.on, 0), main: m(acc.on, 1), prog: m(acc.on, 3), p50: m(acc.on, 4) }, off: { render: m(acc.off, 0), main: m(acc.off, 1), prog: m(acc.off, 3), p50: m(acc.off, 4) } });
+  };
+  // GL 호출 종류별로 건너뛰고 render 제출 시간이 얼마나 줄어드는지 본다(그 종류가 CPU 시간을 얼마나 쓰는지)
+  window.__abSkip = async (kinds, rounds, secs) => {
+    const out = {}; for (const k of ['none'].concat(kinds)) out[k] = [];
+    for (let r = 0; r < rounds; r++) for (const k of ['none'].concat(kinds)) {
+      if (k !== 'none') __skip[k] = true;
+      await new Promise((q) => setTimeout(q, 600));
+      const x = JSON.parse(await __sample(secs)); out[k].push(x.renderP50);
+      if (k !== 'none') __skip[k] = false;
+    }
+    const m = (a) => Math.round(a.reduce((p, c) => p + c, 0) / a.length * 10) / 10;
+    const res = {}; for (const k of Object.keys(out)) res[k] = m(out[k]);
+    return JSON.stringify(res);
   };
   window.__ablate = async (kind, secs) => {
     const e = __fp.engine; const sc = e.scene; const undo = [];
@@ -315,6 +329,7 @@ async function runLevel(server, fx) {
     if (wantAblate) res.groups = await a.evalJs('__groups()');
     if (flag('--ab-gl')) res.abgl = JSON.parse(await a.evalJs('__abGl(' + argOf('--ab-rounds', '4') + ', 4)', true));
     if (flag('--ab-order')) res.aborder = JSON.parse(await a.evalJs('__abOrder(' + argOf('--ab-rounds', '4') + ', 4)', true));
+    if (flag('--ab-skip')) res.abskip = JSON.parse(await a.evalJs('__abSkip(' + JSON.stringify(argOf('--ab-skip', 'draw,upload,uniform,state').split(',')) + ', ' + argOf('--ab-rounds', '4') + ', 3)', true));
     if (wantProf) res.prof = await profileTop(a, 12);
     if (wantAlloc) res.alloc = await allocSample(a, 10);
     res.errors = wins.flatMap((w) => w.errors);
@@ -341,6 +356,7 @@ async function main() {
       if (r.scene.kinds) for (const [k, v] of Object.entries(r.scene.kinds).sort((x, y) => y[1].n - x[1].n)) console.log(`    ${String(v.n).padStart(3)} 개 ${String(v.tris).padStart(7)} 삼각형  ${k}`);
       if (r.abgl) console.log('  정점 속성 줄이기 켬/끔: ' + JSON.stringify({ on: r.abgl.on, off: r.abgl.off }));
       if (r.aborder) console.log('  프로그램 순서 정렬 켬/끔: ' + JSON.stringify(r.aborder));
+      if (r.abskip) console.log('  GL 호출 종류별 건너뛰기, render p50(ms): ' + JSON.stringify(r.abskip));
       if (r.groups) console.log('  그룹: ' + r.groups);
       if (r.ablate) for (const [k, v] of Object.entries(r.ablate)) console.log(`  실험 ${k}: render ${v.renderMs}ms (main ${v.mainMs}), calls ${v.calls}, fps ${v.fps}, canvas ${v.canvas}`);
       if (r.prof) { console.log('  프로파일 자기 시간(12초 중 ms)'); for (const t of r.prof) console.log(`    ${String(t.ms).padStart(6)} ${String(t.pct).padStart(5)}% ${t.fn}`); }
