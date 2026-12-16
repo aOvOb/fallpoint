@@ -149,4 +149,7 @@ test('봇 나래: 내 기둥 안에서 적이 가까우면 제자리에서 올�
   assert.equal(input.moveX, 0);
   assert.equal(input.moveY, 0);
   assert.equal(input.jump, false);
+  d.t = 2;   // 기둥이 3초 안에 사라지면 머물지 않고 나간다
+  autopilotStep(run, input, SIM_DT);
+  assert.ok(input.moveX !== 0 || input.moveY !== 0 || input.jump, '기둥이 곧 사라지면 움직인다');
 });

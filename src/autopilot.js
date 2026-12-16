@@ -60,6 +60,7 @@ const GLIDE_SWARM_N = 3;          // 체력이 낮고 점멸이 대기 중일 �
 const HOP_WINDOW = 1.5;            // 막혀서 뛴 뒤 이단 점프를 노리는 시간(초). 노을만 쓴다
 const AIR_RANGE = 12;             // 나래: 공중에서 깃 항로를 쓸 때 적을 세는 거리(깃 폭격은 스킬 표의 airRange)
 const COLUMN_HOLD = 20;           // 나래: 내 회오리 기둥 안에서 이 거리 안에 적이 있으면 기둥에 머물며 싸운다
+const COLUMN_LEAVE = 3;           // 나래: 기둥이 이 시간(초) 안에 사라지면 머물지 않고 체공으로 나간다(탐색이 오래 멈추지 않게)
 const GUST_AIR_H = 8;             // 나래: 체공이 거의 끝났을 때 지면 위 이 높이 아래면 공중 솟구침으로 높이를 되찾는다
 const HOVER_RANGE = 12;           // 나래: 이 거리 안에 적이 있으면 뛰어올라 체공한다
 const GLIDE_CHARGE_FRAC = 0.8;    // 비컨 충전 중에는 예상 착지점이 충전 반경의 이 비율 안일 때만 편다
@@ -695,12 +696,12 @@ function countAroundPoint(run, x, z, r) {
   return n;
 }
 
-// 내 회오리 기둥(DEPLOY_MODE.COLUMN)이 서 있는가. inside가 참이면 내가 기둥 반경의 80% 안에 있을 때만 센다
-function ownColumn(run, p, inside) {
+// 내 회오리 기둥(DEPLOY_MODE.COLUMN)이 서 있는가. inside가 참이면 내가 기둥 반경의 80% 안에 있을 때만 센다. 남은 시간이 minT 이하인 기둥은 세지 않는다
+function ownColumn(run, p, inside, minT) {
   const list = run.deploys;
   for (let i = 0; i < list.length; i++) {
     const d = list[i];
-    if (!d.active || d.kind !== DEPLOY.AREA || d.mode !== DEPLOY_MODE.COLUMN || d.seat !== p.seat) continue;
+    if (!d.active || d.kind !== DEPLOY.AREA || d.mode !== DEPLOY_MODE.COLUMN || d.seat !== p.seat || d.t <= minT) continue;
     if (!inside) return true;
     const dx = p.x - d.x;
     const dz = p.z - d.z;
@@ -823,7 +824,7 @@ function botWants(run, p, st, id, b, stay, enemy) {
     return n >= b.n || countAround(run, p, b.near, false) >= 3;
   }
   if (b.when === 'column') {   // 회오리(나래): 내 기둥이 없고 가장 가까운 적이 near 안이면 발밑에 세워 타고 올라 높은 곳에서 싸운다
-    if (t === null || ownColumn(run, p, false)) return false;
+    if (t === null || ownColumn(run, p, false, 0)) return false;
     const dx = t.x - p.x;
     const dz = t.z - p.z;
     return dx * dx + dz * dz <= b.near * b.near;
@@ -893,7 +894,7 @@ function botWantsDash(run, p, st, b, stay, enemy) {
     const dz = t.z - p.z;
     if (dx * dx + dz * dz > b.range * b.range) return false;
     if (p.onGround) return p.cd.hover <= 0;
-    if (p.flightDur > 0 || p.diveDur > 0 || ownColumn(run, p, true) || !p.hoverUsed || p.glideT >= 1) return false;
+    if (p.flightDur > 0 || p.diveDur > 0 || ownColumn(run, p, true, 0) || !p.hoverUsed || p.glideT >= 1) return false;
     return !run.layout || p.y - heightAt(run.layout, p.x, p.z) <= GUST_AIR_H;
   }
   if (b.when === 'flit') {
@@ -1269,7 +1270,7 @@ function autopilotBody(run, input, dt) {
   }
 
   // 회오리 기둥(나래): 내 기둥 안이고 적이 가까우면 기둥을 벗어나지 않고 서서 꼭대기까지 올라 싸운다. 활공은 펴지 않는다(활공은 앞으로 나아간다)
-  const holdCol = enemy !== null && ed < COLUMN_HOLD && p.flightDur <= 0 && p.diveDur <= 0 && ownColumn(run, p, true);
+  const holdCol = enemy !== null && ed < COLUMN_HOLD && p.flightDur <= 0 && p.diveDur <= 0 && ownColumn(run, p, true, COLUMN_LEAVE);
   if (holdCol) { wx = 0; wz = 0; }
 
   // 활공(설계 4.4). 방향은 위에서 정한 이동 입력 그대로다.
